@@ -20,10 +20,12 @@ import { getWorkspaceContext } from "@/app/lib/workspaces/current"
 import { AppHeader } from "@/components/app-header"
 import { AppSidebar } from "@/components/app-sidebar"
 import { DashboardEntryBoundary } from "@/components/dashboard-entry-boundary"
+import { LocalizedLink } from "@/components/localized-link"
 import { PermissionProvider } from "@/components/permission-provider"
 import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet"
 import { ProtectedAiAssistant } from "@/components/protected-ai-assistant"
 import { WorkspaceOnboardingScreen } from "@/components/workspace-onboarding-screen"
+import { RouteFocusManager } from "./route-focus-manager"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
 import { SignalEngineSendProvider } from "./market-charts/signal-engine-send-context"
@@ -194,6 +196,12 @@ export default async function Layout({
     >
       <SidebarProvider defaultOpen={defaultOpen}>
         <PermissionProvider permissions={permissions}>
+          <LocalizedLink
+            href="#main-content"
+            className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"
+          >
+            {dictionary.navigation.skipToMainContent}
+          </LocalizedLink>
           <AppSidebar
             user={sidebarUser}
             isAuthenticated={isAuthenticated}
@@ -201,6 +209,7 @@ export default async function Layout({
             isP0FixtureMode={p0FixtureMode}
           />
           <SidebarInset className="min-w-0">
+            <RouteFocusManager />
             <AppHeader
               toggleLabel={dictionary.navigation.toggleSidebar}
               workspace={
@@ -233,7 +242,11 @@ export default async function Layout({
               }
               notes={canReadNotes ? <PersonalNotesQuickSheet /> : null}
             />
-            <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
+            <div
+              id="main-content"
+              tabIndex={-1}
+              className="flex min-h-0 flex-1 flex-col gap-4 p-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+            >
               <SystemPromptDraftProvider>
                 <AiProviderConfigDraftProvider>
                   <SignalEngineSendProvider>
