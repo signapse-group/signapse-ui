@@ -29,9 +29,11 @@ vi.mock("@/app/lib/i18n/server", () => ({
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   createMarketConversation,
+  getCurrentMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
 import {
+  marketConversationTurnCurrentResponseSchema,
   marketConversationSummaryResponseSchema,
   marketConversationTurnAcceptedResponseSchema,
   submitMarketConversationMessageResponseSchema,
@@ -61,6 +63,16 @@ const acceptedResponse = {
   userMessage: response.userMessage,
   expiresAt: "2026-09-24T00:03:00Z",
   eventsUrl: "/market-conversations/42/turns/108/events",
+}
+
+const currentTurnResponse = {
+  submissionId: 108,
+  status: "COMPLETED" as const,
+  expiresAt: "2026-09-24T00:03:00Z",
+  userMessage: response.userMessage,
+  assistantMessage: response.assistantMessage,
+  progress: [],
+  eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
 }
 
 describe("market conversation async submit action", () => {
@@ -110,6 +122,35 @@ describe("market conversation async submit action", () => {
         }),
       })
     )
+  })
+
+  it("loads the current turn for reopening a persisted conversation", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(currentTurnResponse)
+
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toEqual(
+      currentTurnResponse
+    )
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/turns/current"
+    )
+  })
+
+  it("treats a conversation without an accepted turn as having no current turn", async () => {
+    vi.mocked(fetchAuthenticated).mockRejectedValue(
+      Object.assign(new Error("No current turn"), { status: 404 })
+    )
+
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toBeNull()
+  })
+
+  it("requires a saved assistant message for terminal current turns", () => {
+    expect(
+      marketConversationTurnCurrentResponseSchema.safeParse({
+        ...currentTurnResponse,
+        assistantMessage: undefined,
+      })
+    ).toMatchObject({ success: false })
   })
 
   it("accepts omitted conversation summary fields not required by OpenAPI", () => {

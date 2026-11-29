@@ -21,6 +21,7 @@ import { toast } from "sonner"
 
 import {
   createMarketConversation,
+  getCurrentMarketConversationTurn,
   getMarketConversationMessages,
   getMarketConversations,
   submitMarketConversationMessage,
@@ -29,6 +30,7 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
   type IdentifiedMarketConversationSummaryResponse,
+  type MarketConversationTurnCurrentResponse,
   normalizeMarketConversationMessages,
   reconcileMarketConversationMessages,
   type MarketChatMessageResponse,
@@ -133,6 +135,8 @@ import { streamMarketConversationTurn } from "./turn-stream"
 const USER_PREVIEW_LIMIT = 72
 const ASSISTANT_PREVIEW_LIMIT = 160
 const HISTORY_SCROLL_THRESHOLD = 32
+const INTERRUPTED_TURN_FAILURE_REASON =
+  "message.market-conversation-turn-interrupted"
 
 const assistantMarkdownComponents: Components = {
   h1: ({ children }) => <h3>{children}</h3>,
@@ -163,15 +167,63 @@ interface ResponseRevealState {
 
 interface ConversationTurnProgressState {
   conversationId: number
-  submissionId: number
+  submissionId?: number
   question: string
   userMessage: MarketChatMessageResponse
-  expiresAt: string
+  expiresAt?: string
   steps: CompleteMarketConversationTurnProgressStep[]
   lastSequence?: number
-  status: "streaming" | "interrupted" | "completed" | "failed"
+  status: "checking" | "streaming" | "completed" | "failed"
   expired: boolean
+  retryable: boolean
+  announcement?: string
   error?: string
+}
+
+function createConversationTurnProgressState(
+  conversationId: number,
+  turn: MarketConversationTurnCurrentResponse,
+  labels: DemoConversationLabels
+): ConversationTurnProgressState {
+  const steps = turn.progress.reduce(
+    (current, payload) =>
+      upsertMarketConversationTurnProgressStep(
+        current,
+        parseMarketConversationTurnProgressStep(payload)
+      ),
+    [] as CompleteMarketConversationTurnProgressStep[]
+  )
+  const lastSequence = steps.reduce<number | undefined>(
+    (latest, step) =>
+      latest === undefined
+        ? step.sequenceNumber
+        : Math.max(latest, step.sequenceNumber),
+    undefined
+  )
+  const failed = turn.status === "FAILED"
+  const interrupted =
+    failed &&
+    turn.assistantMessage?.failureReason === INTERRUPTED_TURN_FAILURE_REASON
+  const expired = failed && Date.now() >= new Date(turn.expiresAt).getTime()
+
+  return {
+    conversationId,
+    submissionId: turn.submissionId,
+    question: turn.userMessage.content ?? "",
+    userMessage: turn.userMessage,
+    expiresAt: turn.expiresAt,
+    steps,
+    lastSequence,
+    status:
+      turn.status === "RESERVED"
+        ? "streaming"
+        : turn.status === "COMPLETED"
+          ? "completed"
+          : "failed",
+    expired,
+    retryable: failed && (interrupted || expired),
+    error: interrupted ? labels.turnInterrupted : undefined,
+  }
 }
 
 export function MarketConversationAssistant({
@@ -227,6 +279,7 @@ export function MarketConversationAssistant({
     React.useRef<MarketConversationSubmissionIdentity | null>(null)
   const submissionLockRef = React.useRef(false)
   const turnStreamAttemptRef = React.useRef(0)
+  const turnCheckLocksRef = React.useRef(new Set<string>())
   const [responseReveal, setResponseReveal] =
     React.useState<ResponseRevealState | null>(null)
   const [hasMoreMessages, setHasMoreMessages] = React.useState(false)
@@ -364,56 +417,135 @@ export function MarketConversationAssistant({
     void loadHistoryPage(0, query)
   }, 300)
 
-  const loadConversation = React.useCallback(
-    async (conversation: IdentifiedMarketConversationSummaryResponse) => {
-      if (workspaceId == null) {
+  async function loadConversation(
+    conversation: IdentifiedMarketConversationSummaryResponse
+  ) {
+    if (workspaceId == null) {
+      return
+    }
+
+    const requestId = ++messagesRequestIdRef.current
+    olderMessagesLoadingRef.current = false
+    setSelectedConversation(conversation)
+    setMessages([])
+    setDraft("")
+    setPendingUserMessage(null)
+    setActiveTurnMessageId(null)
+    setTurnProgressByMessageId({})
+    turnStreamAttemptRef.current += 1
+    setInitialMessagesError(null)
+    setOlderMessagesError(null)
+    setCreateError(null)
+    setSubmissionError(null)
+    submissionIdentityRef.current = null
+    setResponseReveal(null)
+    setHasMoreMessages(false)
+    setNextBeforeMessageId(null)
+    setIsOlderMessagesLoading(false)
+    setIsMessagesLoading(true)
+
+    try {
+      const [pageResult, turnResult] = await Promise.allSettled([
+        getMarketConversationMessages(conversation.id),
+        getCurrentMarketConversationTurn(conversation.id),
+      ])
+
+      if (requestId !== messagesRequestIdRef.current) {
         return
       }
 
-      const requestId = ++messagesRequestIdRef.current
-      olderMessagesLoadingRef.current = false
-      setSelectedConversation(conversation)
-      setMessages([])
-      setDraft("")
-      setPendingUserMessage(null)
-      setActiveTurnMessageId(null)
-      setTurnProgressByMessageId({})
-      turnStreamAttemptRef.current += 1
-      setInitialMessagesError(null)
-      setOlderMessagesError(null)
-      setCreateError(null)
-      setSubmissionError(null)
-      submissionIdentityRef.current = null
-      setResponseReveal(null)
-      setHasMoreMessages(false)
-      setNextBeforeMessageId(null)
-      setIsOlderMessagesLoading(false)
-      setIsMessagesLoading(true)
+      if (pageResult.status === "rejected") {
+        throw pageResult.reason
+      }
 
-      try {
-        const page = await getMarketConversationMessages(conversation.id)
+      const page = pageResult.value
+      const restoredMessages = normalizeMarketConversationMessages(page.content)
 
-        if (requestId !== messagesRequestIdRef.current) {
-          return
+      setMessages(restoredMessages)
+      setHasMoreMessages(page.hasMore)
+      setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
+
+      if (turnResult.status === "fulfilled" && turnResult.value) {
+        const currentTurn = turnResult.value
+        const turn = createConversationTurnProgressState(
+          conversation.id,
+          currentTurn,
+          labels
+        )
+        setMessages((current) =>
+          reconcileMarketConversationMessages(current, [
+            turn.userMessage,
+            ...(currentTurn.assistantMessage
+              ? [currentTurn.assistantMessage]
+              : []),
+          ])
+        )
+        setTurnProgressByMessageId({ [turn.userMessage.id]: turn })
+        setActiveTurnMessageId(
+          turn.status === "streaming" ? turn.userMessage.id : null
+        )
+
+        if (turn.status === "streaming") {
+          void followAcceptedTurn(turn, turn.lastSequence)
         }
+      } else if (turnResult.status === "rejected") {
+        const latestMessage = restoredMessages.at(-1)
 
-        setMessages(normalizeMarketConversationMessages(page.content))
-        setHasMoreMessages(page.hasMore)
-        setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
-      } catch (error) {
-        if (requestId === messagesRequestIdRef.current) {
+        if (latestMessage?.role === "USER") {
+          const checkingTurn: ConversationTurnProgressState = {
+            conversationId: conversation.id,
+            question: latestMessage.content ?? "",
+            userMessage: latestMessage,
+            steps: [],
+            status: "checking",
+            expired: false,
+            retryable: false,
+          }
+          setTurnProgressByMessageId({
+            [latestMessage.id]: checkingTurn,
+          })
+          setActiveTurnMessageId(latestMessage.id)
+        } else if (latestMessage?.role === "ASSISTANT") {
+          const latestUserMessage = [...restoredMessages]
+            .reverse()
+            .find((message) => message.role === "USER")
+
+          if (
+            latestMessage.status === "FAILED" &&
+            latestMessage.failureReason === INTERRUPTED_TURN_FAILURE_REASON &&
+            latestUserMessage
+          ) {
+            setTurnProgressByMessageId({
+              [latestUserMessage.id]: {
+                conversationId: conversation.id,
+                question: latestUserMessage.content ?? "",
+                userMessage: latestUserMessage,
+                steps: [],
+                status: "failed",
+                expired: false,
+                retryable: true,
+                error: labels.turnInterrupted,
+              },
+            })
+          }
+        } else {
           setInitialMessagesError(
-            getErrorMessage(error, labels.conversationError)
+            getErrorMessage(turnResult.reason, labels.conversationError)
           )
         }
-      } finally {
-        if (requestId === messagesRequestIdRef.current) {
-          setIsMessagesLoading(false)
-        }
       }
-    },
-    [labels.conversationError, workspaceId]
-  )
+    } catch (error) {
+      if (requestId === messagesRequestIdRef.current) {
+        setInitialMessagesError(
+          getErrorMessage(error, labels.conversationError)
+        )
+      }
+    } finally {
+      if (requestId === messagesRequestIdRef.current) {
+        setIsMessagesLoading(false)
+      }
+    }
+  }
 
   const loadOlderMessages = React.useCallback(async () => {
     if (
@@ -507,6 +639,10 @@ export function MarketConversationAssistant({
     turn: ConversationTurnProgressState,
     afterSequence?: number
   ) {
+    if (turn.submissionId === undefined) {
+      return null
+    }
+
     const requestId = messagesRequestIdRef.current
     const attemptId = ++turnStreamAttemptRef.current
     setTurnProgressByMessageId((current) => ({
@@ -539,10 +675,23 @@ export function MarketConversationAssistant({
               const latest = current[turn.userMessage.id]
               if (!latest) return current
 
+              const previousStep = latest.steps.find(
+                (item) => item.stepId === step.stepId
+              )
+              if (
+                previousStep &&
+                step.sequenceNumber <= previousStep.sequenceNumber
+              ) {
+                return current
+              }
+
               const steps = upsertMarketConversationTurnProgressStep(
                 latest.steps,
                 step
               )
+              const shouldAnnounce =
+                latest.lastSequence === undefined ||
+                step.sequenceNumber > latest.lastSequence
               return {
                 ...current,
                 [turn.userMessage.id]: {
@@ -552,6 +701,9 @@ export function MarketConversationAssistant({
                     latest.lastSequence === undefined
                       ? step.sequenceNumber
                       : Math.max(latest.lastSequence, step.sequenceNumber),
+                  announcement: shouldAnnounce
+                    ? `${step.publicMessage?.trim() || labels.toolStep}: ${getTurnStepStatusLabel(step.status, labels)}`
+                    : latest.announcement,
                 },
               }
             })
@@ -582,14 +734,23 @@ export function MarketConversationAssistant({
         const latest = current[turn.userMessage.id]
         if (!latest) return current
 
+        const interrupted =
+          failed &&
+          result.assistantMessage.failureReason ===
+            INTERRUPTED_TURN_FAILURE_REASON
+        const expired =
+          failed &&
+          latest.expiresAt !== undefined &&
+          Date.now() >= new Date(latest.expiresAt).getTime()
+
         return {
           ...current,
           [turn.userMessage.id]: {
             ...latest,
             status: failed ? "failed" : "completed",
-            expired:
-              failed && Date.now() >= new Date(latest.expiresAt).getTime(),
-            error: undefined,
+            expired,
+            retryable: failed && (interrupted || expired),
+            error: interrupted ? labels.turnInterrupted : undefined,
           },
         }
       })
@@ -613,12 +774,115 @@ export function MarketConversationAssistant({
           ...current,
           [turn.userMessage.id]: {
             ...latest,
-            status: "interrupted",
-            error: labels.streamInterrupted,
+            status: "checking",
+            error: undefined,
           },
         }
       })
       return null
+    }
+  }
+
+  async function refreshConversationTurn(turn: ConversationTurnProgressState) {
+    if (workspaceId == null) {
+      return
+    }
+
+    const requestId = messagesRequestIdRef.current
+    const lockKey = `${turn.conversationId}:${turn.userMessage.id}:${requestId}`
+    if (turnCheckLocksRef.current.has(lockKey)) {
+      return
+    }
+
+    turnCheckLocksRef.current.add(lockKey)
+    setTurnProgressByMessageId((current) => {
+      const latest = current[turn.userMessage.id]
+      if (!latest) return current
+
+      return {
+        ...current,
+        [turn.userMessage.id]: {
+          ...latest,
+          status: "checking",
+          error: undefined,
+        },
+      }
+    })
+
+    try {
+      const currentTurn = await getCurrentMarketConversationTurn(
+        turn.conversationId
+      )
+
+      if (requestId !== messagesRequestIdRef.current) {
+        return
+      }
+
+      if (!currentTurn) {
+        if (turn.submissionId === undefined) {
+          setTurnProgressByMessageId((current) => {
+            const next = { ...current }
+            delete next[turn.userMessage.id]
+            return next
+          })
+          setActiveTurnMessageId((current) =>
+            current === turn.userMessage.id ? null : current
+          )
+        }
+        return
+      }
+
+      const refreshedTurn = createConversationTurnProgressState(
+        turn.conversationId,
+        currentTurn,
+        labels
+      )
+      setMessages((current) =>
+        reconcileMarketConversationMessages(current, [
+          refreshedTurn.userMessage,
+          ...(currentTurn.assistantMessage
+            ? [currentTurn.assistantMessage]
+            : []),
+        ])
+      )
+      setTurnProgressByMessageId((current) => {
+        const next = { ...current }
+        if (
+          refreshedTurn.userMessage.id !== turn.userMessage.id &&
+          next[turn.userMessage.id]?.status === "checking"
+        ) {
+          delete next[turn.userMessage.id]
+        }
+        next[refreshedTurn.userMessage.id] = refreshedTurn
+        return next
+      })
+      setActiveTurnMessageId(
+        refreshedTurn.status === "streaming"
+          ? refreshedTurn.userMessage.id
+          : null
+      )
+
+      if (refreshedTurn.status === "streaming") {
+        void followAcceptedTurn(refreshedTurn, refreshedTurn.lastSequence)
+      }
+    } catch {
+      if (requestId === messagesRequestIdRef.current) {
+        setTurnProgressByMessageId((current) => {
+          const latest = current[turn.userMessage.id]
+          if (!latest) return current
+
+          return {
+            ...current,
+            [turn.userMessage.id]: {
+              ...latest,
+              status: "checking",
+              error: undefined,
+            },
+          }
+        })
+      }
+    } finally {
+      turnCheckLocksRef.current.delete(lockKey)
     }
   }
 
@@ -716,6 +980,7 @@ export function MarketConversationAssistant({
         steps: [],
         status: "streaming",
         expired: false,
+        retryable: false,
       }
       submissionAccepted = true
       submissionIdentityRef.current = null
@@ -1175,42 +1440,57 @@ export function MarketConversationAssistant({
                               onLoad={loadOlderMessages}
                             />
                           ) : null}
-                          {renderableMessages.map((message, index) => (
-                            <DemoMessage
-                              key={message.id}
-                              accessibleText={
-                                responseReveal?.messageId === message.id
-                                  ? responseReveal.fullText
-                                  : undefined
-                              }
-                              labels={labels}
-                              message={message}
-                              turnProgress={turnProgressByMessageId[message.id]}
-                              onReconnectTurn={() => {
-                                const turn = turnProgressByMessageId[message.id]
-                                if (turn?.status === "interrupted") {
-                                  void followAcceptedTurn(
-                                    turn,
-                                    turn.lastSequence
-                                  )
+                          {renderableMessages.map((message, index) => {
+                            const previousMessage =
+                              renderableMessages[index - 1]
+                            const failureShownAtTurn =
+                              message.role === "ASSISTANT" &&
+                              message.status === "FAILED" &&
+                              previousMessage?.role === "USER" &&
+                              turnProgressByMessageId[previousMessage.id] !==
+                                undefined
+
+                            return (
+                              <DemoMessage
+                                key={message.id}
+                                accessibleText={
+                                  responseReveal?.messageId === message.id
+                                    ? responseReveal.fullText
+                                    : undefined
                                 }
-                              }}
-                              onRetryTurn={() => {
-                                const turn = turnProgressByMessageId[message.id]
-                                if (turn?.status === "failed") {
-                                  void submitMessage(turn.question)
+                                labels={labels}
+                                message={message}
+                                showFailureMarker={!failureShownAtTurn}
+                                turnProgress={
+                                  turnProgressByMessageId[message.id]
                                 }
-                              }}
-                              spacingClassName={
-                                index === 0
-                                  ? "mt-0"
-                                  : renderableMessages[index - 1]?.role ===
-                                      message.role
-                                    ? "mt-1"
-                                    : "mt-4"
-                              }
-                            />
-                          ))}
+                                onReconnectTurn={() => {
+                                  const turn =
+                                    turnProgressByMessageId[message.id]
+                                  if (turn?.status === "checking") {
+                                    void refreshConversationTurn(turn)
+                                  }
+                                }}
+                                onRetryTurn={() => {
+                                  const turn =
+                                    turnProgressByMessageId[message.id]
+                                  if (
+                                    turn?.status === "failed" &&
+                                    turn.retryable
+                                  ) {
+                                    void submitMessage(turn.question)
+                                  }
+                                }}
+                                spacingClassName={
+                                  index === 0
+                                    ? "mt-0"
+                                    : previousMessage?.role === message.role
+                                      ? "mt-1"
+                                      : "mt-4"
+                                }
+                              />
+                            )
+                          })}
                           {pendingUserMessage ? (
                             <MessageScrollerItem
                               messageId="pending-user-message"
@@ -1550,6 +1830,7 @@ function DemoMessage({
   accessibleText,
   labels,
   message,
+  showFailureMarker,
   turnProgress,
   onReconnectTurn,
   onRetryTurn,
@@ -1558,6 +1839,7 @@ function DemoMessage({
   accessibleText?: string
   labels: DemoConversationLabels
   message: MarketChatMessageResponse
+  showFailureMarker: boolean
   turnProgress?: ConversationTurnProgressState
   onReconnectTurn?: () => void
   onRetryTurn?: () => void
@@ -1571,7 +1853,10 @@ function DemoMessage({
     message,
     accessibleText !== undefined
   )
-  const failureText = message.failureReason?.trim() || labels.messageFailed
+  const failureText =
+    message.failureReason === INTERRUPTED_TURN_FAILURE_REASON
+      ? labels.turnInterrupted
+      : labels.messageFailed
   const hasContent = text.trim().length > 0
   const hasStableAssistantContent =
     message.role === "ASSISTANT" &&
@@ -1696,7 +1981,7 @@ function DemoMessage({
               </BubbleContent>
             </Bubble>
           ) : null}
-          {isFailedAssistant ? (
+          {isFailedAssistant && showFailureMarker ? (
             <Marker role="alert">
               <MarkerIcon>
                 <TriangleAlertIcon />
@@ -1739,23 +2024,36 @@ function TurnProgressView({
   )
   const toolSteps = turn.steps.filter((step) => step.stepType === "TOOL")
   const showThinking =
-    turn.status === "streaming" &&
-    understandingSteps.length === 0 &&
+    (turn.status === "streaming" || turn.status === "checking") &&
     toolSteps.length === 0
 
   return (
     <div className="mt-3 flex flex-col gap-3">
       <Marker role="status" aria-live="polite">
         <MarkerIcon>
-          {turn.status === "streaming" ? (
+          {turn.status === "streaming" || turn.status === "checking" ? (
             <Spinner className="motion-reduce:animate-none" />
-          ) : turn.status === "interrupted" || turn.status === "failed" ? (
+          ) : turn.status === "failed" ? (
             <TriangleAlertIcon />
           ) : (
             <CheckIcon />
           )}
         </MarkerIcon>
-        <MarkerContent>{labels.questionReceived}</MarkerContent>
+        <MarkerContent>
+          {turn.status === "checking"
+            ? labels.checkingTurn
+            : labels.questionReceived}
+        </MarkerContent>
+        {turn.status === "checking" ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={onReconnect}
+          >
+            {labels.streamRetry}
+          </Button>
+        ) : null}
       </Marker>
       {showThinking ? (
         <Marker role="status">
@@ -1763,7 +2061,7 @@ function TurnProgressView({
             <Spinner className="motion-reduce:animate-none" />
           </MarkerIcon>
           <MarkerContent className={styles.shimmer}>
-            {labels.thinking}
+            {labels.taskInProgress}
           </MarkerContent>
         </Marker>
       ) : null}
@@ -1771,7 +2069,6 @@ function TurnProgressView({
         <Message
           key={step.stepId}
           align="start"
-          aria-live="polite"
           className="animate-in fade-in motion-reduce:animate-none"
         >
           <MessageContent className="gap-1">
@@ -1789,36 +2086,26 @@ function TurnProgressView({
       {toolSteps.length > 0 ? (
         <TaskProgressGroup labels={labels} steps={toolSteps} turn={turn} />
       ) : null}
-      {turn.status === "interrupted" ? (
-        <Marker role="alert" className="flex-wrap">
-          <MarkerIcon>
-            <TriangleAlertIcon />
-          </MarkerIcon>
-          <MarkerContent>
-            {turn.error || labels.streamInterrupted}
-          </MarkerContent>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onReconnect}
-          >
-            {labels.streamRetry}
-          </Button>
-        </Marker>
-      ) : null}
       {turn.status === "failed" ? (
         <Marker role="alert" className="flex-wrap">
           <MarkerIcon>
             <TriangleAlertIcon />
           </MarkerIcon>
           <MarkerContent>
-            {turn.expired ? labels.turnExpired : labels.messageFailed}
+            {turn.error ||
+              (turn.expired ? labels.turnExpired : labels.messageFailed)}
           </MarkerContent>
-          <Button type="button" size="sm" variant="outline" onClick={onRetry}>
-            {labels.retryTurn}
-          </Button>
+          {turn.retryable ? (
+            <Button type="button" size="sm" variant="outline" onClick={onRetry}>
+              {labels.retryTurn}
+            </Button>
+          ) : null}
         </Marker>
+      ) : null}
+      {turn.announcement ? (
+        <span role="status" aria-live="polite" className="sr-only">
+          {turn.announcement}
+        </span>
       ) : null}
     </div>
   )
@@ -1838,14 +2125,17 @@ function TaskProgressGroup({
     turn.status === "failed" || steps.some((step) => step.status === "FAILED")
   const isRunning =
     turn.status === "streaming" ||
-    turn.status === "interrupted" ||
+    turn.status === "checking" ||
     steps.some((step) => step.status === "IN_PROGRESS")
-  const statusLabel = hasFailed
-    ? labels.taskFailed
-    : turn.status === "completed" ||
-        steps.every((step) => step.status === "COMPLETED")
-      ? labels.taskCompleted
-      : labels.taskInProgress
+  const statusLabel =
+    turn.status === "checking"
+      ? labels.checkingTurn
+      : hasFailed
+        ? labels.taskFailed
+        : turn.status === "completed" ||
+            steps.every((step) => step.status === "COMPLETED")
+          ? labels.taskCompleted
+          : labels.taskInProgress
 
   return (
     <Collapsible
@@ -1886,7 +2176,6 @@ function TaskProgressGroup({
           {steps.map((step) => (
             <li
               key={step.stepId}
-              role="status"
               className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground"
               aria-label={`${step.publicMessage?.trim() || labels.toolStep}: ${getTurnStepStatusLabel(step.status, labels)}`}
             >
