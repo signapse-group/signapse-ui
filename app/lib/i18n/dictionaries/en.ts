@@ -1879,6 +1879,7 @@ export const en: Dictionary = {
     stepInProgress: "Running",
     stepCompleted: "Completed",
     stepFailed: "Failed",
+    stepIncomplete: "Incomplete",
     streamInterrupted: "Live progress was interrupted.",
     streamRetry: "Reconnect",
     turnExpired: "This turn expired before the assistant could complete it.",

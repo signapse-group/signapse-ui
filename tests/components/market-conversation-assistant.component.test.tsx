@@ -342,6 +342,9 @@ describe("MarketConversationAssistant submission contract", () => {
 
     resolveStream(successfulTurn)
     expect(await screen.findByText("higher")).toBeVisible()
+    const finalTask = screen.getByRole("button", { name: "Tiến độ: Chưa hoàn tất" })
+    expect(finalTask.querySelector(".animate-spin")).toBeNull()
+    expect(finalTask).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.getByRole("textbox", {
         name: viDictionary.demoConversation.persistedComposerLabel,

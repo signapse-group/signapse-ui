@@ -1783,7 +1783,11 @@ function TurnProgressView({
         </Message>
       ))}
       {toolSteps.length > 0 ? (
-        <TaskProgressGroup labels={labels} steps={toolSteps} />
+        <TaskProgressGroup
+          labels={labels}
+          steps={toolSteps}
+          terminal={turn.status === "completed" || turn.status === "failed"}
+        />
       ) : null}
       {turn.status === "interrupted" ? (
         <Marker role="alert" className="flex-wrap">

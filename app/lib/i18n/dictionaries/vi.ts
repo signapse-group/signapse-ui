@@ -1857,6 +1857,7 @@ export const vi = {
     stepInProgress: "Đang chạy",
     stepCompleted: "Hoàn tất",
     stepFailed: "Thất bại",
+    stepIncomplete: "Chưa hoàn tất",
     streamInterrupted: "Luồng tiến độ trực tiếp bị gián đoạn.",
     streamRetry: "Kết nối lại",
     turnExpired: "Lượt này đã hết hạn trước khi trợ lý hoàn tất.",
