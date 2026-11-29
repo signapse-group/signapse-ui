@@ -45,6 +45,7 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
   Command,
+  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -178,6 +179,7 @@ export function MarketConversationAssistant({
   const { isMobile, open: isSidebarOpen } = useSidebar()
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
   const [messages, setMessages] = React.useState<MarketChatMessageResponse[]>(
@@ -419,7 +421,7 @@ export function MarketConversationAssistant({
       nextBeforeMessageId == null ||
       olderMessagesLoadingRef.current
     ) {
-      return false
+      return
     }
 
     const requestId = messagesRequestIdRef.current
@@ -436,20 +438,21 @@ export function MarketConversationAssistant({
       )
 
       if (requestId !== messagesRequestIdRef.current) {
-        return false
+        return
       }
 
+      // Let MessageScroller capture the current reading position even when the
+      // first page has received keyboard focus but no scroll event yet.
+      transcriptViewportRef.current?.dispatchEvent(new Event("scroll"))
       setMessages((current) =>
         reconcileMarketConversationMessages(page.content, current)
       )
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
-      return true
     } catch (error) {
       if (requestId === messagesRequestIdRef.current) {
         setOlderMessagesError(getErrorMessage(error, labels.olderMessagesError))
       }
-      return false
     } finally {
       if (requestId === messagesRequestIdRef.current) {
         olderMessagesLoadingRef.current = false
@@ -1022,14 +1025,14 @@ export function MarketConversationAssistant({
                                     {labels.historyLoading}
                                   </div>
                                 ) : null}
-                                {!isHistoryLoading &&
-                                !historyError &&
-                                historyConversations.length === 0 ? (
-                                  <div className="px-2 py-3 text-sm text-muted-foreground">
-                                    {labels.historyEmpty}
-                                  </div>
-                                ) : null}
                               </CommandGroup>
+                              {!isHistoryLoading &&
+                              !historyError &&
+                              historyConversations.length === 0 ? (
+                                <CommandEmpty>
+                                  {labels.historyEmpty}
+                                </CommandEmpty>
+                              ) : null}
                             </CommandList>
                           </Command>
                         </PopoverContentInOverlay>
@@ -1138,39 +1141,26 @@ export function MarketConversationAssistant({
                   ) : (
                     <MessageScroller>
                       <MessageScrollerViewport
+                        ref={transcriptViewportRef}
                         aria-label={labels.messagesLabel}
                         className="!no-scrollbar"
                       >
+                        {olderMessagesError ||
+                        (selectedConversation && hasMoreMessages) ? (
+                          <HistoryPagination
+                            error={olderMessagesError}
+                            loading={isOlderMessagesLoading}
+                            labels={labels}
+                            onLoad={loadOlderMessages}
+                            viewportRef={transcriptViewportRef}
+                          />
+                        ) : null}
                         <MessageScrollerContent
                           aria-busy={
                             isMessagesLoading || isOlderMessagesLoading
                           }
                           className="gap-0 p-3 sm:pr-10"
                         >
-                          {olderMessagesError ? (
-                            <div className="mb-6">
-                              <RetryState
-                                message={olderMessagesError}
-                                retryLabel={labels.conversationRetry}
-                                onRetry={() => void loadOlderMessages()}
-                              />
-                            </div>
-                          ) : null}
-                          {selectedConversation &&
-                          !olderMessagesError &&
-                          (hasMoreMessages || isOlderMessagesLoading) ? (
-                            <LoadOlderMessages
-                              anchorId={
-                                renderableMessages[0]
-                                  ? String(renderableMessages[0].id)
-                                  : undefined
-                              }
-                              isLoading={isOlderMessagesLoading}
-                              label={labels.loadOlderMessages}
-                              loadingLabel={labels.loadingOlderMessages}
-                              onLoad={loadOlderMessages}
-                            />
-                          ) : null}
                           {renderableMessages.map((message, index) => (
                             <DemoMessage
                               key={message.id}
@@ -1368,40 +1358,47 @@ function RetryState({
   )
 }
 
-function LoadOlderMessages({
-  anchorId,
-  isLoading,
-  label,
-  loadingLabel,
+function HistoryPagination({
+  error,
+  loading,
+  labels,
   onLoad,
+  viewportRef,
 }: {
-  anchorId?: string
-  isLoading: boolean
-  label: string
-  loadingLabel: string
-  onLoad: () => Promise<boolean>
+  error: string | null
+  loading: boolean
+  labels: DemoConversationLabels
+  onLoad: () => Promise<void>
+  viewportRef: React.RefObject<HTMLDivElement | null>
 }) {
-  const { scrollToMessage } = useMessageScroller()
+  const { scrollToStart } = useMessageScroller()
+
+  function loadPage() {
+    // Focusing the pager at the top can leave live-edge following enabled.
+    // Enter the scroller's reading mode without moving a reader farther down.
+    if (viewportRef.current?.scrollTop === 0) scrollToStart()
+    void onLoad()
+  }
 
   return (
     <div className="mb-6 flex justify-center">
-      <Button
-        type="button"
-        variant="ghost"
-        disabled={isLoading}
-        onClick={async () => {
-          const loaded = await onLoad()
-
-          if (loaded && anchorId) {
-            requestAnimationFrame(() => {
-              void scrollToMessage(anchorId)
-            })
-          }
-        }}
-      >
-        {isLoading ? <Spinner /> : null}
-        {isLoading ? loadingLabel : label}
-      </Button>
+      {error ? (
+        <RetryState
+          message={error}
+          retryLabel={labels.conversationRetry}
+          onRetry={loadPage}
+        />
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={loading}
+          onClick={loadPage}
+        >
+          {loading ? <Spinner /> : null}
+          {loading ? labels.loadingOlderMessages : labels.loadOlderMessages}
+        </Button>
+      )}
     </div>
   )
 }
@@ -1758,7 +1755,7 @@ function TurnProgressView({
           <MarkerIcon>
             <Spinner className="motion-reduce:animate-none" />
           </MarkerIcon>
-          <MarkerContent className={styles.shimmer}>
+          <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
             {labels.thinking}
           </MarkerContent>
         </Marker>
@@ -1842,7 +1839,9 @@ function PendingAssistantMessage({
             <MarkerIcon>
               <Spinner className="motion-reduce:animate-none" />
             </MarkerIcon>
-            <MarkerContent className={styles.shimmer}>{label}</MarkerContent>
+            <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
+              {label}
+            </MarkerContent>
           </Marker>
         </MessageContent>
       </Message>

@@ -153,7 +153,10 @@ describe("MarketConversationAssistant submission contract", () => {
     })
   })
 
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
 
   it("renders the approved launcher pill and AI notice", async () => {
     renderAssistant()
@@ -170,6 +173,47 @@ describe("MarketConversationAssistant submission contract", () => {
         { exact: true }
       )
     ).toBeVisible()
+  })
+
+  it("shows the native History empty state only after a successful empty response", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+    let resolveHistory!: (page: { content: never[]; last: boolean }) => void
+    getMarketConversations.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHistory = resolve
+      })
+    )
+    const user = userEvent.setup()
+    renderAssistant()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(screen.getByRole("button", { name: /Lịch sử hội thoại:/ }))
+    const labels = viDictionary.demoConversation
+    expect(await screen.findByText(labels.historyLoading)).toBeVisible()
+    expect(screen.queryByText(labels.historyEmpty)).toBeNull()
+    resolveHistory({ content: [], last: true })
+    expect(await screen.findByText(labels.historyEmpty)).toHaveAttribute(
+      "data-slot",
+      "command-empty"
+    )
+
+    getMarketConversations.mockRejectedValueOnce(
+      new Error("History unavailable")
+    )
+    await user.type(
+      screen.getByPlaceholderText(labels.historySearchPlaceholder),
+      "gold"
+    )
+    expect(await screen.findByText("History unavailable")).toBeVisible()
+    expect(screen.queryByText(labels.historyEmpty)).toBeNull()
   })
 
   it("preserves Shift+Enter and ignores Enter while an IME composition is active", async () => {
