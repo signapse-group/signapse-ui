@@ -313,15 +313,20 @@ describe("MarketConversationAssistant submission contract", () => {
       status: "COMPLETED",
       publicMessage: "Market events checked",
     })
-    await waitFor(() => {
-      expect(screen.getByText("Market events checked")).toBeVisible()
+    const trigger = await screen.findByRole("button", {
+      name: "Tiến độ: Hoàn tất",
     })
-    expect(screen.queryByText("Checking market events")).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Tiến độ: Hoàn tất" }))
+    expect(trigger).toHaveAttribute("data-slot", "trace-collapsible-trigger")
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
     expect(
-      screen.getByRole("button", { name: "Tiến độ: Hoàn tất" })
-    ).toHaveAttribute("aria-expanded", "false")
+      trigger.querySelector('[data-slot="trace-line"]')
+    ).not.toHaveAttribute("data-status", "running")
+    expect(trigger.querySelector(".animate-spin")).toBeNull()
+    expect(screen.queryByText("Checking market events")).toBeNull()
+    await user.click(trigger)
+    expect(screen.getByText("Market events checked")).toBeVisible()
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
     streamOptions.onProgress({
       stepId: "tool-2",
       sequenceNumber: 4,
@@ -370,9 +375,15 @@ describe("MarketConversationAssistant submission contract", () => {
     renderAssistant()
     await openAndSubmit("What moved gold today?")
 
+    const failedTask = await screen.findByRole("button", {
+      name: "Tiến độ: Thất bại",
+    })
+    await userEvent.click(failedTask)
     const failedStep = await screen.findByRole("status", {
       name: "Market events lookup failed: Thất bại",
     })
+    expect(failedStep).toHaveAttribute("data-slot", "trace-line")
+    expect(failedStep).toHaveAttribute("data-status", "error")
     expect(failedStep).toBeVisible()
     expect(
       screen.getAllByRole("status", { name: /Market events lookup failed/ })
