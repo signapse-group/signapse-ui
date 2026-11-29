@@ -44,11 +44,6 @@ import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-import {
   Command,
   CommandGroup,
   CommandInput,
@@ -128,6 +123,7 @@ import {
   getMarketConversationSubmissionIdentity,
   type MarketConversationSubmissionIdentity,
 } from "./submission-identity"
+import { TaskProgressGroup } from "./task-progress-group"
 import { streamMarketConversationTurn } from "./turn-stream"
 
 const USER_PREVIEW_LIMIT = 72
@@ -1787,7 +1783,11 @@ function TurnProgressView({
         </Message>
       ))}
       {toolSteps.length > 0 ? (
-        <TaskProgressGroup labels={labels} steps={toolSteps} turn={turn} />
+        <TaskProgressGroup
+          labels={labels}
+          steps={toolSteps}
+          terminal={turn.status === "completed" || turn.status === "failed"}
+        />
       ) : null}
       {turn.status === "interrupted" ? (
         <Marker role="alert" className="flex-wrap">
@@ -1822,107 +1822,6 @@ function TurnProgressView({
       ) : null}
     </div>
   )
-}
-
-function TaskProgressGroup({
-  labels,
-  steps,
-  turn,
-}: {
-  labels: DemoConversationLabels
-  steps: CompleteMarketConversationTurnProgressStep[]
-  turn: ConversationTurnProgressState
-}) {
-  const [open, setOpen] = React.useState(turn.status === "streaming")
-  const hasFailed =
-    turn.status === "failed" || steps.some((step) => step.status === "FAILED")
-  const isRunning =
-    turn.status === "streaming" ||
-    turn.status === "interrupted" ||
-    steps.some((step) => step.status === "IN_PROGRESS")
-  const statusLabel = hasFailed
-    ? labels.taskFailed
-    : turn.status === "completed" ||
-        steps.every((step) => step.status === "COMPLETED")
-      ? labels.taskCompleted
-      : labels.taskInProgress
-
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="rounded-lg border bg-card/50"
-    >
-      <CollapsibleTrigger
-        aria-label={`${labels.taskProgress}: ${statusLabel}`}
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-auto w-full justify-start gap-2 rounded-lg px-3 py-2 text-left"
-          >
-            {hasFailed ? (
-              <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
-            ) : isRunning ? (
-              <Spinner className="size-4 shrink-0 motion-reduce:animate-none" />
-            ) : (
-              <CheckIcon className="size-4 shrink-0 text-muted-foreground" />
-            )}
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {labels.taskProgress}
-            </span>
-            <span className="text-xs text-muted-foreground">{statusLabel}</span>
-            <ChevronDownIcon
-              className={cn(
-                "size-4 shrink-0 transition-transform motion-reduce:transition-none",
-                open && "rotate-180"
-              )}
-            />
-          </Button>
-        }
-      />
-      <CollapsibleContent>
-        <ol className="ml-5 flex flex-col gap-2 border-l py-1 pr-3 pb-3 pl-4">
-          {steps.map((step) => (
-            <li
-              key={step.stepId}
-              role="status"
-              className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground"
-              aria-label={`${step.publicMessage?.trim() || labels.toolStep}: ${getTurnStepStatusLabel(step.status, labels)}`}
-            >
-              {step.status === "IN_PROGRESS" ? (
-                <Spinner className="mt-0.5 size-4 shrink-0 motion-reduce:animate-none" />
-              ) : step.status === "FAILED" ? (
-                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-              ) : (
-                <CheckIcon className="mt-0.5 size-4 shrink-0" />
-              )}
-              <span className="min-w-0 flex-1 wrap-break-word">
-                {step.publicMessage?.trim() || labels.toolStep}
-              </span>
-              <span className="shrink-0 text-xs">
-                {getTurnStepStatusLabel(step.status, labels)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </CollapsibleContent>
-    </Collapsible>
-  )
-}
-
-function getTurnStepStatusLabel(
-  status: "IN_PROGRESS" | "COMPLETED" | "FAILED",
-  labels: DemoConversationLabels
-) {
-  switch (status) {
-    case "IN_PROGRESS":
-      return labels.stepInProgress
-    case "COMPLETED":
-      return labels.stepCompleted
-    case "FAILED":
-      return labels.stepFailed
-  }
 }
 
 function PendingAssistantMessage({
