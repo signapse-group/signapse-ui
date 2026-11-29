@@ -773,6 +773,7 @@ function createState() {
         lastModifiedDate: NOW,
       },
     ],
+    createdRoles: [],
     scenarios: {},
     responses: new Set(),
     pendingRequests: new Map(),
@@ -785,6 +786,7 @@ function createState() {
       schedule: 52,
       feedback: 13,
       newsOutlet: 8,
+      role: 903,
       conversation: 1,
       message: 1,
     },
@@ -2714,6 +2716,52 @@ function responseForRoute(
   const smtpResult = smtpConfigurationRouteResult(state, method, pathname, body)
   if (smtpResult) return smtpResult
 
+  if (method === "POST" && pathname === "/roles") {
+    const scenario = getScenario(state, method, pathname)
+    if (
+      scenario === "permission-denied" ||
+      !hasFixturePermission(state, "role:create")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Role create permission denied", "FORBIDDEN"),
+      }
+    }
+
+    if (scenario === "duplicate-name") {
+      return {
+        __status: 409,
+        payload: errorPayload(
+          "A role with this display name already exists.",
+          "ROLE_NAME_ALREADY_EXISTS"
+        ),
+      }
+    }
+
+    const name = typeof body?.name === "string" ? body.name.trim() : ""
+    if (!name || name.length > 255) {
+      return {
+        __status: 400,
+        payload: errorPayload("Role display name is invalid", "INVALID_ROLE_NAME"),
+      }
+    }
+
+    const id = state.nextIds.role++
+    const role = {
+      id,
+      key: `ROLE_FIXTURE_${id}`,
+      name,
+      description: body?.description ?? null,
+      permissions: [],
+    }
+    state.createdRoles.push(role)
+
+    return {
+      __status: 201,
+      payload: role,
+    }
+  }
+
   const roleDetailMatch = pathname.match(/^\/roles\/([^/]+)$/)
   if (method === "GET" && (pathname === "/roles" || roleDetailMatch !== null)) {
     const scenario = getScenario(state, method, pathname)
@@ -2736,7 +2784,9 @@ function responseForRoute(
       }
     }
     if (pathname === "/roles") {
-      return scenario === "empty" ? [] : roleReadFixtures(locale)
+      return scenario === "empty"
+        ? []
+        : [...roleReadFixtures(locale), ...state.createdRoles]
     }
 
     let roleKey = roleDetailMatch?.[1] ?? ""
@@ -2748,7 +2798,9 @@ function responseForRoute(
         payload: errorPayload("Role not found", "NOT_FOUND"),
       }
     }
-    const role = roleReadFixtures(locale).find((item) => item.key === roleKey)
+    const role = [...roleReadFixtures(locale), ...state.createdRoles].find(
+      (item) => item.key === roleKey
+    )
     return (
       role ?? {
         __status: 404,

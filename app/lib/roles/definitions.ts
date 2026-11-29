@@ -1,6 +1,5 @@
-import { z } from "zod"
-
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import * as z from "zod"
 
 export interface PermissionResponse {
   id: number
@@ -28,6 +27,13 @@ export const updateRolePermissionsRequestSchema = z.object({
 export type UpdateRolePermissionsRequest = z.infer<
   typeof updateRolePermissionsRequestSchema
 >
+
+export const createRoleRequestSchema = z.object({
+  name: z.string().max(255).trim().min(1),
+  description: z.string().nullable().optional(),
+})
+
+export type CreateRoleRequest = z.infer<typeof createRoleRequestSchema>
 
 export interface PermissionGroup {
   key: string

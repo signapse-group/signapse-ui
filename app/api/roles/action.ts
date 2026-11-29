@@ -7,9 +7,11 @@ import { ActionResult } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
-  PermissionResponse,
-  RoleResponse,
-  UpdateRolePermissionsRequest,
+  createRoleRequestSchema,
+  type PermissionResponse,
+  type RoleResponse,
+  type CreateRoleRequest,
+  type UpdateRolePermissionsRequest,
   updateRolePermissionsRequestSchema,
 } from "@/app/lib/roles/definitions"
 
@@ -21,6 +23,60 @@ export async function getRoleByKey(roleKey: string): Promise<RoleResponse> {
   return fetchAuthenticated<RoleResponse>(
     `/roles/${encodeURIComponent(roleKey)}`
   )
+}
+
+export async function createRole(
+  request: CreateRoleRequest
+): Promise<ActionResult<RoleResponse> & { field?: "name" }> {
+  const dictionary = await getDictionary(await getRequestLocale())
+  const parsed = createRoleRequestSchema.safeParse(request)
+
+  if (!parsed.success) {
+    const nameIssue = parsed.error.issues.find(
+      (issue) => issue.path[0] === "name"
+    )
+
+    return {
+      success: false,
+      error:
+        nameIssue?.code === "too_big"
+          ? dictionary.roles.displayNameTooLong
+          : nameIssue
+            ? dictionary.roles.displayNameRequired
+            : dictionary.roles.createError,
+    }
+  }
+
+  try {
+    const data = await fetchAuthenticated<RoleResponse>("/roles", {
+      method: "POST",
+      body: JSON.stringify(parsed.data),
+    })
+
+    revalidatePath("/roles")
+
+    return { success: true, data }
+  } catch (error: unknown) {
+    const isNameError =
+      error instanceof Error &&
+      "status" in error &&
+      typeof error.status === "number" &&
+      (error.status === 400 ||
+        (error.status === 409 &&
+          "code" in error &&
+          error.code === "ROLE_NAME_ALREADY_EXISTS"))
+
+    return {
+      success: false,
+      error:
+        error instanceof Error &&
+        "status" in error &&
+        typeof error.status === "number"
+          ? error.message
+          : dictionary.roles.createError,
+      ...(isNameError ? { field: "name" as const } : {}),
+    }
+  }
 }
 
 export async function getPermissions(): Promise<PermissionResponse[]> {
