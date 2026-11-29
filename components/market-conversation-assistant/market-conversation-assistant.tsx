@@ -885,7 +885,7 @@ export function MarketConversationAssistant({
               : "max-w-full"
         )}
       >
-        <MessageScrollerProvider autoScroll={isBusy}>
+        <MessageScrollerProvider autoScroll>
           <div
             className={cn(
               "relative flex min-h-0 flex-col",
@@ -1145,31 +1145,15 @@ export function MarketConversationAssistant({
                         aria-label={labels.messagesLabel}
                         className="!no-scrollbar"
                       >
-                        {olderMessagesError ? (
-                          <div className="mb-6">
-                            <RetryState
-                              message={olderMessagesError}
-                              retryLabel={labels.conversationRetry}
-                              onRetry={() => void loadOlderMessages()}
-                            />
-                          </div>
-                        ) : null}
-                        {selectedConversation &&
-                        !olderMessagesError &&
-                        (hasMoreMessages || isOlderMessagesLoading) ? (
-                          <div className="mb-6 flex justify-center">
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              disabled={isOlderMessagesLoading}
-                              onClick={() => void loadOlderMessages()}
-                            >
-                              {isOlderMessagesLoading ? <Spinner /> : null}
-                              {isOlderMessagesLoading
-                                ? labels.loadingOlderMessages
-                                : labels.loadOlderMessages}
-                            </Button>
-                          </div>
+                        {olderMessagesError ||
+                        (selectedConversation && hasMoreMessages) ? (
+                          <HistoryPagination
+                            error={olderMessagesError}
+                            loading={isOlderMessagesLoading}
+                            labels={labels}
+                            onLoad={loadOlderMessages}
+                            viewportRef={transcriptViewportRef}
+                          />
                         ) : null}
                         <MessageScrollerContent
                           aria-busy={
@@ -1370,6 +1354,51 @@ function RetryState({
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         {retryLabel}
       </Button>
+    </div>
+  )
+}
+
+function HistoryPagination({
+  error,
+  loading,
+  labels,
+  onLoad,
+  viewportRef,
+}: {
+  error: string | null
+  loading: boolean
+  labels: DemoConversationLabels
+  onLoad: () => Promise<void>
+  viewportRef: React.RefObject<HTMLDivElement | null>
+}) {
+  const { scrollToStart } = useMessageScroller()
+
+  function loadPage() {
+    // Focusing the pager at the top can leave live-edge following enabled.
+    // Enter the scroller's reading mode without moving a reader farther down.
+    if (viewportRef.current?.scrollTop === 0) scrollToStart()
+    void onLoad()
+  }
+
+  return (
+    <div className="mb-6 flex justify-center">
+      {error ? (
+        <RetryState
+          message={error}
+          retryLabel={labels.conversationRetry}
+          onRetry={loadPage}
+        />
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={loading}
+          onClick={loadPage}
+        >
+          {loading ? <Spinner /> : null}
+          {loading ? labels.loadingOlderMessages : labels.loadOlderMessages}
+        </Button>
+      )}
     </div>
   )
 }
