@@ -18,13 +18,13 @@ Start only when the rendered Symphony [workflow](../../../WORKFLOW.md) selects t
 
 ## Select a UI pattern
 
-Find a component or screen in this repo that supports the same interaction and fits the accepted design. For a new composition, choose a specific [shadcn example](https://ui.shadcn.com/docs/components) for Base UI and verify it against the FE wrappers. Consult the [Base UI API](https://base-ui.com/react/overview/quick-start) when primitive behavior needs clarification. If the example covers only part of the interaction, identify the remaining work.
+Start with the pattern selected in the accepted contract. Identify the local wrappers to reuse and any compatible registry primitives to add under the [UI design gate](../../../docs/design/DESIGN.md#ui-design-gate). When the choice is delegated, find a component or screen in this repo that supports the same interaction and fits the accepted design. For a new composition, choose a specific [shadcn example](https://ui.shadcn.com/docs/components) for Base UI and verify it against the FE wrappers. Consult the [Base UI API](https://base-ui.com/react/overview/quick-start) when primitive behavior needs clarification. If the example covers only part of the interaction, identify the remaining work.
 
 ## Record only useful handoff information
 
 Clarify Subtask wording/references only from already accepted requirements. Preserve format, meaning, scope, AC, concurrent content and source decisions; do not edit the parent or copy its contract. Reread before mutation and save/read back required additions.
 
-Before moving to Progress, record each selected UI pattern in the Survey comment on the Subtask. Under `Hướng làm`, cite the local file and symbol or the exact example URL, name the FE wrapper, and state which structure or interaction to reuse and which part FE must supply. For other tasks, comment when technical information must carry into Implement. Separate observations from recommendations, include relevant file/symbol/revision or evidence links, preserve the survey independently of later feedback/delivery records, and omit inapplicable lines:
+Before moving to Progress, record each selected UI pattern in the Survey comment on the Subtask. Under `Hướng làm`, cite the local file and symbol or the exact example URL, name the wrappers to reuse or add, and state which structure and interaction to preserve and which part FE must supply. For other tasks, comment when technical information must carry into Implement. Separate observations from recommendations, include relevant file/symbol/revision or evidence links, preserve the survey independently of later feedback/delivery records, and omit inapplicable lines:
 
 ```text
 Hướng làm: <tái sử dụng gì, đổi ở đâu và vì sao — file và symbol hoặc link đến ví dụ cụ thể>.
