@@ -471,6 +471,51 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(createMarketConversation).not.toHaveBeenCalled()
   })
 
+  it("does not offer retry for a generic failure before its expiry", async () => {
+    const failedAssistant = {
+      id: 502,
+      role: "ASSISTANT" as const,
+      status: "FAILED" as const,
+      content: null,
+      failureReason: "message.market-query-failed",
+    }
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage, failedAssistant],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue({
+      submissionId: 108,
+      status: "FAILED",
+      expiresAt: "2099-01-01T00:00:00Z",
+      userMessage: acceptedTurn.userMessage,
+      assistantMessage: failedAssistant,
+      progress: [],
+      eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+    })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await openHistoryConversation(user, conversation.title)
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.messageFailed)
+    ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: viDictionary.demoConversation.retryTurn,
+      })
+    ).not.toBeInTheDocument()
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+  })
+
   it("keeps old workspace responses out after a pending history load", async () => {
     let resolveOldMessages!: (page: {
       content: Array<typeof acceptedTurn.userMessage>
