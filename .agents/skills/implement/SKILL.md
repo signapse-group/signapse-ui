@@ -21,7 +21,7 @@ Trace affected callers, tests, fixtures, configuration and exports. State the sm
 
 For API integration, apply [API consumer standards](../../../docs/api-consumer.md), inspecting current affected producer operations and consumer callers/types. Fixtures do not prove publication or live integration.
 
-For UI changes, apply the scoped instructions and [UI design gate](../../../docs/design/DESIGN.md#ui-design-gate). When Survey selects a pattern, open the source cited in `Hướng làm` before editing and use the selected FE wrapper and composition for the behavior it covers. If a task already in Progress needs a pattern and its handoff is missing or stale, [select a UI pattern](../survey-frontend/SKILL.md#select-a-ui-pattern) in Progress. Tasks that need no pattern choice can proceed from the accepted contract. Record any substitute and its reason in the PR. Refer changes to the accepted user experience to the coordinator. Continue independent work while resolving input gaps.
+For UI changes, apply the scoped instructions and [UI design gate](../../../docs/design/DESIGN.md#ui-design-gate). Before editing, open the selected sample and compare its composition with the Survey handoff. Resolve discrepancies against the accepted contract. Integrate its primitives through FE wrappers under the design gate. If a task already in Progress needs a pattern and its handoff is missing or stale, [select a UI pattern](../survey-frontend/SKILL.md#select-a-ui-pattern) in Progress. Tasks that need no pattern choice can proceed from the accepted contract. In the PR, point to the resulting composition and identify product adaptations and any agreed substitution. Continue independent work while resolving input gaps.
 
 ## Implement and Verify
 
