@@ -45,6 +45,7 @@ import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
   Command,
+  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
@@ -178,6 +179,7 @@ export function MarketConversationAssistant({
   const { isMobile, open: isSidebarOpen } = useSidebar()
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
   const [messages, setMessages] = React.useState<MarketChatMessageResponse[]>(
@@ -419,7 +421,7 @@ export function MarketConversationAssistant({
       nextBeforeMessageId == null ||
       olderMessagesLoadingRef.current
     ) {
-      return false
+      return
     }
 
     const requestId = messagesRequestIdRef.current
@@ -436,20 +438,21 @@ export function MarketConversationAssistant({
       )
 
       if (requestId !== messagesRequestIdRef.current) {
-        return false
+        return
       }
 
+      // Let MessageScroller capture the current reading position even when the
+      // first page has received keyboard focus but no scroll event yet.
+      transcriptViewportRef.current?.dispatchEvent(new Event("scroll"))
       setMessages((current) =>
         reconcileMarketConversationMessages(page.content, current)
       )
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
-      return true
     } catch (error) {
       if (requestId === messagesRequestIdRef.current) {
         setOlderMessagesError(getErrorMessage(error, labels.olderMessagesError))
       }
-      return false
     } finally {
       if (requestId === messagesRequestIdRef.current) {
         olderMessagesLoadingRef.current = false
@@ -882,7 +885,7 @@ export function MarketConversationAssistant({
               : "max-w-full"
         )}
       >
-        <MessageScrollerProvider autoScroll>
+        <MessageScrollerProvider autoScroll={isBusy}>
           <div
             className={cn(
               "relative flex min-h-0 flex-col",
@@ -1022,14 +1025,14 @@ export function MarketConversationAssistant({
                                     {labels.historyLoading}
                                   </div>
                                 ) : null}
-                                {!isHistoryLoading &&
-                                !historyError &&
-                                historyConversations.length === 0 ? (
-                                  <div className="px-2 py-3 text-sm text-muted-foreground">
-                                    {labels.historyEmpty}
-                                  </div>
-                                ) : null}
                               </CommandGroup>
+                              {!isHistoryLoading &&
+                              !historyError &&
+                              historyConversations.length === 0 ? (
+                                <CommandEmpty>
+                                  {labels.historyEmpty}
+                                </CommandEmpty>
+                              ) : null}
                             </CommandList>
                           </Command>
                         </PopoverContentInOverlay>
@@ -1138,39 +1141,42 @@ export function MarketConversationAssistant({
                   ) : (
                     <MessageScroller>
                       <MessageScrollerViewport
+                        ref={transcriptViewportRef}
                         aria-label={labels.messagesLabel}
                         className="!no-scrollbar"
                       >
+                        {olderMessagesError ? (
+                          <div className="mb-6">
+                            <RetryState
+                              message={olderMessagesError}
+                              retryLabel={labels.conversationRetry}
+                              onRetry={() => void loadOlderMessages()}
+                            />
+                          </div>
+                        ) : null}
+                        {selectedConversation &&
+                        !olderMessagesError &&
+                        (hasMoreMessages || isOlderMessagesLoading) ? (
+                          <div className="mb-6 flex justify-center">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              disabled={isOlderMessagesLoading}
+                              onClick={() => void loadOlderMessages()}
+                            >
+                              {isOlderMessagesLoading ? <Spinner /> : null}
+                              {isOlderMessagesLoading
+                                ? labels.loadingOlderMessages
+                                : labels.loadOlderMessages}
+                            </Button>
+                          </div>
+                        ) : null}
                         <MessageScrollerContent
                           aria-busy={
                             isMessagesLoading || isOlderMessagesLoading
                           }
                           className="gap-0 p-3 sm:pr-10"
                         >
-                          {olderMessagesError ? (
-                            <div className="mb-6">
-                              <RetryState
-                                message={olderMessagesError}
-                                retryLabel={labels.conversationRetry}
-                                onRetry={() => void loadOlderMessages()}
-                              />
-                            </div>
-                          ) : null}
-                          {selectedConversation &&
-                          !olderMessagesError &&
-                          (hasMoreMessages || isOlderMessagesLoading) ? (
-                            <LoadOlderMessages
-                              anchorId={
-                                renderableMessages[0]
-                                  ? String(renderableMessages[0].id)
-                                  : undefined
-                              }
-                              isLoading={isOlderMessagesLoading}
-                              label={labels.loadOlderMessages}
-                              loadingLabel={labels.loadingOlderMessages}
-                              onLoad={loadOlderMessages}
-                            />
-                          ) : null}
                           {renderableMessages.map((message, index) => (
                             <DemoMessage
                               key={message.id}
@@ -1363,44 +1369,6 @@ function RetryState({
       <span className="text-sm">{message}</span>
       <Button type="button" variant="outline" size="sm" onClick={onRetry}>
         {retryLabel}
-      </Button>
-    </div>
-  )
-}
-
-function LoadOlderMessages({
-  anchorId,
-  isLoading,
-  label,
-  loadingLabel,
-  onLoad,
-}: {
-  anchorId?: string
-  isLoading: boolean
-  label: string
-  loadingLabel: string
-  onLoad: () => Promise<boolean>
-}) {
-  const { scrollToMessage } = useMessageScroller()
-
-  return (
-    <div className="mb-6 flex justify-center">
-      <Button
-        type="button"
-        variant="ghost"
-        disabled={isLoading}
-        onClick={async () => {
-          const loaded = await onLoad()
-
-          if (loaded && anchorId) {
-            requestAnimationFrame(() => {
-              void scrollToMessage(anchorId)
-            })
-          }
-        }}
-      >
-        {isLoading ? <Spinner /> : null}
-        {isLoading ? loadingLabel : label}
       </Button>
     </div>
   )
@@ -1758,7 +1726,7 @@ function TurnProgressView({
           <MarkerIcon>
             <Spinner className="motion-reduce:animate-none" />
           </MarkerIcon>
-          <MarkerContent className={styles.shimmer}>
+          <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
             {labels.thinking}
           </MarkerContent>
         </Marker>
@@ -1842,7 +1810,9 @@ function PendingAssistantMessage({
             <MarkerIcon>
               <Spinner className="motion-reduce:animate-none" />
             </MarkerIcon>
-            <MarkerContent className={styles.shimmer}>{label}</MarkerContent>
+            <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
+              {label}
+            </MarkerContent>
           </Marker>
         </MessageContent>
       </Message>
