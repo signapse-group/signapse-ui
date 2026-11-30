@@ -9,17 +9,26 @@
   z-index: 20;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
-  width: 48px;
+  width: var(--expanded-width, 48px);
+  --launcher-accent: #0f766e;
+  overflow: hidden;
   height: 48px;
-  gap: 8px;
-  border: 1px solid var(--ring);
+  gap: var(--expanded-gap, 0px);
+  border: 2px solid
+    color-mix(in srgb, var(--launcher-accent) var(--tint, 35%), transparent);
   border-radius: 16px;
   background: var(--popover);
   color: var(--popover-foreground);
   box-shadow: 0 4px 12px #00000040;
   padding: 0;
-  touch-action: pan-y pinch-zoom;
-  transition-property: background-color, border-color, box-shadow;
+  transition:
+    width var(--duration, 140ms) ease-out,
+    gap var(--duration, 140ms) ease-out,
+    border-color 140ms ease-out;
+}
+
+:global(.dark) .launcher {
+  --launcher-accent: #42dcb8;
 }
 
 .launcher[data-launcher-side="left"] {
@@ -46,31 +55,42 @@
 }
 
 .launcherLabel {
-  display: none;
+  overflow: hidden;
+  max-width: var(--label-width, 0px);
+  opacity: var(--alpha, 0);
+  transition:
+    max-width var(--duration, 140ms) ease-out,
+    opacity 90ms ease-out var(--delay, 0ms);
 }
-
-.launcher[data-launcher-side]:not([data-dragging]):focus-visible {
-  width: 168px;
-  padding: 0 16px 0 12px;
+.launcher[data-launcher-side]:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
-  & .launcherLabel {
-    display: block;
-  }
 }
-
 @media (hover: hover) {
-  .launcher[data-launcher-side]:not([data-dragging]):hover {
-    width: 168px;
-    padding: 0 16px 0 12px;
-    & .launcherLabel {
-      display: block;
-    }
+  .launcher[data-launcher-side]:hover {
+    --expanded-width: 168px;
+    --expanded-gap: 8px;
+    --label-width: 120px;
+    --alpha: 1;
+    --delay: 50ms;
+    --duration: 180ms;
+    --tint: 55%;
   }
 }
-
-.launcher[data-dragging] {
-  cursor: grabbing;
+.launcher[data-launcher-side]:focus-visible {
+  --expanded-width: 168px;
+  --expanded-gap: 8px;
+  --label-width: 120px;
+  --alpha: 1;
+  --delay: 50ms;
+  --duration: 180ms;
+  --tint: 55%;
+}
+@media (prefers-reduced-motion: reduce) {
+  .launcher,
+  .launcherLabel {
+    transition: none;
+  }
 }
 
 .fullModePositioner {

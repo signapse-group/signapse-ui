@@ -1090,7 +1090,6 @@ export function MarketConversationAssistant({
         label={dictionary.aiAssistant.launcher}
         open={open}
         side={launcherSide}
-        onSideChange={moveLauncher}
       />
       <PopoverContentInOverlay
         side="top"

@@ -138,7 +138,6 @@ async function openAndSubmit(message: string) {
 
 describe("MarketConversationAssistant submission contract", () => {
   beforeAll(() => {
-    Element.prototype.setPointerCapture = vi.fn()
     Object.defineProperty(window, "PointerEvent", {
       configurable: true,
       value: MouseEvent,
@@ -208,39 +207,8 @@ describe("MarketConversationAssistant submission contract", () => {
     await waitFor(() => expect(launcher).toHaveFocus())
   })
 
-  it("docks on release without opening chat and restores its side on remount", () => {
-    const view = renderAssistant()
-    const launcher = screen.getByRole("button", { name: "Ask Signapse" })
-    const capture = vi.fn()
-    launcher.setPointerCapture = capture
-    function dispatchPointer(type: string, x: number, buttons: number, y = 0) {
-      fireEvent(
-        launcher,
-        Object.assign(
-          new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons }),
-          { isPrimary: true, pointerId: 1 }
-        )
-      )
-    }
-
-    const startX = window.innerWidth - 40
-    dispatchPointer("pointerdown", startX, 1)
-    expect(capture).toHaveBeenCalledWith(1)
-    dispatchPointer("pointermove", startX, 1, 35)
-    dispatchPointer("pointercancel", startX, 0, 35)
-    expect(launcher).not.toHaveAttribute("data-dragging")
-    expect(launcher).toHaveAttribute("data-launcher-side", "right")
-
-    dispatchPointer("pointerdown", startX, 1)
-    dispatchPointer("pointermove", 40, 1)
-    expect(capture).toHaveBeenCalledWith(1)
-    expect(launcher).toHaveAttribute("data-dragging")
-    dispatchPointer("pointerup", 40, 0)
-    fireEvent.click(launcher, { detail: 1 })
-    expect(launcher).toHaveAttribute("data-launcher-side", "left")
-    expect(launcher).toHaveAttribute("aria-expanded", "false")
-
-    view.unmount()
+  it("restores the saved launcher side on mount", () => {
+    window.localStorage.setItem("signapse.assistant-launcher-side", "left")
     renderAssistant()
     expect(screen.getByRole("button", { name: "Ask Signapse" })).toHaveAttribute(
       "data-launcher-side",
