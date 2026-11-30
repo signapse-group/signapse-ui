@@ -255,6 +255,33 @@ describe("Telegram scheduled asset analysis actions", () => {
     ).rejects.toThrow()
   })
 
+  it.each(["ECONOMIC_CALENDAR_ALERT", "MARKET_NEWS_ALERT"] as const)(
+    "reads %s with a private chat that has no title",
+    async (featureKey) => {
+      const setting = {
+        id: 41,
+        workspaceId: 7,
+        featureKey,
+        enabled: true,
+        destination: {
+          id: 8,
+          botConnectionId: 12,
+          chatId: "123",
+          chatType: "PRIVATE",
+          displayLabel: "Personal chat",
+          chatTitle: null,
+          status: "ACTIVE",
+        },
+        outputLanguage: null,
+      }
+      vi.mocked(fetchAuthenticated).mockResolvedValueOnce([setting])
+
+      await expect(getTelegramFeatureSettings({ featureKey })).resolves.toEqual([
+        setting,
+      ])
+    }
+  )
+
   it("creates and updates schedules with normalized request bodies", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(scheduleResponse)
 
