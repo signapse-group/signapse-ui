@@ -1,5 +1,9 @@
 # SIGN-715 Signal Engine routing evidence
 
+## Readback boundary — 2026-11-30
+
+- Runtime candidate `6dac2f5a92339e973811c61f580dcb254b0ae3a3` validates the workspace ID and feature key at the server-action boundary before interpolating GET filters. This matters because the uncertain-outcome retry now calls that action from the client. The focused permission, page, transport, action and component suites passed **203 tests**, including malformed-filter rejection; typecheck, scoped ESLint and build passed. The preceding design comparison and fixture-contract results remain applicable.
+
 ## Review corrections — 2026-11-30
 
 - Runtime candidate: `74051d575ef936d226a3d0bc7d763c2293f97a11`; the subsequent evidence commit is part of the same PR. The [independent review](https://github.com/signapse-group/signapse-ui/pull/169#issuecomment-7278066654) returned the preceding candidate to Implement for three findings.
