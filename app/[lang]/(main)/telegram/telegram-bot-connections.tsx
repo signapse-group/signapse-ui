@@ -2,7 +2,7 @@
 
 import { type FormEvent, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { Bot, CalendarClock, RefreshCw, Send, Trash2, X } from "lucide-react"
+import { Bot, RefreshCw, Send, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -16,24 +16,15 @@ import {
   getCreateTelegramBotConnectionSchema,
   TelegramBotConnectionReadback,
 } from "@/app/lib/telegram/definitions"
-import { AppTimeMetadata } from "@/components/app-time-metadata"
 import {
   ActionConfirmDialog,
   AccessLimitedState,
-  formatTelegramDateTime,
   getBotLabel,
   sortOperationalTelegramRecords,
+  SectionHeader,
   SectionReadError,
   StatusBadge,
 } from "./telegram-configuration-shared"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Dialog,
   DialogClose,
@@ -65,7 +56,6 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemHeader,
   ItemTitle,
 } from "@/components/ui/item"
 import { Spinner } from "@/components/ui/spinner"
@@ -86,31 +76,22 @@ export function BotConnectionsCard({
   canDelete: boolean
   loadError: boolean
 }) {
-  const { dictionary, formatDateTime, formatMessage } = useLocalization()
+  const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
   const records = sortOperationalTelegramRecords(botConnections)
-  const formatTime = (value?: string) =>
-    formatTelegramDateTime(value, formatDateTime, t.common.noData)
 
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle
-          id="telegram-bot-connections-heading"
-          role="heading"
-          aria-level={3}
-          tabIndex={-1}
-        >
-          {t.bot.sectionTitle}
-        </CardTitle>
-        <CardDescription>{t.bot.sectionDescription}</CardDescription>
-        {canCreate ? (
-          <CardAction>
-            <ConnectBotDialog canRead={canRead} />
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent className="flex min-w-0 flex-col gap-3">
+    <section
+      className="flex min-w-0 flex-col gap-3"
+      aria-labelledby="telegram-bot-connections-heading"
+    >
+      <SectionHeader
+        id="telegram-bot-connections-heading"
+        title={t.bot.sectionTitle}
+        description={t.bot.sectionDescription}
+        action={canCreate ? <ConnectBotDialog canRead={canRead} /> : null}
+      />
+      <div className="flex min-w-0 flex-col gap-3">
         {!canRead ? (
           <AccessLimitedState
             title={t.bot.accessLimited}
@@ -126,14 +107,13 @@ export function BotConnectionsCard({
               </p>
             ) : null}
             {records.length > 0 ? (
-              <ItemGroup>
+              <ItemGroup className="gap-0 rounded-xl border border-border">
                 {records.map((connection, index) => (
                   <BotConnectionItem
                     key={connection.id ?? `unverified-${index}`}
                     connection={connection}
                     canUpdate={canUpdate}
                     canDelete={canDelete}
-                    formatTime={formatTime}
                     formatMessage={formatMessage}
                     dictionary={dictionary}
                   />
@@ -152,8 +132,8 @@ export function BotConnectionsCard({
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }
 
@@ -161,14 +141,12 @@ function BotConnectionItem({
   connection,
   canUpdate,
   canDelete,
-  formatTime,
   formatMessage,
   dictionary,
 }: {
   connection: TelegramBotConnectionReadback
   canUpdate: boolean
   canDelete: boolean
-  formatTime: (value?: string) => string
   formatMessage: ReturnType<typeof useLocalization>["formatMessage"]
   dictionary: Dictionary
 }) {
@@ -190,14 +168,11 @@ function BotConnectionItem({
 
   return (
     <>
-      <Item role="listitem" variant="outline" className="items-start">
+      <Item role="listitem" className="flex-nowrap rounded-none border-0 border-border not-first:border-t">
         <ItemContent className="min-w-0">
-          <ItemHeader className="flex-col items-start sm:flex-row sm:items-center">
-            <ItemTitle className="max-w-full min-w-0 truncate">
-              <span title={label}>{label}</span>
-            </ItemTitle>
-            <StatusBadge status={connection.status} />
-          </ItemHeader>
+          <ItemTitle className="max-w-full min-w-0 truncate">
+            <span title={label}>{label}</span>
+          </ItemTitle>
           {connection.id === undefined || connection.status === undefined ? (
             <p className="text-xs text-muted-foreground" role="note">
               {t.bot.connectionDetailsUnverified}
@@ -206,25 +181,8 @@ function BotConnectionItem({
           <ItemDescription className="line-clamp-none break-words">
             {connection.botUsername
               ? "@" + connection.botUsername.replace(/^@/, "")
-              : t.bot.noUsername}{" "}
-            · {connection.botFirstName ?? t.bot.noBotName}
+              : t.bot.noUsername}
           </ItemDescription>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <AppTimeMetadata icon={CalendarClock}>
-              {connection.lastWebhookRegisteredAt
-                ? formatMessage(t.bot.webhookRegistered, {
-                    time: formatTime(connection.lastWebhookRegisteredAt),
-                  })
-                : t.bot.webhookNotRegistered}
-            </AppTimeMetadata>
-            <AppTimeMetadata icon={RefreshCw}>
-              {formatMessage(t.bot.lastValidated, {
-                time: formatTime(
-                  connection.lastValidatedAt ?? connection.verifiedAt
-                ),
-              })}
-            </AppTimeMetadata>
-          </div>
           {connection.status === "INVALID" ? (
             <div className="flex flex-col gap-1">
               <p className="text-sm text-destructive">
@@ -236,9 +194,10 @@ function BotConnectionItem({
             </div>
           ) : null}
         </ItemContent>
+        <StatusBadge status={connection.status} />
         {reconnectableId !== undefined ||
         (removableId !== undefined && removeTriggerId !== null) ? (
-          <ItemActions className="ms-auto self-start">
+          <ItemActions className="shrink-0">
             {reconnectableId !== undefined ? (
               <ReconnectBotDialog
                 connection={connection}

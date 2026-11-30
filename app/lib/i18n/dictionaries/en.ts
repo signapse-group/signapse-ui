@@ -2490,9 +2490,6 @@ export const en: Dictionary = {
     readDenied: "You do not have permission to access Telegram settings.",
     validationInvalid: "Telegram data is invalid.",
     botTokenRequired: "Enter the bot token.",
-    infrastructureTitle: "Telegram infrastructure",
-    infrastructureDescription:
-      "Connect Telegram bots and verify the destinations that receive workspace notifications.",
     scheduleNameRequired: "Enter the schedule name.",
     timezoneRequired: "Enter the timezone.",
     timezoneInvalid: "Choose a valid IANA timezone.",
@@ -2507,43 +2504,13 @@ export const en: Dictionary = {
     routeDefinitions: {
       ECONOMIC_CALENDAR_ALERT: {
         label: "Economic calendar alerts",
-        description:
-          "Send impact assessments before and after economic data is published.",
       },
       MARKET_NEWS_ALERT: {
         label: "Market news alerts",
-        description:
-          "Send market event summaries when news is relevant enough to the watchlist.",
       },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Scheduled market analysis",
-        description: "Route AI market analysis on fixed daily send schedules.",
       },
-    },
-    readiness: {
-      bot: "Telegram bot",
-      activeBots: "{count} active bots.",
-      noBotPermission: "You do not have permission to view bots.",
-      accessLimited: "Access limited",
-      ready: "Ready",
-      unavailable: "Unavailable",
-      needsConfig: "Needs setup",
-      destinations: "Destinations",
-      activeDestinations: "{count} active destinations.",
-      noDestinationPermission:
-        "You do not have permission to view destinations.",
-      needsLink: "Needs linking",
-      routing: "Routing",
-      noRoutingPermission: "You do not have permission to view routing.",
-      routingLoadError: "Saved routing settings could not be loaded.",
-      configuredRoutes: "{configured}/{total} routes enabled in {workspace}.",
-      noWorkspace: "No current workspace.",
-      routesEnabled: "Routes enabled",
-      needsReview: "Needs review",
-      scheduledAnalysis: "Scheduled analysis",
-      activeSchedules: "{count} active schedules.",
-      noSchedulePermission: "You do not have permission to view schedules.",
-      noSchedules: "No schedules",
     },
     common: {
       status: "Status",
@@ -2563,22 +2530,16 @@ export const en: Dictionary = {
       readError: "Could not load this section's data.",
       accessLimitedDescription:
         "The current account does not have permission to read this section.",
-      currentWorkspaceScope: "Current workspace",
     },
     bot: {
-      sectionTitle: "Telegram bot",
-      sectionDescription:
-        "User-managed bots. Tokens are entered only when created and are not shown again in the interface.",
+      sectionTitle: "Bot connections",
+      sectionDescription: "Bots are shared across your workspaces.",
       accessLimited: "No permission to view Telegram bots",
       noUsername: "No username yet",
-      noBotName: "No bot name yet",
       statusUnverified: "Status unverified",
       connectionDetailsUnverified:
         "Some connection details were not returned. Refresh to verify the saved record.",
       unverifiedLabel: "Unverified Telegram bot",
-      webhookRegistered: "Registered {time}",
-      webhookNotRegistered: "No registration time yet",
-      lastValidated: "Last validated {time}",
       readOnlyDescription:
         "You can view existing bots. Permissions are required to update or remove a connection.",
       webhookRegistrationFailed: "Webhook registration failed.",
@@ -2653,13 +2614,11 @@ export const en: Dictionary = {
     },
     destination: {
       sectionTitle: "Destinations",
-      sectionDescription:
-        "Chats, groups, or channels verified by sending /start through the selected bot.",
+      sectionDescription: "Verify where your bots can send messages.",
       accessLimited: "No permission to view destinations",
       loadError: "Could not load destination choices.",
       readOnlyDescription:
         "You can view these destinations, but destination management permission is required for changes.",
-      noChatMetadata: "No chat metadata yet",
       emptyTitle: "No destinations yet",
       emptyDescription:
         "Create a link command, then send it in Telegram to verify a chat, group, or channel.",
@@ -2715,6 +2674,7 @@ export const en: Dictionary = {
       botUnavailable:
         "The selected bot is no longer active. Choose an active bot and create a new command.",
       noActiveDestination: "No active destinations yet.",
+      noMatchingDestination: "No matching destinations.",
       placeholder: "Choose destination",
       fallbackLabel: "Destination #{id}",
       invalidData: "Destination data is invalid.",
@@ -2725,8 +2685,6 @@ export const en: Dictionary = {
     },
     routing: {
       sectionTitle: "Feature routing",
-      sectionDescription:
-        "Each Telegram flow chooses a separate destination in the workspace.",
       featureColumn: "Feature",
       workspaceColumn: "Workspace",
       destinationColumn: "Destination",
@@ -2788,8 +2746,7 @@ export const en: Dictionary = {
     schedule: {
       sectionTitle: "Scheduled analysis",
       panelTitle: "Analysis send schedule",
-      panelDescription:
-        "Send AI analysis at local times for one watchlist asset.",
+      panelDescription: "New schedules require a verified Telegram destination.",
       scheduleColumn: "Schedule",
       deliveryColumn: "Delivery",
       workspaceColumn: "Workspace",
@@ -2867,7 +2824,7 @@ export const en: Dictionary = {
       timezoneGroupEtc: "Etc",
       outputLanguageLabel: "Output language",
       outputLanguageDescription:
-        "Use the default language or choose a language supported by the backend.",
+        "Use the default language or choose another language for the analysis.",
       languageCatalogError:
         "The language list is unavailable. You can still use the default language.",
       languageUnavailable: "Current language override is unavailable",

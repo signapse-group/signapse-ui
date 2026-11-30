@@ -4449,7 +4449,14 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       )
       state.scenarios[`${method} ${pathname}`] = "success"
     }
-    return state.featureSettings
+    const filter = url.searchParams.get("$filter") ?? ""
+    const featureKey = filter.match(/\bfeatureKey eq '([^']+)'/)?.[1]
+    const workspaceId = filter.match(/\bworkspace\.id eq (\d+)/)?.[1]
+    return state.featureSettings.filter(
+      (setting) =>
+        (!featureKey || setting.featureKey === featureKey) &&
+        (!workspaceId || setting.workspaceId === Number(workspaceId))
+    )
   }
   if (method === "GET" && pathname === "/telegram/market-analysis-schedules")
     return state.schedules
