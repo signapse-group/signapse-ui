@@ -1,4 +1,5 @@
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import * as z from "zod"
 
 export interface PermissionResponse {
   id: number
@@ -15,9 +16,24 @@ export interface RoleResponse {
   permissions: PermissionResponse[]
 }
 
-export interface UpdateRolePermissionsRequest {
-  permissionKeys: string[]
-}
+export const updateRolePermissionsRequestSchema = z.object({
+  permissionKeys: z
+    .array(z.string())
+    .refine(
+      (permissionKeys) => new Set(permissionKeys).size === permissionKeys.length
+    ),
+})
+
+export type UpdateRolePermissionsRequest = z.infer<
+  typeof updateRolePermissionsRequestSchema
+>
+
+export const createRoleRequestSchema = z.object({
+  name: z.string().max(255).trim().min(1),
+  description: z.string().nullable().optional(),
+})
+
+export type CreateRoleRequest = z.infer<typeof createRoleRequestSchema>
 
 export interface PermissionGroup {
   key: string
@@ -28,23 +44,27 @@ export interface PermissionGroup {
 const LEGACY_PERMISSION_GROUP_KEY = "legacy"
 
 function getPermissionGroupKey(permissionKey: string): string {
-  const [prefix] = permissionKey.split(":")
-  return prefix?.trim() || LEGACY_PERMISSION_GROUP_KEY
+  const separatorIndex = permissionKey.indexOf(":")
+  if (separatorIndex <= 0) return LEGACY_PERMISSION_GROUP_KEY
+
+  return (
+    permissionKey.slice(0, separatorIndex).trim() || LEGACY_PERMISSION_GROUP_KEY
+  )
 }
 
 function formatPermissionGroupTitle(
   groupKey: string,
   dictionary: Dictionary
 ): string {
-  if (groupKey === LEGACY_PERMISSION_GROUP_KEY) {
-    return dictionary.roles.legacyGroup
-  }
+  const labels = dictionary.roles.permissionGroups as Record<string, string>
+  const label = Object.prototype.hasOwnProperty.call(labels, groupKey)
+    ? labels[groupKey]
+    : undefined
 
-  return groupKey
-    .split(/[-_]/)
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(" ")
+  return (
+    label ??
+    dictionary.roles.unknownPermissionGroup.replace("{group}", groupKey)
+  )
 }
 
 export function groupPermissionsByResource(
@@ -73,25 +93,4 @@ export function groupPermissionsByResource(
         left.key.localeCompare(right.key)
       ),
     }))
-}
-
-export function mergePermissionsWithLegacy(
-  availablePermissions: PermissionResponse[],
-  selectedPermissions: PermissionResponse[]
-): PermissionResponse[] {
-  const availableByKey = new Map(
-    availablePermissions.map((permission) => [permission.key, permission])
-  )
-  const mergedPermissions = [...availablePermissions]
-
-  for (const permission of selectedPermissions) {
-    if (!availableByKey.has(permission.key)) {
-      mergedPermissions.push({
-        ...permission,
-        name: permission.name || permission.key,
-      })
-    }
-  }
-
-  return mergedPermissions
 }

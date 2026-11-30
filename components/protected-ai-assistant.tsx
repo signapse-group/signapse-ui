@@ -11,6 +11,8 @@ import { useHasAnyPermission } from "@/components/permission-provider"
 import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
 
+import styles from "./market-conversation-assistant/market-conversation-assistant.module.css"
+
 const MarketConversationAssistant = dynamic(
   () =>
     import("@/components/market-conversation-assistant/market-conversation-assistant").then(
@@ -61,36 +63,33 @@ function AssistantLoadingTrigger() {
   return (
     <Button
       type="button"
-      variant="outline"
-      size="lg"
-      className="fixed end-4 bottom-4 h-12 w-[10.5rem] justify-start rounded-2xl px-4 text-base has-data-[icon=inline-start]:pl-4 disabled:opacity-100"
+      variant="secondary"
+      size="icon-lg"
+      className={`${styles.launcher} disabled:opacity-100`}
       disabled
       aria-label={dictionary.aiAssistant.loading}
     >
-      <span
-        aria-hidden="true"
-        className="inline-flex size-7 shrink-0 items-center justify-center"
-        data-icon="inline-start"
-      >
+      <span aria-hidden="true" className={styles.launcherIcon} data-icon="">
         <Spinner className="size-5" />
       </span>
-      <span>{dictionary.aiAssistant.launcher}</span>
     </Button>
   )
 }
 
 function AssistantLoadError({ label }: { label: string }) {
   return (
-    <div className="fixed end-4 bottom-4" role="alert">
+    <div role="alert">
       <Button
         type="button"
         variant="destructive"
         size="icon-lg"
-        className="size-11 [&_svg:not([class*='size-'])]:size-5"
+        className={styles.launcher}
         disabled
         aria-label={label}
       >
-        <TriangleAlertIcon data-icon="inline-start" />
+        <span aria-hidden="true" className={styles.launcherIcon} data-icon="">
+          <TriangleAlertIcon className="size-5" />
+        </span>
       </Button>
     </div>
   )

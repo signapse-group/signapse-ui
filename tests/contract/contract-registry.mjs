@@ -1,5 +1,8 @@
 export const fixtureContracts = [
   { method: "GET", path: "/me", mapping: "getMe", status: 200 },
+  { method: "GET", path: "/roles", mapping: "getRoles", status: 200 },
+  { method: "POST", path: "/roles", mapping: "createRole", status: 201 },
+  { method: "GET", path: "/roles/{roleKey}", mapping: "getRoleByKey", status: 200 },
   { method: "PATCH", path: "/me", mapping: "updateProfile", status: 200 },
   { method: "PATCH", path: "/me/preferred-language", mapping: "updateMyPreferredLanguage", status: 200 },
   { method: "GET", path: "/contact-requests", mapping: "getContactRequests", status: 200 },
@@ -44,7 +47,8 @@ export const fixtureContracts = [
   { method: "PUT", path: "/me/workspaces/{id}", mapping: "updateWorkspace", status: 200 },
   { method: "PATCH", path: "/me/workspaces/{id}/set-current", mapping: "setCurrentWorkspace", status: 200 },
   { method: "POST", path: "/market-conversations", mapping: "createMarketConversation", status: 200 },
-  { method: "POST", path: "/market-conversations/{id}/messages", mapping: "submitMarketConversationMessage", status: 200 },
+  { method: "POST", path: "/market-conversations/{id}/messages/async", mapping: "submitMarketConversationMessage", status: 202 },
+  { method: "GET", path: "/market-conversations/{conversationId}/turns/{submissionId}/events", mapping: "streamMarketConversationTurn", status: 200 },
   { method: "GET", path: "/dashboard/summary", mapping: "getDashboardSummary", status: 200 },
   { method: "GET", path: "/graph-view", mapping: "getGraphView", status: 200 },
   { method: "GET", path: "/watchlists/assets", mapping: "getWorkspaceWatchlistAssets", status: 200 },

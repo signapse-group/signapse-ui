@@ -77,7 +77,7 @@ export interface TelegramDestinationResponse {
   chatId?: string
   chatType: TelegramChatType
   displayLabel?: string
-  chatTitle?: string
+  chatTitle?: string | null
   username?: string
   status: TelegramDestinationStatus
   createdDate?: string
@@ -113,7 +113,7 @@ const TelegramFeatureSettingDestinationResponseSchema = z.object({
   chatId: z.string(),
   chatType: z.enum(["PRIVATE", "GROUP", "SUPERGROUP", "CHANNEL", "UNKNOWN"]),
   displayLabel: z.string(),
-  chatTitle: z.string().optional(),
+  chatTitle: z.string().nullish(),
   username: z.string().optional(),
   status: z.enum(["ACTIVE", "DISABLED", "REMOVED"]),
   createdDate: z.string().optional(),
