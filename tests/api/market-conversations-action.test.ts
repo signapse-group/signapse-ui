@@ -10,6 +10,7 @@ const { testDictionary } = vi.hoisted(() => ({
       idempotencyKeyInvalid: "Conversation submission identity is invalid",
       createError: "Conversation creation failed",
       submitError: "Message submission failed",
+      stopError: "Could not stop the conversation turn.",
     },
   },
 }))
@@ -30,6 +31,7 @@ import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   createMarketConversation,
   getCurrentMarketConversationTurn,
+  stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
 import {
@@ -71,6 +73,22 @@ const currentTurnResponse = {
   expiresAt: "2026-09-24T00:03:00Z",
   userMessage: response.userMessage,
   assistantMessage: response.assistantMessage,
+  progress: [],
+  eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+}
+
+const stoppedTurnResponse = {
+  submissionId: 108,
+  status: "FAILED" as const,
+  expiresAt: "2026-09-24T00:03:00Z",
+  userMessage: response.userMessage,
+  assistantMessage: {
+    id: 3,
+    role: "ASSISTANT" as const,
+    status: "FAILED" as const,
+    content: null,
+    failureReason: "message.market-conversation-turn-stopped",
+  },
   progress: [],
   eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
 }
@@ -294,5 +312,50 @@ describe("market conversation async submit action", () => {
     })
 
     expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+})
+
+describe("market conversation turn stop and current actions", () => {
+  beforeEach(() => {
+    vi.mocked(fetchAuthenticated).mockReset()
+  })
+
+  it("posts a bodyless stop command using only the conversation ID", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(stoppedTurnResponse)
+
+    await expect(stopMarketConversationTurn(42)).resolves.toEqual({
+      success: true,
+      data: stoppedTurnResponse,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/turns/stop",
+      { method: "POST" }
+    )
+  })
+
+  it("reads a current turn snapshot and returns null when none exists", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce(stoppedTurnResponse)
+
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toEqual(
+      stoppedTurnResponse
+    )
+    expect(fetchAuthenticated).toHaveBeenLastCalledWith(
+      "/market-conversations/42/turns/current"
+    )
+
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(new Error("Not found"), { status: 404 })
+    )
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toBeNull()
+  })
+
+  it("validates that terminal turn snapshots include their saved assistant result", () => {
+    expect(
+      marketConversationTurnCurrentResponseSchema.safeParse({
+        ...stoppedTurnResponse,
+        assistantMessage: undefined,
+      })
+    ).toMatchObject({ success: false })
   })
 })

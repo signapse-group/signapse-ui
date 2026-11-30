@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -23,6 +24,7 @@ const {
   getCurrentMarketConversationTurn,
   getMarketConversationMessages,
   getMarketConversations,
+  stopMarketConversationTurn,
   submitMarketConversationMessage,
   streamMarketConversationTurn,
 } = vi.hoisted(() => ({
@@ -30,15 +32,23 @@ const {
   getCurrentMarketConversationTurn: vi.fn(),
   getMarketConversationMessages: vi.fn(),
   getMarketConversations: vi.fn(),
+  stopMarketConversationTurn: vi.fn(),
   submitMarketConversationMessage: vi.fn(),
   streamMarketConversationTurn: vi.fn(),
 }))
+
+const { getWorkspaceWatchlistAssets } = vi.hoisted(() => ({
+  getWorkspaceWatchlistAssets: vi.fn(),
+}))
+
+vi.mock("@/app/api/watchlists/action", () => ({ getWorkspaceWatchlistAssets }))
 
 vi.mock("@/app/api/market-conversations/action", () => ({
   createMarketConversation,
   getCurrentMarketConversationTurn,
   getMarketConversationMessages,
   getMarketConversations,
+  stopMarketConversationTurn,
   submitMarketConversationMessage,
 }))
 
@@ -53,6 +63,7 @@ vi.mock("sonner", () => ({
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { PermissionProvider } from "@/components/permission-provider"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { MarketConversationAssistant } from "@/components/market-conversation-assistant/market-conversation-assistant"
 
@@ -88,31 +99,56 @@ const successfulTurn = {
   },
 }
 
+const stoppedTurn = {
+  submissionId: 108,
+  status: "FAILED" as const,
+  expiresAt: acceptedTurn.expiresAt,
+  userMessage: acceptedTurn.userMessage,
+  assistantMessage: {
+    id: 502,
+    role: "ASSISTANT" as const,
+    status: "FAILED" as const,
+    content: null,
+    failureReason: "message.market-conversation-turn-stopped",
+  },
+  progress: [],
+  eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+}
+
 function assistantForWorkspace(
   locale: "en" | "vi" = "vi",
-  workspaceId: number | null = 7
+  workspaceId: number | null = 7,
+  permissions: readonly string[] = []
 ) {
   return (
     <LocalizationProvider
       locale={locale}
       dictionary={locale === "vi" ? viDictionary : enDictionary}
     >
-      <SidebarProvider defaultOpen>
-        <MarketConversationAssistant
-          key={workspaceId ?? "no-workspace"}
-          displayName="Tam"
-          workspaceId={workspaceId}
-        />
-      </SidebarProvider>
+      <PermissionProvider permissions={permissions}>
+        <SidebarProvider defaultOpen>
+          <MarketConversationAssistant
+            key={workspaceId ?? "no-workspace"}
+            displayName="Tam"
+            workspaceId={workspaceId}
+          />
+        </SidebarProvider>
+      </PermissionProvider>
     </LocalizationProvider>
   )
 }
 
 function renderAssistant(
   locale: "en" | "vi" = "vi",
-  workspaceId: number | null = 7
+  workspaceOrPermissions: number | null | readonly string[] = 7
 ) {
-  return render(assistantForWorkspace(locale, workspaceId))
+  const workspaceId = Array.isArray(workspaceOrPermissions)
+    ? 7
+    : (workspaceOrPermissions as number | null)
+  const permissions = Array.isArray(workspaceOrPermissions)
+    ? workspaceOrPermissions
+    : []
+  return render(assistantForWorkspace(locale, workspaceId, permissions))
 }
 
 async function openHistoryConversation(
@@ -185,6 +221,8 @@ describe("MarketConversationAssistant submission contract", () => {
     getCurrentMarketConversationTurn.mockReset().mockResolvedValue(null)
     getMarketConversationMessages.mockReset()
     getMarketConversations.mockReset()
+    getWorkspaceWatchlistAssets.mockReset()
+    stopMarketConversationTurn.mockReset()
     submitMarketConversationMessage.mockReset()
     streamMarketConversationTurn.mockReset()
     createMarketConversation.mockResolvedValue({
@@ -193,23 +231,173 @@ describe("MarketConversationAssistant submission contract", () => {
     })
   })
 
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    window.localStorage.removeItem("signapse.assistant-launcher-side")
+    vi.unstubAllGlobals()
+  })
 
-  it("renders the approved launcher pill and AI notice", async () => {
+  it("opens from the icon launcher with the keyboard and restores launcher focus", async () => {
     renderAssistant()
     const user = userEvent.setup()
     const launcher = screen.getByRole("button", {
       name: "Ask Signapse",
     })
 
-    expect(launcher).toHaveTextContent("Ask Signapse")
-    await user.click(launcher)
+    expect(launcher).toHaveAttribute("data-launcher-side", "right")
+    expect(launcher).toHaveAccessibleName("Ask Signapse")
+    launcher.focus()
+    await user.keyboard("{Enter}")
     expect(
       screen.getByText(
         "AI can make mistakes. Please verify important information.",
         { exact: true }
       )
     ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.close })
+    )
+    await waitFor(() => expect(launcher).toHaveFocus())
+  })
+
+  it("restores the saved launcher side on mount", () => {
+    window.localStorage.setItem("signapse.assistant-launcher-side", "left")
+    renderAssistant()
+    expect(
+      screen.getByRole("button", { name: "Ask Signapse" })
+    ).toHaveAttribute("data-launcher-side", "left")
+  })
+
+  it("hides the watchlist suggestion after an empty result and hides the row while typing", async () => {
+    getWorkspaceWatchlistAssets.mockResolvedValue({ totalElements: 0 })
+    renderAssistant("en", ["watchlist:read"])
+    const user = userEvent.setup()
+    const { suggestions } = enDictionary.demoConversation
+
+    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+
+    expect(
+      await screen.findByRole("button", { name: suggestions.market })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: suggestions.calendar })
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: suggestions.watchlist })
+      ).toBeNull()
+    )
+    expect(getWorkspaceWatchlistAssets).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 0, size: 1 })
+    )
+
+    await user.type(
+      screen.getByRole("textbox", {
+        name: enDictionary.demoConversation.persistedComposerLabel,
+      }),
+      "Gold"
+    )
+    expect(screen.queryByRole("group", { name: suggestions.label })).toBeNull()
+  })
+
+  it("submits a localized suggestion once and restores its exact text for retry", async () => {
+    const { suggestions, persistedComposerLabel, send } =
+      viDictionary.demoConversation
+    const error = "Không thể gửi câu hỏi."
+    submitMarketConversationMessage.mockResolvedValue({ success: false, error })
+    renderAssistant()
+    const user = userEvent.setup()
+
+    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+    const suggestion = screen.getByRole("button", {
+      name: suggestions.watchlist,
+    })
+    suggestion.focus()
+    await user.keyboard("{Enter}{Enter}")
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(error)
+    expect(createMarketConversation).toHaveBeenCalledTimes(1)
+    expect(submitMarketConversationMessage).toHaveBeenCalledExactlyOnceWith(
+      conversation.id,
+      { message: suggestions.watchlist },
+      expect.any(String)
+    )
+    const composer = screen.getByRole("textbox", {
+      name: persistedComposerLabel,
+    })
+    expect(composer).toHaveValue(suggestions.watchlist)
+    await waitFor(() => expect(composer).toHaveFocus())
+    expect(screen.queryByRole("group", { name: suggestions.label })).toBeNull()
+    expect(getWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: send }))
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]).toEqual(
+      submitMarketConversationMessage.mock.calls[0]
+    )
+  })
+
+  it("changes the launcher side from the chat menu using the keyboard", async () => {
+    renderAssistant("en")
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+    screen
+      .getByRole("button", { name: enDictionary.aiAssistant.options })
+      .focus()
+    await user.keyboard("{Enter}")
+    expect(
+      screen.getByRole("menuitem", { name: enDictionary.aiAssistant.moveLeft })
+    ).toHaveFocus()
+    await user.keyboard("{Enter}")
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.demoConversation.close })
+    )
+    expect(
+      screen.getByRole("button", { name: "Ask Signapse" })
+    ).toHaveAttribute("data-launcher-side", "left")
+  })
+
+  it("shows the native History empty state only after a successful empty response", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+    let resolveHistory!: (page: { content: never[]; last: boolean }) => void
+    getMarketConversations.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHistory = resolve
+      })
+    )
+    const user = userEvent.setup()
+    renderAssistant()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(screen.getByRole("button", { name: /Lịch sử hội thoại:/ }))
+    const labels = viDictionary.demoConversation
+    expect(await screen.findByText(labels.historyLoading)).toBeVisible()
+    expect(screen.queryByText(labels.historyEmpty)).toBeNull()
+    resolveHistory({ content: [], last: true })
+    expect(await screen.findByText(labels.historyEmpty)).toHaveAttribute(
+      "data-slot",
+      "command-empty"
+    )
+
+    getMarketConversations.mockRejectedValueOnce(
+      new Error("History unavailable")
+    )
+    await user.type(
+      screen.getByPlaceholderText(labels.historySearchPlaceholder),
+      "gold"
+    )
+    expect(await screen.findByText("History unavailable")).toBeVisible()
+    expect(screen.queryByText(labels.historyEmpty)).toBeNull()
   })
 
   it("restores ordered progress, updates duplicate step identities once, and preserves collapse", async () => {
@@ -254,7 +442,9 @@ describe("MarketConversationAssistant submission contract", () => {
     await openHistoryConversation(user, conversation.title)
 
     expect(
-      await screen.findByText("I will check the market context first.")
+      await screen.findByText("I will check the market context first.", {
+        selector: "span[aria-hidden=true]",
+      })
     ).toBeVisible()
     expect(await screen.findByText("Checking market events")).toBeVisible()
     expect(await screen.findByText("Đang xử lý")).toBeVisible()
@@ -274,6 +464,9 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(
       screen.queryByRole("status", { name: "Checking market events" })
     ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("status", { name: "Checking market events: Đang chạy" })
+    ).toHaveAttribute("aria-live", "off")
 
     streamOptions.onProgress(tool)
     expect(
@@ -281,7 +474,7 @@ describe("MarketConversationAssistant submission contract", () => {
     ).toHaveLength(1)
 
     const progress = screen.getByRole("button", {
-      name: "Tiến độ: Đang xử lý",
+      name: viDictionary.demoConversation.lookupMarketData,
     })
     await user.click(progress)
     expect(progress).toHaveAttribute("aria-expanded", "false")
@@ -372,6 +565,78 @@ describe("MarketConversationAssistant submission contract", () => {
     ).toBeDisabled()
   })
 
+  it("keeps a saved answer readable but locks the composer when turn verification fails", async () => {
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage, successfulTurn.assistantMessage],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    getCurrentMarketConversationTurn
+      .mockRejectedValueOnce(new Error("Current turn status unavailable"))
+      .mockResolvedValueOnce({
+        ...acceptedTurn,
+        status: "COMPLETED",
+        assistantMessage: successfulTurn.assistantMessage,
+        progress: [],
+      })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await openHistoryConversation(user, conversation.title)
+
+    expect(await screen.findByText("higher")).toBeVisible()
+    expect(
+      screen.getByText(viDictionary.demoConversation.checkingTurn)
+    ).toBeVisible()
+    const composer = screen.getByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    expect(composer).toBeDisabled()
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.streamRetry,
+      })
+    )
+    await waitFor(() => expect(composer).toBeEnabled())
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+  })
+
+  it("reports turn checking while the current-turn request is pending", async () => {
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    getCurrentMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await openHistoryConversation(user, conversation.title)
+
+    expect(
+      screen.getByText(viDictionary.demoConversation.checkingTurn)
+    ).toBeVisible()
+    expect(
+      screen.getByRole("textbox", {
+        name: viDictionary.demoConversation.persistedComposerLabel,
+      })
+    ).toBeDisabled()
+  })
+
   it("renders a saved answer from the restore response without opening SSE", async () => {
     getMarketConversations.mockResolvedValue({
       content: [conversation],
@@ -402,6 +667,103 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(await screen.findByText("higher")).toBeVisible()
     expect(streamMarketConversationTurn).not.toHaveBeenCalled()
     expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+  })
+
+  it("renders the saved result arriving as a restored stream connects", async () => {
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue({
+      ...acceptedTurn,
+      status: "RESERVED",
+      progress: [
+        {
+          stepId: "tool-1",
+          sequenceNumber: 2,
+          stepType: "TOOL",
+          status: "IN_PROGRESS",
+          publicMessage: "Checking market events",
+        },
+      ],
+    })
+    streamMarketConversationTurn.mockResolvedValue(successfulTurn)
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await openHistoryConversation(user, conversation.title)
+
+    expect(await screen.findByText("higher")).toBeVisible()
+    expect(streamMarketConversationTurn.mock.calls[0]?.[0]).toMatchObject({
+      conversationId: 42,
+      submissionId: 108,
+      afterSequence: 2,
+    })
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole("textbox", {
+        name: viDictionary.demoConversation.persistedComposerLabel,
+      })
+    ).toBeEnabled()
+  })
+
+  it("stops a restored turn and ignores a late stream result", async () => {
+    let resolveStream!: (result: typeof successfulTurn) => void
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue({
+      ...acceptedTurn,
+      status: "RESERVED",
+      progress: [],
+    })
+    streamMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStream = resolve
+      })
+    )
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await openHistoryConversation(user, conversation.title)
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(stopMarketConversationTurn).toHaveBeenCalledWith(conversation.id)
+    await act(async () => resolveStream(successfulTurn))
+    expect(screen.queryByText("higher")).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("textbox", {
+        name: viDictionary.demoConversation.persistedComposerLabel,
+      })
+    ).toBeEnabled()
   })
 
   it("retries a backend-confirmed interrupted turn once with its original question", async () => {
@@ -627,7 +989,7 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(getMarketConversationMessages).not.toHaveBeenCalled()
   })
 
-  it("renders an understanding message before ordered task steps and the saved Markdown answer", async () => {
+  it("discloses understanding before ordered tool steps and the saved Markdown answer", async () => {
     let resolveAcceptance!: (result: {
       success: true
       data: typeof acceptedTurn
@@ -656,69 +1018,126 @@ describe("MarketConversationAssistant submission contract", () => {
       "muted"
     )
     expect((await screen.findAllByText("Đang gửi"))[0]).toBeVisible()
+    const runningLabel = viDictionary.demoConversation.understandingRequest
+    const completedLabel = viDictionary.demoConversation.requestUnderstood
+    expect(screen.queryByText(runningLabel)).toBeNull()
     resolveAcceptance({ success: true, data: acceptedTurn })
     await waitFor(() => {
       expect(streamMarketConversationTurn).toHaveBeenCalledTimes(1)
     })
-    expect((await screen.findAllByText("Đã nhận câu hỏi"))[0]).toBeVisible()
+    expect(
+      await screen.findByText("Đã nhận", { selector: "[role=status]" })
+    ).toBeVisible()
+    expect(
+      screen.getByText(runningLabel).closest("[data-status=running]")
+    ).toBeTruthy()
+    expect(document.querySelector("[data-slot=spinner]")).toBeNull()
 
     const streamOptions = streamMarketConversationTurn.mock.calls[0]?.[0]
     expect(streamOptions.afterSequence).toBeUndefined()
-    streamOptions.onProgress({
+    const understandingStep = {
       stepId: "understanding",
       sequenceNumber: 1,
       stepType: "UNDERSTANDING",
+      status: "IN_PROGRESS",
+    }
+    await act(async () => streamOptions.onProgress(understandingStep))
+    expect(screen.getByText(runningLabel)).toBeVisible()
+    expect(screen.queryByRole("button", { name: runningLabel })).toBeNull()
+    const publicMessage = "I will check the market context first."
+    streamOptions.onProgress({
+      ...understandingStep,
+      sequenceNumber: 2,
+      publicMessage,
+    })
+
+    const runningUnderstanding = await screen.findByRole("button", {
+      name: runningLabel,
+    })
+    expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
+    ).toBeVisible()
+
+    streamOptions.onProgress({
+      ...understandingStep,
+      sequenceNumber: 3,
       status: "COMPLETED",
-      publicMessage: "I will check the market context first.",
+      publicMessage,
     })
     streamOptions.onProgress({
       stepId: "tool-1",
-      sequenceNumber: 2,
+      sequenceNumber: 4,
       stepType: "TOOL",
       status: "IN_PROGRESS",
       publicMessage: "Checking market events",
     })
 
-    expect(
-      await screen.findByText("I will check the market context first.")
-    ).toBeVisible()
+    expect(runningUnderstanding).toHaveAccessibleName(runningLabel)
+    expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
     expect(await screen.findByText("Checking market events")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Tiến độ: Đang xử lý" })
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.lookupMarketData,
+      })
     ).toHaveAttribute("aria-expanded", "true")
     expect(screen.queryByText("Gold moved", { exact: false })).toBeNull()
 
     streamOptions.onProgress({
       stepId: "tool-1",
-      sequenceNumber: 3,
+      sequenceNumber: 5,
       stepType: "TOOL",
       status: "COMPLETED",
       publicMessage: "Market events checked",
     })
-    await waitFor(() => {
-      expect(screen.getByText("Market events checked")).toBeVisible()
+    const trigger = await screen.findByRole("button", {
+      name: "Tiến độ: Hoàn tất",
     })
-    expect(screen.queryByText("Checking market events")).toBeNull()
-
-    await user.click(screen.getByRole("button", { name: "Tiến độ: Hoàn tất" }))
+    expect(trigger).toHaveAttribute("data-slot", "trace-collapsible-trigger")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(
-      screen.getByRole("button", { name: "Tiến độ: Hoàn tất" })
-    ).toHaveAttribute("aria-expanded", "false")
+      trigger.querySelector('[data-slot="trace-line"]')
+    ).not.toHaveAttribute("data-status", "running")
+    expect(trigger.querySelector(".animate-spin")).toBeNull()
+    expect(screen.queryByText("Checking market events")).toBeNull()
+    expect(screen.getByText("Market events checked")).toBeVisible()
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
     streamOptions.onProgress({
       stepId: "tool-2",
-      sequenceNumber: 4,
+      sequenceNumber: 6,
       stepType: "TOOL",
       status: "IN_PROGRESS",
       publicMessage: "Checking source details",
     })
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Tiến độ: Đang xử lý" })
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.lookupMarketData,
+        })
       ).toHaveAttribute("aria-expanded", "false")
     })
 
     resolveStream(successfulTurn)
     expect(await screen.findByText("higher")).toBeVisible()
+    const completedUnderstanding = screen.getByRole("button", {
+      name: completedLabel,
+    })
+    expect(completedUnderstanding).toHaveAttribute("aria-expanded", "false")
+    completedUnderstanding.focus()
+    await user.keyboard("{Enter}")
+    expect(completedUnderstanding).toHaveAttribute("aria-expanded", "true")
+    expect(screen.queryByRole("button", { name: /Telegram/i })).toBeNull()
+    expect(
+      completedUnderstanding.compareDocumentPosition(
+        screen.getByRole("button", { name: "Tiến độ: Chưa hoàn tất" })
+      ) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    const finalTask = screen.getByRole("button", {
+      name: "Tiến độ: Chưa hoàn tất",
+    })
+    expect(finalTask.querySelector(".animate-spin")).toBeNull()
+    expect(finalTask).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.getByRole("textbox", {
         name: viDictionary.demoConversation.persistedComposerLabel,
@@ -752,9 +1171,15 @@ describe("MarketConversationAssistant submission contract", () => {
     renderAssistant()
     await openAndSubmit("What moved gold today?")
 
-    const failedStep = await screen.findByText("Market events lookup failed", {
-      exact: true,
+    const failedTask = await screen.findByRole("button", {
+      name: "Tiến độ: Thất bại",
     })
+    expect(failedTask).toHaveAttribute("aria-expanded", "true")
+    const failedStep = await screen.findByRole("status", {
+      name: "Market events lookup failed: Thất bại",
+    })
+    expect(failedStep).toHaveAttribute("data-slot", "trace-line")
+    expect(failedStep).toHaveAttribute("data-status", "error")
     expect(failedStep).toBeVisible()
     expect(
       screen.getAllByText("Market events lookup failed", { exact: true })
@@ -874,7 +1299,9 @@ describe("MarketConversationAssistant submission contract", () => {
     ).toBeUndefined()
   })
 
-  it("retains sequence zero as the reconnect cursor after receiving that update", async () => {
+  it("keeps the manually collapsed understanding step through reconnect from sequence zero", async () => {
+    let interrupt!: (error: Error) => void
+    const publicMessage = "I will check the market context first."
     submitMarketConversationMessage.mockResolvedValue({
       success: true,
       data: acceptedTurn,
@@ -898,21 +1325,34 @@ describe("MarketConversationAssistant submission contract", () => {
     streamMarketConversationTurn
       .mockImplementationOnce((options) => {
         options.onProgress({
-          stepId: "tool-zero",
+          stepId: "understanding",
           sequenceNumber: 0,
-          stepType: "TOOL",
+          stepType: "UNDERSTANDING",
           status: "IN_PROGRESS",
-          publicMessage: "Checking market events",
+          publicMessage,
         })
-        return Promise.reject(new Error("Connection dropped"))
+        return new Promise((_resolve, reject) => {
+          interrupt = reject
+        })
       })
       .mockReturnValueOnce(new Promise(() => {}))
 
     renderAssistant()
     const { user } = await openAndSubmit("What moved gold today?")
+    const runningLabel = viDictionary.demoConversation.understandingRequest
+    const trigger = await screen.findByRole("button", { name: runningLabel })
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    await user.click(trigger)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    interrupt(new Error("Connection dropped"))
+
     const reconnect = await screen.findByRole("button", {
       name: "Kết nối lại",
     })
+    expect(trigger).toHaveAccessibleName(
+      viDictionary.demoConversation.understandingInterrupted
+    )
+    expect(trigger.querySelector(".animate-spin")).toBeNull()
     await user.click(reconnect)
 
     await waitFor(() => {
@@ -923,6 +1363,11 @@ describe("MarketConversationAssistant submission contract", () => {
       submissionId: 108,
       afterSequence: 0,
     })
+    expect(trigger).toHaveAccessibleName(runningLabel)
+    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(
+      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
+    ).not.toBeVisible()
   })
 
   it("uses the English progress labels for the same turn pattern", async () => {
@@ -948,9 +1393,428 @@ describe("MarketConversationAssistant submission contract", () => {
     await user.type(composer, "What moved gold today?")
     await user.click(screen.getByRole("button", { name: "Send" }))
 
-    expect((await screen.findAllByText("Question received"))[0]).toBeVisible()
+    expect((await screen.findAllByText("Received"))[0]).toBeVisible()
     expect(
-      await screen.findByRole("button", { name: "Progress: In progress" })
+      await screen.findByRole("button", { name: "Looking up market data" })
     ).toBeVisible()
+  })
+
+  it("keeps Stop enabled with an empty locked draft and restores Send focus after confirmation", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await waitFor(() => expect(composer).toBeDisabled())
+    expect(composer).toHaveValue("")
+
+    const stop = screen.getByRole("button", {
+      name: viDictionary.demoConversation.stop,
+    })
+    expect(stop).toHaveAttribute("type", "button")
+    expect(stop).toBeEnabled()
+    expect(stop.parentElement).toHaveAttribute("data-align", "block-end")
+    stop.focus()
+    await user.keyboard("{Enter}")
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
+    expect(getCurrentMarketConversationTurn).not.toHaveBeenCalled()
+    expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+    expect(
+      screen.queryByText(viDictionary.demoConversation.taskProgress)
+    ).toBeNull()
+    expect(composer).toBeEnabled()
+    expect(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    ).toBeDisabled()
+    expect(document.activeElement).toBe(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+  })
+
+  it("keeps the understanding and visible tool steps before the confirmed stop marker", async () => {
+    const progress = [
+      {
+        stepId: "understanding",
+        sequenceNumber: 1,
+        stepType: "UNDERSTANDING" as const,
+        status: "IN_PROGRESS" as const,
+        publicMessage: "I will check the market context first.",
+      },
+      {
+        stepId: "tool-1",
+        sequenceNumber: 2,
+        stepType: "TOOL" as const,
+        status: "IN_PROGRESS" as const,
+        publicMessage: "Checking market events",
+      },
+    ]
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockImplementation((options) => {
+      progress.forEach((step) => options.onProgress(step))
+      return new Promise(() => {})
+    })
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: {
+        ...stoppedTurn,
+        progress: [
+          ...progress,
+          { ...progress[0], sequenceNumber: 3, status: "FAILED" as const },
+        ],
+      },
+    })
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    const question = await screen.findByText("What moved gold today?", {
+      selector: "p",
+    })
+    const understanding = await screen.findByRole("button", {
+      name: viDictionary.demoConversation.understandingRequest,
+    })
+    expect(understanding).toHaveAttribute("aria-expanded", "true")
+    const tool = await screen.findByText("Checking market events")
+    const stop = screen.getByRole("button", {
+      name: viDictionary.demoConversation.stop,
+    })
+    await user.click(stop)
+    const marker = await screen.findByText(
+      viDictionary.demoConversation.turnStopped
+    )
+    expect(understanding).toHaveAccessibleName(
+      viDictionary.demoConversation.understandingStopped
+    )
+    expect(understanding).toHaveAttribute("aria-expanded", "false")
+    expect(understanding.querySelector(".animate-spin")).toBeNull()
+
+    for (const [before, after] of [
+      [question, understanding],
+      [understanding, tool],
+      [tool, marker],
+    ]) {
+      expect(
+        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    }
+    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull()
+  })
+
+  it("verifies an unacknowledged stop before adding the marker", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockRejectedValue(new Error("Network error"))
+    getCurrentMarketConversationTurn.mockResolvedValue(stoppedTurn)
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(getCurrentMarketConversationTurn).toHaveBeenCalledWith(42)
+    expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
+  })
+
+  it("does not add a stop marker when the outcome cannot be verified", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue(null)
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      viDictionary.demoConversation.stopUnverified
+    )
+    expect(
+      screen.queryByText(viDictionary.demoConversation.turnStopped)
+    ).toBeNull()
+    expect(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    ).toBeEnabled()
+  })
+
+  it("keeps Stop active when verification confirms the turn is still running", async () => {
+    const stillRunningTurn = {
+      ...stoppedTurn,
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue(stillRunningTurn)
+
+    renderAssistant()
+    const { user, composer } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.stopStillRunning)
+    ).toBeVisible()
+    expect(
+      screen.queryByText(viDictionary.demoConversation.turnStopped)
+    ).toBeNull()
+    expect(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    ).toBeEnabled()
+    expect(composer).toBeDisabled()
+  })
+
+  it("shows a saved Markdown answer when completion wins the stop race", async () => {
+    const completedSnapshot = {
+      ...stoppedTurn,
+      status: "COMPLETED" as const,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        content: "The saved **answer** is ready.",
+      },
+    }
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: completedSnapshot,
+    })
+
+    renderAssistant()
+    const { user, composer } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(await screen.findByText("answer")).toBeVisible()
+    expect(
+      screen.queryByText(viDictionary.demoConversation.turnStopped)
+    ).toBeNull()
+    expect(composer).toBeEnabled()
+  })
+
+  it("ignores a late stream answer after the stop result is confirmed", async () => {
+    let resolveLateStream!: (result: typeof successfulTurn) => void
+    const lateStream = new Promise<typeof successfulTurn>((resolve) => {
+      resolveLateStream = resolve
+    })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(lateStream)
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+
+    await act(async () => {
+      resolveLateStream(successfulTurn)
+      await lateStream
+    })
+
+    expect(
+      screen.getByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(screen.queryByText("higher")).toBeNull()
+    expect(composer).toBeEnabled()
+  })
+
+  it("stops the conversation's current turn when an older tab shows another run", async () => {
+    const currentTurn = {
+      ...stoppedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Question submitted from the other tab",
+      },
+      assistantMessage: {
+        ...stoppedTurn.assistantMessage,
+        id: 602,
+      },
+    }
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: currentTurn,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [
+        acceptedTurn.userMessage,
+        successfulTurn.assistantMessage,
+        currentTurn.userMessage,
+        currentTurn.assistantMessage,
+      ],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+    )
+
+    expect(
+      await screen.findByText("Question submitted from the other tab", {
+        selector: "p",
+      })
+    ).toBeVisible()
+    expect(await screen.findByText("higher")).toBeVisible()
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
+  })
+
+  it("shows persisted stop markers after reopening a conversation", async () => {
+    const stoppedAssistant = {
+      ...stoppedTurn.assistantMessage,
+    }
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [acceptedTurn.userMessage, stoppedAssistant],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(screen.getByRole("button", { name: /Lịch sử hội thoại:/ }))
+    await user.click(
+      await screen.findByRole("option", { name: conversation.title })
+    )
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+  })
+
+  it("stops after stream reconnection with the English control and marker labels", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn
+      .mockRejectedValueOnce(new Error("Connection dropped"))
+      .mockReturnValueOnce(new Promise(() => {}))
+    getCurrentMarketConversationTurn.mockResolvedValue({
+      ...acceptedTurn,
+      status: "RESERVED",
+      progress: [],
+    })
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant("en")
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+    const composer = screen.getByRole("textbox", { name: "Message" })
+    await user.type(composer, "What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Send" }))
+    const reconnect = await screen.findByRole("button", { name: "Reconnect" })
+    await user.click(reconnect)
+    await waitFor(() => {
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    })
+    expect(composer).toBeDisabled()
+
+    const stop = screen.getByRole("button", { name: "Stop" })
+    await user.pointer({
+      keys: "[TouchA>]",
+      target: stop,
+    })
+    await user.pointer({
+      keys: "[/TouchA]",
+      target: stop,
+    })
+
+    expect(await screen.findByText("You stopped this turn.")).toBeVisible()
+    expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
+    expect(composer).toBeEnabled()
   })
 })

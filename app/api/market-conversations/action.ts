@@ -175,6 +175,33 @@ export async function getCurrentMarketConversationTurn(
   )
 }
 
+export async function stopMarketConversationTurn(
+  conversationId: number
+): Promise<ActionResult<MarketConversationTurnCurrentResponse>> {
+  const dictionary = await getMarketConversationDictionary()
+
+  try {
+    const response = await fetchAuthenticated<unknown>(
+      `/market-conversations/${conversationId}/turns/stop`,
+      { method: "POST" }
+    )
+
+    return {
+      success: true,
+      data: parseOrThrow(
+        marketConversationTurnCurrentResponseSchema,
+        response,
+        dictionary.marketConversations.responseInvalid
+      ),
+    }
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getActionError(error, dictionary.marketConversations.stopError),
+    }
+  }
+}
+
 export async function submitMarketConversationMessage(
   conversationId: number,
   request: SubmitMarketConversationMessageRequest,

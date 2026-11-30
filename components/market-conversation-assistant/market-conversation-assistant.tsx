@@ -10,10 +10,11 @@ import {
   ChevronDownIcon,
   CopyIcon,
   ClockIcon,
+  EllipsisIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
-  SendIcon,
+  SquareIcon,
   TriangleAlertIcon,
   XIcon,
 } from "lucide-react"
@@ -24,8 +25,10 @@ import {
   getCurrentMarketConversationTurn,
   getMarketConversationMessages,
   getMarketConversations,
+  stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
+import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
@@ -43,20 +46,24 @@ import {
 import { buildFilterQuery } from "@/app/lib/utils"
 import { Logo } from "@/components/logo"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
+import { useHasPermission } from "@/components/permission-provider"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
-import {
   Command,
+  CommandEmpty,
   CommandGroup,
   CommandInput,
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import {
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { DropdownMenuContentInOverlay } from "@/components/ui/dropdown-menu-content-in-overlay"
 import {
   Empty,
   EmptyDescription,
@@ -110,6 +117,12 @@ import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import { cn } from "@/lib/utils"
 
+import {
+  AssistantLauncher,
+  getAssistantLauncherSide,
+  storeAssistantLauncherSide,
+  type AssistantLauncherSide,
+} from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
   buildConversationHistorySearchParams,
@@ -130,6 +143,15 @@ import {
   getMarketConversationSubmissionIdentity,
   type MarketConversationSubmissionIdentity,
 } from "./submission-identity"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
+import { TaskProgressGroup } from "./task-progress-group"
 import { streamMarketConversationTurn } from "./turn-stream"
 
 const USER_PREVIEW_LIMIT = 72
@@ -137,6 +159,29 @@ const ASSISTANT_PREVIEW_LIMIT = 160
 const HISTORY_SCROLL_THRESHOLD = 32
 const INTERRUPTED_TURN_FAILURE_REASON =
   "message.market-conversation-turn-interrupted"
+const STOPPED_TURN_FAILURE_REASON = "message.market-conversation-turn-stopped"
+
+function hasTurnExpired(expiresAt: string) {
+  return Date.now() >= new Date(expiresAt).getTime()
+}
+
+function getAssistantResponseForTurn(
+  messages: readonly MarketChatMessageResponse[],
+  userMessageId: number
+) {
+  const userIndex = messages.findIndex(
+    (message) => message.id === userMessageId && message.role === "USER"
+  )
+  if (userIndex < 0) return undefined
+
+  for (let index = userIndex + 1; index < messages.length; index += 1) {
+    const message = messages[index]
+    if (message.role === "USER") return undefined
+    if (message.role === "ASSISTANT") return message
+  }
+
+  return undefined
+}
 
 const assistantMarkdownComponents: Components = {
   h1: ({ children }) => <h3>{children}</h3>,
@@ -172,8 +217,10 @@ interface ConversationTurnProgressState {
   userMessage: MarketChatMessageResponse
   expiresAt?: string
   steps: CompleteMarketConversationTurnProgressStep[]
+  summaryReveal?: { stepId: string; startedAt: number }
   lastSequence?: number
-  status: "checking" | "streaming" | "completed" | "failed"
+  status: "checking" | "streaming" | "completed" | "failed" | "stopped"
+  restored?: boolean
   expired: boolean
   retryable: boolean
   announcement?: string
@@ -204,7 +251,10 @@ function createConversationTurnProgressState(
   const interrupted =
     failed &&
     turn.assistantMessage?.failureReason === INTERRUPTED_TURN_FAILURE_REASON
-  const expired = failed && Date.now() >= new Date(turn.expiresAt).getTime()
+  const stopped =
+    failed &&
+    turn.assistantMessage?.failureReason === STOPPED_TURN_FAILURE_REASON
+  const expired = failed && !stopped && hasTurnExpired(turn.expiresAt)
 
   return {
     conversationId,
@@ -214,12 +264,15 @@ function createConversationTurnProgressState(
     expiresAt: turn.expiresAt,
     steps,
     lastSequence,
+    restored: true,
     status:
       turn.status === "RESERVED"
         ? "streaming"
         : turn.status === "COMPLETED"
           ? "completed"
-          : "failed",
+          : stopped
+            ? "stopped"
+            : "failed",
     expired,
     retryable: failed && (interrupted || expired),
     error: interrupted ? labels.turnInterrupted : undefined,
@@ -232,9 +285,15 @@ export function MarketConversationAssistant({
 }: MarketConversationAssistantProps) {
   const { dictionary } = useLocalization()
   const { isMobile, open: isSidebarOpen } = useSidebar()
+  const canReadWatchlist = useHasPermission("watchlist:read")
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const [launcherSide, setLauncherSide] = React.useState(
+    getAssistantLauncherSide
+  )
+  const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
+  const composerFooterRef = React.useRef<HTMLElement>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
   const [messages, setMessages] = React.useState<MarketChatMessageResponse[]>(
     []
@@ -260,6 +319,8 @@ export function MarketConversationAssistant({
     string | null
   >(null)
   const [draft, setDraft] = React.useState("")
+  const [emptyWatchlistWorkspaceId, setEmptyWatchlistWorkspaceId] =
+    React.useState<number | null>(null)
   const [pendingUserMessage, setPendingUserMessage] = React.useState<
     string | null
   >(null)
@@ -278,6 +339,7 @@ export function MarketConversationAssistant({
   const submissionIdentityRef =
     React.useRef<MarketConversationSubmissionIdentity | null>(null)
   const submissionLockRef = React.useRef(false)
+  const stopRequestLockRef = React.useRef(false)
   const turnStreamAttemptRef = React.useRef(0)
   const turnCheckLocksRef = React.useRef(new Set<string>())
   const [responseReveal, setResponseReveal] =
@@ -308,7 +370,18 @@ export function MarketConversationAssistant({
   const isRevealing = responseReveal !== null
   const isTurnActive = activeTurnMessageId !== null
   const isBusy = isRequestPending || isRevealing || isTurnActive
-  const composerDisabled = workspaceId == null || isMessagesLoading || isBusy
+  const composerDisabled =
+    workspaceId == null || isMessagesLoading || !!initialMessagesError || isBusy
+  const isNewChat =
+    selectedConversation === null && renderableMessages.length === 0
+  const showSuggestions = isNewChat && draft.length === 0 && !composerDisabled
+  const suggestions = [
+    labels.suggestions.market,
+    ...(canReadWatchlist && emptyWatchlistWorkspaceId === workspaceId
+      ? []
+      : [labels.suggestions.watchlist]),
+    labels.suggestions.calendar,
+  ]
   const composerError = createError ?? submissionError
   const pendingLabel = isCreating
     ? labels.creatingConversation
@@ -321,6 +394,42 @@ export function MarketConversationAssistant({
           : null
   const revealMessageId = responseReveal?.messageId
   const revealSegments = responseReveal?.segments
+
+  React.useEffect(() => {
+    if (
+      open &&
+      !composerDisabled &&
+      document.activeElement === composerFooterRef.current
+    ) {
+      composerRef.current?.focus()
+    }
+  }, [composerDisabled, open])
+
+  React.useEffect(() => {
+    if (!open || !isNewChat || workspaceId == null || !canReadWatchlist) return
+
+    let ignore = false
+    void getWorkspaceWatchlistAssets({
+      filter: "",
+      page: 0,
+      size: 1,
+      sort: [],
+    }).then(
+      (page) => {
+        if (!ignore) {
+          setEmptyWatchlistWorkspaceId(
+            page.totalElements === 0 ? workspaceId : null
+          )
+        }
+      },
+      () => {
+        if (!ignore) setEmptyWatchlistWorkspaceId(null)
+      }
+    )
+    return () => {
+      ignore = true
+    }
+  }, [canReadWatchlist, isNewChat, open, workspaceId])
 
   React.useEffect(() => {
     if (revealMessageId == null || revealSegments == null) {
@@ -489,45 +598,25 @@ export function MarketConversationAssistant({
           void followAcceptedTurn(turn, turn.lastSequence)
         }
       } else if (turnResult.status === "rejected") {
-        const latestMessage = restoredMessages.at(-1)
+        const latestUserMessage = [...restoredMessages]
+          .reverse()
+          .find((message) => message.role === "USER")
 
-        if (latestMessage?.role === "USER") {
+        if (latestUserMessage) {
           const checkingTurn: ConversationTurnProgressState = {
             conversationId: conversation.id,
-            question: latestMessage.content ?? "",
-            userMessage: latestMessage,
+            question: latestUserMessage.content ?? "",
+            userMessage: latestUserMessage,
             steps: [],
             status: "checking",
+            restored: true,
             expired: false,
             retryable: false,
           }
           setTurnProgressByMessageId({
-            [latestMessage.id]: checkingTurn,
+            [latestUserMessage.id]: checkingTurn,
           })
-          setActiveTurnMessageId(latestMessage.id)
-        } else if (latestMessage?.role === "ASSISTANT") {
-          const latestUserMessage = [...restoredMessages]
-            .reverse()
-            .find((message) => message.role === "USER")
-
-          if (
-            latestMessage.status === "FAILED" &&
-            latestMessage.failureReason === INTERRUPTED_TURN_FAILURE_REASON &&
-            latestUserMessage
-          ) {
-            setTurnProgressByMessageId({
-              [latestUserMessage.id]: {
-                conversationId: conversation.id,
-                question: latestUserMessage.content ?? "",
-                userMessage: latestUserMessage,
-                steps: [],
-                status: "failed",
-                expired: false,
-                retryable: true,
-                error: labels.turnInterrupted,
-              },
-            })
-          }
+          setActiveTurnMessageId(latestUserMessage.id)
         } else {
           setInitialMessagesError(
             getErrorMessage(turnResult.reason, labels.conversationError)
@@ -555,7 +644,7 @@ export function MarketConversationAssistant({
       nextBeforeMessageId == null ||
       olderMessagesLoadingRef.current
     ) {
-      return false
+      return
     }
 
     const requestId = messagesRequestIdRef.current
@@ -572,20 +661,21 @@ export function MarketConversationAssistant({
       )
 
       if (requestId !== messagesRequestIdRef.current) {
-        return false
+        return
       }
 
+      // Let MessageScroller capture the current reading position even when the
+      // first page has received keyboard focus but no scroll event yet.
+      transcriptViewportRef.current?.dispatchEvent(new Event("scroll"))
       setMessages((current) =>
         reconcileMarketConversationMessages(page.content, current)
       )
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
-      return true
     } catch (error) {
       if (requestId === messagesRequestIdRef.current) {
         setOlderMessagesError(getErrorMessage(error, labels.olderMessagesError))
       }
-      return false
     } finally {
       if (requestId === messagesRequestIdRef.current) {
         olderMessagesLoadingRef.current = false
@@ -637,7 +727,8 @@ export function MarketConversationAssistant({
 
   async function followAcceptedTurn(
     turn: ConversationTurnProgressState,
-    afterSequence?: number
+    afterSequence?: number,
+    revealNewSummary = false
   ) {
     if (turn.submissionId === undefined) {
       return null
@@ -671,6 +762,7 @@ export function MarketConversationAssistant({
             const step = parseMarketConversationTurnProgressStep(payload)
             if (!step) return
 
+            const receivedAt = performance.now()
             setTurnProgressByMessageId((current) => {
               const latest = current[turn.userMessage.id]
               if (!latest) return current
@@ -692,11 +784,21 @@ export function MarketConversationAssistant({
               const shouldAnnounce =
                 latest.lastSequence === undefined ||
                 step.sequenceNumber > latest.lastSequence
+              const startReveal =
+                revealNewSummary &&
+                step.stepType === "UNDERSTANDING" &&
+                step.publicMessage?.trim() &&
+                (!previousStep ||
+                  (step.sequenceNumber > previousStep.sequenceNumber &&
+                    step.publicMessage !== previousStep.publicMessage))
               return {
                 ...current,
                 [turn.userMessage.id]: {
                   ...latest,
                   steps,
+                  summaryReveal: startReveal
+                    ? { stepId: step.stepId, startedAt: receivedAt }
+                    : latest.summaryReveal,
                   lastSequence:
                     latest.lastSequence === undefined
                       ? step.sequenceNumber
@@ -729,7 +831,11 @@ export function MarketConversationAssistant({
           result.assistantMessage,
         ])
       )
+      setSubmissionError(null)
       const failed = result.assistantMessage.status === "FAILED"
+      const stopped =
+        failed &&
+        result.assistantMessage.failureReason === STOPPED_TURN_FAILURE_REASON
       setTurnProgressByMessageId((current) => {
         const latest = current[turn.userMessage.id]
         if (!latest) return current
@@ -747,9 +853,9 @@ export function MarketConversationAssistant({
           ...current,
           [turn.userMessage.id]: {
             ...latest,
-            status: failed ? "failed" : "completed",
+            status: stopped ? "stopped" : failed ? "failed" : "completed",
             expired,
-            retryable: failed && (interrupted || expired),
+            retryable: failed && !stopped && (interrupted || expired),
             error: interrupted ? labels.turnInterrupted : undefined,
           },
         }
@@ -775,6 +881,7 @@ export function MarketConversationAssistant({
           [turn.userMessage.id]: {
             ...latest,
             status: "checking",
+            summaryReveal: undefined,
             error: undefined,
           },
         }
@@ -837,6 +944,22 @@ export function MarketConversationAssistant({
         currentTurn,
         labels
       )
+      if (refreshedTurn.userMessage.id === turn.userMessage.id) {
+        refreshedTurn.steps = refreshedTurn.steps.reduce(
+          (steps, step) =>
+            upsertMarketConversationTurnProgressStep(steps, step),
+          turn.steps
+        )
+        refreshedTurn.lastSequence = refreshedTurn.steps.reduce<
+          number | undefined
+        >(
+          (last, step) =>
+            last === undefined
+              ? step.sequenceNumber
+              : Math.max(last, step.sequenceNumber),
+          undefined
+        )
+      }
       setMessages((current) =>
         reconcileMarketConversationMessages(current, [
           refreshedTurn.userMessage,
@@ -886,14 +1009,18 @@ export function MarketConversationAssistant({
     }
   }
 
-  async function submitMessage(question?: string) {
-    const message = (question ?? draft).trim()
+  async function submitMessage(
+    question = draft,
+    { preserveDraft = false } = {}
+  ) {
+    const message = question.trim()
 
     if (
       workspaceId == null ||
       !message ||
       isBusy ||
       isMessagesLoading ||
+      initialMessagesError !== null ||
       submissionLockRef.current
     ) {
       return
@@ -916,7 +1043,7 @@ export function MarketConversationAssistant({
     setCreateError(null)
     setSubmissionError(null)
     setPendingUserMessage(message)
-    if (question === undefined) setDraft("")
+    if (!preserveDraft) setDraft("")
 
     try {
       if (!conversation) {
@@ -999,7 +1126,7 @@ export function MarketConversationAssistant({
         ...current.filter((item) => item.id !== activeConversation.id),
       ])
 
-      const result = await followAcceptedTurn(turn)
+      const result = await followAcceptedTurn(turn, undefined, true)
       if (!result) {
         performanceMeasurement.finish("error")
         return
@@ -1047,11 +1174,219 @@ export function MarketConversationAssistant({
       if (requestId === messagesRequestIdRef.current) {
         setPendingUserMessage(null)
         if (!submissionAccepted) {
-          setDraft(question === undefined ? message : draftAtSubmit)
+          setDraft(preserveDraft ? draftAtSubmit : message)
         }
         setIsCreating(false)
         setIsSubmitting(false)
       }
+    }
+  }
+
+  function applyCurrentTurnSnapshot(
+    conversationId: number,
+    snapshot: MarketConversationTurnCurrentResponse
+  ) {
+    const userMessageId = snapshot.userMessage.id
+    const previousActiveTurnId = activeTurnMessageId
+    const existingTurn = turnProgressByMessageId[userMessageId]
+    const steps = snapshot.progress.reduce(
+      (current, value) =>
+        upsertMarketConversationTurnProgressStep(
+          current,
+          parseMarketConversationTurnProgressStep(value)
+        ),
+      existingTurn?.steps ?? []
+    )
+    const lastSequence = steps.reduce<number | undefined>(
+      (last, step) =>
+        last === undefined
+          ? step.sequenceNumber
+          : Math.max(last, step.sequenceNumber),
+      undefined
+    )
+    const stopped =
+      snapshot.status === "FAILED" &&
+      snapshot.assistantMessage?.failureReason === STOPPED_TURN_FAILURE_REASON
+    const status: ConversationTurnProgressState["status"] =
+      snapshot.status === "RESERVED"
+        ? "streaming"
+        : snapshot.status === "COMPLETED"
+          ? "completed"
+          : stopped
+            ? "stopped"
+            : "failed"
+    const turn: ConversationTurnProgressState = {
+      ...createConversationTurnProgressState(conversationId, snapshot, labels),
+      steps,
+      lastSequence,
+      status,
+      restored: existingTurn?.restored,
+    }
+
+    setMessages((current) =>
+      reconcileMarketConversationMessages(current, [
+        snapshot.userMessage,
+        ...(snapshot.assistantMessage ? [snapshot.assistantMessage] : []),
+      ])
+    )
+    setTurnProgressByMessageId((current) => {
+      const next = { ...current }
+      if (
+        previousActiveTurnId != null &&
+        previousActiveTurnId !== userMessageId
+      ) {
+        const previousTurn = next[previousActiveTurnId]
+        if (
+          previousTurn?.status === "streaming" ||
+          previousTurn?.status === "checking"
+        ) {
+          next[previousActiveTurnId] = {
+            ...previousTurn,
+            status: "completed",
+            error: undefined,
+          }
+        }
+      }
+      next[userMessageId] = turn
+      return next
+    })
+    setActiveTurnMessageId(
+      snapshot.status === "RESERVED" ? userMessageId : null
+    )
+    setSubmissionError(
+      snapshot.status === "RESERVED" ? labels.stopStillRunning : null
+    )
+
+    if (snapshot.status !== "RESERVED") {
+      turnStreamAttemptRef.current += 1
+      setResponseReveal(null)
+    } else if (
+      previousActiveTurnId !== userMessageId ||
+      existingTurn?.status !== "streaming"
+    ) {
+      turnStreamAttemptRef.current += 1
+      void followAcceptedTurn(turn, lastSequence)
+    }
+
+    if (previousActiveTurnId !== userMessageId) {
+      void refreshConversationMessages(
+        conversationId,
+        messagesRequestIdRef.current,
+        previousActiveTurnId
+      )
+    }
+  }
+
+  async function refreshConversationMessages(
+    conversationId: number,
+    requestId: number,
+    previousTurnId: number | null
+  ) {
+    try {
+      const page = await getMarketConversationMessages(conversationId)
+      if (requestId !== messagesRequestIdRef.current) return
+
+      if (previousTurnId != null) {
+        const assistantMessage = getAssistantResponseForTurn(
+          page.content,
+          previousTurnId
+        )
+        if (assistantMessage) {
+          const failed = assistantMessage.status === "FAILED"
+          const stopped =
+            failed &&
+            assistantMessage.failureReason === STOPPED_TURN_FAILURE_REASON
+          setTurnProgressByMessageId((current) => {
+            const previousTurn = current[previousTurnId]
+            if (
+              !previousTurn ||
+              (previousTurn.status !== "streaming" &&
+                previousTurn.status !== "checking")
+            ) {
+              return current
+            }
+
+            return {
+              ...current,
+              [previousTurnId]: {
+                ...previousTurn,
+                status: stopped ? "stopped" : failed ? "failed" : "completed",
+                expired:
+                  failed &&
+                  !stopped &&
+                  previousTurn.expiresAt !== undefined &&
+                  hasTurnExpired(previousTurn.expiresAt),
+                retryable:
+                  failed &&
+                  !stopped &&
+                  (assistantMessage.failureReason ===
+                    INTERRUPTED_TURN_FAILURE_REASON ||
+                    (previousTurn.expiresAt !== undefined &&
+                      hasTurnExpired(previousTurn.expiresAt))),
+                error:
+                  assistantMessage.failureReason ===
+                  INTERRUPTED_TURN_FAILURE_REASON
+                    ? labels.turnInterrupted
+                    : undefined,
+              },
+            }
+          })
+        }
+      }
+      setMessages((current) =>
+        reconcileMarketConversationMessages(current, page.content)
+      )
+      setHasMoreMessages(page.hasMore)
+      setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
+    } catch {
+      // The stop/current snapshot still supplies the authoritative active turn.
+    }
+  }
+
+  async function stopActiveTurn() {
+    const conversation = selectedConversation
+    if (
+      !conversation ||
+      activeTurnMessageId === null ||
+      stopRequestLockRef.current
+    ) {
+      return
+    }
+
+    stopRequestLockRef.current = true
+    const requestId = messagesRequestIdRef.current
+    setSubmissionError(null)
+
+    try {
+      try {
+        const result = await stopMarketConversationTurn(conversation.id)
+        if (requestId !== messagesRequestIdRef.current) return
+
+        if (result.success) {
+          applyCurrentTurnSnapshot(conversation.id, result.data)
+          return
+        }
+      } catch {
+        // A lost stop response still needs a current-turn verification.
+      }
+
+      const currentTurn = await getCurrentMarketConversationTurn(
+        conversation.id
+      )
+      if (requestId !== messagesRequestIdRef.current) return
+
+      if (currentTurn) {
+        applyCurrentTurnSnapshot(conversation.id, currentTurn)
+        return
+      }
+    } catch {
+      // Keep the active state until the server confirms a terminal snapshot.
+    } finally {
+      stopRequestLockRef.current = false
+    }
+
+    if (requestId === messagesRequestIdRef.current) {
+      setSubmissionError(labels.stopUnverified)
     }
   }
 
@@ -1088,6 +1423,11 @@ export function MarketConversationAssistant({
     setIsExpanded((current) => !current)
   }
 
+  function moveLauncher(side: AssistantLauncherSide) {
+    setLauncherSide(side)
+    storeAssistantLauncherSide(side)
+  }
+
   return (
     <Popover
       modal={false}
@@ -1097,30 +1437,10 @@ export function MarketConversationAssistant({
         if (nextOpen) composerRef.current?.focus()
       }}
     >
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className={cn(
-              "fixed end-4 bottom-4 h-12 w-[10.5rem] justify-start rounded-2xl px-4 text-base has-data-[icon=inline-start]:pl-4",
-              open && "invisible"
-            )}
-            aria-label={dictionary.aiAssistant.launcher}
-            aria-hidden={open}
-            tabIndex={open ? -1 : undefined}
-          >
-            <span
-              aria-hidden="true"
-              className="inline-flex size-7 shrink-0 items-center justify-center"
-              data-icon="inline-start"
-            >
-              <Logo width={28} height={28} />
-            </span>
-            <span>{dictionary.aiAssistant.launcher}</span>
-          </Button>
-        }
+      <AssistantLauncher
+        label={dictionary.aiAssistant.launcher}
+        open={open}
+        side={launcherSide}
       />
       <PopoverContentInOverlay
         side="top"
@@ -1291,14 +1611,14 @@ export function MarketConversationAssistant({
                                     {labels.historyLoading}
                                   </div>
                                 ) : null}
-                                {!isHistoryLoading &&
-                                !historyError &&
-                                historyConversations.length === 0 ? (
-                                  <div className="px-2 py-3 text-sm text-muted-foreground">
-                                    {labels.historyEmpty}
-                                  </div>
-                                ) : null}
                               </CommandGroup>
+                              {!isHistoryLoading &&
+                              !historyError &&
+                              historyConversations.length === 0 ? (
+                                <CommandEmpty>
+                                  {labels.historyEmpty}
+                                </CommandEmpty>
+                              ) : null}
                             </CommandList>
                           </Command>
                         </PopoverContentInOverlay>
@@ -1308,6 +1628,35 @@ export function MarketConversationAssistant({
                     )}
                   </PopoverTitle>
                   <div className="flex items-center gap-1">
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={dictionary.aiAssistant.options}
+                          />
+                        }
+                      >
+                        <EllipsisIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContentInOverlay align="end">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              moveLauncher(
+                                launcherSide === "left" ? "right" : "left"
+                              )
+                            }
+                          >
+                            {launcherSide === "left"
+                              ? dictionary.aiAssistant.moveRight
+                              : dictionary.aiAssistant.moveLeft}
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContentInOverlay>
+                    </DropdownMenu>
                     <Button
                       type="button"
                       variant="ghost"
@@ -1364,6 +1713,7 @@ export function MarketConversationAssistant({
                     >
                       <Spinner />
                       {labels.conversationLoading}
+                      <span>{labels.checkingTurn}</span>
                     </div>
                   ) : initialMessagesError &&
                     renderableMessages.length === 0 ? (
@@ -1407,39 +1757,26 @@ export function MarketConversationAssistant({
                   ) : (
                     <MessageScroller>
                       <MessageScrollerViewport
+                        ref={transcriptViewportRef}
                         aria-label={labels.messagesLabel}
                         className="!no-scrollbar"
                       >
+                        {olderMessagesError ||
+                        (selectedConversation && hasMoreMessages) ? (
+                          <HistoryPagination
+                            error={olderMessagesError}
+                            loading={isOlderMessagesLoading}
+                            labels={labels}
+                            onLoad={loadOlderMessages}
+                            viewportRef={transcriptViewportRef}
+                          />
+                        ) : null}
                         <MessageScrollerContent
                           aria-busy={
                             isMessagesLoading || isOlderMessagesLoading
                           }
                           className="gap-0 p-3 sm:pr-10"
                         >
-                          {olderMessagesError ? (
-                            <div className="mb-6">
-                              <RetryState
-                                message={olderMessagesError}
-                                retryLabel={labels.conversationRetry}
-                                onRetry={() => void loadOlderMessages()}
-                              />
-                            </div>
-                          ) : null}
-                          {selectedConversation &&
-                          !olderMessagesError &&
-                          (hasMoreMessages || isOlderMessagesLoading) ? (
-                            <LoadOlderMessages
-                              anchorId={
-                                renderableMessages[0]
-                                  ? String(renderableMessages[0].id)
-                                  : undefined
-                              }
-                              isLoading={isOlderMessagesLoading}
-                              label={labels.loadOlderMessages}
-                              loadingLabel={labels.loadingOlderMessages}
-                              onLoad={loadOlderMessages}
-                            />
-                          ) : null}
                           {renderableMessages.map((message, index) => {
                             const previousMessage =
                               renderableMessages[index - 1]
@@ -1447,8 +1784,8 @@ export function MarketConversationAssistant({
                               message.role === "ASSISTANT" &&
                               message.status === "FAILED" &&
                               previousMessage?.role === "USER" &&
-                              turnProgressByMessageId[previousMessage.id] !==
-                                undefined
+                              turnProgressByMessageId[previousMessage.id]
+                                ?.status === "failed"
 
                             return (
                               <DemoMessage
@@ -1478,7 +1815,9 @@ export function MarketConversationAssistant({
                                     turn?.status === "failed" &&
                                     turn.retryable
                                   ) {
-                                    void submitMessage(turn.question)
+                                    void submitMessage(turn.question, {
+                                      preserveDraft: true,
+                                    })
                                   }
                                 }}
                                 spacingClassName={
@@ -1525,22 +1864,6 @@ export function MarketConversationAssistant({
                               </Message>
                             </MessageScrollerItem>
                           ) : null}
-                          {isRequestPending ? (
-                            <PendingAssistantMessage
-                              label={labels.thinking}
-                              roleLabel={labels.assistantRole}
-                              spacingClassName={
-                                pendingUserMessage
-                                  ? "mt-4"
-                                  : renderableMessages.length === 0
-                                    ? "mt-0"
-                                    : renderableMessages.at(-1)?.role ===
-                                        "ASSISTANT"
-                                      ? "mt-1"
-                                      : "mt-4"
-                              }
-                            />
-                          ) : null}
                         </MessageScrollerContent>
                       </MessageScrollerViewport>
                       <MessageScrollerButton
@@ -1554,13 +1877,50 @@ export function MarketConversationAssistant({
                     messages={renderableMessages}
                   />
                 </div>
-                <footer className="pt-2.5">
+                <footer
+                  ref={composerFooterRef}
+                  tabIndex={-1}
+                  className="min-w-0 pt-2.5"
+                >
                   {composerError ? (
                     <div
                       role="alert"
                       className="px-3 pb-2 text-sm text-destructive"
                     >
                       {composerError}
+                    </div>
+                  ) : null}
+                  {showSuggestions ? (
+                    <div
+                      role="group"
+                      aria-label={labels.suggestions.label}
+                      className="mb-1 no-scrollbar flex scroll-fade-x scroll-px-1 gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
+                    >
+                      {suggestions.map((question) => (
+                        <Button
+                          key={question}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="[@media(pointer:coarse)]:min-h-11"
+                          onFocus={(event) => {
+                            const button = event.currentTarget
+                            if (button.matches(":focus-visible")) {
+                              button.scrollIntoView({
+                                block: "nearest",
+                                inline: "nearest",
+                              })
+                            }
+                          }}
+                          onClick={(event) => {
+                            if (event.detail === 0)
+                              composerFooterRef.current?.focus()
+                            void submitMessage(question)
+                          }}
+                        >
+                          {question}
+                        </Button>
+                      ))}
                     </div>
                   ) : null}
                   <form
@@ -1572,7 +1932,12 @@ export function MarketConversationAssistant({
                     }}
                     className="w-full"
                   >
-                    <InputGroup className="rounded-xl border-0">
+                    <InputGroup
+                      className={cn(
+                        "rounded-xl border-0",
+                        isTurnActive && "has-disabled:opacity-100"
+                      )}
+                    >
                       <InputGroupTextarea
                         ref={composerRef}
                         value={draft}
@@ -1599,21 +1964,35 @@ export function MarketConversationAssistant({
                         }}
                       />
                       <InputGroupAddon align="block-end" className="pt-1">
-                        <InputGroupButton
-                          type="submit"
-                          variant="default"
-                          size="icon-sm"
-                          disabled={
-                            composerDisabled || draft.trim().length === 0
-                          }
-                          className="ml-auto rounded-full"
-                          aria-label={pendingLabel ?? labels.send}
-                        >
-                          {isBusy ? <Spinner /> : <ArrowUpIcon />}
-                          <span className="sr-only">
-                            {pendingLabel ?? labels.send}
-                          </span>
-                        </InputGroupButton>
+                        {isTurnActive ? (
+                          <InputGroupButton
+                            type="button"
+                            variant="default"
+                            size="icon-sm"
+                            className="ml-auto rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                            aria-label={labels.stop}
+                            onClick={() => void stopActiveTurn()}
+                          >
+                            <SquareIcon data-icon="inline-start" />
+                            <span className="sr-only">{labels.stop}</span>
+                          </InputGroupButton>
+                        ) : (
+                          <InputGroupButton
+                            type="submit"
+                            variant="default"
+                            size="icon-sm"
+                            disabled={
+                              composerDisabled || draft.trim().length === 0
+                            }
+                            className="ml-auto rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
+                            aria-label={pendingLabel ?? labels.send}
+                          >
+                            <ArrowUpIcon />
+                            <span className="sr-only">
+                              {pendingLabel ?? labels.send}
+                            </span>
+                          </InputGroupButton>
+                        )}
                       </InputGroupAddon>
                     </InputGroup>
                   </form>
@@ -1652,40 +2031,47 @@ function RetryState({
   )
 }
 
-function LoadOlderMessages({
-  anchorId,
-  isLoading,
-  label,
-  loadingLabel,
+function HistoryPagination({
+  error,
+  loading,
+  labels,
   onLoad,
+  viewportRef,
 }: {
-  anchorId?: string
-  isLoading: boolean
-  label: string
-  loadingLabel: string
-  onLoad: () => Promise<boolean>
+  error: string | null
+  loading: boolean
+  labels: DemoConversationLabels
+  onLoad: () => Promise<void>
+  viewportRef: React.RefObject<HTMLDivElement | null>
 }) {
-  const { scrollToMessage } = useMessageScroller()
+  const { scrollToStart } = useMessageScroller()
+
+  function loadPage() {
+    // Focusing the pager at the top can leave live-edge following enabled.
+    // Enter the scroller's reading mode without moving a reader farther down.
+    if (viewportRef.current?.scrollTop === 0) scrollToStart()
+    void onLoad()
+  }
 
   return (
     <div className="mb-6 flex justify-center">
-      <Button
-        type="button"
-        variant="ghost"
-        disabled={isLoading}
-        onClick={async () => {
-          const loaded = await onLoad()
-
-          if (loaded && anchorId) {
-            requestAnimationFrame(() => {
-              void scrollToMessage(anchorId)
-            })
-          }
-        }}
-      >
-        {isLoading ? <Spinner /> : null}
-        {isLoading ? loadingLabel : label}
-      </Button>
+      {error ? (
+        <RetryState
+          message={error}
+          retryLabel={labels.conversationRetry}
+          onRetry={loadPage}
+        />
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={loading}
+          onClick={loadPage}
+        >
+          {loading ? <Spinner /> : null}
+          {loading ? labels.loadingOlderMessages : labels.loadOlderMessages}
+        </Button>
+      )}
     </div>
   )
 }
@@ -1849,12 +2235,15 @@ function DemoMessage({
   const text = getMessageText(message)
   const isFailedAssistant =
     message.role === "ASSISTANT" && message.status === "FAILED"
+  const isStoppedAssistant =
+    isFailedAssistant && message.failureReason === STOPPED_TURN_FAILURE_REASON
   const shouldRenderMarkdown = shouldRenderAssistantMarkdown(
     message,
     accessibleText !== undefined
   )
-  const failureText =
-    message.failureReason === INTERRUPTED_TURN_FAILURE_REASON
+  const failureText = isStoppedAssistant
+    ? labels.turnStopped
+    : message.failureReason === INTERRUPTED_TURN_FAILURE_REASON
       ? labels.turnInterrupted
       : labels.messageFailed
   const hasContent = text.trim().length > 0
@@ -1911,26 +2300,6 @@ function DemoMessage({
         </TooltipTrigger>
         <TooltipContentInOverlay>{labels.copy}</TooltipContentInOverlay>
       </Tooltip>
-      {hasStableAssistantContent ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={labels.sendToTelegram}
-                onClick={() => toast.info(labels.telegramUnavailable)}
-              />
-            }
-          >
-            <SendIcon />
-          </TooltipTrigger>
-          <TooltipContentInOverlay>
-            {labels.sendToTelegram}
-          </TooltipContentInOverlay>
-        </Tooltip>
-      ) : null}
     </div>
   ) : null
 
@@ -1982,15 +2351,33 @@ function DemoMessage({
             </Bubble>
           ) : null}
           {isFailedAssistant && showFailureMarker ? (
-            <Marker role="alert">
+            <Marker
+              role={isStoppedAssistant ? "status" : "alert"}
+              aria-live={isStoppedAssistant ? "polite" : undefined}
+            >
               <MarkerIcon>
-                <TriangleAlertIcon />
+                {isStoppedAssistant ? <SquareIcon /> : <TriangleAlertIcon />}
               </MarkerIcon>
               <MarkerContent>{failureText}</MarkerContent>
             </Marker>
           ) : null}
-          <MessageFooter className="mt-0 gap-1 transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/message:pointer-events-auto [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:group-hover/message:pointer-events-auto [@media(hover:hover)]:group-hover/message:opacity-100">
+          <MessageFooter
+            className={cn(
+              "mt-0 gap-1",
+              !(isUser && turnProgress) &&
+                "transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/message:pointer-events-auto [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:group-hover/message:pointer-events-auto [@media(hover:hover)]:group-hover/message:opacity-100"
+            )}
+          >
             {isUser ? timeMetadata : null}
+            {isUser && turnProgress ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              >
+                <CheckIcon aria-hidden="true" className="size-3" />
+                {labels.questionReceived}
+              </span>
+            ) : null}
             {messageActions}
             {!isUser ? timeMetadata : null}
           </MessageFooter>
@@ -2020,31 +2407,22 @@ function TurnProgressView({
   onRetry?: () => void
 }) {
   const understandingSteps = turn.steps.filter(
-    (step) => step.stepType === "UNDERSTANDING" && step.publicMessage?.trim()
+    (step) => step.stepType === "UNDERSTANDING"
   )
   const toolSteps = turn.steps.filter((step) => step.stepType === "TOOL")
   const showThinking =
-    (turn.status === "streaming" || turn.status === "checking") &&
-    toolSteps.length === 0
+    understandingSteps.length === 0 &&
+    turn.status === "streaming" &&
+    !turn.restored
+  const showRestoredProcessing =
+    (turn.restored && turn.status === "streaming") ||
+    (turn.status === "checking" && understandingSteps.length === 0)
 
   return (
     <div className="mt-3 flex flex-col gap-3">
-      <Marker role="status" aria-live="polite">
-        <MarkerIcon>
-          {turn.status === "streaming" || turn.status === "checking" ? (
-            <Spinner className="motion-reduce:animate-none" />
-          ) : turn.status === "failed" ? (
-            <TriangleAlertIcon />
-          ) : (
-            <CheckIcon />
-          )}
-        </MarkerIcon>
-        <MarkerContent>
-          {turn.status === "checking"
-            ? labels.checkingTurn
-            : labels.questionReceived}
-        </MarkerContent>
-        {turn.status === "checking" ? (
+      {turn.status === "checking" ? (
+        <Marker role="status" aria-live="polite" className="flex-wrap">
+          <MarkerContent>{labels.checkingTurn}</MarkerContent>
           <Button
             type="button"
             size="sm"
@@ -2053,38 +2431,40 @@ function TurnProgressView({
           >
             {labels.streamRetry}
           </Button>
-        ) : null}
-      </Marker>
-      {showThinking ? (
-        <Marker role="status">
-          <MarkerIcon>
-            <Spinner className="motion-reduce:animate-none" />
-          </MarkerIcon>
-          <MarkerContent className={styles.shimmer}>
-            {labels.taskInProgress}
-          </MarkerContent>
         </Marker>
       ) : null}
+      {showRestoredProcessing ? (
+        <Marker role="status">
+          <MarkerContent>{labels.taskInProgress}</MarkerContent>
+        </Marker>
+      ) : null}
+      {showThinking ? (
+        <UnderstandingProgress labels={labels} turnStatus={turn.status} />
+      ) : null}
       {understandingSteps.map((step) => (
-        <Message
+        <UnderstandingProgress
           key={step.stepId}
-          align="start"
-          className="animate-in fade-in motion-reduce:animate-none"
-        >
-          <MessageContent className="gap-1">
-            <MessageHeader className="sr-only">
-              {labels.assistantRole}
-            </MessageHeader>
-            <Bubble variant="ghost" align="start">
-              <BubbleContent>
-                <p className="whitespace-pre-wrap">{step.publicMessage}</p>
-              </BubbleContent>
-            </Bubble>
-          </MessageContent>
-        </Message>
+          labels={labels}
+          step={step}
+          startedAt={
+            turn.summaryReveal?.stepId === step.stepId
+              ? turn.summaryReveal.startedAt
+              : undefined
+          }
+          turnStatus={turn.status}
+        />
       ))}
       {toolSteps.length > 0 ? (
-        <TaskProgressGroup labels={labels} steps={toolSteps} turn={turn} />
+        <TaskProgressGroup
+          labels={labels}
+          steps={toolSteps}
+          interrupted={turn.status === "checking"}
+          terminal={
+            turn.status === "completed" ||
+            turn.status === "failed" ||
+            turn.status === "stopped"
+          }
+        />
       ) : null}
       {turn.status === "failed" ? (
         <Marker role="alert" className="flex-wrap">
@@ -2111,97 +2491,104 @@ function TurnProgressView({
   )
 }
 
-function TaskProgressGroup({
+function UnderstandingProgress({
   labels,
-  steps,
-  turn,
+  step,
+  turnStatus,
+  startedAt,
 }: {
   labels: DemoConversationLabels
-  steps: CompleteMarketConversationTurnProgressStep[]
-  turn: ConversationTurnProgressState
+  step?: CompleteMarketConversationTurnProgressStep
+  turnStatus: ConversationTurnProgressState["status"]
+  startedAt?: number
 }) {
-  const [open, setOpen] = React.useState(turn.status === "streaming")
-  const hasFailed =
-    turn.status === "failed" || steps.some((step) => step.status === "FAILED")
-  const isRunning =
-    turn.status === "streaming" ||
-    turn.status === "checking" ||
-    steps.some((step) => step.status === "IN_PROGRESS")
-  const statusLabel =
-    turn.status === "checking"
-      ? labels.checkingTurn
-      : hasFailed
-        ? labels.taskFailed
-        : turn.status === "completed" ||
-            steps.every((step) => step.status === "COMPLETED")
-          ? labels.taskCompleted
-          : labels.taskInProgress
-
-  return (
-    <Collapsible
-      open={open}
-      onOpenChange={setOpen}
-      className="rounded-lg border bg-card/50"
+  const [open, setOpen] = React.useState<boolean>()
+  const summary = step?.publicMessage?.trim() ? step.publicMessage : undefined
+  const active = turnStatus === "streaming" && step?.status !== "FAILED"
+  const title = {
+    streaming: active
+      ? labels.understandingRequest
+      : labels.understandingFailed,
+    completed: labels.requestUnderstood,
+    checking: labels.understandingInterrupted,
+    failed: labels.understandingFailed,
+    stopped: labels.understandingStopped,
+  }[turnStatus]
+  if (!summary && turnStatus === "completed") return null
+  const line = (
+    <TraceLine
+      role={summary ? undefined : "status"}
+      status={active && !summary ? "running" : undefined}
     >
-      <CollapsibleTrigger
-        aria-label={`${labels.taskProgress}: ${statusLabel}`}
-        render={
-          <Button
-            type="button"
-            variant="ghost"
-            className="h-auto w-full justify-start gap-2 rounded-lg px-3 py-2 text-left"
-          >
-            {hasFailed ? (
-              <TriangleAlertIcon className="size-4 shrink-0 text-destructive" />
-            ) : isRunning ? (
-              <Spinner className="size-4 shrink-0 motion-reduce:animate-none" />
-            ) : (
-              <CheckIcon className="size-4 shrink-0 text-muted-foreground" />
-            )}
-            <span className="min-w-0 flex-1 truncate font-medium">
-              {labels.taskProgress}
-            </span>
-            <span className="text-xs text-muted-foreground">{statusLabel}</span>
-            <ChevronDownIcon
-              className={cn(
-                "size-4 shrink-0 transition-transform motion-reduce:transition-none",
-                open && "rotate-180"
-              )}
+      <TraceTitle className="whitespace-normal">{title}</TraceTitle>
+    </TraceLine>
+  )
+  return (
+    <Trace>
+      {summary ? (
+        <TraceCollapsible
+          open={open ?? (active || turnStatus === "checking")}
+          onOpenChange={setOpen}
+        >
+          <TraceCollapsibleTrigger className="min-h-6">
+            {line}
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="text-sm" keepMounted>
+            <SummaryText
+              text={summary}
+              startedAt={active ? startedAt : undefined}
             />
-          </Button>
-        }
-      />
-      <CollapsibleContent>
-        <ol className="ml-5 flex flex-col gap-2 border-l py-1 pr-3 pb-3 pl-4">
-          {steps.map((step) => (
-            <li
-              key={step.stepId}
-              className="flex min-w-0 items-start gap-2 text-sm text-muted-foreground"
-              aria-label={`${step.publicMessage?.trim() || labels.toolStep}: ${getTurnStepStatusLabel(step.status, labels)}`}
-            >
-              {step.status === "IN_PROGRESS" ? (
-                <Spinner className="mt-0.5 size-4 shrink-0 motion-reduce:animate-none" />
-              ) : step.status === "FAILED" ? (
-                <TriangleAlertIcon className="mt-0.5 size-4 shrink-0 text-destructive" />
-              ) : (
-                <CheckIcon className="mt-0.5 size-4 shrink-0" />
-              )}
-              <span className="min-w-0 flex-1 wrap-break-word">
-                {step.publicMessage?.trim() || labels.toolStep}
-              </span>
-              <span className="shrink-0 text-xs">
-                {getTurnStepStatusLabel(step.status, labels)}
-              </span>
-            </li>
-          ))}
-        </ol>
-      </CollapsibleContent>
-    </Collapsible>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      ) : (
+        line
+      )}
+    </Trace>
   )
 }
 
+function SummaryText({
+  text,
+  startedAt,
+}: {
+  text: string
+  startedAt?: number
+}) {
+  const [now, setNow] = React.useState(() => performance.now())
+  const words = React.useMemo(() => text.match(/\S+\s*/gu) ?? [], [text])
+  const duration = Math.min(words.length * 35, 900)
+  const animate =
+    startedAt !== undefined &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  React.useEffect(() => {
+    if (!animate || startedAt === undefined) return
+    let frame: number
+    const tick = (time: number) => {
+      setNow(time)
+      if (time < startedAt + duration) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [animate, startedAt, duration])
+  const count = animate
+    ? Math.max(1, Math.ceil(((now - startedAt) / duration) * words.length))
+    : words.length
+  return (
+    <p className="whitespace-pre-wrap">
+      <span aria-hidden="true">{words.slice(0, count).join("")}</span>
+      <span className="sr-only" aria-live="off">
+        {text}
+      </span>
+    </p>
+  )
+}
+
+function getErrorMessage(error: unknown, fallback: string) {
+  return error instanceof Error ? error.message : fallback
+}
+
 function getTurnStepStatusLabel(
-  status: "IN_PROGRESS" | "COMPLETED" | "FAILED",
+  status: CompleteMarketConversationTurnProgressStep["status"],
   labels: DemoConversationLabels
 ) {
   switch (status) {
@@ -2212,34 +2599,4 @@ function getTurnStepStatusLabel(
     case "FAILED":
       return labels.stepFailed
   }
-}
-
-function PendingAssistantMessage({
-  label,
-  roleLabel,
-  spacingClassName,
-}: {
-  label: string
-  roleLabel: string
-  spacingClassName: "mt-0" | "mt-1" | "mt-4"
-}) {
-  return (
-    <div className={spacingClassName}>
-      <Message align="start">
-        <MessageContent>
-          <MessageHeader className="sr-only">{roleLabel}</MessageHeader>
-          <Marker role="status">
-            <MarkerIcon>
-              <Spinner className="motion-reduce:animate-none" />
-            </MarkerIcon>
-            <MarkerContent className={styles.shimmer}>{label}</MarkerContent>
-          </Marker>
-        </MessageContent>
-      </Message>
-    </div>
-  )
-}
-
-function getErrorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback
 }
