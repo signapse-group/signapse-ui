@@ -138,6 +138,7 @@ async function openAndSubmit(message: string) {
 
 describe("MarketConversationAssistant submission contract", () => {
   beforeAll(() => {
+    Element.prototype.setPointerCapture = vi.fn()
     Object.defineProperty(window, "PointerEvent", {
       configurable: true,
       value: MouseEvent,
@@ -224,9 +225,10 @@ describe("MarketConversationAssistant submission contract", () => {
 
     const startX = window.innerWidth - 40
     dispatchPointer("pointerdown", startX, 1)
+    expect(capture).toHaveBeenCalledWith(1)
     dispatchPointer("pointermove", startX, 1, 35)
     dispatchPointer("pointercancel", startX, 0, 35)
-    expect(capture).not.toHaveBeenCalled()
+    expect(launcher).not.toHaveAttribute("data-dragging")
     expect(launcher).toHaveAttribute("data-launcher-side", "right")
 
     dispatchPointer("pointerdown", startX, 1)

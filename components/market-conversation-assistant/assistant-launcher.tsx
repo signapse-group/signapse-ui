@@ -54,6 +54,8 @@ export function AssistantLauncher({
 
   function startGesture(event: React.PointerEvent<HTMLButtonElement>) {
     if (!event.isPrimary || event.button !== 0) return
+    // A fast first move can leave the button before the drag threshold is crossed.
+    event.currentTarget.setPointerCapture(event.pointerId)
     gesture.current = {
       id: event.pointerId,
       x: event.clientX,
@@ -70,9 +72,6 @@ export function AssistantLauncher({
     if (!start.direction) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) < DRAG_THRESHOLD) return
       start.direction = Math.abs(dx) > Math.abs(dy) ? "horizontal" : "vertical"
-      if (start.direction === "horizontal") {
-        event.currentTarget.setPointerCapture(event.pointerId)
-      }
     }
 
     if (start.direction === "horizontal") setDragOffset(dx)
