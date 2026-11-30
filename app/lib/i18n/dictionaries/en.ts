@@ -1857,6 +1857,10 @@ export const en: Dictionary = {
     createConversationError: "Could not create the conversation. Try again.",
     submissionError: "Could not send the message. Try again.",
     messageFailed: "The assistant could not complete this response.",
+    turnStopped: "You stopped this turn.",
+    stopStillRunning: "The turn is still running. Try stopping it again.",
+    stopUnverified:
+      "Could not confirm whether the turn stopped. Check again before continuing.",
     assistantResponseUnavailable: "No assistant response is available.",
     noWorkspaceTitle: "No active workspace",
     noWorkspaceDescription:
@@ -1867,6 +1871,7 @@ export const en: Dictionary = {
     emptyDescription: "What are we working on today?",
     messagesLabel: "Messages",
     send: "Send",
+    stop: "Stop",
     sending: "Sending",
     questionReceived: "Question received",
     thinking: "Thinking...",
@@ -1906,6 +1911,7 @@ export const en: Dictionary = {
     idempotencyKeyInvalid: "The conversation submission identity is invalid.",
     createError: "Could not create the conversation right now.",
     submitError: "Could not submit the message right now.",
+    stopError: "Could not stop the conversation turn right now.",
     streamError: "Could not read live progress for this turn.",
     streamRequestInvalid: "The live progress request is invalid.",
     errorTitle: "Could not load market conversations",
