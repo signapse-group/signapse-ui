@@ -85,6 +85,12 @@ const AI_TASK_FIXTURES = [
       "TELEGRAM_MARKET_ANALYSIS_EXPLANATION",
     ],
   ],
+  [
+    "SIGNAL_ENGINE_ASSESSMENT",
+    "SIGNAL_ENGINE",
+    8192,
+    ["SIGNAL_ENGINE_ASSESSMENT"],
+  ],
 ]
 
 const SYSTEM_PROMPT_CONTENT_TYPES = new Set([
@@ -101,6 +107,7 @@ const SYSTEM_PROMPT_CONTENT_TYPES = new Set([
   "TELEGRAM_MARKET_ANALYSIS_ASSESSMENT",
   "TELEGRAM_MARKET_ANALYSIS_SCALPING",
   "TELEGRAM_MARKET_ANALYSIS_EXPLANATION",
+  "SIGNAL_ENGINE_ASSESSMENT",
 ])
 
 function aiTaskConfigurations() {
@@ -479,9 +486,17 @@ function systemPromptRecords() {
     ["TELEGRAM_MARKET_ANALYSIS_ASSESSMENT", "Telegram · Assessment"],
     ["TELEGRAM_MARKET_ANALYSIS_SCALPING", "Telegram · Scalping"],
     ["TELEGRAM_MARKET_ANALYSIS_EXPLANATION", "Telegram · Explanation"],
+    [
+      "SIGNAL_ENGINE_ASSESSMENT",
+      "Signapse Signal Engine · Buy and Sell scoring",
+    ],
   ].map(([promptType, name]) => {
     const variables =
-      promptType === "MARKET_QUESTION_UNDERSTANDING" ? requiredVariables : []
+      promptType === "MARKET_QUESTION_UNDERSTANDING"
+        ? requiredVariables
+        : promptType === "SIGNAL_ENGINE_ASSESSMENT"
+          ? ["asOfTime"]
+          : []
 
     return {
       promptType,
@@ -3023,7 +3038,7 @@ function responseForRoute(
         Object.keys(body).length !== 1 ||
         typeof body.content !== "string" ||
         !/\S/.test(body.content) ||
-        body.content.length > 10_000
+        Array.from(body.content).length > 10_000
       ) {
         return {
           __status: 400,

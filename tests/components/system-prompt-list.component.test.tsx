@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { ComponentProps } from "react"
@@ -41,21 +42,24 @@ import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { SYSTEM_PROMPT_CONTENT_TYPES } from "@/app/lib/system-prompts/definitions"
+import type { SystemPromptContentResponse } from "@/app/lib/system-prompts/definitions"
 import { SystemPromptList } from "@/app/[lang]/(main)/system-prompts/system-prompt-list"
 
 const telegramTypes = SYSTEM_PROMPT_CONTENT_TYPES.filter((promptType) =>
   promptType.startsWith("TELEGRAM_")
 )
 const updatedAt = "2026-10-18T13:21:00.000Z"
-const prompts = SYSTEM_PROMPT_CONTENT_TYPES.map((promptType, index) => ({
-  promptType,
-  name: promptType.startsWith("TELEGRAM_")
-    ? `Telegram stage ${telegramTypes.indexOf(promptType) + 1}`
-    : `Purpose ${index + 1}`,
-  content: `Content ${index + 1}`,
-  requiredVariables: [],
-  lastModifiedDate: index === 1 ? null : updatedAt,
-}))
+const prompts: SystemPromptContentResponse[] = SYSTEM_PROMPT_CONTENT_TYPES.map(
+  (promptType, index) => ({
+    promptType,
+    name: promptType.startsWith("TELEGRAM_")
+      ? `Telegram stage ${telegramTypes.indexOf(promptType) + 1}`
+      : `Purpose ${index + 1}`,
+    content: `Content ${index + 1}`,
+    requiredVariables: [],
+    lastModifiedDate: index === 1 ? null : updatedAt,
+  })
+)
 
 function listNode(locale: "en" | "vi" = "vi", listPrompts = prompts) {
   return (
@@ -81,11 +85,11 @@ describe("system prompt list", () => {
     listState.routerReplace.mockReset()
   })
 
-  it("shows ten rows by default and navigates the remaining three without duplicates", async () => {
+  it("shows ten rows by default and navigates the remaining four without duplicates", async () => {
     const user = userEvent.setup()
     const view = renderList()
 
-    expect(screen.getByRole("status")).toHaveTextContent("13 prompt")
+    expect(screen.getByRole("status")).toHaveTextContent("14 prompt")
     expect(screen.getAllByRole("row")).toHaveLength(11)
     for (const prompt of prompts.slice(0, 10)) {
       expect(screen.getByText(prompt.name)).toBeInTheDocument()
@@ -95,7 +99,7 @@ describe("system prompt list", () => {
       expect(screen.queryByText(prompt.name)).not.toBeInTheDocument()
       expect(screen.queryByText(prompt.promptType)).not.toBeInTheDocument()
     }
-    expect(screen.getByText(/1-10.*13/)).toBeInTheDocument()
+    expect(screen.getByText(/1-10.*14/)).toBeInTheDocument()
     expect(
       screen.getByRole("combobox", { name: viDictionary.pagination.pageSize })
     ).toHaveTextContent("10")
@@ -119,7 +123,7 @@ describe("system prompt list", () => {
 
     listState.searchParams = new URLSearchParams("page=2")
     view.rerender(listNode())
-    expect(screen.getAllByRole("row")).toHaveLength(4)
+    expect(screen.getAllByRole("row")).toHaveLength(5)
     for (const prompt of prompts.slice(0, 10)) {
       expect(screen.queryByText(prompt.name)).not.toBeInTheDocument()
     }
@@ -127,10 +131,10 @@ describe("system prompt list", () => {
       expect(screen.getByText(prompt.name)).toBeInTheDocument()
       expect(screen.getByText(prompt.promptType)).toBeInTheDocument()
     }
-    expect(screen.getByText(/11-13.*13/)).toBeInTheDocument()
+    expect(screen.getByText(/11-14.*14/)).toBeInTheDocument()
     expect(
       screen.getAllByRole("link", { name: "Chỉnh sửa nội dung" })
-    ).toHaveLength(3)
+    ).toHaveLength(4)
   })
 
   it("normalizes an out-of-range deep link to the last local page", async () => {
@@ -144,8 +148,8 @@ describe("system prompt list", () => {
 
     renderList("vi", searchablePrompts)
 
-    expect(screen.getAllByRole("row")).toHaveLength(4)
-    expect(screen.getByText(/11-13.*13/)).toBeInTheDocument()
+    expect(screen.getAllByRole("row")).toHaveLength(5)
+    expect(screen.getByText(/11-14.*14/)).toBeInTheDocument()
     await waitFor(() =>
       expect(listState.routerReplace).toHaveBeenCalledWith(
         "/en/system-prompts?page=2&size=10&search=available&sort=name"
@@ -211,8 +215,8 @@ describe("system prompt list", () => {
     )
     view.rerender(listNode("en", searchablePrompts))
 
-    expect(screen.getAllByRole("row")).toHaveLength(14)
-    expect(screen.getByText(/1-13.*13/)).toBeInTheDocument()
+    expect(screen.getAllByRole("row")).toHaveLength(15)
+    expect(screen.getByText(/1-14.*14/)).toBeInTheDocument()
     expect(
       screen.getByRole("combobox", { name: enDictionary.pagination.pageSize })
     ).toHaveTextContent("20")
@@ -235,7 +239,7 @@ describe("system prompt list", () => {
       target: { value: prompts[0].promptType },
     })
 
-    expect(screen.getByRole("status")).toHaveTextContent("13 prompt")
+    expect(screen.getByRole("status")).toHaveTextContent("1 prompt phù hợp")
     expect(screen.getAllByRole("row")).toHaveLength(2)
     expect(screen.getByText(prompts[0].name)).toBeInTheDocument()
     expect(screen.queryByText(prompts[10].name)).not.toBeInTheDocument()
@@ -309,6 +313,29 @@ describe("system prompt list", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("finds the Engine prompt and leaves missing audit data blank", () => {
+    const engine = {
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      name: "Signapse Signal Engine",
+      content: "Assess at {asOfTime}.",
+      requiredVariables: ["asOfTime"],
+      lastModifiedDate: null,
+    }
+    listState.searchParams = new URLSearchParams("search=signal+engine")
+    renderList("en", [
+      ...prompts.filter((prompt) => prompt.promptType !== engine.promptType),
+      engine,
+    ])
+
+    const row = screen.getByText(engine.name).closest("tr")!
+    expect(screen.getByRole("status")).toHaveTextContent("Matching prompts: 1")
+    expect(within(row).getByText("Signal Engine")).toBeInTheDocument()
+    expect(
+      within(row).getByRole("link", { name: "Edit content" })
+    ).toHaveAttribute("href", "/system-prompts/SIGNAL_ENGINE_ASSESSMENT")
+    expect(within(row).getAllByRole("cell")[2]).toBeEmptyDOMElement()
+  })
+
   it.each([
     ["en", "en-US"],
     ["vi", "vi-VN"],
@@ -332,11 +359,8 @@ describe("system prompt list", () => {
         "datetime",
         updatedAt
       )
-      expect(screen.getByText("—")).toHaveAttribute(
-        "aria-label",
-        (locale === "en" ? enDictionary : viDictionary).systemPrompts
-          .updatedUnavailable
-      )
+      const noAuditRow = screen.getByText(prompts[1].name).closest("tr")!
+      expect(within(noAuditRow).getAllByRole("cell")[2]).toBeEmptyDOMElement()
     }
   )
 })
