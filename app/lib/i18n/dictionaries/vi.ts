@@ -1805,6 +1805,9 @@ export const vi = {
   aiAssistant: {
     open: "Mở trợ lý AI",
     launcher: "Ask Signapse",
+    options: "Tùy chọn chat",
+    moveLeft: "Chuyển nút sang trái",
+    moveRight: "Chuyển nút sang phải",
     loading: "Đang tải trợ lý AI",
     error: "Không thể tải trợ lý AI.",
   },

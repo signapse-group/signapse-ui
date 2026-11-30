@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   CopyIcon,
   ClockIcon,
+  EllipsisIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
@@ -55,6 +56,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
+import {
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { DropdownMenuContentInOverlay } from "@/components/ui/dropdown-menu-content-in-overlay"
 import {
   Empty,
   EmptyDescription,
@@ -108,6 +116,12 @@ import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import { cn } from "@/lib/utils"
 
+import {
+  AssistantLauncher,
+  getAssistantLauncherSide,
+  storeAssistantLauncherSide,
+  type AssistantLauncherSide,
+} from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
   buildConversationHistorySearchParams,
@@ -207,6 +221,9 @@ export function MarketConversationAssistant({
   const { isMobile, open: isSidebarOpen } = useSidebar()
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const [launcherSide, setLauncherSide] = React.useState(
+    getAssistantLauncherSide
+  )
   const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
@@ -1055,6 +1072,11 @@ export function MarketConversationAssistant({
     setIsExpanded((current) => !current)
   }
 
+  function moveLauncher(side: AssistantLauncherSide) {
+    setLauncherSide(side)
+    storeAssistantLauncherSide(side)
+  }
+
   return (
     <Popover
       modal={false}
@@ -1064,30 +1086,11 @@ export function MarketConversationAssistant({
         if (nextOpen) composerRef.current?.focus()
       }}
     >
-      <PopoverTrigger
-        render={
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            className={cn(
-              "fixed end-4 bottom-4 h-12 w-[10.5rem] justify-start rounded-2xl px-4 text-base has-data-[icon=inline-start]:pl-4",
-              open && "invisible"
-            )}
-            aria-label={dictionary.aiAssistant.launcher}
-            aria-hidden={open}
-            tabIndex={open ? -1 : undefined}
-          >
-            <span
-              aria-hidden="true"
-              className="inline-flex size-7 shrink-0 items-center justify-center"
-              data-icon="inline-start"
-            >
-              <Logo width={28} height={28} />
-            </span>
-            <span>{dictionary.aiAssistant.launcher}</span>
-          </Button>
-        }
+      <AssistantLauncher
+        label={dictionary.aiAssistant.launcher}
+        open={open}
+        side={launcherSide}
+        onSideChange={moveLauncher}
       />
       <PopoverContentInOverlay
         side="top"
@@ -1275,6 +1278,35 @@ export function MarketConversationAssistant({
                     )}
                   </PopoverTitle>
                   <div className="flex items-center gap-1">
+                    <DropdownMenu modal={false}>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={dictionary.aiAssistant.options}
+                          />
+                        }
+                      >
+                        <EllipsisIcon />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContentInOverlay align="end">
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            onClick={() =>
+                              moveLauncher(
+                                launcherSide === "left" ? "right" : "left"
+                              )
+                            }
+                          >
+                            {launcherSide === "left"
+                              ? dictionary.aiAssistant.moveRight
+                              : dictionary.aiAssistant.moveLeft}
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      </DropdownMenuContentInOverlay>
+                    </DropdownMenu>
                     <Button
                       type="button"
                       variant="ghost"

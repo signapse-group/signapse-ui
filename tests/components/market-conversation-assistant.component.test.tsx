@@ -180,24 +180,91 @@ describe("MarketConversationAssistant submission contract", () => {
 
   afterEach(() => {
     cleanup()
+    window.localStorage.removeItem("signapse.assistant-launcher-side")
     vi.unstubAllGlobals()
   })
 
-  it("renders the approved launcher pill and AI notice", async () => {
+  it("opens from the icon launcher with the keyboard and restores launcher focus", async () => {
     renderAssistant()
     const user = userEvent.setup()
     const launcher = screen.getByRole("button", {
       name: "Ask Signapse",
     })
 
-    expect(launcher).toHaveTextContent("Ask Signapse")
-    await user.click(launcher)
+    expect(launcher).toHaveAttribute("data-launcher-side", "right")
+    expect(launcher).toHaveAccessibleName("Ask Signapse")
+    launcher.focus()
+    await user.keyboard("{Enter}")
     expect(
       screen.getByText(
         "AI can make mistakes. Please verify important information.",
         { exact: true }
       )
     ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.close })
+    )
+    await waitFor(() => expect(launcher).toHaveFocus())
+  })
+
+  it("docks on release without opening chat and restores its side on remount", () => {
+    const view = renderAssistant()
+    const launcher = screen.getByRole("button", { name: "Ask Signapse" })
+    const capture = vi.fn()
+    launcher.setPointerCapture = capture
+    function dispatchPointer(type: string, x: number, buttons: number, y = 0) {
+      fireEvent(
+        launcher,
+        Object.assign(
+          new MouseEvent(type, { bubbles: true, clientX: x, clientY: y, buttons }),
+          { isPrimary: true, pointerId: 1 }
+        )
+      )
+    }
+
+    const startX = window.innerWidth - 40
+    dispatchPointer("pointerdown", startX, 1)
+    dispatchPointer("pointermove", startX, 1, 35)
+    dispatchPointer("pointercancel", startX, 0, 35)
+    expect(capture).not.toHaveBeenCalled()
+    expect(launcher).toHaveAttribute("data-launcher-side", "right")
+
+    dispatchPointer("pointerdown", startX, 1)
+    dispatchPointer("pointermove", 40, 1)
+    expect(capture).toHaveBeenCalledWith(1)
+    expect(launcher).toHaveAttribute("data-dragging")
+    dispatchPointer("pointerup", 40, 0)
+    fireEvent.click(launcher, { detail: 1 })
+    expect(launcher).toHaveAttribute("data-launcher-side", "left")
+    expect(launcher).toHaveAttribute("aria-expanded", "false")
+
+    view.unmount()
+    renderAssistant()
+    expect(screen.getByRole("button", { name: "Ask Signapse" })).toHaveAttribute(
+      "data-launcher-side",
+      "left"
+    )
+  })
+
+  it("changes the launcher side from the chat menu using the keyboard", async () => {
+    renderAssistant("en")
+    const user = userEvent.setup()
+    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+    screen
+      .getByRole("button", { name: enDictionary.aiAssistant.options })
+      .focus()
+    await user.keyboard("{Enter}")
+    expect(
+      screen.getByRole("menuitem", { name: enDictionary.aiAssistant.moveLeft })
+    ).toHaveFocus()
+    await user.keyboard("{Enter}")
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.demoConversation.close })
+    )
+    expect(screen.getByRole("button", { name: "Ask Signapse" })).toHaveAttribute(
+      "data-launcher-side",
+      "left"
+    )
   })
 
   it("shows the native History empty state only after a successful empty response", async () => {
