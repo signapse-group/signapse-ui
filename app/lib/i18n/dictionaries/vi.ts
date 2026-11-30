@@ -2489,8 +2489,76 @@ export const vi = {
       MARKET_NEWS_ALERT: {
         label: "Cảnh báo tin thị trường",
       },
+      SIGNAL_ENGINE: {
+        label: "Signal Engine",
+        description: "Định tuyến tín hiệu mua/bán đến nhóm Telegram đã chọn.",
+      },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Phân tích thị trường định kỳ",
+      },
+    },
+    signalEnginePreview: {
+      button: "Xem trước tin nhắn",
+      title: "Mẫu tin nhắn",
+      description: "Hai mẫu Buy/Sell bằng ngôn ngữ hiển thị.",
+      configurationUnverified: "Chưa xác minh được cấu hình",
+      languageUnverified: "Chưa xác minh được ngôn ngữ mặc định",
+      languageNotSupported: "Chưa có mẫu xem trước cho ngôn ngữ này.",
+      languageNotVerified: "Cần xác minh ngôn ngữ đầu ra để xem mẫu tin nhắn.",
+      samples: {
+        vi: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Vùng vào", value: "1,0840–1,0845" },
+              { label: "Điều kiện", value: "Buy khi giá chạm vùng." },
+              { label: "SL", value: "1,0835 · TP: 1,0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Vùng quan sát", value: "1,0870–1,0875" },
+              {
+                label: "Xác nhận",
+                value: "Sau khi chạm vùng, chờ nến M15 đóng dưới 1,0870.",
+              },
+              {
+                label: "Vùng vào",
+                value:
+                  "Từ 1,0865 đến dưới 1,0870. Nếu nến đóng dưới 1,0865, bỏ qua kịch bản.",
+              },
+              { label: "SL", value: "1,0880 · TP: 1,0840" },
+            ],
+          },
+        },
+        en: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Entry zone", value: "1.0840–1.0845" },
+              { label: "Condition", value: "Buy when price touches the zone." },
+              { label: "SL", value: "1.0835 · TP: 1.0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Watch zone", value: "1.0870–1.0875" },
+              {
+                label: "Confirmation",
+                value:
+                  "After the zone is touched, wait for an M15 candle to close below 1.0870.",
+              },
+              {
+                label: "Entry zone",
+                value:
+                  "From 1.0865 to below 1.0870. If a candle closes below 1.0865, skip the scenario.",
+              },
+              { label: "SL", value: "1.0880 · TP: 1.0840" },
+            ],
+          },
+        },
       },
     },
     common: {
@@ -2514,7 +2582,8 @@ export const vi = {
     },
     bot: {
       sectionTitle: "Kết nối bot",
-      sectionDescription: "Các bot được dùng chung giữa các không gian làm việc của bạn.",
+      sectionDescription:
+        "Các bot được dùng chung giữa các không gian làm việc của bạn.",
       accessLimited: "Không có quyền xem bot Telegram",
       noUsername: "Chưa có username",
       statusUnverified: "Chưa xác minh trạng thái",
@@ -2676,6 +2745,8 @@ export const vi = {
         "Không thể tải cấu hình định tuyến đã lưu. Hãy thử tải lại.",
       retry: "Thử lại",
       noDestination: "Chưa gán điểm nhận",
+      noEligibleSignalDestination:
+        "Chưa có nhóm Telegram đang hoạt động, đủ điều kiện cho Signal Engine.",
       destinationReadOnly: "Cần quyền xem danh sách điểm nhận để thay đổi.",
       unavailableDestination: "Không khả dụng",
       clearDestination: "Xóa điểm nhận cho {route}",
@@ -2688,6 +2759,12 @@ export const vi = {
         "Chưa thể xác minh cấu hình tuyến tin thị trường đã lưu. Hãy tải lại trước khi thay đổi.",
       economicCalendarReadbackUnverified:
         "Chưa thể xác minh cấu hình cảnh báo lịch kinh tế đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineReadbackUnverified:
+        "Chưa thể xác minh cấu hình Signal Engine đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineUpdateUnknown:
+        "Chưa xác định được thay đổi đã lưu hay chưa. Hãy tải lại cấu hình trước khi tiếp tục.",
+      signalEngineReadbackSnapshot:
+        "Cấu hình hiển thị tại thời điểm tải lại; lần lưu trước chưa được xác nhận và vẫn có thể làm thay đổi cấu hình.",
       readbackWorkspaceUnknown: "Chưa xác định được không gian làm việc",
       workspaceIdFallback: "Không gian {id}",
       destinationUpdateError: "Không thể cập nhật điểm nhận cho định tuyến.",
@@ -2720,6 +2797,8 @@ export const vi = {
       languageClearSuccess: "Đã xóa ghi đè ngôn ngữ đầu ra.",
       updatePermissionDenied:
         "Bạn không có quyền cập nhật định tuyến Telegram này.",
+      signalEngineEligibilityError:
+        "Không thể cập nhật định tuyến. Hãy kiểm tra nhóm Telegram và bot liên kết: nhóm phải được xác minh và cả hai còn hoạt động, rồi thử lại.",
       updateError: "Không thể cập nhật định tuyến Telegram.",
     },
     schedule: {

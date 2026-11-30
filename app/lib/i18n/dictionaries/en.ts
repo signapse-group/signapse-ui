@@ -2508,8 +2508,79 @@ export const en: Dictionary = {
       MARKET_NEWS_ALERT: {
         label: "Market news alerts",
       },
+      SIGNAL_ENGINE: {
+        label: "Signal Engine",
+        description:
+          "Route Signal Engine buy and sell alerts to a Telegram group.",
+      },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Scheduled market analysis",
+      },
+    },
+    signalEnginePreview: {
+      button: "Preview messages",
+      title: "Message previews",
+      description: "Two Buy/Sell examples in the language shown.",
+      configurationUnverified: "Configuration not verified",
+      languageUnverified: "Default language not verified",
+      languageNotSupported:
+        "Message previews are not available in this language yet.",
+      languageNotVerified:
+        "Verify the output language to see message previews.",
+      samples: {
+        vi: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Vùng vào", value: "1,0840–1,0845" },
+              { label: "Điều kiện", value: "Buy khi giá chạm vùng." },
+              { label: "SL", value: "1,0835 · TP: 1,0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Vùng quan sát", value: "1,0870–1,0875" },
+              {
+                label: "Xác nhận",
+                value: "Sau khi chạm vùng, chờ nến M15 đóng dưới 1,0870.",
+              },
+              {
+                label: "Vùng vào",
+                value:
+                  "Từ 1,0865 đến dưới 1,0870. Nếu nến đóng dưới 1,0865, bỏ qua kịch bản.",
+              },
+              { label: "SL", value: "1,0880 · TP: 1,0840" },
+            ],
+          },
+        },
+        en: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Entry zone", value: "1.0840–1.0845" },
+              { label: "Condition", value: "Buy when price touches the zone." },
+              { label: "SL", value: "1.0835 · TP: 1.0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Watch zone", value: "1.0870–1.0875" },
+              {
+                label: "Confirmation",
+                value:
+                  "After the zone is touched, wait for an M15 candle to close below 1.0870.",
+              },
+              {
+                label: "Entry zone",
+                value:
+                  "From 1.0865 to below 1.0870. If a candle closes below 1.0865, skip the scenario.",
+              },
+              { label: "SL", value: "1.0880 · TP: 1.0840" },
+            ],
+          },
+        },
       },
     },
     common: {
@@ -2697,6 +2768,8 @@ export const en: Dictionary = {
         "The saved routing settings are unavailable. Retry to load them again.",
       retry: "Retry",
       noDestination: "No destination assigned",
+      noEligibleSignalDestination:
+        "No active Telegram group is available for Signal Engine.",
       destinationReadOnly: "Destination list access is required to change it.",
       unavailableDestination: "Unavailable",
       clearDestination: "Clear destination for {route}",
@@ -2709,6 +2782,12 @@ export const en: Dictionary = {
         "Saved market-routing details could not be verified. Refresh before making changes.",
       economicCalendarReadbackUnverified:
         "Saved Economic calendar routing details could not be verified. Refresh before making changes.",
+      signalEngineReadbackUnverified:
+        "Saved Signal Engine routing details could not be verified. Refresh before making changes.",
+      signalEngineUpdateUnknown:
+        "The change may or may not have been saved. Reload the configuration before continuing.",
+      signalEngineReadbackSnapshot:
+        "This configuration was read when you reloaded. The previous save is still unconfirmed and may still change it.",
       readbackWorkspaceUnknown: "Workspace not identified",
       workspaceIdFallback: "Workspace {id}",
       destinationUpdateError: "Could not update the route destination.",
@@ -2741,12 +2820,15 @@ export const en: Dictionary = {
       languageClearSuccess: "Output-language override cleared.",
       updatePermissionDenied:
         "You do not have permission to update this Telegram route.",
+      signalEngineEligibilityError:
+        "Could not update routing. Check the Telegram group and its bot: the group must be verified and both must be active. Then try again.",
       updateError: "Could not update Telegram routing.",
     },
     schedule: {
       sectionTitle: "Scheduled analysis",
       panelTitle: "Analysis send schedule",
-      panelDescription: "New schedules require a verified Telegram destination.",
+      panelDescription:
+        "New schedules require a verified Telegram destination.",
       scheduleColumn: "Schedule",
       deliveryColumn: "Delivery",
       workspaceColumn: "Workspace",

@@ -1,12 +1,21 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, useTransition } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type Dispatch,
+  type SetStateAction,
+} from "react"
 import { useRouter } from "next/navigation"
-import { Newspaper, CalendarClock, Trash2, X } from "lucide-react"
+import { Activity, CalendarClock, Newspaper, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   deleteTelegramMarketAnalysisSchedule,
+  getTelegramFeatureSettings,
   updateTelegramFeatureSetting,
 } from "@/app/api/telegram/action"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
@@ -67,6 +76,7 @@ import {
   CreateTelegramScheduleDialog,
   UpdateTelegramScheduleDialog,
 } from "./telegram-schedule-form"
+import { TelegramSignalEnginePreview } from "./telegram-signal-engine-preview"
 import {
   ActionConfirmDialog,
   AccessLimitedRow,
@@ -87,6 +97,34 @@ type FeatureRouteView = RouteDefinition & {
   readbackUnverified?: boolean
 }
 
+type UnverifiedRouteUpdate = {
+  featureKey: FeatureRouteView["featureKey"]
+  workspaceId: number
+  routeAtUpdate: FeatureRouteView
+  outcomeUnknown?: boolean
+  observedReadback?: TelegramFeatureSettingResponse | null
+}
+
+function isUpdateReadbackUnverified(
+  route: FeatureRouteView,
+  workspaceId: number | undefined,
+  update: UnverifiedRouteUpdate | null
+) {
+  return Boolean(
+    update &&
+    (route.loadError ||
+      route.readbackUnverified ||
+      workspaceId !== update.workspaceId ||
+      (update.outcomeUnknown
+        ? update.observedReadback === undefined ||
+          JSON.stringify(route.setting ?? null) !==
+            JSON.stringify(update.observedReadback)
+        : route.setting === update.routeAtUpdate.setting ||
+          route.setting?.featureKey !== update.featureKey ||
+          route.setting?.workspaceId !== update.workspaceId))
+  )
+}
+
 const DEFAULT_FEATURE_LANGUAGE_VALUE = "__default__"
 const TELEGRAM_CONFIGURATION_LAYOUT_CLASS =
   "grid w-full min-w-0 gap-6 min-[1440px]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)] min-[1024px]:grid-cols-[minmax(0,1.24fr)_minmax(20rem,1fr)]"
@@ -102,6 +140,10 @@ function getRouteDefinitions(dictionary: Dictionary): RouteDefinition[] {
     {
       featureKey: "MARKET_NEWS_ALERT",
       label: routes.MARKET_NEWS_ALERT.label,
+    },
+    {
+      featureKey: "SIGNAL_ENGINE",
+      label: routes.SIGNAL_ENGINE.label,
     },
   ]
 }
@@ -129,6 +171,21 @@ function isCompleteEconomicCalendarSetting(
   )
 }
 
+function isCompleteSignalEngineSetting(
+  setting: TelegramFeatureSettingResponse,
+  workspaceId: number
+) {
+  return (
+    setting.featureKey === "SIGNAL_ENGINE" &&
+    setting.workspaceId === workspaceId &&
+    typeof setting.id === "number" &&
+    typeof setting.enabled === "boolean" &&
+    (setting.outputLanguage === null ||
+      Boolean(setting.outputLanguage?.isoCode?.trim())) &&
+    !(setting.enabled && setting.destination === null)
+  )
+}
+
 export function TelegramConfigurationPage({
   data,
   canCreateBotConnections = false,
@@ -137,6 +194,8 @@ export function TelegramConfigurationPage({
   canCreateBotConnections?: boolean
 }) {
   const { dictionary } = useLocalization()
+  const [unverifiedSignalEngineUpdates, setUnverifiedSignalEngineUpdates] =
+    useState<Record<number, UnverifiedRouteUpdate>>({})
   const featureSettings = data.currentWorkspace
     ? data.featureSettings.filter(
         (setting) => setting.workspaceId === data.currentWorkspace?.id
@@ -149,6 +208,73 @@ export function TelegramConfigurationPage({
   const economicCalendarRoute = getRouteDefinitions(dictionary).find(
     (route) => route.featureKey === "ECONOMIC_CALENDAR_ALERT"
   )
+  const signalEngineRoute = getRouteDefinitions(dictionary).find(
+    (route) => route.featureKey === "SIGNAL_ENGINE"
+  )
+  const signalEngineSettings = data.signalEngineSettings.filter(
+    (setting) =>
+      setting.featureKey === "SIGNAL_ENGINE" &&
+      setting.workspaceId === data.signalEngineWorkspace?.id
+  )
+  const singleSignalEngineSetting =
+    signalEngineSettings.length === 1 ? signalEngineSettings[0] : undefined
+  const hasUnidentifiedSignalEngineSetting =
+    data.signalEngineSettings.some(
+      (setting) =>
+        setting.featureKey !== "SIGNAL_ENGINE" ||
+        setting.workspaceId !== data.signalEngineWorkspace?.id
+    ) || signalEngineSettings.length > 1
+  const signalEngineRouteView: FeatureRouteView | null =
+    data.sectionAccess.signalEngineRouting && signalEngineRoute
+      ? {
+          ...signalEngineRoute,
+          setting:
+            data.signalEngineWorkspace && !hasUnidentifiedSignalEngineSetting
+              ? singleSignalEngineSetting
+              : undefined,
+          loadError:
+            data.signalEngineLoadError || data.signalEngineWorkspace === null,
+          readbackUnverified:
+            !data.signalEngineLoadError &&
+            data.signalEngineWorkspace !== null &&
+            (hasUnidentifiedSignalEngineSetting ||
+              (singleSignalEngineSetting !== undefined &&
+                !isCompleteSignalEngineSetting(
+                  singleSignalEngineSetting,
+                  data.signalEngineWorkspace.id
+                ))),
+        }
+      : null
+  const signalEngineWorkspaceId = data.signalEngineWorkspace?.id
+  const signalEngineUpdateForWorkspace = signalEngineWorkspaceId
+    ? (unverifiedSignalEngineUpdates[signalEngineWorkspaceId] ?? null)
+    : null
+  const setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  > = (update) => {
+    if (!signalEngineWorkspaceId) return
+    setUnverifiedSignalEngineUpdates((current) => {
+      const previous = current[signalEngineWorkspaceId] ?? null
+      const next = typeof update === "function" ? update(previous) : update
+      if (next === previous) return current
+      if (next) return { ...current, [signalEngineWorkspaceId]: next }
+      const remaining = { ...current }
+      delete remaining[signalEngineWorkspaceId]
+      return remaining
+    })
+  }
+  const signalEngineUpdateUnverified = Boolean(
+    signalEngineRouteView &&
+    (signalEngineUpdateForWorkspace?.outcomeUnknown ||
+      isUpdateReadbackUnverified(
+        signalEngineRouteView,
+        data.signalEngineWorkspace?.id,
+        signalEngineUpdateForWorkspace
+      ))
+  )
+  if (signalEngineUpdateForWorkspace && !signalEngineUpdateUnverified) {
+    setUnverifiedSignalEngineUpdate(null)
+  }
   const economicCalendarSettings = data.economicCalendarSettings.filter(
     (setting) =>
       setting.featureKey === "ECONOMIC_CALENDAR_ALERT" &&
@@ -248,6 +374,7 @@ export function TelegramConfigurationPage({
     })
   }
   const visibleRoutes: FeatureRouteView[] = [
+    ...(signalEngineRouteView ? [signalEngineRouteView] : []),
     ...marketNewsRoutes,
     ...(economicCalendarRouteView ? [economicCalendarRouteView] : []),
   ]
@@ -266,14 +393,19 @@ export function TelegramConfigurationPage({
         activeDestinations={activeDestinations}
         destinationsLoadError={data.destinationsLoadError}
         languages={data.languages}
+        defaultOutputLanguageIsoCode={data.defaultOutputLanguageIsoCode}
         languageCatalogError={data.languageCatalogError}
         canUpdateEconomicCalendarRouting={
           data.manageAccess.economicCalendarRouting
         }
         canUpdateMarketNewsRouting={data.manageAccess.marketNewsRouting}
+        canUpdateSignalEngineRouting={data.manageAccess.signalEngineRouting}
         canReadDestinations={data.sectionAccess.destinations}
         currentWorkspace={data.currentWorkspace}
+        signalEngineWorkspace={data.signalEngineWorkspace}
         economicCalendarWorkspace={data.economicCalendarWorkspace}
+        unverifiedSignalEngineUpdate={signalEngineUpdateForWorkspace}
+        setUnverifiedSignalEngineUpdate={setUnverifiedSignalEngineUpdate}
       />
       {canShowSchedulePanel ? (
         <MarketAnalysisSchedulePanel
@@ -338,6 +470,7 @@ export function TelegramConfigurationSkeleton({
         <Skeleton className="h-6 w-36" />
         <Skeleton className="h-4 w-48" />
         {[
+          sectionAccess.signalEngineRouting,
           sectionAccess.marketNewsRouting,
           sectionAccess.economicCalendarRouting,
         ].map((visible, index) =>
@@ -373,23 +506,35 @@ function FeatureRoutingSection({
   activeDestinations,
   destinationsLoadError,
   currentWorkspace,
+  signalEngineWorkspace,
   economicCalendarWorkspace,
   languages,
+  defaultOutputLanguageIsoCode,
   languageCatalogError,
   canUpdateEconomicCalendarRouting,
   canUpdateMarketNewsRouting,
+  canUpdateSignalEngineRouting,
   canReadDestinations,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   routes: FeatureRouteView[]
   activeDestinations: TelegramDestinationResponse[]
   destinationsLoadError: boolean
   currentWorkspace: TelegramConfigurationData["currentWorkspace"]
+  signalEngineWorkspace: TelegramConfigurationData["signalEngineWorkspace"]
   economicCalendarWorkspace: TelegramConfigurationData["economicCalendarWorkspace"]
   languages: TelegramConfigurationData["languages"]
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
   canUpdateEconomicCalendarRouting: boolean
   canUpdateMarketNewsRouting: boolean
+  canUpdateSignalEngineRouting: boolean
   canReadDestinations: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
   const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
@@ -416,9 +561,12 @@ function FeatureRoutingSection({
             const isEconomicCalendarRoute =
               route.featureKey === "ECONOMIC_CALENDAR_ALERT"
             const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
+            const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
             const routeWorkspace = isEconomicCalendarRoute
               ? economicCalendarWorkspace
-              : currentWorkspace
+              : isSignalEngineRoute
+                ? signalEngineWorkspace
+                : currentWorkspace
             const workspaceId = routeWorkspace?.id ?? route.setting?.workspaceId
             const workspaceLabel = route.readbackUnverified
               ? (route.setting?.workspaceName ??
@@ -428,9 +576,7 @@ function FeatureRoutingSection({
                     })
                   : t.routing.readbackWorkspaceUnknown))
               : (route.setting?.workspaceName ??
-                (isEconomicCalendarRoute
-                  ? undefined
-                  : currentWorkspace?.name) ??
+                (isEconomicCalendarRoute ? undefined : routeWorkspace?.name) ??
                 (route.setting?.workspaceId !== undefined
                   ? formatMessage(t.routing.workspaceIdFallback, {
                       id: route.setting.workspaceId,
@@ -448,6 +594,7 @@ function FeatureRoutingSection({
                 key={rowId}
                 className={cn(
                   "p-4",
+                  isSignalEngineRoute && "@container",
                   index < routes.length - 1 && "border-b border-border"
                 )}
                 data-feature-key={route.featureKey}
@@ -456,17 +603,29 @@ function FeatureRoutingSection({
                     ? "economic-calendar-routing-card"
                     : isMarketNewsRoute
                       ? "market-news-routing-card"
-                      : undefined
+                      : isSignalEngineRoute
+                        ? "signal-engine-routing-card"
+                        : undefined
                 }
                 aria-labelledby={titleId}
               >
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                  <div className="min-w-0 flex-1">
+                  <div
+                    className={cn(
+                      "min-w-0 flex-1",
+                      isSignalEngineRoute && "col-span-2 @lg:col-span-1"
+                    )}
+                  >
                     <h3
                       id={titleId}
                       className="flex items-center gap-2 font-medium text-foreground"
                     >
-                      {isEconomicCalendarRoute ? (
+                      {isSignalEngineRoute ? (
+                        <Activity
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : isEconomicCalendarRoute ? (
                         <CalendarClock
                           aria-hidden="true"
                           className="size-4 shrink-0 text-muted-foreground"
@@ -493,12 +652,19 @@ function FeatureRoutingSection({
                     currentWorkspaceId={workspaceId}
                     canReadDestinations={canReadDestinations}
                     canUpdate={
-                      isEconomicCalendarRoute
-                        ? canUpdateEconomicCalendarRouting
-                        : canUpdateMarketNewsRouting
+                      isSignalEngineRoute
+                        ? canUpdateSignalEngineRouting
+                        : isEconomicCalendarRoute
+                          ? canUpdateEconomicCalendarRouting
+                          : canUpdateMarketNewsRouting
                     }
                     languages={languages}
+                    defaultOutputLanguageIsoCode={defaultOutputLanguageIsoCode}
                     languageCatalogError={languageCatalogError}
+                    unverifiedSignalEngineUpdate={unverifiedSignalEngineUpdate}
+                    setUnverifiedSignalEngineUpdate={
+                      setUnverifiedSignalEngineUpdate
+                    }
                   />
                 </div>
               </div>
@@ -897,7 +1063,10 @@ function FeatureRouteControls({
   canReadDestinations,
   canUpdate,
   languages,
+  defaultOutputLanguageIsoCode,
   languageCatalogError,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   route: FeatureRouteView
   activeDestinations: TelegramDestinationResponse[]
@@ -906,7 +1075,12 @@ function FeatureRouteControls({
   canReadDestinations: boolean
   canUpdate: boolean
   languages: LanguageResponse[]
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -915,28 +1089,71 @@ function FeatureRouteControls({
   )
   const languageFocusTarget = useRef<HTMLButtonElement | null>(null)
   const switchFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const previewFocusTarget = useRef<HTMLButtonElement | null>(null)
   const restoreFocusAfterClear = useRef(false)
+  const restoreFocusAfterReadback = useRef(false)
   const focusReadbackStatusAfterUpdate = useRef(false)
   const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
-  const [unverifiedUpdate, setUnverifiedUpdate] = useState<{
-    featureKey: FeatureRouteView["featureKey"]
-    workspaceId: number
-    routeAtUpdate: FeatureRouteView
-  } | null>(null)
-  const updateReadbackUnverified = Boolean(
-    unverifiedUpdate &&
-    (route === unverifiedUpdate.routeAtUpdate ||
-      route.loadError ||
-      route.readbackUnverified ||
-      route.setting?.featureKey !== unverifiedUpdate.featureKey ||
-      route.setting?.workspaceId !== unverifiedUpdate.workspaceId)
+  const [localUnverifiedUpdate, setLocalUnverifiedUpdate] =
+    useState<UnverifiedRouteUpdate | null>(null)
+  const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+  const unverifiedUpdate = isSignalEngineRoute
+    ? unverifiedSignalEngineUpdate
+    : localUnverifiedUpdate
+  const setUnverifiedUpdate = isSignalEngineRoute
+    ? setUnverifiedSignalEngineUpdate
+    : setLocalUnverifiedUpdate
+  const updateReadbackUnverified = isUpdateReadbackUnverified(
+    route,
+    currentWorkspaceId,
+    unverifiedUpdate
   )
+  if (!isSignalEngineRoute && unverifiedUpdate && !updateReadbackUnverified) {
+    setLocalUnverifiedUpdate(null)
+  }
   const controlId = useId()
   const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
   const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
   const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
-  const isPersistedRoute = isMarketNewsRoute || isEconomicCalendarRoute
+  const previewConfigurationUnverified =
+    route.loadError || route.readbackUnverified || updateReadbackUnverified
+  const previewLanguageIsoCode = previewConfigurationUnverified
+    ? undefined
+    : (route.setting?.outputLanguage?.isoCode ??
+      defaultOutputLanguageIsoCode ??
+      undefined)
+  const previewControl = isSignalEngineRoute ? (
+    <TelegramSignalEnginePreview
+      triggerRef={previewFocusTarget}
+      languageIsoCode={previewLanguageIsoCode}
+      languageLabel={
+        (!previewConfigurationUnverified &&
+          route.setting?.outputLanguage?.name) ||
+        languages.find(
+          (language) => language.isoCode === previewLanguageIsoCode
+        )?.name ||
+        previewLanguageIsoCode ||
+        t.signalEnginePreview.languageUnverified
+      }
+      destinationLabel={
+        previewConfigurationUnverified
+          ? t.signalEnginePreview.configurationUnverified
+          : route.setting?.destination
+            ? getDestinationLabel(route.setting.destination, dictionary)
+            : t.routing.noDestination
+      }
+    />
+  ) : null
+  const isPersistedRoute =
+    isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute
+  const routeDestinations = isSignalEngineRoute
+    ? activeDestinations.filter(
+        (destination) =>
+          destination.chatType === "GROUP" ||
+          destination.chatType === "SUPERGROUP"
+      )
+    : activeDestinations
   const persistedDestinationId = route.setting?.destination?.id.toString() ?? ""
   const persistedLanguageIsoCode = route.setting?.outputLanguage?.isoCode ?? ""
   const [destinationId, setDestinationId] = useState(persistedDestinationId)
@@ -950,6 +1167,25 @@ function FeatureRouteControls({
 
     focusReadbackStatusAfterUpdate.current = false
     readbackStatusTarget.current?.focus()
+  }, [updateReadbackUnverified])
+
+  useEffect(() => {
+    if (updateReadbackUnverified || !restoreFocusAfterReadback.current) return
+    restoreFocusAfterReadback.current = false
+    for (const target of [
+      switchFocusTarget.current,
+      destinationFocusTarget.current,
+      languageFocusTarget.current,
+      previewFocusTarget.current,
+    ]) {
+      if (
+        target?.isConnected &&
+        !(target instanceof HTMLButtonElement && target.disabled)
+      ) {
+        target.focus()
+        if (document.activeElement === target) break
+      }
+    }
   }, [updateReadbackUnverified])
 
   useEffect(() => {
@@ -975,23 +1211,68 @@ function FeatureRouteControls({
     destinationFocusTarget.current = element
   }
 
+  function retryReadback() {
+    if (!unverifiedUpdate?.outcomeUnknown || !isSignalEngineRoute) {
+      router.refresh()
+      return
+    }
+
+    startTransition(async () => {
+      try {
+        const settings = await getTelegramFeatureSettings({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: unverifiedUpdate.workspaceId,
+        })
+        if (
+          settings.length > 1 ||
+          (settings[0] &&
+            !isCompleteSignalEngineSetting(
+              settings[0],
+              unverifiedUpdate.workspaceId
+            ))
+        ) {
+          throw new Error("Invalid Signal Engine readback")
+        }
+        restoreFocusAfterReadback.current = true
+        setUnverifiedUpdate((current) =>
+          current === unverifiedUpdate
+            ? { ...current, observedReadback: settings[0] ?? null }
+            : current
+        )
+        router.refresh()
+      } catch {
+        toast.error(t.routing.settingsLoadError)
+      }
+    })
+  }
+
   if (isPersistedRoute && route.loadError) {
     return (
-      <div
-        className="col-span-2 flex min-w-0 flex-col gap-2 text-sm"
-        role="alert"
-      >
-        <span className="text-destructive">{t.routing.settingsLoadError}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => router.refresh()}
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div
+          className="col-span-2 flex min-w-0 flex-col gap-2 text-sm"
+          role="alert"
         >
-          {t.routing.retry}
-        </Button>
-      </div>
+          <span className="text-destructive">
+            {t.routing.settingsLoadError}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      </>
     )
   }
 
@@ -1000,34 +1281,61 @@ function FeatureRouteControls({
     (route.readbackUnverified || updateReadbackUnverified)
   ) {
     return (
-      <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
-        <div
-          ref={readbackStatusTarget}
-          className="min-w-0 text-sm text-muted-foreground"
-          role="status"
-          tabIndex={-1}
-        >
-          {isEconomicCalendarRoute
-            ? t.routing.economicCalendarReadbackUnverified
-            : t.routing.readbackUnverified}
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div
+            ref={readbackStatusTarget}
+            className="min-w-0 text-sm text-muted-foreground"
+            role="status"
+            aria-busy={isPending}
+            tabIndex={-1}
+          >
+            {isPending
+              ? dictionary.common.loading
+              : isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown
+                ? t.routing.signalEngineUpdateUnknown
+                : isEconomicCalendarRoute
+                  ? t.routing.economicCalendarReadbackUnverified
+                  : isSignalEngineRoute
+                    ? t.routing.signalEngineReadbackUnverified
+                    : t.routing.readbackUnverified}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => router.refresh()}
-        >
-          {t.routing.retry}
-        </Button>
-      </div>
+      </>
     )
   }
   const routeSupportsLanguage = route.featureKey !== "SCHEDULED_MARKET_ANALYSIS"
   const savedDestination = route.setting?.destination ?? null
+  const savedSignalEngineDestinationIsGroup =
+    !isSignalEngineRoute ||
+    savedDestination?.chatType === "GROUP" ||
+    savedDestination?.chatType === "SUPERGROUP"
   const savedDestinationLabel = savedDestination
     ? `${getDestinationLabel(savedDestination, dictionary)}${
-        isEconomicCalendarRoute && savedDestination.status !== "ACTIVE"
+        (isEconomicCalendarRoute && savedDestination.status !== "ACTIVE") ||
+        (isSignalEngineRoute &&
+          (savedDestination.status !== "ACTIVE" ||
+            !savedSignalEngineDestinationIsGroup ||
+            (canReadDestinations &&
+              !destinationsLoadError &&
+              !routeDestinations.some(
+                (destination) => destination.id === savedDestination.id
+              ))))
           ? ` — ${t.routing.unavailableDestination}`
           : ""
       }`
@@ -1038,24 +1346,28 @@ function FeatureRouteControls({
   const hasSelectedActiveDestination = Boolean(
     selectedDestinationId &&
     (canReadDestinations
-      ? activeDestinations.some(
+      ? routeDestinations.some(
           (destination) => destination.id.toString() === selectedDestinationId
         )
-      : savedDestination?.status === "ACTIVE") &&
+      : savedDestination?.status === "ACTIVE" &&
+        savedSignalEngineDestinationIsGroup) &&
     (!isPersistedRoute || savedDestination?.status === "ACTIVE")
   )
   const canUpdateRoute = canUpdate && Boolean(currentWorkspaceId)
   const destinationControlDisabled =
     !canUpdateRoute ||
     !canReadDestinations ||
-    activeDestinations.length === 0 ||
+    routeDestinations.length === 0 ||
     isPending
+  const mayDisableUnavailableRoute =
+    (isMarketNewsRoute || isSignalEngineRoute) &&
+    Boolean(route.setting?.enabled)
   const switchDisabled =
     !canUpdateRoute ||
     isPending ||
     (!isEconomicCalendarRoute &&
       !hasSelectedActiveDestination &&
-      (!isMarketNewsRoute || !route.setting?.enabled))
+      !mayDisableUnavailableRoute)
   const languageControlDisabled =
     !canUpdateRoute ||
     (!isPersistedRoute && !hasSelectedActiveDestination) ||
@@ -1070,7 +1382,7 @@ function FeatureRouteControls({
     ? t.routing.enableDestinationRequired
     : t.routing.destinationReadRequired
   const switchDescription =
-    isEconomicCalendarRoute && !canUpdate
+    (isEconomicCalendarRoute || isSignalEngineRoute) && !canUpdate
       ? t.routing.routeReadOnlyDescription
       : isMarketNewsRoute && route.setting && !canUpdate
         ? t.routing.routeReadOnlyDescription
@@ -1088,13 +1400,13 @@ function FeatureRouteControls({
             disabled:
               savedDestination.status !== "ACTIVE" ||
               !canReadDestinations ||
-              !activeDestinations.some(
+              !routeDestinations.some(
                 (destination) => destination.id === savedDestination.id
               ),
           },
         ]
       : []),
-    ...activeDestinations
+    ...routeDestinations
       .filter(
         (destination) =>
           !isPersistedRoute ||
@@ -1145,23 +1457,43 @@ function FeatureRouteControls({
       toast.error(t.routing.updateError)
       return
     }
+    const parsedRequest = request.data
 
     startTransition(async () => {
-      const result = await updateTelegramFeatureSetting(request.data)
+      function markUnverified(outcomeUnknown: boolean) {
+        const remainsUnknown =
+          outcomeUnknown || Boolean(unverifiedUpdate?.outcomeUnknown)
+        focusReadbackStatusAfterUpdate.current = true
+        setUnverifiedUpdate({
+          featureKey: parsedRequest.featureKey,
+          workspaceId: parsedRequest.workspaceId,
+          routeAtUpdate: route,
+          outcomeUnknown: remainsUnknown,
+        })
+        if (!remainsUnknown) router.refresh()
+      }
+
+      let result
+      try {
+        result = await updateTelegramFeatureSetting(parsedRequest)
+      } catch {
+        if (isSignalEngineRoute) markUnverified(true)
+        else toast.error(t.routing.updateError)
+        return
+      }
 
       if (result.success) {
         if ("readbackUnverified" in result.data) {
-          focusReadbackStatusAfterUpdate.current = true
-          setUnverifiedUpdate({
-            featureKey: request.data.featureKey,
-            workspaceId: request.data.workspaceId,
-            routeAtUpdate: route,
-          })
-          router.refresh()
+          markUnverified(result.data.outcomeUnknown === true)
           return
         }
 
-        setUnverifiedUpdate(null)
+        const savedSetting = result.data
+        setUnverifiedUpdate((current) =>
+          isSignalEngineRoute && current?.outcomeUnknown
+            ? { ...current, observedReadback: savedSetting }
+            : null
+        )
         if (isPersistedRoute && overrides.destinationId === null) {
           restoreFocusAfterClear.current = true
           if (
@@ -1270,9 +1602,10 @@ function FeatureRouteControls({
     destinationItems.find((item) => item.value === selectedDestinationId) ??
     null
   const canChooseDestination =
-    canReadDestinations && activeDestinations.length > 0
+    canReadDestinations && routeDestinations.length > 0
   const clearDestinationButton =
-    isPersistedRoute && savedDestination ? (
+    (isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute) &&
+    savedDestination ? (
       <Button
         type="button"
         variant="ghost"
@@ -1285,7 +1618,7 @@ function FeatureRouteControls({
       </Button>
     ) : null
   const destinationControl =
-    isEconomicCalendarRoute && !canReadDestinations ? (
+    (isEconomicCalendarRoute || isSignalEngineRoute) && !canReadDestinations ? (
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="truncate text-sm text-muted-foreground">
@@ -1297,7 +1630,8 @@ function FeatureRouteControls({
         </div>
         {clearDestinationButton}
       </div>
-    ) : isEconomicCalendarRoute && destinationsLoadError ? (
+    ) : (isEconomicCalendarRoute || isSignalEngineRoute) &&
+      destinationsLoadError ? (
       <div className="flex min-w-0 items-center justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-1">
           <span className="truncate text-sm text-muted-foreground">
@@ -1318,14 +1652,16 @@ function FeatureRouteControls({
         </div>
         {clearDestinationButton}
       </div>
-    ) : !savedDestination && activeDestinations.length === 0 ? (
+    ) : !savedDestination && routeDestinations.length === 0 ? (
       <span
         ref={setDestinationFocusTarget}
         className="text-sm text-muted-foreground"
         role="status"
         tabIndex={-1}
       >
-        {t.destination.noActiveDestination}
+        {isSignalEngineRoute
+          ? t.routing.noEligibleSignalDestination
+          : t.destination.noActiveDestination}
       </span>
     ) : (
       <div className="flex min-w-0 items-center gap-2">
@@ -1496,10 +1832,25 @@ function FeatureRouteControls({
 
   return (
     <div className="contents">
-      <div className="col-start-2 row-start-1 justify-self-end">
+      <div
+        className={cn(
+          "justify-self-end",
+          isSignalEngineRoute
+            ? "col-span-2 flex flex-wrap items-start justify-end gap-2 @lg:col-span-1 @lg:col-start-2 @lg:row-start-1"
+            : "col-start-2 row-start-1"
+        )}
+      >
+        {previewControl}
         {switchControl}
       </div>
-      <div className="col-span-2 grid gap-3 md:grid-cols-[minmax(0,1fr)_12rem]">
+      <div
+        className={cn(
+          "col-span-2 grid gap-3",
+          isSignalEngineRoute
+            ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
+            : "md:grid-cols-[minmax(0,1fr)_12rem]"
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-xs font-medium text-muted-foreground">
             {t.routing.destinationColumn}
@@ -1513,6 +1864,22 @@ function FeatureRouteControls({
           {languageControl}
         </div>
       </div>
+      {isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown ? (
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div className="text-sm text-muted-foreground" role="status">
+            {t.routing.signalEngineReadbackSnapshot}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

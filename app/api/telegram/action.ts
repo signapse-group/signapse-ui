@@ -31,6 +31,7 @@ import {
   TelegramDestinationResponse,
   TelegramFeatureSettingReadbackSchema,
   TelegramFeatureSettingUpdateResult,
+  TELEGRAM_FEATURE_KEYS,
   TelegramLinkTokenResponse,
   TelegramMarketAnalysisScheduleResponse,
   UpdateTelegramFeatureSettingRequest,
@@ -215,9 +216,19 @@ export async function getTelegramFeatureSettings({
   workspaceId?: number
   featureKey?: TelegramFeatureKey
 } = {}): Promise<TelegramFeatureSettingResponse[]> {
+  const filtersInput = z
+    .object({
+      workspaceId: z.number().int().positive().optional(),
+      featureKey: z.enum(TELEGRAM_FEATURE_KEYS).optional(),
+    })
+    .parse({ workspaceId, featureKey })
   const filters = [
-    workspaceId === undefined ? null : `workspace.id eq ${workspaceId}`,
-    featureKey === undefined ? null : `featureKey eq '${featureKey}'`,
+    filtersInput.workspaceId === undefined
+      ? null
+      : `workspace.id eq ${filtersInput.workspaceId}`,
+    filtersInput.featureKey === undefined
+      ? null
+      : `featureKey eq '${filtersInput.featureKey}'`,
   ].filter((filter): filter is string => filter !== null)
   const query = new URLSearchParams()
 
@@ -591,6 +602,17 @@ export async function updateTelegramFeatureSetting(
     const apiError =
       error instanceof Error ? (error as BackendApiError) : undefined
 
+    if (
+      parsed.data.featureKey === "SIGNAL_ENGINE" &&
+      ![400, 401, 403, 404, 409].includes(apiError?.status ?? 0)
+    ) {
+      revalidateTelegramConfiguration()
+      return {
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      }
+    }
+
     return {
       success: false,
       error:
@@ -600,7 +622,10 @@ export async function updateTelegramFeatureSetting(
             ? dictionary.telegram.routing.updateError
             : apiError?.status === 401 || apiError?.status === 403
               ? dictionary.telegram.routing.updatePermissionDenied
-              : dictionary.telegram.routing.updateError,
+              : parsed.data.featureKey === "SIGNAL_ENGINE" &&
+                  apiError?.status === 400
+                ? dictionary.telegram.routing.signalEngineEligibilityError
+                : dictionary.telegram.routing.updateError,
     }
   }
 }

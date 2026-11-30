@@ -102,6 +102,20 @@ describe("authenticated transport", () => {
     ).resolves.toEqual({ data: created, status: 200 })
   })
 
+  it("preserves an explicit blank language header when requesting the system default", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true })))
+
+    await fetchAuthenticated("/languages", {
+      headers: { "Accept-Language": "" },
+    })
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(options.headers).toMatchObject({
+      "Accept-Language": "",
+      Authorization: "Bearer token-123",
+    })
+  })
+
   it("handles empty success responses and missing configuration", async () => {
     fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
     await expect(fetchAuthenticated("/empty")).resolves.toBeNull()

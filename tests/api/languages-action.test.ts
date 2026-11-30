@@ -5,7 +5,10 @@ vi.mock("@/app/api/auth/action", () => ({
 }))
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { getLanguages } from "@/app/api/languages/action"
+import {
+  getLanguages,
+  getSystemDefaultLanguage,
+} from "@/app/api/languages/action"
 
 describe("getLanguages", () => {
   beforeEach(() => {
@@ -42,5 +45,18 @@ describe("getLanguages", () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(catalog)
 
     await expect(getLanguages()).resolves.toEqual(catalog)
+  })
+
+  it("requests the system default independently of the UI locale", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      currentLanguage: "vi",
+      preferredLanguage: null,
+      languages: [],
+    })
+
+    await expect(getSystemDefaultLanguage()).resolves.toBe("vi")
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/languages", {
+      headers: { "Accept-Language": "" },
+    })
   })
 })
