@@ -872,76 +872,93 @@ describe("MarketConversationAssistant submission contract", () => {
     )
   })
 
-  it("keeps the understanding and visible tool steps before the confirmed stop marker", async () => {
-    const progress = [
-      {
-        stepId: "understanding",
-        sequenceNumber: 1,
-        stepType: "UNDERSTANDING" as const,
-        status: "IN_PROGRESS" as const,
-        publicMessage: "I will check the market context first.",
-      },
-      {
-        stepId: "tool-1",
-        sequenceNumber: 2,
-        stepType: "TOOL" as const,
-        status: "IN_PROGRESS" as const,
-        publicMessage: "Checking market events",
-      },
-    ]
-    submitMarketConversationMessage.mockResolvedValue({
-      success: true,
-      data: acceptedTurn,
-    })
-    streamMarketConversationTurn.mockImplementation((options) => {
-      progress.forEach((step) => options.onProgress(step))
-      return new Promise(() => {})
-    })
-    stopMarketConversationTurn.mockResolvedValue({
-      success: true,
-      data: {
-        ...stoppedTurn,
-        progress: [
-          ...progress,
-          { ...progress[0], sequenceNumber: 3, status: "FAILED" as const },
-        ],
-      },
-    })
+  it.each([
+    [true, true],
+    [false, true],
+    [true, false],
+  ])(
+    "preserves understanding open=%s and tools open=%s through Stop",
+    async (understandingOpen, toolsOpen) => {
+      const progress = [
+        {
+          stepId: "understanding",
+          sequenceNumber: 1,
+          stepType: "UNDERSTANDING" as const,
+          status: "IN_PROGRESS" as const,
+          publicMessage: "I will check the market context first.",
+        },
+        {
+          stepId: "tool-1",
+          sequenceNumber: 2,
+          stepType: "TOOL" as const,
+          status: "IN_PROGRESS" as const,
+          publicMessage: "Checking market events",
+        },
+      ]
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn.mockImplementation((options) => {
+        progress.forEach((step) => options.onProgress(step))
+        return new Promise(() => {})
+      })
+      stopMarketConversationTurn.mockResolvedValue({
+        success: true,
+        data: {
+          ...stoppedTurn,
+          progress: [
+            ...progress,
+            { ...progress[0], sequenceNumber: 3, status: "FAILED" as const },
+          ],
+        },
+      })
 
-    renderAssistant()
-    const { user } = await openAndSubmit("What moved gold today?")
-    const question = await screen.findByText("What moved gold today?", {
-      selector: "p",
-    })
-    const understanding = await screen.findByRole("button", {
-      name: viDictionary.demoConversation.understandingRequest,
-    })
-    expect(understanding).toHaveAttribute("aria-expanded", "true")
-    const tool = await screen.findByText("Checking market events")
-    const stop = screen.getByRole("button", {
-      name: viDictionary.demoConversation.stop,
-    })
-    await user.click(stop)
-    const marker = await screen.findByText(
-      viDictionary.demoConversation.turnStopped
-    )
-    expect(understanding).toHaveAccessibleName(
-      viDictionary.demoConversation.understandingStopped
-    )
-    expect(understanding).toHaveAttribute("aria-expanded", "false")
-    expect(understanding.querySelector(".animate-spin")).toBeNull()
+      renderAssistant()
+      const { user } = await openAndSubmit("What moved gold today?")
+      const question = await screen.findByText("What moved gold today?", {
+        selector: "p",
+      })
+      const understanding = await screen.findByRole("button", {
+        name: viDictionary.demoConversation.understandingRequest,
+      })
+      expect(understanding).toHaveAttribute("aria-expanded", "true")
+      const tool = await screen.findByText("Checking market events")
+      const task = screen.getByRole("button", {
+        name: viDictionary.demoConversation.taskProgress,
+      })
+      if (!understandingOpen) await user.click(understanding)
+      if (!toolsOpen) await user.click(task)
+      const stop = screen.getByRole("button", {
+        name: viDictionary.demoConversation.stop,
+      })
+      await user.click(stop)
+      const marker = await screen.findByText(
+        viDictionary.demoConversation.turnStopped
+      )
+      expect(understanding).toHaveAccessibleName(
+        viDictionary.demoConversation.understandingStopped
+      )
+      expect(understanding).toHaveAttribute(
+        "aria-expanded",
+        String(understandingOpen)
+      )
+      expect(task).toHaveAttribute("aria-expanded", String(toolsOpen))
+      expect(understanding.querySelector(".animate-spin")).toBeNull()
 
-    for (const [before, after] of [
-      [question, understanding],
-      [understanding, tool],
-      [tool, marker],
-    ]) {
-      expect(
-        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
-      ).toBeTruthy()
+      for (const [before, after] of [
+        [question, understanding],
+        [understanding, tool],
+        [tool, marker],
+      ]) {
+        expect(
+          before.compareDocumentPosition(after) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+      }
+      expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull()
     }
-    expect(screen.queryByRole("button", { name: "Thử lại" })).toBeNull()
-  })
+  )
 
   it("verifies an unacknowledged stop before adding the marker", async () => {
     submitMarketConversationMessage.mockResolvedValue({
@@ -1148,6 +1165,7 @@ describe("MarketConversationAssistant submission contract", () => {
         otherTabTurn.userMessage,
         otherTabTurn.assistantMessage,
       ],
+      stoppedTurns: [],
       hasMore: false,
       nextBeforeMessageId: null,
     })
@@ -1627,6 +1645,7 @@ describe("MarketConversationAssistant submission contract", () => {
           currentTurn.userMessage,
           currentTurn.assistantMessage,
         ],
+        stoppedTurns: [],
         hasMore: false,
         nextBeforeMessageId: null,
       })
@@ -1697,6 +1716,7 @@ describe("MarketConversationAssistant submission contract", () => {
           { ...stoppedTurn.assistantMessage, failureReason: "Failed" },
           currentTurn.userMessage,
         ],
+        stoppedTurns: [],
         hasMore: false,
         nextBeforeMessageId: null,
       })
@@ -1739,11 +1759,13 @@ describe("MarketConversationAssistant submission contract", () => {
           currentTurn.userMessage,
           currentTurn.assistantMessage,
         ],
+        stoppedTurns: [],
         hasMore: true,
         nextBeforeMessageId: 502,
       })
       .mockResolvedValueOnce({
         content: [acceptedTurn.userMessage],
+        stoppedTurns: [],
         hasMore: false,
         nextBeforeMessageId: null,
       })
@@ -1785,6 +1807,7 @@ describe("MarketConversationAssistant submission contract", () => {
         currentTurn.userMessage,
         currentTurn.assistantMessage,
       ],
+      stoppedTurns: [],
       hasMore: false,
       nextBeforeMessageId: null,
     })
@@ -1819,6 +1842,14 @@ describe("MarketConversationAssistant submission contract", () => {
     })
     getMarketConversationMessages.mockResolvedValue({
       content: [acceptedTurn.userMessage, stoppedAssistant],
+      stoppedTurns: [
+        {
+          submissionId: 108,
+          userMessageId: 501,
+          assistantMessageId: 502,
+          progress: [],
+        },
+      ],
       hasMore: false,
       nextBeforeMessageId: null,
     })
@@ -1844,6 +1875,132 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(
       await screen.findByText(viDictionary.demoConversation.turnStopped)
     ).toBeVisible()
+    expect(
+      screen.queryByRole("button", {
+        name: viDictionary.demoConversation.taskProgress,
+      })
+    ).toBeNull()
+  })
+
+  it("restores A's stopped steps in producer order after B, even across history pages", async () => {
+    const laterQuestion = {
+      ...acceptedTurn.userMessage,
+      id: 601,
+      content: "Question B",
+    }
+    const laterAnswer = {
+      ...successfulTurn.assistantMessage,
+      id: 602,
+      content: "Answer B",
+    }
+    getMarketConversations.mockResolvedValue({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages
+      .mockResolvedValueOnce({
+        content: [stoppedTurn.assistantMessage, laterQuestion, laterAnswer],
+        stoppedTurns: [
+          {
+            submissionId: 108,
+            userMessageId: 501,
+            assistantMessageId: 502,
+            progress: [
+              {
+                stepId: "understanding",
+                sequenceNumber: 1,
+                stepType: "UNDERSTANDING",
+                status: "COMPLETED",
+                publicMessage: "I will check the market context.",
+                createdDate: "2026-11-30T22:50:15Z",
+                lastModifiedDate: null,
+              },
+              {
+                stepId: "first",
+                sequenceNumber: 5,
+                stepType: "TOOL",
+                status: "FAILED",
+                publicMessage: "Checking prices",
+                createdDate: "2026-11-30T22:50:16Z",
+                lastModifiedDate: "2026-11-30T22:50:19Z",
+              },
+              {
+                stepId: "second",
+                sequenceNumber: 4,
+                stepType: "TOOL",
+                status: "COMPLETED",
+                publicMessage: "Checked events",
+                createdDate: "2026-11-30T22:50:17Z",
+                lastModifiedDate: "2026-11-30T22:50:18Z",
+              },
+            ],
+          },
+        ],
+        hasMore: true,
+        nextBeforeMessageId: 502,
+      })
+      .mockResolvedValueOnce({
+        content: [acceptedTurn.userMessage],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(screen.getByRole("button", { name: /Lịch sử hội thoại:/ }))
+    await user.click(
+      await screen.findByRole("option", { name: conversation.title })
+    )
+    expect(await screen.findByText("Answer B")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.loadOlderMessages,
+      })
+    )
+
+    const question = await screen.findByText("What moved gold today?", {
+      selector: "p",
+    })
+    const summary = screen.getByRole("button", {
+      name: viDictionary.demoConversation.requestUnderstood,
+    })
+    const first = screen.getByRole("status", { name: "Checking prices: Thất bại" })
+    const second = screen.getByRole("status", { name: "Checked events: Hoàn tất" })
+    const marker = screen.getByText(viDictionary.demoConversation.turnStopped)
+    const questionB = screen.getByText("Question B", { selector: "p" })
+    expect(summary).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.taskProgress,
+      })
+    ).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getAllByRole("status", { name: /Checking prices/ })
+    ).toHaveLength(1)
+    for (const [before, after] of [
+      [question, summary],
+      [summary, first],
+      [first, second],
+      [second, marker],
+      [marker, questionB],
+    ]) {
+      expect(
+        before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    }
+    expect(getMarketConversationMessages).toHaveBeenCalledWith(42, 502)
   })
 
   it("stops after stream reconnection with the English control and marker labels", async () => {

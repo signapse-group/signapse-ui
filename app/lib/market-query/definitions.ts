@@ -93,8 +93,16 @@ export interface MarketConversationDetailResponse extends MarketConversationSumm
 
 export interface MarketConversationMessagePageResponse {
   content: MarketChatMessageResponse[]
+  stoppedTurns: MarketConversationStoppedTurnResponse[]
   hasMore: boolean
-  nextBeforeMessageId?: number | null
+  nextBeforeMessageId: number | null
+}
+
+export interface MarketConversationStoppedTurnResponse {
+  submissionId: number
+  userMessageId: number
+  assistantMessageId: number
+  progress: MarketConversationTurnProgressStepResponse[]
 }
 
 export interface SubmitMarketConversationMessageRequest {
@@ -138,7 +146,7 @@ export interface MarketConversationTurnProgressStepResponse {
   status?: MarketConversationTurnProgressStatus
   publicMessage?: string
   createdDate?: string
-  lastModifiedDate?: string
+  lastModifiedDate?: string | null
 }
 
 export function getMarketQueryRequestSchema(dictionary: Dictionary) {
@@ -301,22 +309,6 @@ export const marketConversationDetailResponseSchema =
     messages: z.array(marketChatMessageResponseSchema),
   }) satisfies z.ZodType<MarketConversationDetailResponse>
 
-export const marketConversationMessagePageResponseSchema = z
-  .object({
-    content: z.array(marketChatMessageResponseSchema),
-    hasMore: z.boolean(),
-    nextBeforeMessageId: nullableNumberSchema.optional(),
-  })
-  .superRefine((page, context) => {
-    if (page.hasMore && page.nextBeforeMessageId == null) {
-      context.addIssue({
-        code: "custom",
-        path: ["nextBeforeMessageId"],
-        message: "A next cursor is required when more messages are available.",
-      })
-    }
-  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
-
 export const submitMarketConversationMessageResponseSchema = z.object({
   userMessage: marketChatMessageResponseSchema,
   assistantMessage: marketChatMessageResponseSchema,
@@ -346,8 +338,43 @@ export const marketConversationTurnProgressStepResponseSchema = z.object({
   status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]).optional(),
   publicMessage: z.string().optional(),
   createdDate: z.string().optional(),
-  lastModifiedDate: z.string().optional(),
+  lastModifiedDate: z.string().nullish(),
 }) satisfies z.ZodType<MarketConversationTurnProgressStepResponse>
+
+const stoppedTurnProgressStepSchema =
+  marketConversationTurnProgressStepResponseSchema.extend({
+    stepId: z.string(),
+    sequenceNumber: z.number().int(),
+    stepType: z.enum(["UNDERSTANDING", "TOOL"]),
+    status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]),
+    publicMessage: z.string(),
+    createdDate: z.string(),
+    lastModifiedDate: z.string().nullable(),
+  })
+
+export const marketConversationMessagePageResponseSchema = z
+  .object({
+    content: z.array(marketChatMessageResponseSchema),
+    stoppedTurns: z.array(
+      z.object({
+        submissionId: z.number().int(),
+        userMessageId: z.number().int(),
+        assistantMessageId: z.number().int(),
+        progress: z.array(stoppedTurnProgressStepSchema),
+      })
+    ),
+    hasMore: z.boolean(),
+    nextBeforeMessageId: nullableNumberSchema,
+  })
+  .superRefine((page, context) => {
+    if (page.hasMore && page.nextBeforeMessageId == null) {
+      context.addIssue({
+        code: "custom",
+        path: ["nextBeforeMessageId"],
+        message: "A next cursor is required when more messages are available.",
+      })
+    }
+  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
 
 export const marketConversationTurnCurrentResponseSchema = z
   .object({

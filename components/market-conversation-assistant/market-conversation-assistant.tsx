@@ -32,6 +32,7 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
   type IdentifiedMarketConversationSummaryResponse,
+  type MarketConversationStoppedTurnResponse,
   type MarketConversationTurnCurrentResponse,
   normalizeMarketConversationMessages,
   reconcileMarketConversationMessages,
@@ -138,7 +139,10 @@ import {
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
-import { TaskProgressGroup } from "./task-progress-group"
+import {
+  TaskProgressGroup,
+  useStopPreservedDefault,
+} from "./task-progress-group"
 import { streamMarketConversationTurn } from "./turn-stream"
 
 const USER_PREVIEW_LIMIT = 72
@@ -207,6 +211,33 @@ interface ConversationTurnProgressState {
   status: "streaming" | "interrupted" | "completed" | "failed" | "stopped"
   expired: boolean
   error?: string
+  stopRequested?: boolean
+}
+
+type TurnProgressViewState = Pick<
+  ConversationTurnProgressState,
+  "steps" | "summaryReveal" | "status" | "expired" | "error" | "stopRequested"
+> & { restored?: boolean }
+
+function mergeStoppedTurnHistory(
+  current: Record<number, TurnProgressViewState>,
+  stoppedTurns: MarketConversationStoppedTurnResponse[]
+) {
+  const next = { ...current }
+  for (const turn of stoppedTurns) {
+    next[turn.userMessageId] = {
+      steps: turn.progress
+        .map(parseMarketConversationTurnProgressStep)
+        .filter(
+          (step): step is CompleteMarketConversationTurnProgressStep =>
+            step !== null
+        ),
+      status: "stopped",
+      expired: false,
+      restored: true,
+    }
+  }
+  return next
 }
 
 export function MarketConversationAssistant({
@@ -260,6 +291,8 @@ export function MarketConversationAssistant({
   const [turnProgressByMessageId, setTurnProgressByMessageId] = React.useState<
     Record<number, ConversationTurnProgressState>
   >({})
+  const [stoppedHistoryByMessageId, setStoppedHistoryByMessageId] =
+    React.useState<Record<number, TurnProgressViewState>>({})
   const [createError, setCreateError] = React.useState<string | null>(null)
   const [submissionError, setSubmissionError] = React.useState<string | null>(
     null
@@ -471,6 +504,7 @@ export function MarketConversationAssistant({
       setActiveTurnMessageId(null)
       activeTurnMessageIdRef.current = null
       setTurnProgressByMessageId({})
+      setStoppedHistoryByMessageId({})
       turnStreamAttemptRef.current += 1
       setInitialMessagesError(null)
       setOlderMessagesError(null)
@@ -491,6 +525,9 @@ export function MarketConversationAssistant({
         }
 
         setMessages(normalizeMarketConversationMessages(page.content))
+        setStoppedHistoryByMessageId(
+          mergeStoppedTurnHistory({}, page.stoppedTurns)
+        )
         setHasMoreMessages(page.hasMore)
         setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
       } catch (error) {
@@ -542,6 +579,9 @@ export function MarketConversationAssistant({
       setMessages((current) =>
         reconcileMarketConversationMessages(page.content, current)
       )
+      setStoppedHistoryByMessageId((current) =>
+        mergeStoppedTurnHistory(current, page.stoppedTurns)
+      )
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
     } catch (error) {
@@ -576,6 +616,7 @@ export function MarketConversationAssistant({
     setActiveTurnMessageId(null)
     activeTurnMessageIdRef.current = null
     setTurnProgressByMessageId({})
+    setStoppedHistoryByMessageId({})
     turnStreamAttemptRef.current += 1
     setHistoryOpen(false)
     setHistoryQuery("")
@@ -992,7 +1033,10 @@ export function MarketConversationAssistant({
           }
         }
       }
-      next[userMessageId] = turn
+      next[userMessageId] = {
+        ...turn,
+        stopRequested: next[userMessageId]?.stopRequested,
+      }
       return next
     })
     if (preserveCurrentTurn) return
@@ -1033,6 +1077,7 @@ export function MarketConversationAssistant({
       let page = await getMarketConversationMessages(conversationId)
       if (requestId !== messagesRequestIdRef.current) return
       let content = page.content
+      let stoppedTurns = page.stoppedTurns
       const seenCursors = new Set<number>()
       while (
         previousTurnId != null &&
@@ -1046,6 +1091,7 @@ export function MarketConversationAssistant({
         page = await getMarketConversationMessages(conversationId, cursor)
         if (requestId !== messagesRequestIdRef.current) return
         content = reconcileMarketConversationMessages(page.content, content)
+        stoppedTurns = [...stoppedTurns, ...page.stoppedTurns]
       }
 
       if (previousTurnId != null) {
@@ -1084,6 +1130,9 @@ export function MarketConversationAssistant({
       setMessages((current) =>
         reconcileMarketConversationMessages(current, content)
       )
+      setStoppedHistoryByMessageId((current) =>
+        mergeStoppedTurnHistory(current, stoppedTurns)
+      )
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
     } catch {
@@ -1109,6 +1158,12 @@ export function MarketConversationAssistant({
     const stopRequest = { requestId, turnId }
     stopRequestLockRef.current = stopRequest
     setSubmissionError(null)
+    setTurnProgressByMessageId((current) => {
+      const turn = current[turnId]
+      return turn
+        ? { ...current, [turnId]: { ...turn, stopRequested: true } }
+        : current
+    })
 
     function applyIfCurrent(snapshot: MarketConversationTurnCurrentResponse) {
       const activeId = activeTurnMessageIdRef.current
@@ -1524,7 +1579,19 @@ export function MarketConversationAssistant({
                               }
                               labels={labels}
                               message={message}
-                              turnProgress={turnProgressByMessageId[message.id]}
+                              turnProgress={
+                                turnProgressByMessageId[message.id]?.status ===
+                                  "stopped" &&
+                                stoppedHistoryByMessageId[message.id]
+                                  ? {
+                                      ...turnProgressByMessageId[message.id],
+                                      steps:
+                                        stoppedHistoryByMessageId[message.id]
+                                          .steps,
+                                    }
+                                  : (turnProgressByMessageId[message.id] ??
+                                    stoppedHistoryByMessageId[message.id])
+                              }
                               onReconnectTurn={() => {
                                 const turn = turnProgressByMessageId[message.id]
                                 if (turn?.status === "interrupted") {
@@ -1951,7 +2018,7 @@ function DemoMessage({
   accessibleText?: string
   labels: DemoConversationLabels
   message: MarketChatMessageResponse
-  turnProgress?: ConversationTurnProgressState
+  turnProgress?: TurnProgressViewState
   onReconnectTurn?: () => void
   onRetryTurn?: () => void
   spacingClassName: "mt-0" | "mt-1" | "mt-4"
@@ -2126,7 +2193,7 @@ function TurnProgressView({
   onRetry,
 }: {
   labels: DemoConversationLabels
-  turn: ConversationTurnProgressState
+  turn: TurnProgressViewState
   onReconnect?: () => void
   onRetry?: () => void
 }) {
@@ -2148,6 +2215,8 @@ function TurnProgressView({
           labels={labels}
           step={step}
           toolRunning={toolRunning}
+          stopRequested={turn.stopRequested}
+          restored={turn.restored}
           startedAt={
             turn.summaryReveal?.stepId === step.stepId
               ? turn.summaryReveal.startedAt
@@ -2161,6 +2230,8 @@ function TurnProgressView({
           labels={labels}
           steps={toolSteps}
           interrupted={turn.status === "interrupted"}
+          stopRequested={turn.stopRequested}
+          restored={turn.restored}
           terminal={
             turn.status === "completed" ||
             turn.status === "failed" ||
@@ -2211,11 +2282,15 @@ function UnderstandingProgress({
   labels,
   step,
   toolRunning = false,
+  stopRequested,
+  restored,
   turnStatus,
   startedAt,
 }: {
   labels: DemoConversationLabels
   toolRunning?: boolean
+  stopRequested?: boolean
+  restored?: boolean
   step?: CompleteMarketConversationTurnProgressStep
   turnStatus: ConversationTurnProgressState["status"]
   startedAt?: number
@@ -2223,6 +2298,10 @@ function UnderstandingProgress({
   const [open, setOpen] = React.useState<boolean>()
   const summary = step?.publicMessage?.trim()
   const active = turnStatus === "streaming" && step?.status !== "FAILED"
+  const defaultOpen = useStopPreservedDefault(
+    Boolean(restored) || active || turnStatus === "interrupted",
+    stopRequested
+  )
   const done = step?.status === "COMPLETED"
   const title = done
     ? labels.requestUnderstood
@@ -2247,10 +2326,7 @@ function UnderstandingProgress({
   return (
     <Trace>
       {summary ? (
-        <TraceCollapsible
-          open={open ?? (active || turnStatus === "interrupted")}
-          onOpenChange={setOpen}
-        >
+        <TraceCollapsible open={open ?? defaultOpen} onOpenChange={setOpen}>
           <TraceCollapsibleTrigger className="min-h-6">
             {line}
           </TraceCollapsibleTrigger>
