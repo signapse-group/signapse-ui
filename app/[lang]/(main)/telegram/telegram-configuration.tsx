@@ -113,7 +113,7 @@ type UnverifiedRouteUpdate = {
   workspaceId: number
   routeAtUpdate: FeatureRouteView
   outcomeUnknown?: boolean
-  confirmedReadback?: TelegramFeatureSettingResponse | null
+  observedReadback?: TelegramFeatureSettingResponse | null
 }
 
 function isUpdateReadbackUnverified(
@@ -127,9 +127,9 @@ function isUpdateReadbackUnverified(
       route.readbackUnverified ||
       workspaceId !== update.workspaceId ||
       (update.outcomeUnknown
-        ? update.confirmedReadback === undefined ||
+        ? update.observedReadback === undefined ||
           JSON.stringify(route.setting ?? null) !==
-            JSON.stringify(update.confirmedReadback)
+            JSON.stringify(update.observedReadback)
         : route.setting === update.routeAtUpdate.setting ||
           route.setting?.featureKey !== update.featureKey ||
           route.setting?.workspaceId !== update.workspaceId))
@@ -208,8 +208,8 @@ export function TelegramConfigurationPage({
   canCreateBotConnections?: boolean
 }) {
   const { dictionary } = useLocalization()
-  const [unverifiedSignalEngineUpdate, setUnverifiedSignalEngineUpdate] =
-    useState<UnverifiedRouteUpdate | null>(null)
+  const [unverifiedSignalEngineUpdates, setUnverifiedSignalEngineUpdates] =
+    useState<Record<number, UnverifiedRouteUpdate>>({})
   const featureSettings = data.currentWorkspace
     ? data.featureSettings.filter(
         (setting) => setting.workspaceId === data.currentWorkspace?.id
@@ -259,17 +259,32 @@ export function TelegramConfigurationPage({
                 ))),
         }
       : null
-  const signalEngineUpdateForWorkspace =
-    unverifiedSignalEngineUpdate?.workspaceId === data.signalEngineWorkspace?.id
-      ? unverifiedSignalEngineUpdate
-      : null
+  const signalEngineWorkspaceId = data.signalEngineWorkspace?.id
+  const signalEngineUpdateForWorkspace = signalEngineWorkspaceId
+    ? (unverifiedSignalEngineUpdates[signalEngineWorkspaceId] ?? null)
+    : null
+  const setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  > = (update) => {
+    if (!signalEngineWorkspaceId) return
+    setUnverifiedSignalEngineUpdates((current) => {
+      const previous = current[signalEngineWorkspaceId] ?? null
+      const next = typeof update === "function" ? update(previous) : update
+      if (next === previous) return current
+      if (next) return { ...current, [signalEngineWorkspaceId]: next }
+      const remaining = { ...current }
+      delete remaining[signalEngineWorkspaceId]
+      return remaining
+    })
+  }
   const signalEngineUpdateUnverified = Boolean(
     signalEngineRouteView &&
-    isUpdateReadbackUnverified(
-      signalEngineRouteView,
-      data.signalEngineWorkspace?.id,
-      signalEngineUpdateForWorkspace
-    )
+    (signalEngineUpdateForWorkspace?.outcomeUnknown ||
+      isUpdateReadbackUnverified(
+        signalEngineRouteView,
+        data.signalEngineWorkspace?.id,
+        signalEngineUpdateForWorkspace
+      ))
   )
   if (signalEngineUpdateForWorkspace && !signalEngineUpdateUnverified) {
     setUnverifiedSignalEngineUpdate(null)
@@ -1579,7 +1594,7 @@ function FeatureRouteControls({
         restoreFocusAfterReadback.current = true
         setUnverifiedUpdate((current) =>
           current === unverifiedUpdate
-            ? { ...current, confirmedReadback: settings[0] ?? null }
+            ? { ...current, observedReadback: settings[0] ?? null }
             : current
         )
         router.refresh()
@@ -1804,14 +1819,16 @@ function FeatureRouteControls({
 
     startTransition(async () => {
       function markUnverified(outcomeUnknown: boolean) {
+        const remainsUnknown =
+          outcomeUnknown || Boolean(unverifiedUpdate?.outcomeUnknown)
         focusReadbackStatusAfterUpdate.current = true
         setUnverifiedUpdate({
           featureKey: parsedRequest.featureKey,
           workspaceId: parsedRequest.workspaceId,
           routeAtUpdate: route,
-          outcomeUnknown,
+          outcomeUnknown: remainsUnknown,
         })
-        if (!outcomeUnknown) router.refresh()
+        if (!remainsUnknown) router.refresh()
       }
 
       let result
@@ -1829,7 +1846,12 @@ function FeatureRouteControls({
           return
         }
 
-        setUnverifiedUpdate(null)
+        const savedSetting = result.data
+        setUnverifiedUpdate((current) =>
+          isSignalEngineRoute && current?.outcomeUnknown
+            ? { ...current, observedReadback: savedSetting }
+            : null
+        )
         if (isPersistedRoute && overrides.destinationId === null) {
           restoreFocusAfterClear.current = true
           if (
@@ -2181,6 +2203,22 @@ function FeatureRouteControls({
           {languageControl}
         </div>
       </div>
+      {isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown ? (
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div className="text-sm text-muted-foreground" role="status">
+            {t.routing.signalEngineReadbackSnapshot}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      ) : null}
     </div>
   )
 }

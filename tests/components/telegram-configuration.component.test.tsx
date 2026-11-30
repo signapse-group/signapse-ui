@@ -366,6 +366,175 @@ describe("Signal Engine routing", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("keeps a lost write uncertain when a scoped read precedes its late commit", async () => {
+    const user = userEvent.setup()
+    const initial = { ...signalEngineSetting, enabled: false }
+    const options = { currentWorkspace: data.currentWorkspace }
+    const view = renderConfiguration(signalEngineData([initial], options))
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+    vi.mocked(getTelegramFeatureSettings)
+      .mockResolvedValueOnce([initial])
+      .mockResolvedValueOnce([signalEngineSetting])
+
+    const row = screen.getByTestId("signal-engine-routing-card")
+    const summary = screen.getByTestId("telegram-readiness-summary")
+    await user.click(within(row).getByRole("switch"))
+    await user.click(
+      await within(row).findByRole("button", {
+        name: viDictionary.telegram.routing.retry,
+      })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    expect(getTelegramFeatureSettings).toHaveBeenCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+    })
+
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={signalEngineData([initial], options)}
+        />
+      </LocalizationProvider>
+    )
+    expect(within(row).getByRole("switch")).not.toBeChecked()
+    expect(row).toHaveTextContent(
+      "Cấu hình hiển thị tại thời điểm tải lại; lần lưu trước chưa được xác nhận và vẫn có thể làm thay đổi cấu hình."
+    )
+    expect(summary).toHaveTextContent(
+      "Chưa thể xác minh trạng thái định tuyến."
+    )
+    expect(summary).not.toHaveTextContent("0/1 luồng đã bật")
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await user.click(
+      within(row).getByRole("button", {
+        name: viDictionary.telegram.routing.retry,
+      })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(2))
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={signalEngineData([signalEngineSetting], options)}
+        />
+      </LocalizationProvider>
+    )
+    expect(within(row).getByRole("switch")).toBeChecked()
+    expect(row).toHaveTextContent("lần lưu trước chưa được xác nhận")
+    expect(summary).toHaveTextContent(
+      "Chưa thể xác minh trạng thái định tuyến."
+    )
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("retains an earlier uncertain save after a later save succeeds", async () => {
+    const user = userEvent.setup()
+    const initial = { ...signalEngineSetting, enabled: false }
+    const options = { currentWorkspace: data.currentWorkspace }
+    const view = renderConfiguration(signalEngineData([initial], options))
+    vi.mocked(updateTelegramFeatureSetting)
+      .mockResolvedValueOnce({
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      })
+      .mockResolvedValueOnce({ success: true, data: signalEngineSetting })
+    vi.mocked(getTelegramFeatureSettings).mockResolvedValueOnce([initial])
+
+    const row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(within(row).getByRole("switch"))
+    await user.click(
+      await within(row).findByRole("button", {
+        name: viDictionary.telegram.routing.retry,
+      })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={signalEngineData([initial], options)}
+        />
+      </LocalizationProvider>
+    )
+    await user.click(within(row).getByRole("switch"))
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(2))
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={signalEngineData([signalEngineSetting], options)}
+        />
+      </LocalizationProvider>
+    )
+    expect(within(row).getByRole("switch")).toBeChecked()
+    expect(row).toHaveTextContent("lần lưu trước chưa được xác nhận")
+    expect(screen.getByTestId("telegram-readiness-summary")).toHaveTextContent(
+      "Chưa thể xác minh trạng thái định tuyến."
+    )
+  })
+
+  it("retains separate uncertain saves in two workspaces", async () => {
+    const user = userEvent.setup()
+    const firstSetting = { ...signalEngineSetting, enabled: false }
+    const secondSetting = {
+      ...firstSetting,
+      workspaceId: 8,
+      workspaceName: "Other",
+    }
+    const first = signalEngineData([firstSetting], {
+      currentWorkspace: data.currentWorkspace,
+    })
+    const second = signalEngineData([secondSetting], {
+      currentWorkspace: { ...data.currentWorkspace!, id: 8, name: "Other" },
+      signalEngineWorkspace: { id: 8, name: "Other" },
+    })
+    const view = renderConfiguration(first)
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValue({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+
+    await user.click(
+      within(screen.getByTestId("signal-engine-routing-card")).getByRole(
+        "switch"
+      )
+    )
+    await within(screen.getByTestId("signal-engine-routing-card")).findByText(
+      viDictionary.telegram.routing.signalEngineUpdateUnknown
+    )
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={second} />
+      </LocalizationProvider>
+    )
+    await user.click(
+      within(screen.getByTestId("signal-engine-routing-card")).getByRole(
+        "switch"
+      )
+    )
+    await within(screen.getByTestId("signal-engine-routing-card")).findByText(
+      viDictionary.telegram.routing.signalEngineUpdateUnknown
+    )
+    expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 8,
+      enabled: true,
+    })
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={first} />
+      </LocalizationProvider>
+    )
+    expect(screen.getByTestId("signal-engine-routing-card")).toHaveTextContent(
+      viDictionary.telegram.routing.signalEngineUpdateUnknown
+    )
+    expect(screen.getByTestId("telegram-readiness-summary")).toHaveTextContent(
+      "Chưa thể xác minh trạng thái định tuyến."
+    )
+  })
+
   it("reports an unverified successful response until fresh route data arrives", async () => {
     const user = userEvent.setup()
     const initial = { ...signalEngineSetting, enabled: false }
@@ -456,7 +625,9 @@ describe("Signal Engine routing", () => {
   it("preserves confirmed selections and explains an ineligible group or bot rejection", async () => {
     const user = userEvent.setup()
     renderConfiguration(
-      signalEngineData([{ ...signalEngineSetting, enabled: false }])
+      signalEngineData([{ ...signalEngineSetting, enabled: false }], {
+        currentWorkspace: data.currentWorkspace,
+      })
     )
     vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
       success: false,
@@ -474,6 +645,15 @@ describe("Signal Engine routing", () => {
     expect(routeSwitch).not.toBeChecked()
     expect(row).toHaveTextContent("Signals group")
     expect(row).toHaveTextContent("English (en)")
+    expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: true,
+    })
+    expect(screen.getByTestId("telegram-readiness-summary")).toHaveTextContent(
+      "0/1 luồng đã bật"
+    )
+    expect(row).not.toHaveTextContent("lần lưu trước chưa được xác nhận")
     expect(routerRefresh).not.toHaveBeenCalled()
   })
 
@@ -779,12 +959,16 @@ describe("Signal Engine routing", () => {
       await waitFor(() => expect(within(row).getByRole("switch")).toHaveFocus())
       expect(row).toHaveTextContent("Signals group")
       expect(row).toHaveTextContent("English (en)")
+      expect(row).toHaveTextContent("lần lưu trước chưa được xác nhận")
       view.rerender(
         <LocalizationProvider locale="vi" dictionary={viDictionary}>
           <TelegramConfigurationPage data={signalEngineData([initial])} />
         </LocalizationProvider>
       )
-      expect(within(row).getByRole("switch")).not.toBeChecked()
+      expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+      expect(row).toHaveTextContent(
+        viDictionary.telegram.routing.signalEngineUpdateUnknown
+      )
     }
   )
 

@@ -2822,6 +2822,8 @@ export const en: Dictionary = {
         "Saved Signal Engine routing details could not be verified. Refresh before making changes.",
       signalEngineUpdateUnknown:
         "The change may or may not have been saved. Reload the configuration before continuing.",
+      signalEngineReadbackSnapshot:
+        "This configuration was read when you reloaded. The previous save is still unconfirmed and may still change it.",
       readbackWorkspaceUnknown: "Workspace not identified",
       workspaceIdFallback: "Workspace {id}",
       destinationUpdateError: "Could not update the route destination.",

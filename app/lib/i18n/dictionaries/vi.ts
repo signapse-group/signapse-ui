@@ -2797,6 +2797,8 @@ export const vi = {
         "Chưa thể xác minh cấu hình Signal Engine đã lưu. Hãy tải lại trước khi thay đổi.",
       signalEngineUpdateUnknown:
         "Chưa xác định được thay đổi đã lưu hay chưa. Hãy tải lại cấu hình trước khi tiếp tục.",
+      signalEngineReadbackSnapshot:
+        "Cấu hình hiển thị tại thời điểm tải lại; lần lưu trước chưa được xác nhận và vẫn có thể làm thay đổi cấu hình.",
       readbackWorkspaceUnknown: "Chưa xác định được không gian làm việc",
       workspaceIdFallback: "Không gian {id}",
       destinationUpdateError: "Không thể cập nhật điểm nhận cho định tuyến.",
