@@ -1827,6 +1827,9 @@ export const en: Dictionary = {
   aiAssistant: {
     open: "Open AI assistant",
     launcher: "Ask Signapse",
+    options: "Chat options",
+    moveLeft: "Move button to the left",
+    moveRight: "Move button to the right",
     loading: "Loading AI assistant",
     error: "The AI assistant could not be loaded.",
   },
