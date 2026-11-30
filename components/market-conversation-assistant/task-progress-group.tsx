@@ -98,6 +98,7 @@ export function TaskProgressGroup({
                   key={step.stepId}
                   status={interrupted ? undefined : state.trace}
                   role="status"
+                  aria-live="off"
                   aria-label={`${title}: ${state.row}`}
                 >
                   <TraceTitle
