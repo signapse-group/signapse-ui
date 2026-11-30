@@ -6,6 +6,7 @@
 
 .launcher {
   position: fixed;
+  z-index: 20;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
   flex-direction: row-reverse;
@@ -18,8 +19,16 @@
 
 .launcher[data-launcher-side="left"] {
   right: auto;
-  left: max(1rem, env(safe-area-inset-left));
+  left: calc(var(--launcher-sidebar-offset, 0px) + max(1rem, env(safe-area-inset-left)));
   flex-direction: row;
+}
+
+[data-slot="sidebar"][data-side="left"][data-state="expanded"] ~ .launcher {
+  --launcher-sidebar-offset: var(--sidebar-width);
+}
+
+[data-slot="sidebar"][data-side="left"][data-collapsible="icon"] ~ .launcher {
+  --launcher-sidebar-offset: var(--sidebar-width-icon);
 }
 
 .launcherIcon {
