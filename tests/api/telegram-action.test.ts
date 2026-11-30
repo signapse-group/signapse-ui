@@ -255,6 +255,22 @@ describe("Telegram scheduled asset analysis actions", () => {
     ).rejects.toThrow()
   })
 
+  it("rejects untrusted feature-setting filters before making a request", async () => {
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: "7 or workspace.id eq 8" as unknown as number,
+        featureKey: "SIGNAL_ENGINE",
+      })
+    ).rejects.toThrow()
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: 7,
+        featureKey: "SIGNAL_ENGINE' or featureKey ne 'x" as "SIGNAL_ENGINE",
+      })
+    ).rejects.toThrow()
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
   it("reads and updates SIGNAL_ENGINE settings with the published sparse semantics", async () => {
     const savedSetting = {
       id: 44,

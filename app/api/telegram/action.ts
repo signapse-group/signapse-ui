@@ -31,6 +31,7 @@ import {
   TelegramDestinationResponse,
   TelegramFeatureSettingReadbackSchema,
   TelegramFeatureSettingUpdateResult,
+  TELEGRAM_FEATURE_KEYS,
   TelegramLinkTokenResponse,
   TelegramMarketAnalysisScheduleResponse,
   UpdateTelegramFeatureSettingRequest,
@@ -215,9 +216,19 @@ export async function getTelegramFeatureSettings({
   workspaceId?: number
   featureKey?: TelegramFeatureKey
 } = {}): Promise<TelegramFeatureSettingResponse[]> {
+  const filtersInput = z
+    .object({
+      workspaceId: z.number().int().positive().optional(),
+      featureKey: z.enum(TELEGRAM_FEATURE_KEYS).optional(),
+    })
+    .parse({ workspaceId, featureKey })
   const filters = [
-    workspaceId === undefined ? null : `workspace.id eq ${workspaceId}`,
-    featureKey === undefined ? null : `featureKey eq '${featureKey}'`,
+    filtersInput.workspaceId === undefined
+      ? null
+      : `workspace.id eq ${filtersInput.workspaceId}`,
+    filtersInput.featureKey === undefined
+      ? null
+      : `featureKey eq '${filtersInput.featureKey}'`,
   ].filter((filter): filter is string => filter !== null)
   const query = new URLSearchParams()
 
