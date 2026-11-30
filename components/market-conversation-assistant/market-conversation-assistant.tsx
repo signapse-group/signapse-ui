@@ -128,6 +128,7 @@ import {
   getMarketConversationSubmissionIdentity,
   type MarketConversationSubmissionIdentity,
 } from "./submission-identity"
+import { TraceLine, TraceTitle } from "@/components/ui/trace"
 import { TaskProgressGroup } from "./task-progress-group"
 import { streamMarketConversationTurn } from "./turn-stream"
 
@@ -1463,22 +1464,6 @@ export function MarketConversationAssistant({
                               </Message>
                             </MessageScrollerItem>
                           ) : null}
-                          {isRequestPending ? (
-                            <PendingAssistantMessage
-                              label={labels.thinking}
-                              roleLabel={labels.assistantRole}
-                              spacingClassName={
-                                pendingUserMessage
-                                  ? "mt-4"
-                                  : renderableMessages.length === 0
-                                    ? "mt-0"
-                                    : renderableMessages.at(-1)?.role ===
-                                        "ASSISTANT"
-                                      ? "mt-1"
-                                      : "mt-4"
-                              }
-                            />
-                          ) : null}
                         </MessageScrollerContent>
                       </MessageScrollerViewport>
                       <MessageScrollerButton
@@ -1565,7 +1550,7 @@ export function MarketConversationAssistant({
                             className="ml-auto rounded-full [@media(pointer:coarse)]:min-h-11 [@media(pointer:coarse)]:min-w-11"
                             aria-label={pendingLabel ?? labels.send}
                           >
-                            {isBusy ? <Spinner /> : <ArrowUpIcon />}
+                            <ArrowUpIcon />
                             <span className="sr-only">
                               {pendingLabel ?? labels.send}
                             </span>
@@ -1955,8 +1940,23 @@ function DemoMessage({
               <MarkerContent>{failureText}</MarkerContent>
             </Marker>
           ) : null}
-          <MessageFooter className="mt-0 gap-1 transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/message:pointer-events-auto [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:group-hover/message:pointer-events-auto [@media(hover:hover)]:group-hover/message:opacity-100">
+          <MessageFooter
+            className={cn(
+              "mt-0 gap-1",
+              !(isUser && turnProgress) &&
+                "transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/message:pointer-events-auto [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:group-hover/message:pointer-events-auto [@media(hover:hover)]:group-hover/message:opacity-100"
+            )}
+          >
             {isUser ? timeMetadata : null}
+            {isUser && turnProgress ? (
+              <span
+                role="status"
+                className="inline-flex items-center gap-1 text-xs text-muted-foreground"
+              >
+                <CheckIcon aria-hidden="true" className="size-3" />
+                {labels.questionReceived}
+              </span>
+            ) : null}
             {messageActions}
             {!isUser ? timeMetadata : null}
           </MessageFooter>
@@ -1996,27 +1996,12 @@ function TurnProgressView({
 
   return (
     <div className="mt-3 flex flex-col gap-3">
-      <Marker role="status" aria-live="polite">
-        <MarkerIcon>
-          {turn.status === "streaming" ? (
-            <Spinner className="motion-reduce:animate-none" />
-          ) : turn.status === "interrupted" || turn.status === "failed" ? (
-            <TriangleAlertIcon />
-          ) : (
-            <CheckIcon />
-          )}
-        </MarkerIcon>
-        <MarkerContent>{labels.questionReceived}</MarkerContent>
-      </Marker>
       {showThinking ? (
-        <Marker role="status">
-          <MarkerIcon>
-            <Spinner className="motion-reduce:animate-none" />
-          </MarkerIcon>
-          <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
-            {labels.thinking}
-          </MarkerContent>
-        </Marker>
+        <TraceLine role="status" status="running">
+          <TraceTitle className="motion-reduce:shimmer-none">
+            {labels.processingQuestion}
+          </TraceTitle>
+        </TraceLine>
       ) : null}
       {understandingSteps.map((step) => (
         <Message
@@ -2079,34 +2064,6 @@ function TurnProgressView({
           </Button>
         </Marker>
       ) : null}
-    </div>
-  )
-}
-
-function PendingAssistantMessage({
-  label,
-  roleLabel,
-  spacingClassName,
-}: {
-  label: string
-  roleLabel: string
-  spacingClassName: "mt-0" | "mt-1" | "mt-4"
-}) {
-  return (
-    <div className={spacingClassName}>
-      <Message align="start">
-        <MessageContent>
-          <MessageHeader className="sr-only">{roleLabel}</MessageHeader>
-          <Marker role="status">
-            <MarkerIcon>
-              <Spinner className="motion-reduce:animate-none" />
-            </MarkerIcon>
-            <MarkerContent className="shimmer motion-reduce:animate-none motion-reduce:shimmer-none">
-              {label}
-            </MarkerContent>
-          </Marker>
-        </MessageContent>
-      </Message>
     </div>
   )
 }

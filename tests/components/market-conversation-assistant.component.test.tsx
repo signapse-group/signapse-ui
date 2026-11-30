@@ -343,11 +343,18 @@ describe("MarketConversationAssistant submission contract", () => {
       "muted"
     )
     expect((await screen.findAllByText("Đang gửi"))[0]).toBeVisible()
+    expect(screen.queryByText("Đang xử lý câu hỏi…")).toBeNull()
     resolveAcceptance({ success: true, data: acceptedTurn })
     await waitFor(() => {
       expect(streamMarketConversationTurn).toHaveBeenCalledTimes(1)
     })
-    expect((await screen.findAllByText("Đã nhận câu hỏi"))[0]).toBeVisible()
+    expect(
+      await screen.findByText("Đã nhận", { selector: "[role=status]" })
+    ).toBeVisible()
+    expect(
+      screen.getByText("Đang xử lý câu hỏi…").closest("[data-status=running]")
+    ).toBeTruthy()
+    expect(document.querySelector("[data-slot=spinner]")).toBeNull()
 
     const streamOptions = streamMarketConversationTurn.mock.calls[0]?.[0]
     expect(streamOptions.afterSequence).toBeUndefined()
@@ -369,6 +376,7 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(
       await screen.findByText("I will check the market context first.")
     ).toBeVisible()
+    expect(screen.queryByText("Đang xử lý câu hỏi…")).toBeNull()
     expect(await screen.findByText("Checking market events")).toBeVisible()
     expect(
       screen.getByRole("button", { name: "Tiến độ: Đang xử lý" })
@@ -619,7 +627,7 @@ describe("MarketConversationAssistant submission contract", () => {
     await user.type(composer, "What moved gold today?")
     await user.click(screen.getByRole("button", { name: "Send" }))
 
-    expect((await screen.findAllByText("Question received"))[0]).toBeVisible()
+    expect((await screen.findAllByText("Received"))[0]).toBeVisible()
     expect(
       await screen.findByRole("button", { name: "Progress: In progress" })
     ).toBeVisible()
