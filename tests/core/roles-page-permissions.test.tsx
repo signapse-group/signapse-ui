@@ -21,9 +21,12 @@ vi.mock("@/app/lib/i18n/server", () => ({
 }))
 
 import RoleDetailRoute from "@/app/[lang]/(main)/roles/[roleKey]/page"
+import CreateRolePage from "@/app/[lang]/(main)/roles/create/page"
 import RolesPage from "@/app/[lang]/(main)/roles/page"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
+import { ROLE_CREATE_PERMISSION } from "@/app/lib/roles/permissions"
+import { RoleCreateForm } from "@/app/[lang]/(main)/roles/role-create-form"
 import { RoleDetailPage } from "@/app/[lang]/(main)/roles/role-detail"
 import { RoleListPage } from "@/app/[lang]/(main)/roles/role-list"
 import { AccessDenied } from "@/components/access-denied"
@@ -42,11 +45,7 @@ beforeEach(() => {
 })
 
 describe("role page permission gates", () => {
-  it.each([
-    { permissions: ["role:create"] },
-    { permissions: ["role:update"] },
-    { permissions: [] },
-  ])(
+  it.each([{ permissions: ["role:update"] }, { permissions: [] }])(
     "does not request role data without role:read when permissions are %j",
     async ({ permissions }) => {
       mocks.getCurrentPermissions.mockResolvedValue(permissions)
@@ -81,7 +80,19 @@ describe("role page permission gates", () => {
     expect(mocks.getRoleByKey).toHaveBeenCalledWith(role.key)
     expect(mocks.getPermissions).not.toHaveBeenCalled()
     expect(rolesPage.type).toBe(RoleListPage)
+    expect(rolesPage.props.canCreate).toBe(false)
     expect(detailPage.type).toBe(RoleDetailPage)
+  })
+
+  it("shows the list and create entry to a role:read and role:create caller", async () => {
+    mocks.getCurrentPermissions.mockResolvedValue(["role:read", "role:create"])
+    mocks.getRoles.mockResolvedValue([role])
+
+    const rolesPage = await RolesPage()
+
+    expect(mocks.getRoles).toHaveBeenCalledOnce()
+    expect(rolesPage.type).toBe(RoleListPage)
+    expect(rolesPage.props).toMatchObject({ roles: [role], canCreate: true })
   })
 
   it("loads the catalog only for a role:read and role:update caller", async () => {
@@ -138,4 +149,36 @@ describe("role page permission gates", () => {
     expect(detailPage.type).toBe("div")
     expect(detailPage.props.children.type).toBe(AccessDenied)
   })
+
+  it("shows the create entry without requesting roles for a role:create-only caller", async () => {
+    mocks.getCurrentPermissions.mockResolvedValue(["role:create"])
+
+    const rolesPage = await RolesPage()
+    const createPage = await CreateRolePage()
+
+    expect(mocks.getRoles).not.toHaveBeenCalled()
+    expect(rolesPage.type).toBe(RoleListPage)
+    expect(rolesPage.props).toMatchObject({
+      roles: undefined,
+      canCreate: true,
+    })
+    expect(createPage.type).toBe("div")
+    expect(createPage.props.children[1].type).toBe(RoleCreateForm)
+  })
+
+  it.each([
+    { permissions: ["role:read"] },
+    { permissions: ["role:update"] },
+    { permissions: [] },
+  ])(
+    "denies direct create access without role:create when permissions are %j",
+    async ({ permissions }) => {
+      mocks.getCurrentPermissions.mockResolvedValue(permissions)
+
+      const createPage = await CreateRolePage()
+
+      expect(createPage.type).toBe(AccessDenied)
+      expect(createPage.props.permission).toBe(ROLE_CREATE_PERMISSION)
+    }
+  )
 })

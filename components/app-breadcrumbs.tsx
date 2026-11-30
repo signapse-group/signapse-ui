@@ -17,13 +17,16 @@ import {
 } from "./ui/breadcrumb"
 
 function getFriendlySegmentNames(
-  dictionary: Dictionary
+  dictionary: Dictionary,
+  isRoleCreateRoute: boolean
 ): Record<string, string> {
   return {
     account: dictionary.accountProfile.title,
     categories: dictionary.navigation.categories,
     "contact-requests": dictionary.navigation.contactRequests,
-    create: dictionary.common.create,
+    create: isRoleCreateRoute
+      ? dictionary.roles.createTitle
+      : dictionary.common.create,
     "ai-provider-configs": dictionary.navigation.aiProviders,
     "ai-task-configurations": dictionary.navigation.aiTaskConfigurations,
     blogs: dictionary.navigation.blogs,
@@ -38,16 +41,26 @@ function getFriendlySegmentNames(
     "market-charts": dictionary.navigation.marketCharts,
     "news-articles": dictionary.navigation.newsArticles,
     "news-outlets": dictionary.navigation.newsOutlets,
-    roles: dictionary.navigation.roles,
+    roles: isRoleCreateRoute
+      ? dictionary.roles.pageTitle
+      : dictionary.navigation.roles,
     "source-documents": dictionary.navigation.sourceDocuments,
     "system-prompts": dictionary.navigation.systemPrompts,
     users: dictionary.navigation.users,
   }
 }
 
-function formatSegment(segment: string, index: number, dictionary: Dictionary) {
+function formatSegment(
+  segment: string,
+  index: number,
+  dictionary: Dictionary,
+  isRoleCreateRoute: boolean
+) {
   const decodedSegment = decodeURIComponent(segment)
-  const friendlySegmentNames = getFriendlySegmentNames(dictionary)
+  const friendlySegmentNames = getFriendlySegmentNames(
+    dictionary,
+    isRoleCreateRoute
+  )
 
   if (friendlySegmentNames[decodedSegment]) {
     return friendlySegmentNames[decodedSegment]
@@ -68,6 +81,10 @@ export function AppBreadcrumb() {
   const pathname = usePathname()
   const { dictionary } = useLocalization()
   const segments = stripLocaleFromPathname(pathname).split("/").filter(Boolean)
+  const isRoleCreateRoute =
+    segments.length === 2 &&
+    segments[0] === "roles" &&
+    segments[1] === "create"
   const overviewLabel = dictionary.navigation.overview
   const isDashboardRoute = segments.length === 1 && segments[0] === "dashboard"
   const isEmailDeliveryRoute =
@@ -134,7 +151,7 @@ export function AppBreadcrumb() {
               ? dictionary.aiTaskConfigurations.promptViewTitle
               : isAiProviderConfigDetailRoute && index === 1
                 ? dictionary.common.edit
-              : formatSegment(segment, index, dictionary)
+                : formatSegment(segment, index, dictionary, isRoleCreateRoute)
           const showSeparator = showOverviewCrumb || index > 0
 
           return (

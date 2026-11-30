@@ -82,7 +82,7 @@ describe("read-only roles views", () => {
     expect(screen.queryAllByRole("button")).toHaveLength(0)
   })
 
-  it("does not expose a create action before the create-flow handoff", () => {
+  it("does not expose a create action to readers without role:create", () => {
     renderLocalized(<RoleListPage roles={roles} />)
 
     expect(
@@ -93,6 +93,32 @@ describe("read-only roles views", () => {
     renderLocalized(<RoleListPage roles={roles} />, "vi")
     expect(
       screen.queryByRole("link", { name: "Tạo vai trò" })
+    ).not.toBeInTheDocument()
+  })
+
+  it("shows the localized create action alongside the list when role:create is allowed", () => {
+    renderLocalized(<RoleListPage roles={roles} canCreate />)
+
+    expect(screen.getByRole("link", { name: "Create role" })).toHaveAttribute(
+      "href",
+      "/en/roles/create"
+    )
+    expect(screen.getByRole("table")).toBeVisible()
+  })
+
+  it("shows the create action but no role list to a creator without role:read", () => {
+    renderLocalized(<RoleListPage canCreate />, "vi")
+
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Vai trò" })
+    ).toBeVisible()
+    expect(screen.getByRole("link", { name: "Tạo vai trò" })).toHaveAttribute(
+      "href",
+      "/vi/roles/create"
+    )
+    expect(screen.queryByRole("table")).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(viDictionary.roles.emptyTitle)
     ).not.toBeInTheDocument()
   })
 

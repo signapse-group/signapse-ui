@@ -4,12 +4,13 @@ const mocks = vi.hoisted(() => ({
   fetchAuthenticated: vi.fn(),
   getDictionary: vi.fn(),
   getRequestLocale: vi.fn(),
+  revalidatePath: vi.fn(),
 }))
 
 vi.mock("@/app/api/auth/action", () => ({
   fetchAuthenticated: mocks.fetchAuthenticated,
 }))
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }))
+vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }))
 vi.mock("@/app/lib/i18n/dictionaries", () => ({
   getDictionary: mocks.getDictionary,
 }))
@@ -18,17 +19,18 @@ vi.mock("@/app/lib/i18n/server", () => ({
 }))
 
 import {
+  createRole,
   getRoleByKey,
   getRoles,
   updateRolePermissions,
 } from "@/app/api/roles/action"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
 
 beforeEach(() => {
   vi.clearAllMocks()
-  mocks.getDictionary.mockResolvedValue({
-    roles: { updateError: "Could not update role permissions." },
-  })
+  mocks.getDictionary.mockResolvedValue(en)
   mocks.getRequestLocale.mockResolvedValue("en")
 })
 
@@ -111,5 +113,99 @@ describe("role read actions", () => {
       success: false,
       error: "Role update is not allowed.",
     })
+  })
+})
+
+describe("createRole action", () => {
+  const role: RoleResponse = {
+    id: 903,
+    key: "ROLE_RESEARCH_ANALYST",
+    name: "Research Analyst",
+    description: null,
+    permissions: [],
+  }
+
+  it("sends the normalized creation data and revalidates Roles after success", async () => {
+    mocks.fetchAuthenticated.mockResolvedValue(role)
+
+    await expect(
+      createRole({
+        name: "  Research Analyst  ",
+        description: "Research team",
+      })
+    ).resolves.toEqual({ success: true, data: role })
+
+    expect(mocks.fetchAuthenticated).toHaveBeenCalledWith("/roles", {
+      method: "POST",
+      body: JSON.stringify({
+        name: "Research Analyst",
+        description: "Research team",
+      }),
+    })
+    expect(mocks.revalidatePath).toHaveBeenCalledWith("/roles")
+  })
+
+  it("rejects blank and overlong names before making a request", async () => {
+    await expect(createRole({ name: "  " })).resolves.toEqual({
+      success: false,
+      error: en.roles.displayNameRequired,
+    })
+    await expect(createRole({ name: ` ${"R".repeat(255)}` })).resolves.toEqual({
+      success: false,
+      error: en.roles.displayNameTooLong,
+    })
+
+    expect(mocks.fetchAuthenticated).not.toHaveBeenCalled()
+    expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("uses the active locale for client-side validation errors", async () => {
+    mocks.getRequestLocale.mockResolvedValue("vi")
+    mocks.getDictionary.mockResolvedValue(viDictionary)
+
+    await expect(createRole({ name: "  " })).resolves.toEqual({
+      success: false,
+      error: viDictionary.roles.displayNameRequired,
+    })
+    expect(mocks.fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    { status: 400, message: "Invalid role name", field: "name" },
+    { status: 401, message: "Authentication required" },
+    { status: 403, message: "Role create permission denied" },
+    {
+      status: 409,
+      message: "A role with this display name already exists.",
+      code: "ROLE_NAME_ALREADY_EXISTS",
+      field: "name",
+    },
+    { status: 503, message: "Roles are temporarily unavailable" },
+    { status: 500, message: "Could not create role" },
+  ])(
+    "returns the API error for HTTP $status without revalidating",
+    async ({ status, message, code, field }) => {
+      mocks.fetchAuthenticated.mockRejectedValue(
+        Object.assign(new Error(message), { status, code })
+      )
+
+      await expect(createRole({ name: "Research Analyst" })).resolves.toEqual({
+        success: false,
+        error: message,
+        ...(field ? { field } : {}),
+      })
+
+      expect(mocks.revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
+  it("uses the localized fallback for transport errors", async () => {
+    mocks.fetchAuthenticated.mockRejectedValue(new TypeError("fetch failed"))
+
+    await expect(createRole({ name: "Research Analyst" })).resolves.toEqual({
+      success: false,
+      error: en.roles.createError,
+    })
+    expect(mocks.revalidatePath).not.toHaveBeenCalled()
   })
 })
