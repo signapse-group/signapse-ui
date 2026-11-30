@@ -274,10 +274,7 @@ describe("MarketConversationAssistant submission contract", () => {
       name: suggestions.watchlist,
     })
     suggestion.focus()
-    act(() => {
-      fireEvent.click(suggestion)
-      fireEvent.click(suggestion)
-    })
+    await user.keyboard("{Enter}{Enter}")
 
     expect(await screen.findByRole("alert")).toHaveTextContent(error)
     expect(createMarketConversation).toHaveBeenCalledTimes(1)
