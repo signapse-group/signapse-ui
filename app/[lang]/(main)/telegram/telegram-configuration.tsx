@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
 import {
+  Activity,
   Bot,
   CalendarClock,
   MessageCircle,
@@ -885,6 +886,7 @@ function FeatureRoutingSection({
                 key={rowId}
                 className={cn(
                   "p-4",
+                  isSignalEngineRoute && "@container",
                   index < routes.length - 1 && "border-b border-border"
                 )}
                 data-feature-key={route.featureKey}
@@ -900,13 +902,29 @@ function FeatureRoutingSection({
                 aria-labelledby={titleId}
               >
                 <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
-                  <div className="min-w-0 flex-1">
-                    <h3 id={titleId} className="font-medium text-foreground">
+                  <div
+                    className={cn(
+                      "min-w-0 flex-1",
+                      isSignalEngineRoute && "col-span-2 @lg:col-span-1"
+                    )}
+                  >
+                    <h3
+                      id={titleId}
+                      className="flex items-center gap-2 font-medium text-foreground"
+                    >
+                      {isSignalEngineRoute ? (
+                        <Activity
+                          className="size-4 text-muted-foreground"
+                          aria-hidden="true"
+                        />
+                      ) : null}
                       {route.label}
                     </h3>
-                    <p className="mt-1 text-sm text-muted-foreground">
-                      {route.description}
-                    </p>
+                    {!isSignalEngineRoute ? (
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        {route.description}
+                      </p>
+                    ) : null}
                     {isMarketNewsRoute ? (
                       <span className="mt-2 block text-xs text-muted-foreground">
                         {workspaceLabel}
@@ -927,16 +945,9 @@ function FeatureRoutingSection({
                           : canUpdateMarketNewsRouting
                     }
                     languages={languages}
+                    defaultOutputLanguageIsoCode={defaultOutputLanguageIsoCode}
                     languageCatalogError={languageCatalogError}
                   />
-                  {isSignalEngineRoute ? (
-                    <TelegramSignalEnginePreview
-                      languageIsoCode={
-                        route.setting?.outputLanguage?.isoCode ??
-                        defaultOutputLanguageIsoCode
-                      }
-                    />
-                  ) : null}
                 </div>
               </div>
             )
@@ -1319,6 +1330,7 @@ function FeatureRouteControls({
   canReadDestinations,
   canUpdate,
   languages,
+  defaultOutputLanguageIsoCode,
   languageCatalogError,
 }: {
   route: FeatureRouteView
@@ -1328,6 +1340,7 @@ function FeatureRouteControls({
   canReadDestinations: boolean
   canUpdate: boolean
   languages: LanguageResponse[]
+  defaultOutputLanguageIsoCode: string
   languageCatalogError: boolean
 }) {
   const router = useRouter()
@@ -1359,6 +1372,26 @@ function FeatureRouteControls({
   const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
   const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
   const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+  const previewLanguageIsoCode =
+    route.setting?.outputLanguage?.isoCode ?? defaultOutputLanguageIsoCode
+  const previewControl = isSignalEngineRoute ? (
+    <TelegramSignalEnginePreview
+      languageIsoCode={previewLanguageIsoCode}
+      languageLabel={
+        route.setting?.outputLanguage?.name ||
+        languages.find(
+          (language) => language.isoCode === previewLanguageIsoCode
+        )?.name ||
+        previewLanguageIsoCode ||
+        t.routing.defaultLanguage
+      }
+      destinationLabel={
+        route.setting?.destination
+          ? getDestinationLabel(route.setting.destination, dictionary)
+          : t.routing.noDestination
+      }
+    />
+  ) : null
   const isPersistedRoute =
     isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute
   const routeDestinations = isSignalEngineRoute
@@ -1410,21 +1443,30 @@ function FeatureRouteControls({
 
   if (isPersistedRoute && route.loadError) {
     return (
-      <div
-        className="col-span-2 flex min-w-0 flex-col gap-2 text-sm"
-        role="alert"
-      >
-        <span className="text-destructive">{t.routing.settingsLoadError}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => router.refresh()}
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div
+          className="col-span-2 flex min-w-0 flex-col gap-2 text-sm"
+          role="alert"
         >
-          {t.routing.retry}
-        </Button>
-      </div>
+          <span className="text-destructive">
+            {t.routing.settingsLoadError}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() => router.refresh()}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      </>
     )
   }
 
@@ -1433,27 +1475,34 @@ function FeatureRouteControls({
     (route.readbackUnverified || updateReadbackUnverified)
   ) {
     return (
-      <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
-        <div
-          ref={readbackStatusTarget}
-          className="min-w-0 text-sm text-muted-foreground"
-          role="status"
-          tabIndex={-1}
-        >
-          {isEconomicCalendarRoute
-            ? t.routing.economicCalendarReadbackUnverified
-            : t.routing.readbackUnverified}
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div
+            ref={readbackStatusTarget}
+            className="min-w-0 text-sm text-muted-foreground"
+            role="status"
+            tabIndex={-1}
+          >
+            {isEconomicCalendarRoute
+              ? t.routing.economicCalendarReadbackUnverified
+              : t.routing.readbackUnverified}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() => router.refresh()}
+          >
+            {t.routing.retry}
+          </Button>
         </div>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-fit"
-          onClick={() => router.refresh()}
-        >
-          {t.routing.retry}
-        </Button>
-      </div>
+      </>
     )
   }
   const routeSupportsLanguage = route.featureKey !== "SCHEDULED_MARKET_ANALYSIS"
@@ -1703,13 +1752,16 @@ function FeatureRouteControls({
       : null
   const switchDescriptionId = `telegram-route-switch-description-${controlId}`
   const clearDestinationButton =
-    (isMarketNewsRoute || isEconomicCalendarRoute) && savedDestination ? (
+    (isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute) &&
+    savedDestination ? (
       <Button
         type="button"
         variant="ghost"
-        size={isEconomicCalendarRoute ? "icon-sm" : "icon"}
+        size={
+          isEconomicCalendarRoute || isSignalEngineRoute ? "icon-sm" : "icon"
+        }
         className={
-          isEconomicCalendarRoute
+          isEconomicCalendarRoute || isSignalEngineRoute
             ? "size-7 shrink-0"
             : "absolute end-0 top-1/2 z-10 -translate-y-1/2"
         }
@@ -1809,7 +1861,7 @@ function FeatureRouteControls({
           </SelectContent>
         </Select>
         {clearDestinationButton ? (
-          isEconomicCalendarRoute ? (
+          isEconomicCalendarRoute || isSignalEngineRoute ? (
             <div className="absolute end-0 top-1/2 z-10 -translate-y-1/2">
               {clearDestinationButton}
             </div>
@@ -1923,10 +1975,25 @@ function FeatureRouteControls({
 
   return (
     <div className="contents">
-      <div className="col-start-2 row-start-1 justify-self-end">
+      <div
+        className={cn(
+          "justify-self-end",
+          isSignalEngineRoute
+            ? "col-span-2 flex flex-wrap items-start justify-end gap-2 @lg:col-span-1 @lg:col-start-2 @lg:row-start-1"
+            : "col-start-2 row-start-1"
+        )}
+      >
+        {previewControl}
         {switchControl}
       </div>
-      <div className="col-span-2 grid gap-3 md:grid-cols-2">
+      <div
+        className={cn(
+          "col-span-2 grid gap-3",
+          isSignalEngineRoute
+            ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
+            : "md:grid-cols-2"
+        )}
+      >
         <div className="flex min-w-0 flex-col gap-1">
           <span className="text-xs font-medium text-muted-foreground">
             {t.routing.destinationColumn}

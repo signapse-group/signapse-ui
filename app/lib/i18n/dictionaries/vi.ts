@@ -2431,71 +2431,59 @@ export const vi = {
     },
     signalEnginePreview: {
       button: "Xem trước tin nhắn",
-      title: "Mẫu tin nhắn Signal Engine",
+      title: "Mẫu tin nhắn",
       description: "Hai mẫu Buy/Sell dùng ngôn ngữ đã chọn cho tuyến này.",
       samples: {
         vi: {
           buy: {
-            header: "MUA · XAUUSD · 15m · 86/100",
+            header: "BUY EUR/USD · M15 · 72/100",
             fields: [
-              { label: "Vùng vào", value: "2.635–2.640" },
-              {
-                label: "Điều kiện",
-                value: "Chờ giá chạm vùng vào để xác nhận kịch bản mua.",
-              },
-              { label: "Dừng lỗ (SL)", value: "2.625" },
-              { label: "Chốt lời (TP)", value: "2.655 / 2.670" },
+              { label: "Vùng vào", value: "1,0840–1,0845" },
+              { label: "Điều kiện", value: "Buy khi giá chạm vùng." },
+              { label: "SL", value: "1,0835 · TP: 1,0865" },
             ],
           },
           sell: {
-            header: "BÁN · XAUUSD · 15m · 82/100",
+            header: "SELL EUR/USD · M15 · 64/100",
             fields: [
-              { label: "Vùng theo dõi", value: "2.675–2.680" },
+              { label: "Vùng quan sát", value: "1,0870–1,0875" },
               {
                 label: "Xác nhận",
-                value:
-                  "Chờ nến 15 phút xác nhận tín hiệu suy yếu trong vùng theo dõi.",
+                value: "Sau khi chạm vùng, chờ nến M15 đóng dưới 1,0870.",
               },
-              { label: "Giới hạn vào", value: "2.670" },
               {
-                label: "Bỏ qua kịch bản",
-                value: "Bỏ qua kịch bản nếu giá vượt 2.680.",
+                label: "Vùng vào",
+                value:
+                  "Từ 1,0865 đến dưới 1,0870. Nếu nến đóng dưới 1,0865, bỏ qua kịch bản.",
               },
-              { label: "Dừng lỗ (SL)", value: "2.690" },
-              { label: "Chốt lời (TP)", value: "2.650 / 2.635" },
+              { label: "SL", value: "1,0880 · TP: 1,0840" },
             ],
           },
         },
         en: {
           buy: {
-            header: "BUY · XAUUSD · 15m · 86/100",
+            header: "BUY EUR/USD · M15 · 72/100",
             fields: [
-              { label: "Entry zone", value: "2,635–2,640" },
-              {
-                label: "Condition",
-                value:
-                  "Wait for price to touch the entry zone before confirming the buy setup.",
-              },
-              { label: "Stop loss (SL)", value: "2,625" },
-              { label: "Take profit (TP)", value: "2,655 / 2,670" },
+              { label: "Entry zone", value: "1.0840–1.0845" },
+              { label: "Condition", value: "Buy when price touches the zone." },
+              { label: "SL", value: "1.0835 · TP: 1.0865" },
             ],
           },
           sell: {
-            header: "SELL · XAUUSD · 15m · 82/100",
+            header: "SELL EUR/USD · M15 · 64/100",
             fields: [
-              { label: "Watch zone", value: "2,675–2,680" },
+              { label: "Watch zone", value: "1.0870–1.0875" },
               {
                 label: "Confirmation",
                 value:
-                  "Wait for a 15-minute candle to confirm weakness inside the watch zone.",
+                  "After the zone is touched, wait for an M15 candle to close below 1.0870.",
               },
-              { label: "Entry limit", value: "2,670" },
               {
-                label: "Skip the setup",
-                value: "Skip the setup if price moves above 2,680.",
+                label: "Entry zone",
+                value:
+                  "From 1.0865 to below 1.0870. If a candle closes below 1.0865, skip the scenario.",
               },
-              { label: "Stop loss (SL)", value: "2,690" },
-              { label: "Take profit (TP)", value: "2,650 / 2,635" },
+              { label: "SL", value: "1.0880 · TP: 1.0840" },
             ],
           },
         },

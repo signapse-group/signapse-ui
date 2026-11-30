@@ -1,6 +1,6 @@
 "use client"
 
-import { X } from "lucide-react"
+import { Eye, X } from "lucide-react"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { Button } from "@/components/ui/button"
@@ -30,12 +30,17 @@ function getPreviewLocale(
 
 export function TelegramSignalEnginePreview({
   languageIsoCode,
+  languageLabel,
+  destinationLabel,
 }: {
   languageIsoCode?: string
+  languageLabel: string
+  destinationLabel: string
 }) {
   const { dictionary, locale } = useLocalization()
   const copy = dictionary.telegram.signalEnginePreview
-  const samples = copy.samples[getPreviewLocale(languageIsoCode, locale)]
+  const previewLocale = getPreviewLocale(languageIsoCode, locale)
+  const samples = copy.samples[previewLocale]
 
   return (
     <Dialog>
@@ -45,20 +50,23 @@ export function TelegramSignalEnginePreview({
             type="button"
             variant="outline"
             size="sm"
-            className="col-span-2 justify-self-end"
             data-testid="signal-engine-preview-trigger"
           />
         }
       >
+        <Eye data-icon="inline-start" aria-hidden="true" />
         {copy.button}
       </DialogTrigger>
       <DialogContent
         showCloseButton={false}
-        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl"
+        className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-[32.5rem]"
       >
         <DialogHeader className="pe-8">
           <DialogTitle>{copy.title}</DialogTitle>
-          <DialogDescription>{copy.description}</DialogDescription>
+          <DialogDescription>
+            {destinationLabel} · {languageLabel}
+            <span className="sr-only">. {copy.description}</span>
+          </DialogDescription>
         </DialogHeader>
         <DialogClose
           render={
@@ -73,9 +81,9 @@ export function TelegramSignalEnginePreview({
         >
           <X aria-hidden="true" />
         </DialogClose>
-        <div className="grid gap-4">
-          <SignalEngineMessageSample sample={samples.buy} />
-          <SignalEngineMessageSample sample={samples.sell} />
+        <div className="grid gap-3" lang={previewLocale}>
+          <SignalEngineMessageSample sample={samples.buy} direction="buy" />
+          <SignalEngineMessageSample sample={samples.sell} direction="sell" />
         </div>
       </DialogContent>
     </Dialog>
@@ -84,26 +92,35 @@ export function TelegramSignalEnginePreview({
 
 function SignalEngineMessageSample({
   sample,
+  direction,
 }: {
   sample: {
     header: string
     fields: readonly { label: string; value: string }[]
   }
+  direction: "buy" | "sell"
 }) {
   return (
-    <Card>
+    <Card size="sm" className="gap-2">
       <CardHeader>
-        <CardTitle>{sample.header}</CardTitle>
+        <CardTitle className="flex items-center gap-2">
+          <span
+            className={
+              direction === "buy"
+                ? "size-2 shrink-0 rounded-full bg-positive-action"
+                : "size-2 shrink-0 rounded-full bg-destructive"
+            }
+            aria-hidden="true"
+          />
+          {sample.header}
+        </CardTitle>
       </CardHeader>
       <CardContent>
-        <dl className="grid gap-2">
+        <dl className="grid gap-1">
           {sample.fields.map((field) => (
-            <div
-              key={field.label}
-              className="grid min-w-0 gap-1 sm:grid-cols-[minmax(7rem,0.4fr)_minmax(0,1fr)] sm:gap-3"
-            >
-              <dt className="text-sm text-muted-foreground">{field.label}</dt>
-              <dd className="min-w-0 text-sm text-foreground">{field.value}</dd>
+            <div key={field.label} className="min-w-0 text-sm">
+              <dt className="inline">{field.label}:</dt>{" "}
+              <dd className="inline">{field.value}</dd>
             </div>
           ))}
         </dl>

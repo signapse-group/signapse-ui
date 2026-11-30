@@ -359,7 +359,10 @@ describe("Signal Engine routing", () => {
     const dialog = await screen.findByRole("dialog", {
       name: viDictionary.telegram.signalEnginePreview.title,
     })
-    expect(dialog).toHaveTextContent("BUY · XAUUSD · 15m · 86/100")
+    expect(dialog).toHaveTextContent("BUY EUR/USD · M15 · 72/100")
+    expect(dialog).toHaveTextContent(
+      viDictionary.telegram.routing.noDestination
+    )
   })
 
   it("filters destinations to active groups and previews static samples in the selected language", async () => {
@@ -392,15 +395,79 @@ describe("Signal Engine routing", () => {
     const dialog = await screen.findByRole("dialog", {
       name: viDictionary.telegram.signalEnginePreview.title,
     })
-    expect(dialog).toHaveTextContent("BUY · XAUUSD · 15m · 86/100")
-    expect(dialog).toHaveTextContent("SELL · XAUUSD · 15m · 82/100")
+    expect(dialog).toHaveTextContent("Signals group · English")
+    expect(dialog).toHaveTextContent("BUY EUR/USD · M15 · 72/100")
+    expect(dialog).toHaveTextContent("SELL EUR/USD · M15 · 64/100")
     expect(dialog).toHaveTextContent(
-      "Skip the setup if price moves above 2,680."
+      "If a candle closes below 1.0865, skip the scenario."
     )
     await user.click(
       within(dialog).getByRole("button", { name: viDictionary.common.close })
     )
     await waitFor(() => expect(previewTrigger).toHaveFocus())
+  })
+
+  it("uses Vietnamese samples and shows the confirmed destination and language", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(
+      signalEngineData([
+        {
+          ...signalEngineSetting,
+          outputLanguage: { id: 1, isoCode: "vi", name: "Tiếng Việt" },
+        },
+      ])
+    )
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.telegram.signalEnginePreview.button,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("Signals group · Tiếng Việt")
+    expect(dialog).toHaveTextContent("Buy khi giá chạm vùng.")
+    expect(dialog).toHaveTextContent(
+      "Nếu nến đóng dưới 1,0865, bỏ qua kịch bản."
+    )
+  })
+
+  it("clears a Signal Engine group by disabling the route and preserving its language", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(signalEngineData([signalEngineSetting]))
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: false,
+      error: "Clear rejected",
+    })
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: { ...signalEngineSetting, destination: null, enabled: false },
+    })
+
+    const row = screen.getByTestId("signal-engine-routing-card")
+    const clear = within(row).getByRole("button", {
+      name: viDictionary.telegram.routing.destinationClearAria.replace(
+        "{route}",
+        "Signal Engine"
+      ),
+    })
+    await user.click(clear)
+    await waitFor(() =>
+      expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        destinationId: null,
+        enabled: false,
+      })
+    )
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Clear rejected")
+    )
+    expect(row).toHaveTextContent("Signals group")
+    expect(row).toHaveTextContent("English (en)")
+    expect(within(row).getByRole("switch")).toBeChecked()
+
+    await user.click(clear)
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalled())
   })
 
   it("keeps an unavailable saved group and language when a disable is pending or rejected", async () => {
@@ -433,13 +500,13 @@ describe("Signal Engine routing", () => {
     expect(routeSwitch).toBeChecked()
     expect(row).toHaveTextContent("Signals group — Không khả dụng")
     expect(
-      within(row).queryByRole("button", {
+      within(row).getByRole("button", {
         name: viDictionary.telegram.routing.destinationClearAria.replace(
           "{route}",
           "Signal Engine"
         ),
       })
-    ).not.toBeInTheDocument()
+    ).toBeEnabled()
 
     await user.click(routeSwitch)
     expect(routeSwitch).toHaveAttribute("aria-disabled", "true")
