@@ -1035,13 +1035,13 @@ export function CreateTelegramScheduleDialog({
           handleOpenChange(nextOpen)
         }}
       >
-        <DialogTrigger render={<Button disabled={!canOpen} />}>
+        <DialogTrigger render={<Button variant="outline" disabled={!canOpen} />}>
           <Plus data-icon="inline-start" />
           {dictionary.telegram.schedule.createSchedule}
         </DialogTrigger>
         <DialogContent
           showCloseButton={false}
-          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-2xl"
+          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
         >
           <DialogHeader className="shrink-0 pe-8">
             <DialogTitle>
@@ -1065,10 +1065,11 @@ export function CreateTelegramScheduleDialog({
             </DialogClose>
           </DialogHeader>
           <form
+            id="telegram-schedule-create-form"
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-col gap-3 overflow-hidden"
           >
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            <div className="min-h-0 flex-1 overflow-y-auto p-1">
               <ScheduleFormFields
                 idPrefix="telegram-schedule-create"
                 values={values}
@@ -1095,25 +1096,29 @@ export function CreateTelegramScheduleDialog({
                 {backendError}
               </p>
             ) : null}
-            <DialogFooter className="shrink-0 flex-col sm:flex-row">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={isPending}
-                onClick={() => handleOpenChange(false)}
-              >
-                {dictionary.common.close}
-              </Button>
-              <Button type="submit" disabled={isPending || !currentWorkspace}>
-                {isPending ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <CalendarClock data-icon="inline-start" />
-                )}
-                {dictionary.telegram.schedule.createSchedule}
-              </Button>
-            </DialogFooter>
           </form>
+          <DialogFooter className="border-t-0 bg-transparent">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isPending}
+              onClick={() => handleOpenChange(false)}
+            >
+              {dictionary.common.close}
+            </Button>
+            <Button
+              form="telegram-schedule-create-form"
+              type="submit"
+              disabled={isPending || !currentWorkspace}
+            >
+              {isPending ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <CalendarClock data-icon="inline-start" />
+              )}
+              {dictionary.telegram.schedule.createSchedule}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       {disabledReason ? (
@@ -1303,7 +1308,7 @@ export function UpdateTelegramScheduleDialog({
               )
             ).find((trigger) => trigger.getClientRects().length > 0) ?? null
           }
-          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)] overflow-hidden sm:max-w-2xl"
+          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
         >
           <DialogHeader className="shrink-0 pe-8">
             <DialogTitle>
@@ -1327,10 +1332,11 @@ export function UpdateTelegramScheduleDialog({
             </DialogClose>
           </DialogHeader>
           <form
+            id={idPrefix + "-form"}
             onSubmit={handleSubmit}
             className="flex min-h-0 flex-col gap-3 overflow-hidden"
           >
-            <div className="min-h-0 flex-1 overflow-y-auto py-1">
+            <div className="min-h-0 flex-1 overflow-y-auto p-1">
               <ScheduleFormFields
                 idPrefix={idPrefix}
                 values={values}
@@ -1362,25 +1368,25 @@ export function UpdateTelegramScheduleDialog({
                 {backendError}
               </p>
             ) : null}
-            <DialogFooter className="shrink-0 flex-col sm:flex-row">
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={isPending}
-                onClick={() => handleOpenChange(false)}
-              >
-                {dictionary.common.cancel}
-              </Button>
-              <Button type="submit" disabled={isPending}>
-                {isPending ? (
-                  <Spinner data-icon="inline-start" />
-                ) : (
-                  <CalendarClock data-icon="inline-start" />
-                )}
-                {dictionary.telegram.schedule.saveSchedule}
-              </Button>
-            </DialogFooter>
           </form>
+          <DialogFooter className="border-t-0 bg-transparent">
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={isPending}
+              onClick={() => handleOpenChange(false)}
+            >
+              {dictionary.common.cancel}
+            </Button>
+            <Button form={idPrefix + "-form"} type="submit" disabled={isPending}>
+              {isPending ? (
+                <Spinner data-icon="inline-start" />
+              ) : (
+                <CalendarClock data-icon="inline-start" />
+              )}
+              {dictionary.telegram.schedule.saveSchedule}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
       <ScheduleDiscardDialog

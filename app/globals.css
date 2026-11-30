@@ -20,6 +20,8 @@
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --badge-info-bg: #e0f2fe;
+  --badge-success-bg: #dcfce7;
+  --badge-success-fg: #166534;
   --badge-info-fg: #075985;
   --market-reaction-bullish-bg: #dcfce7;
   --market-reaction-bullish-fg: #166534;
@@ -72,6 +74,8 @@
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --badge-info-bg: #082f49;
+  --badge-success-bg: #052e16;
+  --badge-success-fg: #86efac;
   --badge-info-fg: #7dd3fc;
   --market-reaction-bullish-bg: #052e16;
   --market-reaction-bullish-fg: #86efac;

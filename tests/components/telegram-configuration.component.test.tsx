@@ -325,29 +325,18 @@ describe("Telegram configuration loading permissions", () => {
     )
   })
 
-  it("reserves a routing readiness slot only with separate workspace read access", () => {
-    render(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <TelegramConfigurationSkeleton
-          sectionAccess={economicCalendarData().sectionAccess}
-          canReadWorkspace
-        />
-      </LocalizationProvider>
-    )
-
-    expect(
-      screen.getByTestId("telegram-readiness-skeleton")
-    ).toBeInTheDocument()
+  it("shows four peer sections for a workspace with full access", () => {
+    renderConfiguration(data)
+    const headings = screen.getAllByRole("heading", { level: 2 })
+    expect(headings.map((heading) => heading.textContent)).toEqual([
+      viDictionary.telegram.routing.sectionTitle,
+      viDictionary.telegram.schedule.panelTitle,
+      viDictionary.telegram.bot.sectionTitle,
+      viDictionary.telegram.destination.sectionTitle,
+    ])
     expect(
       screen.queryByTestId("telegram-readiness-summary")
     ).not.toBeInTheDocument()
-    expect(screen.queryByText(destination.displayLabel)).not.toBeInTheDocument()
-
-    cleanup()
-    renderConfiguration(
-      economicCalendarData([], { currentWorkspace: data.currentWorkspace })
-    )
-    expect(screen.getByTestId("telegram-readiness-summary")).toBeInTheDocument()
   })
 
   it("does not report an empty destination list after its read failed", () => {
@@ -357,17 +346,11 @@ describe("Telegram configuration loading permissions", () => {
       destinationsLoadError: true,
     })
 
-    const summary = screen.getByTestId("telegram-readiness-summary")
     expect(
-      within(summary).queryByText(
-        viDictionary.telegram.readiness.activeDestinations.replace(
-          "{count}",
-          "0"
-        )
-      )
-    ).not.toBeInTheDocument()
+      screen.getByText(viDictionary.telegram.destination.loadError)
+    ).toBeVisible()
     expect(
-      within(summary).queryByText(viDictionary.telegram.readiness.needsLink)
+      screen.queryByText(viDictionary.telegram.destination.emptyTitle)
     ).not.toBeInTheDocument()
   })
 })
@@ -724,7 +707,7 @@ describe("Economic calendar route permissions and persistence", () => {
         destinationId: 8,
       })
     )
-    expect(selector).not.toHaveTextContent(destination.displayLabel)
+    expect(selector).toHaveValue("")
     expect(toast.error).toHaveBeenCalledWith("Assignment failed")
 
     const routeSwitch = within(card).getByRole("switch")
@@ -850,7 +833,7 @@ describe("Telegram schedule destructive actions", () => {
     renderConfiguration({
       ...data,
       schedules: [
-        schedule,
+        { ...schedule, localTimes: ["09:00", "18:30"] },
         inactive,
         { ...schedule, id: 13, name: "Removed schedule", status: "REMOVED" },
       ],
@@ -862,6 +845,14 @@ describe("Telegram schedule destructive actions", () => {
       scheduleActions: { create: false, update: true, delete: true },
     })
 
+    const scheduleRow = screen.getByRole("row", { name: /Morning analysis/ })
+    const cells = within(scheduleRow).getAllByRole("cell")
+    expect(
+      within(cells[1])
+        .getAllByRole("listitem")
+        .map((item) => item.textContent)
+    ).toEqual(["09:00", "18:30"])
+    expect(cells[2]).toHaveTextContent("Asia/Bangkok")
     expect(screen.getAllByText("Morning analysis").length).toBeGreaterThan(0)
     expect(
       screen.getAllByText("Legacy inactive schedule").length
@@ -1097,22 +1088,6 @@ describe("Telegram schedule destructive actions", () => {
 
     renderConfiguration(marketOnlyData)
 
-    const readiness = screen.getByTestId("telegram-readiness-summary")
-    expect(readiness).toHaveTextContent("0/1 luồng đã bật trong Workspace.")
-    expect(
-      within(readiness).queryByText(viDictionary.telegram.readiness.bot)
-    ).not.toBeInTheDocument()
-    expect(
-      within(readiness).queryByText(
-        viDictionary.telegram.readiness.destinations
-      )
-    ).not.toBeInTheDocument()
-    expect(
-      within(readiness).queryByText(
-        viDictionary.telegram.readiness.scheduledAnalysis
-      )
-    ).not.toBeInTheDocument()
-
     const marketCard = screen.getByTestId("market-news-routing-card")
     expect(
       within(marketCard).getByText(
@@ -1236,72 +1211,6 @@ describe("Telegram schedule destructive actions", () => {
     ).toBeEnabled()
   })
 
-  const readinessReadFailures: {
-    errorKey:
-      | "botConnectionsLoadError"
-      | "destinationsLoadError"
-      | "featureSettingsLoadError"
-      | "scheduleLoadError"
-    unavailable: string
-    unaffected: string
-    failedData: Partial<TelegramConfigurationData>
-  }[] = [
-    {
-      errorKey: "botConnectionsLoadError",
-      unavailable: viDictionary.telegram.readiness.bot,
-      unaffected: viDictionary.telegram.readiness.scheduledAnalysis,
-      failedData: { botConnections: [] },
-    },
-    {
-      errorKey: "destinationsLoadError",
-      unavailable: viDictionary.telegram.readiness.destinations,
-      unaffected: viDictionary.telegram.readiness.scheduledAnalysis,
-      failedData: { destinations: [] },
-    },
-    {
-      errorKey: "featureSettingsLoadError",
-      unavailable: viDictionary.telegram.readiness.routing,
-      unaffected: viDictionary.telegram.readiness.scheduledAnalysis,
-      failedData: { featureSettings: [] },
-    },
-    {
-      errorKey: "scheduleLoadError",
-      unavailable: viDictionary.telegram.readiness.scheduledAnalysis,
-      unaffected: viDictionary.telegram.readiness.routing,
-      failedData: { schedules: [] },
-    },
-  ]
-
-  it.each(readinessReadFailures)(
-    "hides only the $unavailable readiness metric when its read fails",
-    ({ errorKey, unavailable, unaffected, failedData }) => {
-      const readableData: TelegramConfigurationData = {
-        ...data,
-        botConnections: [{ id: 12, status: "ACTIVE" }],
-        featureSettings: [featureSettings[0]],
-        sectionAccess: {
-          ...data.sectionAccess,
-          botConnections: true,
-          destinations: true,
-          featureSettings: true,
-          marketNewsRouting: true,
-          schedules: true,
-        },
-      }
-      const failedReadData: TelegramConfigurationData = {
-        ...readableData,
-        ...failedData,
-        [errorKey]: true,
-      }
-
-      renderConfiguration(failedReadData)
-
-      const readiness = screen.getByTestId("telegram-readiness-summary")
-      expect(readiness).not.toHaveTextContent(unavailable)
-      expect(readiness).toHaveTextContent(unaffected)
-    }
-  )
-
   it("shows and updates each owned market route setting without workspace access", async () => {
     const user = userEvent.setup()
     const secondMarketSetting = {
@@ -1332,8 +1241,8 @@ describe("Telegram schedule destructive actions", () => {
     expect(marketCards).toHaveLength(2)
     expect(marketCards[0]).toHaveTextContent("Workspace")
     expect(marketCards[1]).toHaveTextContent("Workspace Beta")
-    expect(marketCards[0]).toHaveTextContent("Operations")
-    expect(marketCards[1]).toHaveTextContent("Operations")
+    expect(within(marketCards[0]).getByDisplayValue("Operations")).toBeVisible()
+    expect(within(marketCards[1]).getByDisplayValue("Operations")).toBeVisible()
     expect(
       within(marketCards[0]).getByRole("combobox", {
         name: "Điểm nhận cho Cảnh báo tin thị trường — Workspace",
@@ -1394,8 +1303,8 @@ describe("Telegram schedule destructive actions", () => {
       viDictionary.telegram.common.paused
     )
     expect(
-      screen.getByTestId("telegram-readiness-summary")
-    ).not.toHaveTextContent("0/1 luồng đã bật")
+      screen.queryByTestId("telegram-readiness-summary")
+    ).not.toBeInTheDocument()
   })
 
   it("does not identify a market setting when the route key is missing", () => {
@@ -1483,6 +1392,21 @@ describe("Telegram schedule destructive actions", () => {
       error: "Destination update failed",
     })
 
+    const destinationInput = within(marketRow).getByRole("combobox", {
+      name: destinationSelectorName(
+        viDictionary.telegram.routeDefinitions.MARKET_NEWS_ALERT.label
+      ),
+    })
+    await user.clear(destinationInput)
+    await user.type(destinationInput, "no matching chat")
+    expect(
+      await screen.findByText(
+        viDictionary.telegram.destination.noMatchingDestination
+      )
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    expect(destinationInput).toHaveValue(destination.displayLabel)
+    expect(updateTelegramFeatureSetting).not.toHaveBeenCalled()
     clear.focus()
     await user.keyboard("{Enter}")
 
@@ -1498,7 +1422,7 @@ describe("Telegram schedule destructive actions", () => {
           viDictionary.telegram.routeDefinitions.MARKET_NEWS_ALERT.label
         ),
       })
-    ).toHaveTextContent(destination.displayLabel)
+    ).toHaveValue(destination.displayLabel)
     expect(toast.error).toHaveBeenCalledWith("Destination update failed")
     expect(routerRefresh).not.toHaveBeenCalled()
 
@@ -1536,7 +1460,9 @@ describe("Telegram schedule destructive actions", () => {
         ),
       }
     )
-    expect(reloadedDestinationSelect).toHaveTextContent(
+    expect(reloadedDestinationSelect).toHaveValue("")
+    expect(reloadedDestinationSelect).toHaveAttribute(
+      "placeholder",
       viDictionary.telegram.destination.placeholder
     )
     expect(reloadedDestinationSelect).toHaveFocus()
@@ -1589,7 +1515,9 @@ describe("Telegram schedule destructive actions", () => {
       destinationId: destination.id,
       enabled: false,
     })
-    expect(destinationSelect).toHaveTextContent(
+    expect(destinationSelect).toHaveValue("")
+    expect(destinationSelect).toHaveAttribute(
+      "placeholder",
       viDictionary.telegram.destination.placeholder
     )
     expect(toast.error).toHaveBeenCalledWith("Destination unavailable")
@@ -1734,7 +1662,7 @@ describe("Telegram schedule destructive actions", () => {
           viDictionary.telegram.routeDefinitions.MARKET_NEWS_ALERT.label
         ),
       })
-    ).toHaveTextContent(inactiveDestination.displayLabel)
+    ).toHaveValue(inactiveDestination.displayLabel)
 
     await user.click(routeSwitch)
     await waitFor(() =>
@@ -1777,7 +1705,7 @@ describe("Telegram schedule destructive actions", () => {
           viDictionary.telegram.routeDefinitions.MARKET_NEWS_ALERT.label
         ),
       })
-    ).toHaveTextContent(inactiveDestination.displayLabel)
+    ).toHaveValue(inactiveDestination.displayLabel)
     await user.click(
       within(pausedMarketRow).getByRole("combobox", {
         name: destinationSelectorName(
@@ -1827,7 +1755,7 @@ describe("Telegram schedule destructive actions", () => {
           viDictionary.telegram.routeDefinitions.MARKET_NEWS_ALERT.label
         ),
       })
-    ).toHaveTextContent(destination.displayLabel)
+    ).toHaveValue(destination.displayLabel)
   })
 
   it("keeps delete confirmation open through failure, supports retry, and restores focus", async () => {
@@ -2282,7 +2210,9 @@ describe("Telegram bot connections", () => {
         ),
       })
     ).not.toBeInTheDocument()
-    expect(screen.getAllByRole("button", { name: /Kết nối lại/ })).toHaveLength(2)
+    expect(screen.getAllByRole("button", { name: /Kết nối lại/ })).toHaveLength(
+      2
+    )
   })
 
   it.each([
@@ -2364,46 +2294,49 @@ describe("Telegram bot connections", () => {
       toastKind: "warning",
       expected: viDictionary.telegram.bot.reconnectOutcomeUnverified,
     },
-  ])("reports only readback status $status", async ({ status, toastKind, expected }) => {
-    const user = userEvent.setup()
-    vi.mocked(reconnectTelegramBotConnection).mockResolvedValue({
-      success: true,
-      data: status ? { status } : {},
-    })
-    renderBotConnectionsCard({
-      botConnections: [botConnection],
-      canRead: true,
-      canUpdate: true,
-    })
-
-    await user.click(
-      screen.getByRole("button", {
-        name: viDictionary.telegram.bot.reconnectTrigger.replace(
-          "{botName}",
-          "New fixture bot"
-        ),
+  ])(
+    "reports only readback status $status",
+    async ({ status, toastKind, expected }) => {
+      const user = userEvent.setup()
+      vi.mocked(reconnectTelegramBotConnection).mockResolvedValue({
+        success: true,
+        data: status ? { status } : {},
       })
-    )
-    await user.type(
-      screen.getByLabelText(viDictionary.telegram.bot.tokenLabel),
-      "fake-token"
-    )
-    await user.click(
-      screen.getByRole("button", {
-        name: viDictionary.telegram.bot.reconnectAction,
+      renderBotConnectionsCard({
+        botConnections: [botConnection],
+        canRead: true,
+        canUpdate: true,
       })
-    )
 
-    await waitFor(() => {
-      if (toastKind === "success") {
-        expect(toast.success).toHaveBeenCalledWith(expected)
-      } else {
-        expect(toast.warning).toHaveBeenCalledWith(expected)
-      }
-    })
-    if (toastKind !== "success") expect(toast.success).not.toHaveBeenCalled()
-    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
-  })
+      await user.click(
+        screen.getByRole("button", {
+          name: viDictionary.telegram.bot.reconnectTrigger.replace(
+            "{botName}",
+            "New fixture bot"
+          ),
+        })
+      )
+      await user.type(
+        screen.getByLabelText(viDictionary.telegram.bot.tokenLabel),
+        "fake-token"
+      )
+      await user.click(
+        screen.getByRole("button", {
+          name: viDictionary.telegram.bot.reconnectAction,
+        })
+      )
+
+      await waitFor(() => {
+        if (toastKind === "success") {
+          expect(toast.success).toHaveBeenCalledWith(expected)
+        } else {
+          expect(toast.warning).toHaveBeenCalledWith(expected)
+        }
+      })
+      if (toastKind !== "success") expect(toast.success).not.toHaveBeenCalled()
+      await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    }
+  )
 
   it("keeps a pending create open with its token after a delayed rejection", async () => {
     const user = userEvent.setup()
@@ -3295,7 +3228,7 @@ describe("Telegram destination removal", () => {
       .getByRole("heading", {
         name: viDictionary.telegram.destination.sectionTitle,
       })
-      .closest('[data-slot="card"]') as HTMLElement
+      .closest("section") as HTMLElement
 
     expect(within(card).getByRole("alert")).toHaveTextContent(
       viDictionary.telegram.destination.loadError
@@ -3385,8 +3318,10 @@ describe("Telegram destination removal", () => {
 
   it("announces pending removal and keeps the dialog busy until the API settles", async () => {
     const user = userEvent.setup()
-    let resolveRemoval: (result: { success: true; data: undefined }) => void =
-      () => undefined
+    let resolveRemoval: (result: {
+      success: true
+      data: undefined
+    }) => void = () => undefined
     const pendingRemoval = new Promise<{ success: true; data: undefined }>(
       (resolve) => {
         resolveRemoval = resolve

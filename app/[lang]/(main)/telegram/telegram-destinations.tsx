@@ -13,7 +13,6 @@ import {
   Clipboard,
   Link2,
   MessageCircle,
-  RefreshCw,
   Trash2,
   X,
 } from "lucide-react"
@@ -40,18 +39,11 @@ import {
   getDestinationLabel,
   getBotLabel,
   sortOperationalTelegramRecords,
+  SectionHeader,
   SectionReadError,
   StatusBadge,
 } from "./telegram-configuration-shared"
 import { TelegramDestinationTestMessageButton } from "./telegram-destination-test-message-button"
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import {
   Dialog,
   DialogClose,
@@ -87,7 +79,6 @@ import {
   ItemContent,
   ItemDescription,
   ItemGroup,
-  ItemHeader,
   ItemTitle,
 } from "@/components/ui/item"
 import { Spinner } from "@/components/ui/spinner"
@@ -120,13 +111,11 @@ export function DestinationsCard({
   botConnectionsLoadError: boolean
   canManage: boolean
 }) {
-  const { dictionary, formatDateTime } = useLocalization()
+  const { dictionary } = useLocalization()
   const t = dictionary.telegram
   const records = sortOperationalTelegramRecords(
     destinations.filter((destination) => destination.status !== "REMOVED")
   )
-  const formatTime = (value?: string) =>
-    formatTelegramDateTime(value, formatDateTime, t.common.noData)
   const linkUnavailable =
     !canManage || !canReadBotConnections || activeBotConnections.length === 0
   const linkUnavailableReason = !canReadBotConnections
@@ -138,19 +127,16 @@ export function DestinationsCard({
         : null
 
   return (
-    <Card className="min-w-0">
-      <CardHeader>
-        <CardTitle
-          id="telegram-destinations-title"
-          role="heading"
-          aria-level={3}
-          tabIndex={-1}
-        >
-          {t.destination.sectionTitle}
-        </CardTitle>
-        <CardDescription>{t.destination.sectionDescription}</CardDescription>
-        {canManage ? (
-          <CardAction>
+    <section
+      className="flex min-w-0 flex-col gap-3"
+      aria-labelledby="telegram-destinations-title"
+    >
+      <SectionHeader
+        id="telegram-destinations-title"
+        title={t.destination.sectionTitle}
+        description={t.destination.sectionDescription}
+        action={
+          canManage ? (
             <DestinationLinkDialog
               activeBotConnections={activeBotConnections}
               canManage={canManage}
@@ -158,10 +144,10 @@ export function DestinationsCard({
               canReadBotConnections={canReadBotConnections}
               linkUnavailable={linkUnavailable}
             />
-          </CardAction>
-        ) : null}
-      </CardHeader>
-      <CardContent className="flex min-w-0 flex-col gap-3">
+          ) : null
+        }
+      />
+      <div className="flex min-w-0 flex-col gap-3">
         {canManage && linkUnavailableReason ? (
           <p className="text-sm text-muted-foreground" role="note">
             {linkUnavailableReason}
@@ -182,7 +168,7 @@ export function DestinationsCard({
               </p>
             ) : null}
             {records.length > 0 ? (
-              <ItemGroup>
+              <ItemGroup className="gap-0 rounded-xl border border-border">
                 {records.map((destination) => (
                   <DestinationItem
                     key={destination.id}
@@ -190,7 +176,6 @@ export function DestinationsCard({
                     activeBotConnections={activeBotConnections}
                     canReadBotConnections={canReadBotConnections}
                     canManage={canManage}
-                    formatTime={formatTime}
                     dictionary={dictionary}
                   />
                 ))}
@@ -210,8 +195,8 @@ export function DestinationsCard({
             )}
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }
 
@@ -220,14 +205,12 @@ function DestinationItem({
   activeBotConnections,
   canReadBotConnections,
   canManage,
-  formatTime,
   dictionary,
 }: {
   destination: TelegramDestinationResponse
   activeBotConnections: TelegramBotConnectionResponse[]
   canReadBotConnections: boolean
   canManage: boolean
-  formatTime: (value?: string) => string
   dictionary: Dictionary
 }) {
   const t = dictionary.telegram
@@ -255,34 +238,17 @@ function DestinationItem({
 
   return (
     <>
-      <Item role="listitem" variant="outline" className="items-start">
+      <Item role="listitem" className="flex-nowrap rounded-none border-0 border-border not-first:border-t">
         <ItemContent className="min-w-0">
-          <ItemHeader className="flex-col items-start sm:flex-row sm:items-center">
-            <ItemTitle className="max-w-full min-w-0 truncate">
-              <span title={label}>{label}</span>
-            </ItemTitle>
-            <StatusBadge status={destination.status} />
-          </ItemHeader>
+          <ItemTitle className="max-w-full min-w-0 truncate">
+            <span title={label}>{label}</span>
+          </ItemTitle>
           <ItemDescription className="line-clamp-none break-words">
-            {destination.chatTitle ||
-              (destination.username
-                ? "@" + destination.username.replace(/^@/, "")
-                : destination.chatId) ||
-              t.destination.noChatMetadata}
+            {formatChatType(destination.chatType, dictionary)} · {botLabel}
           </ItemDescription>
-          <div className="flex flex-wrap gap-x-4 gap-y-1">
-            <span className="text-xs text-muted-foreground">
-              {formatChatType(destination.chatType, dictionary)}
-            </span>
-            <span className="text-xs text-muted-foreground">
-              {t.destination.linkedBot}: {botLabel}
-            </span>
-            <AppTimeMetadata icon={RefreshCw}>
-              {formatTime(destination.lastModifiedDate)}
-            </AppTimeMetadata>
-          </div>
         </ItemContent>
-        <ItemActions className="ms-auto basis-full justify-end self-start sm:basis-auto">
+        <StatusBadge status={destination.status} />
+        <ItemActions className="shrink-0">
           <TelegramDestinationTestMessageButton
             destinationId={destination.id}
             destinationLabel={label}
