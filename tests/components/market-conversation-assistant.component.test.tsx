@@ -834,49 +834,104 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(createMarketConversation).not.toHaveBeenCalled()
   })
 
-  it("does not offer retry for a generic failure before its expiry", async () => {
-    const failedAssistant = {
-      id: 502,
-      role: "ASSISTANT" as const,
-      status: "FAILED" as const,
-      content: null,
-      failureReason: "message.market-query-failed",
+  it.each([
+    ["before", "2099-01-01T00:00:00Z"],
+    ["after", "2020-01-01T00:00:00Z"],
+  ])(
+    "retains a generic failure and offers retry %s its deadline",
+    async (_, expiresAt) => {
+      const failedAssistant = {
+        id: 502,
+        role: "ASSISTANT" as const,
+        status: "FAILED" as const,
+        content: null,
+        failureReason: "message.market-query-failed",
+      }
+      getMarketConversations.mockResolvedValue({
+        content: [conversation],
+        last: true,
+      })
+      getMarketConversationMessages.mockResolvedValue({
+        content: [acceptedTurn.userMessage, failedAssistant],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+      getCurrentMarketConversationTurn.mockResolvedValue({
+        submissionId: 108,
+        status: "FAILED",
+        expiresAt,
+        userMessage: acceptedTurn.userMessage,
+        assistantMessage: failedAssistant,
+        progress: [],
+        eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+      })
+
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: {
+          ...acceptedTurn,
+          submissionId: 109,
+          userMessage: { ...acceptedTurn.userMessage, id: 503 },
+        },
+      })
+      streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+
+      renderAssistant()
+      const user = userEvent.setup()
+      await user.click(
+        screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+      )
+      await openHistoryConversation(user, conversation.title)
+
+      expect(
+        await screen.findByText(viDictionary.demoConversation.messageFailed)
+      ).toBeVisible()
+      expect(
+        screen.queryByText(viDictionary.demoConversation.turnExpired)
+      ).toBeNull()
+      expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+      await user.dblClick(
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.retryTurn,
+        })
+      )
+      await waitFor(() =>
+        expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+      )
+      expect(submitMarketConversationMessage).toHaveBeenCalledWith(
+        conversation.id,
+        { message: acceptedTurn.userMessage.content },
+        expect.any(String)
+      )
     }
-    getMarketConversations.mockResolvedValue({
-      content: [conversation],
-      last: true,
+  )
+
+  it("offers retry for a live generic terminal failure", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
     })
-    getMarketConversationMessages.mockResolvedValue({
-      content: [acceptedTurn.userMessage, failedAssistant],
-      hasMore: false,
-      nextBeforeMessageId: null,
-    })
-    getCurrentMarketConversationTurn.mockResolvedValue({
-      submissionId: 108,
-      status: "FAILED",
-      expiresAt: "2099-01-01T00:00:00Z",
-      userMessage: acceptedTurn.userMessage,
-      assistantMessage: failedAssistant,
-      progress: [],
-      eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+    streamMarketConversationTurn.mockResolvedValue({
+      ...successfulTurn,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        status: "FAILED",
+        content: null,
+        failureReason: "message.market-query-failed",
+      },
     })
 
     renderAssistant()
-    const user = userEvent.setup()
-    await user.click(
-      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
-    )
-    await openHistoryConversation(user, conversation.title)
+    await openAndSubmit(acceptedTurn.userMessage.content)
 
     expect(
       await screen.findByText(viDictionary.demoConversation.messageFailed)
     ).toBeVisible()
     expect(
-      screen.queryByRole("button", {
+      screen.getByRole("button", {
         name: viDictionary.demoConversation.retryTurn,
       })
-    ).not.toBeInTheDocument()
-    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+    ).toBeEnabled()
   })
 
   it("keeps old workspace responses out after a pending history load", async () => {
@@ -1188,18 +1243,14 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(screen.queryByText("Checking market events")).not.toBeInTheDocument()
   })
 
-  it("keeps one new idempotency key across an uncertain expired-turn retry", async () => {
-    const expiredTurn = {
-      ...acceptedTurn,
-      expiresAt: new Date(Date.now() - 1_000).toISOString(),
-    }
+  it("keeps one new idempotency key across an uncertain failed-turn retry", async () => {
     const failedTurn = {
       ...successfulTurn,
       assistantMessage: {
         ...successfulTurn.assistantMessage,
         status: "FAILED" as const,
         content: null,
-        failureReason: "Turn expired",
+        failureReason: "message.market-query-failed",
       },
     }
     const retryAcceptedTurn = {
@@ -1218,7 +1269,7 @@ describe("MarketConversationAssistant submission contract", () => {
       }
     )
     submitMarketConversationMessage
-      .mockResolvedValueOnce({ success: true, data: expiredTurn })
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
       .mockReturnValueOnce(uncertainRetry)
       .mockResolvedValueOnce({ success: true, data: retryAcceptedTurn })
     streamMarketConversationTurn
@@ -1298,6 +1349,123 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(
       streamMarketConversationTurn.mock.calls[1]?.[0].afterSequence
     ).toBeUndefined()
+  })
+
+  it.each([false, true])(
+    "ignores an older reconnect snapshot after Stop (new submission: %s)",
+    async (submitNewTurn) => {
+      const runningSnapshot = {
+        ...acceptedTurn,
+        status: "RESERVED" as const,
+        progress: [],
+      }
+      let resolveSnapshot!: (snapshot: typeof runningSnapshot) => void
+      getCurrentMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => {
+          resolveSnapshot = resolve
+        })
+      )
+      submitMarketConversationMessage
+        .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+        .mockResolvedValueOnce({
+          success: true,
+          data: {
+            ...acceptedTurn,
+            submissionId: 109,
+            userMessage: {
+              ...acceptedTurn.userMessage,
+              id: 503,
+              content: "A new question",
+            },
+          },
+        })
+      streamMarketConversationTurn
+        .mockRejectedValueOnce(new Error("Connection dropped"))
+        .mockReturnValue(new Promise(() => {}))
+      stopMarketConversationTurn.mockResolvedValue({
+        success: true,
+        data: stoppedTurn,
+      })
+
+      renderAssistant()
+      const { composer, user } = await openAndSubmit(
+        acceptedTurn.userMessage.content
+      )
+      await user.click(
+        await screen.findByRole("button", { name: "Kết nối lại" })
+      )
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalledTimes(1)
+      await user.click(
+        screen.getByRole("button", { name: viDictionary.demoConversation.stop })
+      )
+      expect(
+        await screen.findByText(viDictionary.demoConversation.turnStopped)
+      ).toBeVisible()
+      expect(composer).toBeEnabled()
+
+      if (submitNewTurn) {
+        await user.type(composer, "A new question")
+        await user.click(
+          screen.getByRole("button", {
+            name: viDictionary.demoConversation.send,
+          })
+        )
+        await waitFor(() =>
+          expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+        )
+      }
+
+      await act(async () => resolveSnapshot(runningSnapshot))
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(
+        submitNewTurn ? 2 : 1
+      )
+      if (submitNewTurn) {
+        expect(composer).toBeDisabled()
+        expect(
+          screen.getByText("A new question", { selector: "p" })
+        ).toBeVisible()
+      } else {
+        expect(composer).toBeEnabled()
+      }
+    }
+  )
+
+  it("ignores a failed reconnect check after Stop is confirmed", async () => {
+    let rejectSnapshot!: (error: Error) => void
+    getCurrentMarketConversationTurn.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectSnapshot = reject
+      })
+    )
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockRejectedValue(
+      new Error("Connection dropped")
+    )
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit(
+      acceptedTurn.userMessage.content
+    )
+    await user.click(await screen.findByRole("button", { name: "Kết nối lại" }))
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.stop })
+    )
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+
+    await act(async () => rejectSnapshot(new Error("Connection dropped")))
+    expect(
+      screen.queryByText(viDictionary.demoConversation.checkingTurn)
+    ).toBeNull()
+    expect(composer).toBeEnabled()
   })
 
   it("keeps the manually collapsed understanding step through reconnect from sequence zero", async () => {

@@ -161,10 +161,6 @@ const INTERRUPTED_TURN_FAILURE_REASON =
   "message.market-conversation-turn-interrupted"
 const STOPPED_TURN_FAILURE_REASON = "message.market-conversation-turn-stopped"
 
-function hasTurnExpired(expiresAt: string) {
-  return Date.now() >= new Date(expiresAt).getTime()
-}
-
 function getAssistantResponseForTurn(
   messages: readonly MarketChatMessageResponse[],
   userMessageId: number
@@ -215,13 +211,11 @@ interface ConversationTurnProgressState {
   submissionId?: number
   question: string
   userMessage: MarketChatMessageResponse
-  expiresAt?: string
   steps: CompleteMarketConversationTurnProgressStep[]
   summaryReveal?: { stepId: string; startedAt: number }
   lastSequence?: number
   status: "checking" | "streaming" | "completed" | "failed" | "stopped"
   restored?: boolean
-  expired: boolean
   retryable: boolean
   announcement?: string
   error?: string
@@ -254,14 +248,11 @@ function createConversationTurnProgressState(
   const stopped =
     failed &&
     turn.assistantMessage?.failureReason === STOPPED_TURN_FAILURE_REASON
-  const expired = failed && !stopped && hasTurnExpired(turn.expiresAt)
-
   return {
     conversationId,
     submissionId: turn.submissionId,
     question: turn.userMessage.content ?? "",
     userMessage: turn.userMessage,
-    expiresAt: turn.expiresAt,
     steps,
     lastSequence,
     restored: true,
@@ -273,8 +264,7 @@ function createConversationTurnProgressState(
           : stopped
             ? "stopped"
             : "failed",
-    expired,
-    retryable: failed && (interrupted || expired),
+    retryable: failed && !stopped,
     error: interrupted ? labels.turnInterrupted : undefined,
   }
 }
@@ -611,7 +601,6 @@ export function MarketConversationAssistant({
             steps: [],
             status: "checking",
             restored: true,
-            expired: false,
             retryable: false,
           }
           setTurnProgressByMessageId({
@@ -845,18 +834,12 @@ export function MarketConversationAssistant({
           failed &&
           result.assistantMessage.failureReason ===
             INTERRUPTED_TURN_FAILURE_REASON
-        const expired =
-          failed &&
-          latest.expiresAt !== undefined &&
-          Date.now() >= new Date(latest.expiresAt).getTime()
-
         return {
           ...current,
           [turn.userMessage.id]: {
             ...latest,
             status: stopped ? "stopped" : failed ? "failed" : "completed",
-            expired,
-            retryable: failed && !stopped && (interrupted || expired),
+            retryable: failed && !stopped,
             error: interrupted ? labels.turnInterrupted : undefined,
           },
         }
@@ -897,6 +880,8 @@ export function MarketConversationAssistant({
     }
 
     const requestId = messagesRequestIdRef.current
+    // A confirmed stop or newer stream makes this check's snapshot stale.
+    const attemptId = turnStreamAttemptRef.current
     const lockKey = `${turn.conversationId}:${turn.userMessage.id}:${requestId}`
     if (turnCheckLocksRef.current.has(lockKey)) {
       return
@@ -922,7 +907,10 @@ export function MarketConversationAssistant({
         turn.conversationId
       )
 
-      if (requestId !== messagesRequestIdRef.current) {
+      if (
+        requestId !== messagesRequestIdRef.current ||
+        attemptId !== turnStreamAttemptRef.current
+      ) {
         return
       }
 
@@ -990,7 +978,10 @@ export function MarketConversationAssistant({
         void followAcceptedTurn(refreshedTurn, refreshedTurn.lastSequence)
       }
     } catch {
-      if (requestId === messagesRequestIdRef.current) {
+      if (
+        requestId === messagesRequestIdRef.current &&
+        attemptId === turnStreamAttemptRef.current
+      ) {
         setTurnProgressByMessageId((current) => {
           const latest = current[turn.userMessage.id]
           if (!latest) return current
@@ -1105,10 +1096,8 @@ export function MarketConversationAssistant({
         submissionId: acceptedTurn.submissionId,
         question: message,
         userMessage: acceptedTurn.userMessage,
-        expiresAt: acceptedTurn.expiresAt,
         steps: [],
         status: "streaming",
-        expired: false,
         retryable: false,
       }
       submissionAccepted = true
@@ -1319,18 +1308,7 @@ export function MarketConversationAssistant({
               [previousTurnId]: {
                 ...previousTurn,
                 status: stopped ? "stopped" : failed ? "failed" : "completed",
-                expired:
-                  failed &&
-                  !stopped &&
-                  previousTurn.expiresAt !== undefined &&
-                  hasTurnExpired(previousTurn.expiresAt),
-                retryable:
-                  failed &&
-                  !stopped &&
-                  (assistantMessage.failureReason ===
-                    INTERRUPTED_TURN_FAILURE_REASON ||
-                    (previousTurn.expiresAt !== undefined &&
-                      hasTurnExpired(previousTurn.expiresAt))),
+                retryable: failed && !stopped,
                 error:
                   assistantMessage.failureReason ===
                   INTERRUPTED_TURN_FAILURE_REASON
@@ -2481,10 +2459,7 @@ function TurnProgressView({
           <MarkerIcon>
             <TriangleAlertIcon />
           </MarkerIcon>
-          <MarkerContent>
-            {turn.error ||
-              (turn.expired ? labels.turnExpired : labels.messageFailed)}
-          </MarkerContent>
+          <MarkerContent>{turn.error || labels.messageFailed}</MarkerContent>
           {turn.retryable ? (
             <Button type="button" size="sm" variant="outline" onClick={onRetry}>
               {labels.retryTurn}
