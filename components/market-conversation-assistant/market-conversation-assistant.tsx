@@ -1593,7 +1593,7 @@ export function MarketConversationAssistant({
                     <div
                       role="group"
                       aria-label={labels.suggestions.label}
-                      className="mb-1 no-scrollbar flex scroll-fade-x gap-2 overflow-x-auto overscroll-x-contain p-1"
+                      className="mb-1 no-scrollbar flex scroll-px-1 scroll-fade-x gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
                     >
                       {suggestions.map((question) => (
                         <Button
@@ -1602,6 +1602,15 @@ export function MarketConversationAssistant({
                           variant="outline"
                           size="sm"
                           className="[@media(pointer:coarse)]:min-h-11"
+                          onFocus={(event) => {
+                            const button = event.currentTarget
+                            if (button.matches(":focus-visible")) {
+                              button.scrollIntoView({
+                                block: "nearest",
+                                inline: "nearest",
+                              })
+                            }
+                          }}
                           onClick={(event) => {
                             if (event.detail === 0)
                               composerFooterRef.current?.focus()
