@@ -10,7 +10,6 @@ import {
   ChevronDownIcon,
   CopyIcon,
   ClockIcon,
-  EllipsisIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
@@ -57,13 +56,6 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command"
-import {
-  DropdownMenu,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
-import { DropdownMenuContentInOverlay } from "@/components/ui/dropdown-menu-content-in-overlay"
 import {
   Empty,
   EmptyDescription,
@@ -117,12 +109,7 @@ import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import { cn } from "@/lib/utils"
 
-import {
-  AssistantLauncher,
-  getAssistantLauncherSide,
-  storeAssistantLauncherSide,
-  type AssistantLauncherSide,
-} from "./assistant-launcher"
+import { AssistantLauncher } from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
   buildConversationHistorySearchParams,
@@ -231,9 +218,6 @@ export function MarketConversationAssistant({
   const canReadWatchlist = useHasPermission("watchlist:read")
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
-  const [launcherSide, setLauncherSide] = React.useState(
-    getAssistantLauncherSide
-  )
   const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
   const composerFooterRef = React.useRef<HTMLElement>(null)
@@ -315,7 +299,7 @@ export function MarketConversationAssistant({
   const composerDisabled = workspaceId == null || isMessagesLoading || isBusy
   const isNewChat =
     selectedConversation === null && renderableMessages.length === 0
-  const showSuggestions = isNewChat && draft.length === 0 && !composerDisabled
+  const showSuggestions = isNewChat && !composerDisabled
   const suggestions = [
     labels.suggestions.market,
     ...(canReadWatchlist && emptyWatchlistWorkspaceId === workspaceId
@@ -1150,11 +1134,6 @@ export function MarketConversationAssistant({
     setIsExpanded((current) => !current)
   }
 
-  function moveLauncher(side: AssistantLauncherSide) {
-    setLauncherSide(side)
-    storeAssistantLauncherSide(side)
-  }
-
   return (
     <Popover
       modal={false}
@@ -1164,11 +1143,7 @@ export function MarketConversationAssistant({
         if (nextOpen) composerRef.current?.focus()
       }}
     >
-      <AssistantLauncher
-        label={dictionary.aiAssistant.launcher}
-        open={open}
-        side={launcherSide}
-      />
+      <AssistantLauncher label={dictionary.aiAssistant.launcher} open={open} />
       <PopoverContentInOverlay
         side="top"
         align="end"
@@ -1190,7 +1165,7 @@ export function MarketConversationAssistant({
         aria-label={currentTitle}
         className={cn(
           isFullMode ? styles.fullModePopup : undefined,
-          "max-h-[var(--available-height)] w-full gap-0 overflow-hidden rounded-2xl",
+          "max-h-[var(--available-height)] w-full gap-0 overflow-hidden rounded-2xl pb-0",
           isFullMode
             ? "h-full max-h-none w-full max-w-full"
             : isExpanded
@@ -1355,35 +1330,6 @@ export function MarketConversationAssistant({
                     )}
                   </PopoverTitle>
                   <div className="flex items-center gap-1">
-                    <DropdownMenu modal={false}>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="icon"
-                            aria-label={dictionary.aiAssistant.options}
-                          />
-                        }
-                      >
-                        <EllipsisIcon />
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContentInOverlay align="end">
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            onClick={() =>
-                              moveLauncher(
-                                launcherSide === "left" ? "right" : "left"
-                              )
-                            }
-                          >
-                            {launcherSide === "left"
-                              ? dictionary.aiAssistant.moveRight
-                              : dictionary.aiAssistant.moveLeft}
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      </DropdownMenuContentInOverlay>
-                    </DropdownMenu>
                     <Button
                       type="button"
                       variant="ghost"
@@ -1605,7 +1551,7 @@ export function MarketConversationAssistant({
                     <div
                       role="group"
                       aria-label={labels.suggestions.label}
-                      className="mb-1 no-scrollbar flex scroll-fade-x scroll-px-1 gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
+                      className="mb-1 flex flex-col items-start gap-1 p-1"
                     >
                       {suggestions.map((question) => (
                         <Button
@@ -1613,16 +1559,7 @@ export function MarketConversationAssistant({
                           type="button"
                           variant="outline"
                           size="sm"
-                          className="[@media(pointer:coarse)]:min-h-11"
-                          onFocus={(event) => {
-                            const button = event.currentTarget
-                            if (button.matches(":focus-visible")) {
-                              button.scrollIntoView({
-                                block: "nearest",
-                                inline: "nearest",
-                              })
-                            }
-                          }}
+                          className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal [@media(pointer:coarse)]:min-h-11"
                           onClick={(event) => {
                             if (event.detail === 0)
                               composerFooterRef.current?.focus()
@@ -1707,7 +1644,7 @@ export function MarketConversationAssistant({
                       </InputGroupAddon>
                     </InputGroup>
                   </form>
-                  <p className="pt-2 text-center text-xs leading-4 text-muted-foreground">
+                  <p className="py-1 text-center text-xs leading-3.5 text-muted-foreground">
                     {labels.aiNotice}
                   </p>
                 </footer>
@@ -1960,6 +1897,13 @@ function DemoMessage({
     hasContent &&
     accessibleText === undefined
   const canCopy = isUser ? hasContent : hasStableAssistantContent
+  const [copiedAt, setCopiedAt] = React.useState<number | null>(null)
+  const copyLabel = copiedAt === null ? labels.copy : labels.copySuccess
+  React.useEffect(() => {
+    if (copiedAt === null) return
+    const timer = window.setTimeout(() => setCopiedAt(null), 2000)
+    return () => window.clearTimeout(timer)
+  }, [copiedAt])
   const { formatDateTime } = useLocalization()
   const createdAt = message.createdDate
     ? formatDateTime(
@@ -1983,7 +1927,7 @@ function DemoMessage({
   async function handleCopy() {
     try {
       await navigator.clipboard.writeText(text)
-      toast.success(labels.copySuccess)
+      setCopiedAt(Date.now())
     } catch {
       toast.error(labels.copyError)
     }
@@ -1997,15 +1941,15 @@ function DemoMessage({
             <Button
               type="button"
               variant="ghost"
-              size="icon-xs"
-              aria-label={labels.copy}
+              size="icon-sm"
+              aria-label={copyLabel}
               onClick={() => void handleCopy()}
             />
           }
         >
-          <CopyIcon />
+          {copiedAt === null ? <CopyIcon /> : <CheckIcon />}
         </TooltipTrigger>
-        <TooltipContentInOverlay>{labels.copy}</TooltipContentInOverlay>
+        <TooltipContentInOverlay>{copyLabel}</TooltipContentInOverlay>
       </Tooltip>
     </div>
   ) : null
@@ -2068,13 +2012,7 @@ function DemoMessage({
               <MarkerContent>{failureText}</MarkerContent>
             </Marker>
           ) : null}
-          <MessageFooter
-            className={cn(
-              "mt-0 gap-1",
-              !(isUser && turnProgress) &&
-                "transition-opacity duration-150 motion-reduce:transition-none [@media(hover:hover)]:pointer-events-none [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-focus-within/message:pointer-events-auto [@media(hover:hover)]:group-focus-within/message:opacity-100 [@media(hover:hover)]:group-hover/message:pointer-events-auto [@media(hover:hover)]:group-hover/message:opacity-100"
-            )}
-          >
+          <MessageFooter className="mt-0 gap-1">
             {isUser ? timeMetadata : null}
             {isUser && turnProgress ? (
               <span
@@ -2117,20 +2055,20 @@ function TurnProgressView({
     (step) => step.stepType === "UNDERSTANDING"
   )
   const toolSteps = turn.steps.filter((step) => step.stepType === "TOOL")
+  const toolRunning = toolSteps.some((step) => step.status === "IN_PROGRESS")
   const showThinking =
-    understandingSteps.length === 0 &&
-    (turn.status === "streaming" || turn.status === "interrupted")
+    turn.status === "streaming" &&
+    !toolRunning &&
+    !understandingSteps.some((step) => step.status === "IN_PROGRESS")
 
   return (
     <div className="mt-3 flex flex-col gap-3">
-      {showThinking ? (
-        <UnderstandingProgress labels={labels} turnStatus={turn.status} />
-      ) : null}
       {understandingSteps.map((step) => (
         <UnderstandingProgress
           key={step.stepId}
           labels={labels}
           step={step}
+          toolRunning={toolRunning}
           startedAt={
             turn.summaryReveal?.stepId === step.stepId
               ? turn.summaryReveal.startedAt
@@ -2150,6 +2088,10 @@ function TurnProgressView({
             turn.status === "stopped"
           }
         />
+      ) : null}
+      {showThinking ||
+      (turn.status === "interrupted" && !understandingSteps.length) ? (
+        <UnderstandingProgress labels={labels} turnStatus={turn.status} />
       ) : null}
       {turn.status === "interrupted" ? (
         <Marker role="alert" className="flex-wrap">
@@ -2189,10 +2131,12 @@ function TurnProgressView({
 function UnderstandingProgress({
   labels,
   step,
+  toolRunning = false,
   turnStatus,
   startedAt,
 }: {
   labels: DemoConversationLabels
+  toolRunning?: boolean
   step?: CompleteMarketConversationTurnProgressStep
   turnStatus: ConversationTurnProgressState["status"]
   startedAt?: number
@@ -2200,20 +2144,23 @@ function UnderstandingProgress({
   const [open, setOpen] = React.useState<boolean>()
   const summary = step?.publicMessage?.trim()
   const active = turnStatus === "streaming" && step?.status !== "FAILED"
-  const title = {
-    streaming: active
-      ? labels.understandingRequest
-      : labels.understandingFailed,
-    completed: labels.requestUnderstood,
-    interrupted: labels.understandingInterrupted,
-    failed: labels.understandingFailed,
-    stopped: labels.understandingStopped,
-  }[turnStatus]
-  if (!summary && turnStatus === "completed") return null
+  const done = step?.status === "COMPLETED"
+  const title = done
+    ? labels.requestUnderstood
+    : {
+        streaming: active
+          ? labels.understandingRequest
+          : labels.understandingFailed,
+        completed: labels.requestUnderstood,
+        interrupted: labels.understandingInterrupted,
+        failed: labels.understandingFailed,
+        stopped: labels.understandingStopped,
+      }[turnStatus]
+  if (!summary && (done || turnStatus === "completed")) return null
   const line = (
     <TraceLine
       role={summary ? undefined : "status"}
-      status={active && !summary ? "running" : undefined}
+      status={active && !done && !toolRunning ? "running" : undefined}
     >
       <TraceTitle className="whitespace-normal">{title}</TraceTitle>
     </TraceLine>
