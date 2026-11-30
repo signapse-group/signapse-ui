@@ -268,6 +268,7 @@ function AiTaskConfigurationRow({
   const [tokenInput, setTokenInput] = useState(
     initialConfiguration.customOutputTokens?.toString() ?? ""
   )
+  const [tokenHasBadInput, setTokenHasBadInput] = useState(false)
   const tokenInputRef = useRef<HTMLInputElement>(null)
   const [catalogs, setCatalogs] = useState<Record<number, CatalogState>>({})
   const [selectionError, setSelectionError] = useState<string>()
@@ -291,6 +292,7 @@ function AiTaskConfigurationRow({
     // Keep edits made before hydration when React takes control of the input.
     if (tokenInputRef.current) {
       setTokenInput(tokenInputRef.current.value)
+      setTokenHasBadInput(tokenInputRef.current.validity.badInput)
     }
   }, [])
 
@@ -309,7 +311,7 @@ function AiTaskConfigurationRow({
   const connectionIsDirty =
     connectionId !== savedConfiguration.selectedConnectionId ||
     model !== (savedConfiguration.selectedModel ?? "")
-  const parsedToken = parseTokenInput(tokenInput)
+  const parsedToken = tokenHasBadInput ? undefined : parseTokenInput(tokenInput)
   const tokenIsInvalid = parsedToken === undefined
   const tokenIsDirty =
     !tokenIsInvalid && parsedToken !== savedConfiguration.customOutputTokens
@@ -360,6 +362,15 @@ function AiTaskConfigurationRow({
     if (value === null) return
     setModel(value)
     setSelectionError(undefined)
+    setFeedback(undefined)
+  }
+
+  // An incomplete number can keep the DOM value empty, bypassing onChange.
+  function handleTokenInput(event: FormEvent<HTMLInputElement>) {
+    setTokenInput(event.currentTarget.value)
+    setTokenHasBadInput(event.currentTarget.validity.badInput)
+    setTokenAttempted(false)
+    setTokenSaveError(undefined)
     setFeedback(undefined)
   }
 
@@ -454,6 +465,7 @@ function AiTaskConfigurationRow({
           if (tokenResult.success) {
             latestSavedConfiguration = tokenResult.data
             setTokenInput(tokenResult.data.customOutputTokens?.toString() ?? "")
+            setTokenHasBadInput(false)
             tokenWasSaved = true
           } else {
             setTokenSaveError(tokenResult.error)
@@ -808,12 +820,8 @@ function AiTaskConfigurationRow({
           }
           aria-invalid={tokenError ? true : undefined}
           disabled={!canUpdate || isSaving}
-          onChange={(event) => {
-            setTokenInput(event.target.value)
-            setTokenAttempted(false)
-            setTokenSaveError(undefined)
-            setFeedback(undefined)
-          }}
+          onInput={handleTokenInput}
+          onChange={handleTokenInput}
         />
         <p id={tokenHelpId} className="text-xs text-muted-foreground">
           {getTokenDefaultLabel()}

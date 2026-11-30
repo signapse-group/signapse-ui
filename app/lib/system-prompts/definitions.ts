@@ -4,6 +4,10 @@ import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 
 export const SYSTEM_PROMPT_MAX_CONTENT_LENGTH = 10_000
 
+export function countSystemPromptCharacters(content: string) {
+  return Array.from(content).length
+}
+
 export const SYSTEM_PROMPT_CONTENT_TYPES = [
   "ECONOMIC_CALENDAR_ENTRY_TEXT_LOCALIZATION",
   "NEWS_ARTICLE_CONTENT_LOCALIZATION",
@@ -24,9 +28,20 @@ export const SYSTEM_PROMPT_CONTENT_TYPES = [
 export type SystemPromptContentType =
   (typeof SYSTEM_PROMPT_CONTENT_TYPES)[number]
 
+const promptContentSchema = z.string().superRefine((content, context) => {
+  if (countSystemPromptCharacters(content) > SYSTEM_PROMPT_MAX_CONTENT_LENGTH) {
+    context.addIssue({
+      code: "too_big",
+      origin: "string",
+      maximum: SYSTEM_PROMPT_MAX_CONTENT_LENGTH,
+      inclusive: true,
+    })
+  }
+})
+
 const promptContentFields = {
   name: z.string(),
-  content: z.string().max(SYSTEM_PROMPT_MAX_CONTENT_LENGTH),
+  content: promptContentSchema,
   requiredVariables: z.array(z.string()),
   lastModifiedDate: z.string().datetime({ offset: true }).nullable(),
 }
@@ -55,7 +70,7 @@ export const systemPromptListResponseSchema = z
 
 export const updateSystemPromptContentRequestSchema = z
   .object({
-    content: z.string().max(SYSTEM_PROMPT_MAX_CONTENT_LENGTH).regex(/\S/),
+    content: promptContentSchema.regex(/\S/),
   })
   .strict()
 

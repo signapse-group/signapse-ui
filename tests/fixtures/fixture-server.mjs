@@ -3038,7 +3038,7 @@ function responseForRoute(
         Object.keys(body).length !== 1 ||
         typeof body.content !== "string" ||
         !/\S/.test(body.content) ||
-        body.content.length > 10_000
+        Array.from(body.content).length > 10_000
       ) {
         return {
           __status: 400,

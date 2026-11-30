@@ -31,6 +31,33 @@ describe("system prompt contracts", () => {
     })
   })
 
+  it("counts Unicode code points for request and response limits", () => {
+    const content = `{asOfTime}${"😀".repeat(9_990)}`
+    const prompt = {
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      name: "Signapse Signal Engine",
+      content,
+      requiredVariables: ["asOfTime"],
+      lastModifiedDate: null,
+    }
+    expect(updateSystemPromptContentRequestSchema.parse({ content })).toEqual({
+      content,
+    })
+    expect(SystemPromptContentResponseSchema.parse(prompt)).toEqual(prompt)
+    expect(systemPromptContentResponseSchema.parse(prompt)).toEqual(prompt)
+    expect(
+      updateSystemPromptContentRequestSchema.safeParse({
+        content: content + "😀",
+      }).success
+    ).toBe(false)
+    expect(
+      systemPromptContentResponseSchema.safeParse({
+        ...prompt,
+        content: content + "😀",
+      }).success
+    ).toBe(false)
+  })
+
   it.each([
     { content: "  \n\t" },
     { content: "x".repeat(SYSTEM_PROMPT_MAX_CONTENT_LENGTH + 1) },

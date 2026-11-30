@@ -178,4 +178,69 @@ describe("Signal Engine configuration row", () => {
       )
     )
   })
+
+  it("rejects incomplete numeric input while still saving a valid model", async () => {
+    const user = userEvent.setup()
+    vi.mocked(updateAiTaskSelection).mockResolvedValue({
+      success: true,
+      data: { ...engine, selectedModel: "new-model" },
+    })
+    renderList()
+    const row = screen.getByRole("form", { name: "Signal Engine scoring" })
+    await changeModel(user, row)
+    const input = within(row).getByLabelText("Output token limit")
+    // Browsers expose an incomplete number such as 1e as an empty value.
+    Object.defineProperty(input, "validity", {
+      configurable: true,
+      value: { badInput: true },
+    })
+    fireEvent.input(input, { target: { value: "" } })
+    await user.click(within(row).getByRole("button", { name: "Save" }))
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent("4,096")
+    expect(within(row).getByRole("status")).toHaveTextContent(
+      "Connection / Model saved"
+    )
+    expect(updateAiTaskSelection).toHaveBeenCalledOnce()
+    expect(updateAiTaskOutputTokens).not.toHaveBeenCalled()
+  })
+
+  it("resets the token limit only when the field is really cleared", async () => {
+    const user = userEvent.setup()
+    vi.mocked(updateAiTaskOutputTokens).mockResolvedValue({
+      success: true,
+      data: {
+        ...engine,
+        customOutputTokens: null,
+        effectiveOutputTokens: 8192,
+      },
+    })
+    renderList()
+    const row = screen.getByRole("form", { name: "Signal Engine scoring" })
+    await user.clear(within(row).getByLabelText("Output token limit"))
+    await user.click(within(row).getByRole("button", { name: "Save" }))
+
+    await waitFor(() =>
+      expect(updateAiTaskOutputTokens).toHaveBeenCalledWith(engine.task, {
+        maxOutputTokens: null,
+      })
+    )
+  })
+
+  it("detects bad input even when the DOM value stays empty", async () => {
+    const user = userEvent.setup()
+    renderList()
+    const row = screen.getByRole("form", { name: "Signal Engine scoring" })
+    const input = within(row).getByLabelText("Output token limit")
+    await user.clear(input)
+    Object.defineProperty(input, "validity", {
+      configurable: true,
+      value: { badInput: true },
+    })
+    fireEvent.input(input)
+    await user.click(within(row).getByRole("button", { name: "Save" }))
+
+    expect(await within(row).findByRole("alert")).toHaveTextContent("4,096")
+    expect(updateAiTaskOutputTokens).not.toHaveBeenCalled()
+  })
 })

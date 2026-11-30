@@ -287,10 +287,12 @@ describe("system prompt content editor", () => {
     expect(content).toBeDisabled()
 
     finish({ success: false, error: "Rejected" })
-    await waitFor(() => expect(content).toBeEnabled())
+    await waitFor(() => {
+      expect(content).toBeEnabled()
+      expect(content).toHaveFocus()
+    })
     expect(content).toHaveValue(draft)
     expect(screen.getByRole("alert")).toHaveTextContent("Rejected")
-    expect(content).toHaveFocus()
   })
 
   it("keeps the draft and reports a retryable error if the action fails", async () => {
@@ -308,7 +310,7 @@ describe("system prompt content editor", () => {
       enDictionary.systemPrompts.updateError
     )
     expect(content).toHaveValue(draft)
-    expect(content).toHaveFocus()
+    await waitFor(() => expect(content).toHaveFocus())
     expect(routerPush).not.toHaveBeenCalled()
   })
 
@@ -335,6 +337,42 @@ describe("system prompt content editor", () => {
     await waitFor(() =>
       expect(updateSystemPrompt).toHaveBeenCalledWith(enginePrompt.promptType, {
         content: "At {asOfTime}, assess both directions.",
+      })
+    )
+  })
+
+  it("counts and submits Unicode code points at the limit, and rejects one more", async () => {
+    const user = userEvent.setup()
+    const enginePrompt = {
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      name: "Signapse Signal Engine",
+      content: "Assess at {asOfTime}.",
+      requiredVariables: ["asOfTime"],
+      lastModifiedDate: null,
+    }
+    const limitContent = `{asOfTime}${"😀".repeat(9_990)}`
+    vi.mocked(updateSystemPrompt).mockResolvedValue({
+      success: true,
+      data: { ...enginePrompt, content: limitContent },
+    })
+    renderForm("en", enDictionary, enginePrompt)
+    const content = screen.getByRole("textbox", { name: /^Prompt content/ })
+    expect(content).not.toHaveAttribute("maxlength")
+
+    fireEvent.change(content, { target: { value: limitContent + "😀" } })
+    expect(screen.getByRole("status")).toHaveTextContent("10,001")
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      enDictionary.systemPrompts.contentTooLong
+    )
+    expect(updateSystemPrompt).not.toHaveBeenCalled()
+
+    fireEvent.change(content, { target: { value: limitContent } })
+    expect(screen.getByRole("status")).toHaveTextContent("10,000")
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+    await waitFor(() =>
+      expect(updateSystemPrompt).toHaveBeenCalledWith(enginePrompt.promptType, {
+        content: limitContent,
       })
     )
   })

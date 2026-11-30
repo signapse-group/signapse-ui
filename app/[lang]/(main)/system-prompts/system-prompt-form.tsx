@@ -17,6 +17,7 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import { cn } from "@/lib/utils"
 import {
   SYSTEM_PROMPT_MAX_CONTENT_LENGTH,
+  countSystemPromptCharacters,
   updateSystemPromptContentRequestSchema,
   type SystemPromptContentResponse,
 } from "@/app/lib/system-prompts/definitions"
@@ -78,7 +79,7 @@ export function SystemPromptForm({
   )
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const isDirty = content !== initialData.content
-  const contentLength = content.length
+  const contentLength = countSystemPromptCharacters(content)
   const isOverLimit = contentLength > SYSTEM_PROMPT_MAX_CONTENT_LENGTH
   const missingVariables = initialData.requiredVariables.filter(
     (variable) => !content.includes(`{${variable}}`)
@@ -226,7 +227,6 @@ export function SystemPromptForm({
                     readOnly={readOnly}
                     disabled={!isHydrated || isPending}
                     required={!readOnly}
-                    maxLength={SYSTEM_PROMPT_MAX_CONTENT_LENGTH + 1}
                     value={content}
                     onChange={(event) => {
                       const nextContent = event.target.value

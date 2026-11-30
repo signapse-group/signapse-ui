@@ -188,6 +188,38 @@ describe("system prompt actions", () => {
     )
   })
 
+  it("saves and reads back prompt content with 10,000 Unicode code points", async () => {
+    const content = `{asOfTime}${"😀".repeat(9_990)}`
+    const saved = {
+      ...prompt,
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      requiredVariables: ["asOfTime"],
+      content,
+    }
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "system-prompt:read",
+      "system-prompt:update",
+    ])
+    vi.mocked(fetchAuthenticated).mockResolvedValue(saved)
+    await expect(
+      updateSystemPrompt(saved.promptType, { content })
+    ).resolves.toEqual({ success: true, data: saved })
+    await expect(getSystemPromptByType(saved.promptType)).resolves.toEqual(
+      saved
+    )
+    vi.mocked(fetchAuthenticated).mockResolvedValue({ content: [saved] })
+    await expect(getSystemPrompts()).resolves.toEqual([saved])
+
+    vi.mocked(fetchAuthenticated).mockClear()
+    await expect(
+      updateSystemPrompt(saved.promptType, { content: content + "😀" })
+    ).resolves.toEqual({
+      success: false,
+      error: testDictionary.systemPrompts.contentTooLong,
+    })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
   it("does not report a saved prompt when the response has different content", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
       "system-prompt:read",
