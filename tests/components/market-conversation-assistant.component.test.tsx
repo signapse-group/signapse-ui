@@ -1093,6 +1093,380 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(composer).toBeEnabled()
   })
 
+  it("keeps a newer local turn active when an older Stop response arrives", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Next question",
+      },
+    }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "The next answer",
+      },
+    }
+    let resolveFirstStream!: (result: typeof successfulTurn) => void
+    let resolveNextStream!: (result: typeof nextResult) => void
+    type CompletedSnapshot = Omit<
+      typeof stoppedTurn,
+      "status" | "assistantMessage"
+    > & {
+      status: "COMPLETED"
+      assistantMessage: typeof successfulTurn.assistantMessage
+    }
+    let resolveStop!: (result: {
+      success: true
+      data: CompletedSnapshot
+    }) => void
+    const firstStream = new Promise<typeof successfulTurn>((resolve) => {
+      resolveFirstStream = resolve
+    })
+    const nextStream = new Promise<typeof nextResult>((resolve) => {
+      resolveNextStream = resolve
+    })
+    const stopResponse = new Promise<{
+      success: true
+      data: CompletedSnapshot
+    }>((resolve) => {
+      resolveStop = resolve
+    })
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(firstStream)
+      .mockReturnValueOnce(nextStream)
+    stopMarketConversationTurn.mockReturnValueOnce(stopResponse)
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirstStream(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Next question")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+
+    await act(async () => {
+      resolveStop({
+        success: true,
+        data: {
+          ...stoppedTurn,
+          status: "COMPLETED",
+          assistantMessage: successfulTurn.assistantMessage,
+        },
+      })
+      await stopResponse
+    })
+    expect(composer).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+
+    await act(async () => resolveNextStream(nextResult))
+    expect(await screen.findByText("The next answer")).toBeVisible()
+    expect(composer).toBeEnabled()
+  })
+
+  it("applies an older Stop request when it actually stopped the newer local turn", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Next question",
+      },
+    }
+    const nextSnapshot = {
+      ...stoppedTurn,
+      submissionId: nextTurn.submissionId,
+      userMessage: nextTurn.userMessage,
+      assistantMessage: { ...stoppedTurn.assistantMessage, id: 602 },
+    }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Late answer",
+      },
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let resolveNext!: (result: typeof nextResult) => void
+    let resolveStop!: (result: {
+      success: true
+      data: typeof nextSnapshot
+    }) => void
+    const firstStream = new Promise<typeof successfulTurn>((resolve) => {
+      resolveFirst = resolve
+    })
+    const nextStream = new Promise<typeof nextResult>((resolve) => {
+      resolveNext = resolve
+    })
+    const stopResponse = new Promise<{
+      success: true
+      data: typeof nextSnapshot
+    }>((resolve) => {
+      resolveStop = resolve
+    })
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(firstStream)
+      .mockReturnValueOnce(nextStream)
+    stopMarketConversationTurn.mockReturnValueOnce(stopResponse)
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Next question")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => resolveStop({ success: true, data: nextSnapshot }))
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+    expect(composer).toBeEnabled()
+    await act(async () => resolveNext(nextResult))
+    expect(screen.queryByText("Late answer")).toBeNull()
+    expect(screen.getByText("higher")).toBeVisible()
+  })
+
+  it("allows Stop on a newer turn while an older Stop request is pending", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Next question",
+      },
+    }
+    let resolveFirstStream!: (result: typeof successfulTurn) => void
+    const firstStream = new Promise<typeof successfulTurn>((resolve) => {
+      resolveFirstStream = resolve
+    })
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(firstStream)
+      .mockReturnValueOnce(new Promise(() => {}))
+    stopMarketConversationTurn
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockResolvedValueOnce({
+        success: true,
+        data: {
+          ...stoppedTurn,
+          submissionId: nextTurn.submissionId,
+          userMessage: nextTurn.userMessage,
+          assistantMessage: { ...stoppedTurn.assistantMessage, id: 602 },
+        },
+      })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirstStream(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Next question")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+
+    expect(stopMarketConversationTurn).toHaveBeenCalledTimes(2)
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnStopped)
+    ).toBeVisible()
+  })
+
+  it.each([
+    ["failed", "message.market-conversation-turn-interrupted"],
+    ["stopped", "message.market-conversation-turn-stopped"],
+  ])(
+    "reconciles a prior %s turn from an older tab",
+    async (outcome, reason) => {
+      const currentTurn = {
+        ...stoppedTurn,
+        submissionId: 109,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 601,
+          content: "Other tab question",
+        },
+        assistantMessage: { ...stoppedTurn.assistantMessage, id: 602 },
+      }
+      const previousAssistant = {
+        ...stoppedTurn.assistantMessage,
+        failureReason: reason,
+      }
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn.mockImplementation((options) => {
+        options.onProgress({
+          stepId: "understanding",
+          sequenceNumber: 1,
+          stepType: "UNDERSTANDING",
+          status: "IN_PROGRESS",
+          publicMessage: "Checking the previous question",
+        })
+        return new Promise(() => {})
+      })
+      stopMarketConversationTurn.mockResolvedValue({
+        success: true,
+        data: currentTurn,
+      })
+      getMarketConversationMessages.mockResolvedValue({
+        content: [
+          acceptedTurn.userMessage,
+          previousAssistant,
+          currentTurn.userMessage,
+          currentTurn.assistantMessage,
+        ],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+      renderAssistant()
+      const { user } = await openAndSubmit("What moved gold today?")
+      await user.click(screen.getByRole("button", { name: "Dừng" }))
+
+      if (outcome === "failed") {
+        expect(
+          await screen.findByRole("button", { name: "Thử lại" })
+        ).toBeVisible()
+      } else {
+        await waitFor(() =>
+          expect(
+            screen.getAllByText(viDictionary.demoConversation.turnStopped)
+          ).toHaveLength(2)
+        )
+        expect(
+          screen.getByRole("button", {
+            name: viDictionary.demoConversation.understandingStopped,
+          })
+        ).toBeVisible()
+      }
+    }
+  )
+
+  it("can recheck an older outcome after a history refresh fails without interrupting the current turn", async () => {
+    const currentTurn = {
+      ...stoppedTurn,
+      submissionId: 109,
+      status: "RESERVED" as const,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Other tab question",
+      },
+      assistantMessage: undefined,
+    }
+    const currentResult = {
+      userMessage: currentTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Current answer",
+      },
+    }
+    let resolveCurrent!: (result: typeof currentResult) => void
+    const currentStream = new Promise<typeof currentResult>((resolve) => {
+      resolveCurrent = resolve
+    })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(currentStream)
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: currentTurn,
+    })
+    getMarketConversationMessages
+      .mockRejectedValueOnce(new Error("History unavailable"))
+      .mockResolvedValueOnce({
+        content: [
+          acceptedTurn.userMessage,
+          { ...stoppedTurn.assistantMessage, failureReason: "Failed" },
+          currentTurn.userMessage,
+        ],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await user.click(await screen.findByRole("button", { name: "Kết nối lại" }))
+    expect(await screen.findByRole("button", { name: "Thử lại" })).toBeVisible()
+    expect(composer).toBeDisabled()
+
+    await act(async () => resolveCurrent(currentResult))
+    expect(await screen.findByText("Current answer")).toBeVisible()
+  })
+
+  it("finds the older terminal outcome across paginated history", async () => {
+    const currentTurn = {
+      ...stoppedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Other tab question",
+      },
+      assistantMessage: { ...stoppedTurn.assistantMessage, id: 602 },
+    }
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: currentTurn,
+    })
+    getMarketConversationMessages
+      .mockResolvedValueOnce({
+        content: [
+          { ...stoppedTurn.assistantMessage, failureReason: "Failed" },
+          currentTurn.userMessage,
+          currentTurn.assistantMessage,
+        ],
+        hasMore: true,
+        nextBeforeMessageId: 502,
+      })
+      .mockResolvedValueOnce({
+        content: [acceptedTurn.userMessage],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    expect(await screen.findByRole("button", { name: "Thử lại" })).toBeVisible()
+    expect(getMarketConversationMessages).toHaveBeenCalledWith(42, 502)
+  })
+
   it("stops the conversation's current turn when an older tab shows another run", async () => {
     const currentTurn = {
       ...stoppedTurn,
