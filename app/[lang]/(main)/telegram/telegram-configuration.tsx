@@ -1,6 +1,14 @@
 "use client"
 
-import { useEffect, useId, useRef, useState, useTransition } from "react"
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type Dispatch,
+  type SetStateAction,
+} from "react"
 import { useRouter } from "next/navigation"
 import {
   Activity,
@@ -100,6 +108,34 @@ type FeatureRouteView = RouteDefinition & {
   readbackUnverified?: boolean
 }
 
+type UnverifiedRouteUpdate = {
+  featureKey: FeatureRouteView["featureKey"]
+  workspaceId: number
+  routeAtUpdate: FeatureRouteView
+  outcomeUnknown?: boolean
+  confirmedReadback?: TelegramFeatureSettingResponse | null
+}
+
+function isUpdateReadbackUnverified(
+  route: FeatureRouteView,
+  workspaceId: number | undefined,
+  update: UnverifiedRouteUpdate | null
+) {
+  return Boolean(
+    update &&
+    (route.loadError ||
+      route.readbackUnverified ||
+      workspaceId !== update.workspaceId ||
+      (update.outcomeUnknown
+        ? update.confirmedReadback === undefined ||
+          JSON.stringify(route.setting ?? null) !==
+            JSON.stringify(update.confirmedReadback)
+        : route.setting === update.routeAtUpdate.setting ||
+          route.setting?.featureKey !== update.featureKey ||
+          route.setting?.workspaceId !== update.workspaceId))
+  )
+}
+
 const DEFAULT_FEATURE_LANGUAGE_VALUE = "__default__"
 const TELEGRAM_CONFIGURATION_LAYOUT_CLASS =
   "grid w-full min-w-0 gap-6 min-[1440px]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)]"
@@ -172,6 +208,8 @@ export function TelegramConfigurationPage({
   canCreateBotConnections?: boolean
 }) {
   const { dictionary } = useLocalization()
+  const [unverifiedSignalEngineUpdate, setUnverifiedSignalEngineUpdate] =
+    useState<UnverifiedRouteUpdate | null>(null)
   const featureSettings = data.currentWorkspace
     ? data.featureSettings.filter(
         (setting) => setting.workspaceId === data.currentWorkspace?.id
@@ -221,6 +259,21 @@ export function TelegramConfigurationPage({
                 ))),
         }
       : null
+  const signalEngineUpdateForWorkspace =
+    unverifiedSignalEngineUpdate?.workspaceId === data.signalEngineWorkspace?.id
+      ? unverifiedSignalEngineUpdate
+      : null
+  const signalEngineUpdateUnverified = Boolean(
+    signalEngineRouteView &&
+    isUpdateReadbackUnverified(
+      signalEngineRouteView,
+      data.signalEngineWorkspace?.id,
+      signalEngineUpdateForWorkspace
+    )
+  )
+  if (signalEngineUpdateForWorkspace && !signalEngineUpdateUnverified) {
+    setUnverifiedSignalEngineUpdate(null)
+  }
   const economicCalendarSettings = data.economicCalendarSettings.filter(
     (setting) =>
       setting.featureKey === "ECONOMIC_CALENDAR_ALERT" &&
@@ -351,6 +404,8 @@ export function TelegramConfigurationPage({
           currentWorkspace={data.currentWorkspace}
           signalEngineWorkspace={data.signalEngineWorkspace}
           economicCalendarWorkspace={data.economicCalendarWorkspace}
+          unverifiedSignalEngineUpdate={signalEngineUpdateForWorkspace}
+          setUnverifiedSignalEngineUpdate={setUnverifiedSignalEngineUpdate}
         />
         {canShowSchedulePanel ? (
           <MarketAnalysisSchedulePanel
@@ -411,6 +466,10 @@ export function TelegramConfigurationPage({
           schedules={schedules}
           activeBotCount={activeBotConnections.length}
           activeDestinationCount={activeDestinations.length}
+          signalEngineUpdateUnverified={
+            data.currentWorkspace?.id === data.signalEngineWorkspace?.id &&
+            signalEngineUpdateUnverified
+          }
         />
       </div>
     </div>
@@ -681,12 +740,14 @@ function ReadinessSummary({
   schedules,
   activeBotCount,
   activeDestinationCount,
+  signalEngineUpdateUnverified,
 }: {
   data: TelegramConfigurationData
   routes: FeatureRouteView[]
   schedules: TelegramMarketAnalysisScheduleResponse[]
   activeBotCount: number
   activeDestinationCount: number
+  signalEngineUpdateUnverified: boolean
 }) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const t = dictionary.telegram
@@ -739,17 +800,19 @@ function ReadinessSummary({
       ? [
           {
             label: t.readiness.routing,
-            description: formatMessage(t.readiness.configuredRoutes, {
-              configured: formatCount(configuredRoutes),
-              total: formatCount(routes.length),
-              workspace: data.currentWorkspace.name,
-            }),
+            description: signalEngineUpdateUnverified
+              ? t.readiness.routingUnverified
+              : formatMessage(t.readiness.configuredRoutes, {
+                  configured: formatCount(configuredRoutes),
+                  total: formatCount(routes.length),
+                  workspace: data.currentWorkspace.name,
+                }),
             state:
-              configuredRoutes > 0
+              configuredRoutes > 0 && !signalEngineUpdateUnverified
                 ? t.readiness.routesEnabled
                 : t.readiness.needsReview,
             status:
-              configuredRoutes > 0
+              configuredRoutes > 0 && !signalEngineUpdateUnverified
                 ? ("ready" as const)
                 : ("attention" as const),
             icon: RadioTower,
@@ -818,6 +881,8 @@ function FeatureRoutingSection({
   canUpdateMarketNewsRouting,
   canUpdateSignalEngineRouting,
   canReadDestinations,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   routes: FeatureRouteView[]
   activeDestinations: TelegramDestinationResponse[]
@@ -832,6 +897,10 @@ function FeatureRoutingSection({
   canUpdateMarketNewsRouting: boolean
   canUpdateSignalEngineRouting: boolean
   canReadDestinations: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
   const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
@@ -948,6 +1017,10 @@ function FeatureRoutingSection({
                     languages={languages}
                     defaultOutputLanguageIsoCode={defaultOutputLanguageIsoCode}
                     languageCatalogError={languageCatalogError}
+                    unverifiedSignalEngineUpdate={unverifiedSignalEngineUpdate}
+                    setUnverifiedSignalEngineUpdate={
+                      setUnverifiedSignalEngineUpdate
+                    }
                   />
                 </div>
               </div>
@@ -1333,6 +1406,8 @@ function FeatureRouteControls({
   languages,
   defaultOutputLanguageIsoCode,
   languageCatalogError,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   route: FeatureRouteView
   activeDestinations: TelegramDestinationResponse[]
@@ -1343,6 +1418,10 @@ function FeatureRouteControls({
   languages: LanguageResponse[]
   defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
@@ -1356,35 +1435,28 @@ function FeatureRouteControls({
   const restoreFocusAfterReadback = useRef(false)
   const focusReadbackStatusAfterUpdate = useRef(false)
   const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
-  const [unverifiedUpdate, setUnverifiedUpdate] = useState<{
-    featureKey: FeatureRouteView["featureKey"]
-    workspaceId: number
-    routeAtUpdate: FeatureRouteView
-    outcomeUnknown?: boolean
-    confirmedReadback?: TelegramFeatureSettingResponse | null
-  } | null>(null)
-  const updateReadbackUnverified = Boolean(
-    unverifiedUpdate &&
-    (route.loadError ||
-      route.readbackUnverified ||
-      currentWorkspaceId !== unverifiedUpdate.workspaceId ||
-      (unverifiedUpdate.outcomeUnknown
-        ? unverifiedUpdate.confirmedReadback === undefined ||
-          JSON.stringify(route.setting ?? null) !==
-            JSON.stringify(unverifiedUpdate.confirmedReadback)
-        : route === unverifiedUpdate.routeAtUpdate ||
-          route.setting?.featureKey !== unverifiedUpdate.featureKey ||
-          route.setting?.workspaceId !== unverifiedUpdate.workspaceId))
+  const [localUnverifiedUpdate, setLocalUnverifiedUpdate] =
+    useState<UnverifiedRouteUpdate | null>(null)
+  const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+  const unverifiedUpdate = isSignalEngineRoute
+    ? unverifiedSignalEngineUpdate
+    : localUnverifiedUpdate
+  const setUnverifiedUpdate = isSignalEngineRoute
+    ? setUnverifiedSignalEngineUpdate
+    : setLocalUnverifiedUpdate
+  const updateReadbackUnverified = isUpdateReadbackUnverified(
+    route,
+    currentWorkspaceId,
+    unverifiedUpdate
   )
-  if (unverifiedUpdate && !updateReadbackUnverified) {
-    setUnverifiedUpdate(null)
+  if (!isSignalEngineRoute && unverifiedUpdate && !updateReadbackUnverified) {
+    setLocalUnverifiedUpdate(null)
   }
   const controlId = useId()
   const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
   const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
   const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
-  const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
   const previewConfigurationUnverified =
     route.loadError || route.readbackUnverified || updateReadbackUnverified
   const previewLanguageIsoCode = previewConfigurationUnverified
@@ -1600,9 +1672,13 @@ function FeatureRouteControls({
     ? `${getDestinationLabel(savedDestination, dictionary)}${
         (isEconomicCalendarRoute && savedDestination.status !== "ACTIVE") ||
         (isSignalEngineRoute &&
-          !routeDestinations.some(
-            (destination) => destination.id === savedDestination.id
-          ))
+          (savedDestination.status !== "ACTIVE" ||
+            !savedSignalEngineDestinationIsGroup ||
+            (canReadDestinations &&
+              !destinationsLoadError &&
+              !routeDestinations.some(
+                (destination) => destination.id === savedDestination.id
+              ))))
           ? ` — ${t.routing.unavailableDestination}`
           : ""
       }`

@@ -2531,6 +2531,7 @@ export const en: Dictionary = {
       routing: "Routing",
       noRoutingPermission: "You do not have permission to view routing.",
       routingLoadError: "Saved routing settings could not be loaded.",
+      routingUnverified: "Routing status could not be verified.",
       configuredRoutes: "{configured}/{total} routes enabled in {workspace}.",
       noWorkspace: "No current workspace.",
       routesEnabled: "Routes enabled",
@@ -2784,6 +2785,8 @@ export const en: Dictionary = {
       languageClearSuccess: "Output-language override cleared.",
       updatePermissionDenied:
         "You do not have permission to update this Telegram route.",
+      signalEngineEligibilityError:
+        "Could not update routing. Check the Telegram group and its bot: the group must be verified and both must be active. Then try again.",
       updateError: "Could not update Telegram routing.",
     },
     schedule: {

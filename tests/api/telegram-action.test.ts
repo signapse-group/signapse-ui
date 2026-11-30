@@ -49,6 +49,7 @@ const { testDictionary } = vi.hoisted(() => ({
       routing: {
         updateError: "Route update failed",
         updatePermissionDenied: "Route permission denied",
+        signalEngineEligibilityError: "Check the group and bot",
         enableDestinationRequired: "Choose an active destination",
         destinationClearRequiresDisabled: "Pause before clearing",
       },
@@ -484,6 +485,29 @@ describe("Telegram scheduled asset analysis actions", () => {
           enabled: false,
         })
       ).resolves.toMatchObject({ success: false })
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ["vi", viDictionary, "Hãy kiểm tra nhóm Telegram và bot liên kết"],
+    ["en", enDictionary, "Check the Telegram group and its bot"],
+  ] as const)(
+    "explains how to recover from an ineligible Signal Engine group or bot in %s",
+    async (locale, dictionary, guidance) => {
+      vi.mocked(getRequestLocale).mockResolvedValueOnce(locale)
+      vi.mocked(getDictionary).mockResolvedValueOnce(dictionary)
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Destination or bot is inactive", 400)
+      )
+
+      const result = await updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+      expect(result.success).toBe(false)
+      if (!result.success) expect(result.error).toContain(guidance)
       expect(revalidatePath).not.toHaveBeenCalled()
     }
   )

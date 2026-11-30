@@ -2508,6 +2508,7 @@ export const vi = {
       routing: "Định tuyến",
       noRoutingPermission: "Bạn chưa có quyền xem định tuyến.",
       routingLoadError: "Không thể tải cấu hình định tuyến đã lưu.",
+      routingUnverified: "Chưa thể xác minh trạng thái định tuyến.",
       configuredRoutes: "{configured}/{total} luồng đã bật trong {workspace}.",
       noWorkspace: "Chưa có không gian làm việc hiện tại.",
       routesEnabled: "Có luồng bật",
@@ -2759,6 +2760,8 @@ export const vi = {
       languageClearSuccess: "Đã xóa ghi đè ngôn ngữ đầu ra.",
       updatePermissionDenied:
         "Bạn không có quyền cập nhật định tuyến Telegram này.",
+      signalEngineEligibilityError:
+        "Không thể cập nhật định tuyến. Hãy kiểm tra nhóm Telegram và bot liên kết: nhóm phải được xác minh và cả hai còn hoạt động, rồi thử lại.",
       updateError: "Không thể cập nhật định tuyến Telegram.",
     },
     schedule: {

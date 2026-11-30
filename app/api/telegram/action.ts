@@ -622,7 +622,10 @@ export async function updateTelegramFeatureSetting(
             ? dictionary.telegram.routing.updateError
             : apiError?.status === 401 || apiError?.status === 403
               ? dictionary.telegram.routing.updatePermissionDenied
-              : dictionary.telegram.routing.updateError,
+              : parsed.data.featureKey === "SIGNAL_ENGINE" &&
+                  apiError?.status === 400
+                ? dictionary.telegram.routing.signalEngineEligibilityError
+                : dictionary.telegram.routing.updateError,
     }
   }
 }
