@@ -326,6 +326,7 @@ export function MarketConversationAssistant({
   >(null)
   const [isCreating, setIsCreating] = React.useState(false)
   const [isSubmitting, setIsSubmitting] = React.useState(false)
+  const [isStopping, setIsStopping] = React.useState(false)
   const [activeTurnMessageId, setActiveTurnMessageId] = React.useState<
     number | null
   >(null)
@@ -338,7 +339,7 @@ export function MarketConversationAssistant({
   )
   const submissionIdentityRef =
     React.useRef<MarketConversationSubmissionIdentity | null>(null)
-  const submissionLockRef = React.useRef(false)
+  const submissionLockRef = React.useRef<symbol | null>(null)
   const stopRequestLockRef = React.useRef(false)
   const turnStreamAttemptRef = React.useRef(0)
   const turnCheckLocksRef = React.useRef(new Set<string>())
@@ -369,7 +370,7 @@ export function MarketConversationAssistant({
   const isFullMode = isExpanded && !isMobile
   const isRevealing = responseReveal !== null
   const isTurnActive = activeTurnMessageId !== null
-  const isBusy = isRequestPending || isRevealing || isTurnActive
+  const isBusy = isRequestPending || isRevealing || isTurnActive || isStopping
   const composerDisabled =
     workspaceId == null || isMessagesLoading || !!initialMessagesError || isBusy
   const isNewChat =
@@ -1026,7 +1027,8 @@ export function MarketConversationAssistant({
       return
     }
 
-    submissionLockRef.current = true
+    const submissionLock = Symbol()
+    submissionLockRef.current = submissionLock
     const draftAtSubmit = draft
     const requestId = messagesRequestIdRef.current
     const submissionIdentity = getMarketConversationSubmissionIdentity(
@@ -1153,7 +1155,10 @@ export function MarketConversationAssistant({
         assistantMessage.status === "FAILED" ? "error" : "success"
       )
     } catch (error) {
-      if (requestId === messagesRequestIdRef.current) {
+      if (
+        requestId === messagesRequestIdRef.current &&
+        submissionLockRef.current === submissionLock
+      ) {
         performanceMeasurement.finish("error")
         const fallback =
           operation === "create"
@@ -1170,14 +1175,16 @@ export function MarketConversationAssistant({
         performanceMeasurement.finish("stale")
       }
     } finally {
-      submissionLockRef.current = false
-      if (requestId === messagesRequestIdRef.current) {
-        setPendingUserMessage(null)
-        if (!submissionAccepted) {
-          setDraft(preserveDraft ? draftAtSubmit : message)
+      if (submissionLockRef.current === submissionLock) {
+        submissionLockRef.current = null
+        if (requestId === messagesRequestIdRef.current) {
+          setPendingUserMessage(null)
+          if (!submissionAccepted) {
+            setDraft(preserveDraft ? draftAtSubmit : message)
+          }
+          setIsCreating(false)
+          setIsSubmitting(false)
         }
-        setIsCreating(false)
-        setIsSubmitting(false)
       }
     }
   }
@@ -1259,6 +1266,7 @@ export function MarketConversationAssistant({
 
     if (snapshot.status !== "RESERVED") {
       turnStreamAttemptRef.current += 1
+      submissionLockRef.current = null
       setResponseReveal(null)
     } else if (
       previousActiveTurnId !== userMessageId ||
@@ -1354,6 +1362,7 @@ export function MarketConversationAssistant({
     }
 
     stopRequestLockRef.current = true
+    setIsStopping(true)
     const requestId = messagesRequestIdRef.current
     setSubmissionError(null)
 
@@ -1383,6 +1392,7 @@ export function MarketConversationAssistant({
       // Keep the active state until the server confirms a terminal snapshot.
     } finally {
       stopRequestLockRef.current = false
+      setIsStopping(false)
     }
 
     if (requestId === messagesRequestIdRef.current) {

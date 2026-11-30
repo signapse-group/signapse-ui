@@ -1443,6 +1443,93 @@ describe("MarketConversationAssistant submission contract", () => {
     )
   })
 
+  it("allows a new submission after Stop even if the old stream returns late", async () => {
+    let resolveOldStream!: (result: typeof successfulTurn) => void
+    let resolveNewSubmission!: (result: {
+      success: false
+      error: string
+    }) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveNewSubmission = resolve
+          })
+      )
+    streamMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveOldStream = resolve
+      })
+    )
+    stopMarketConversationTurn.mockResolvedValue({
+      success: true,
+      data: stoppedTurn,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.stop })
+    )
+    await waitFor(() => expect(composer).toBeEnabled())
+
+    await user.type(composer, "A new question")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+    expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    await act(async () => resolveOldStream(successfulTurn))
+
+    expect(screen.getByText("A new question", { selector: "p" })).toBeVisible()
+    expect(composer).toBeDisabled()
+    expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    await act(async () =>
+      resolveNewSubmission({ success: false, error: "Network error" })
+    )
+    expect(await screen.findByText("Network error")).toBeVisible()
+  })
+
+  it("keeps the composer locked while a Stop request is awaiting confirmation", async () => {
+    const completedSnapshot = {
+      ...stoppedTurn,
+      status: "COMPLETED" as const,
+      assistantMessage: successfulTurn.assistantMessage,
+    }
+    let resolveStream!: (result: typeof successfulTurn) => void
+    let resolveStop!: (result: {
+      success: true
+      data: typeof completedSnapshot
+    }) => void
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStream = resolve
+      })
+    )
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStop = resolve
+      })
+    )
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.stop })
+    )
+    await act(async () => resolveStream(successfulTurn))
+    expect(composer).toBeDisabled()
+
+    await act(async () =>
+      resolveStop({ success: true, data: completedSnapshot })
+    )
+    await waitFor(() => expect(composer).toBeEnabled())
+  })
+
   it("keeps the understanding and visible tool steps before the confirmed stop marker", async () => {
     const progress = [
       {
