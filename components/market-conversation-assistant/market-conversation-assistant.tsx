@@ -8,9 +8,12 @@ import {
   ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
+  CircleAlertIcon,
+  CircleCheckIcon,
   CopyIcon,
   ClockIcon,
   EllipsisIcon,
+  LoaderCircleIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
@@ -29,6 +32,7 @@ import {
   stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
+import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
@@ -46,6 +50,7 @@ import {
 import { buildFilterQuery } from "@/app/lib/utils"
 import { Logo } from "@/components/logo"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
+import { useHasPermission } from "@/components/permission-provider"
 import { Bubble, BubbleContent } from "@/components/ui/bubble"
 import { Button } from "@/components/ui/button"
 import {
@@ -142,7 +147,15 @@ import {
   getMarketConversationSubmissionIdentity,
   type MarketConversationSubmissionIdentity,
 } from "./submission-identity"
-import { TraceLine, TraceTitle } from "@/components/ui/trace"
+import {
+  Trace,
+  TraceCollapsible,
+  TraceCollapsibleContent,
+  TraceCollapsibleTrigger,
+  TraceIcon,
+  TraceLine,
+  TraceTitle,
+} from "@/components/ui/trace"
 import { TaskProgressGroup } from "./task-progress-group"
 import { streamMarketConversationTurn } from "./turn-stream"
 
@@ -219,6 +232,7 @@ export function MarketConversationAssistant({
 }: MarketConversationAssistantProps) {
   const { dictionary } = useLocalization()
   const { isMobile, open: isSidebarOpen } = useSidebar()
+  const canReadWatchlist = useHasPermission("watchlist:read")
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
   const [launcherSide, setLauncherSide] = React.useState(
@@ -226,6 +240,7 @@ export function MarketConversationAssistant({
   )
   const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
+  const composerFooterRef = React.useRef<HTMLElement>(null)
   const [isExpanded, setIsExpanded] = React.useState(false)
   const [messages, setMessages] = React.useState<MarketChatMessageResponse[]>(
     []
@@ -251,6 +266,8 @@ export function MarketConversationAssistant({
     string | null
   >(null)
   const [draft, setDraft] = React.useState("")
+  const [emptyWatchlistWorkspaceId, setEmptyWatchlistWorkspaceId] =
+    React.useState<number | null>(null)
   const [pendingUserMessage, setPendingUserMessage] = React.useState<
     string | null
   >(null)
@@ -300,6 +317,16 @@ export function MarketConversationAssistant({
   const isTurnActive = activeTurnMessageId !== null
   const isBusy = isRequestPending || isRevealing || isTurnActive
   const composerDisabled = workspaceId == null || isMessagesLoading || isBusy
+  const isNewChat =
+    selectedConversation === null && renderableMessages.length === 0
+  const showSuggestions = isNewChat && draft.length === 0 && !composerDisabled
+  const suggestions = [
+    labels.suggestions.market,
+    ...(canReadWatchlist && emptyWatchlistWorkspaceId === workspaceId
+      ? []
+      : [labels.suggestions.watchlist]),
+    labels.suggestions.calendar,
+  ]
   const composerError = createError ?? submissionError
   const pendingLabel = isCreating
     ? labels.creatingConversation
@@ -312,6 +339,42 @@ export function MarketConversationAssistant({
           : null
   const revealMessageId = responseReveal?.messageId
   const revealSegments = responseReveal?.segments
+
+  React.useEffect(() => {
+    if (
+      open &&
+      !composerDisabled &&
+      document.activeElement === composerFooterRef.current
+    ) {
+      composerRef.current?.focus()
+    }
+  }, [composerDisabled, open])
+
+  React.useEffect(() => {
+    if (!open || !isNewChat || workspaceId == null || !canReadWatchlist) return
+
+    let ignore = false
+    void getWorkspaceWatchlistAssets({
+      filter: "",
+      page: 0,
+      size: 1,
+      sort: [],
+    }).then(
+      (page) => {
+        if (!ignore) {
+          setEmptyWatchlistWorkspaceId(
+            page.totalElements === 0 ? workspaceId : null
+          )
+        }
+      },
+      () => {
+        if (!ignore) setEmptyWatchlistWorkspaceId(null)
+      }
+    )
+    return () => {
+      ignore = true
+    }
+  }, [canReadWatchlist, isNewChat, open, workspaceId])
 
   React.useEffect(() => {
     if (revealMessageId == null || revealSegments == null) {
@@ -673,8 +736,11 @@ export function MarketConversationAssistant({
     }
   }
 
-  async function submitMessage(question?: string) {
-    const message = (question ?? draft).trim()
+  async function submitMessage(
+    question = draft,
+    { preserveDraft = false } = {}
+  ) {
+    const message = question.trim()
 
     if (
       workspaceId == null ||
@@ -703,7 +769,7 @@ export function MarketConversationAssistant({
     setCreateError(null)
     setSubmissionError(null)
     setPendingUserMessage(message)
-    if (question === undefined) setDraft("")
+    if (!preserveDraft) setDraft("")
 
     try {
       if (!conversation) {
@@ -833,7 +899,7 @@ export function MarketConversationAssistant({
       if (requestId === messagesRequestIdRef.current) {
         setPendingUserMessage(null)
         if (!submissionAccepted) {
-          setDraft(question === undefined ? message : draftAtSubmit)
+          setDraft(preserveDraft ? draftAtSubmit : message)
         }
         setIsCreating(false)
         setIsSubmitting(false)
@@ -1448,7 +1514,9 @@ export function MarketConversationAssistant({
                               onRetryTurn={() => {
                                 const turn = turnProgressByMessageId[message.id]
                                 if (turn?.status === "failed") {
-                                  void submitMessage(turn.question)
+                                  void submitMessage(turn.question, {
+                                    preserveDraft: true,
+                                  })
                                 }
                               }}
                               spacingClassName={
@@ -1508,13 +1576,50 @@ export function MarketConversationAssistant({
                     messages={renderableMessages}
                   />
                 </div>
-                <footer className="pt-2.5">
+                <footer
+                  ref={composerFooterRef}
+                  tabIndex={-1}
+                  className="min-w-0 pt-2.5"
+                >
                   {composerError ? (
                     <div
                       role="alert"
                       className="px-3 pb-2 text-sm text-destructive"
                     >
                       {composerError}
+                    </div>
+                  ) : null}
+                  {showSuggestions ? (
+                    <div
+                      role="group"
+                      aria-label={labels.suggestions.label}
+                      className="mb-1 no-scrollbar flex scroll-px-1 scroll-fade-x gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
+                    >
+                      {suggestions.map((question) => (
+                        <Button
+                          key={question}
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="[@media(pointer:coarse)]:min-h-11"
+                          onFocus={(event) => {
+                            const button = event.currentTarget
+                            if (button.matches(":focus-visible")) {
+                              button.scrollIntoView({
+                                block: "nearest",
+                                inline: "nearest",
+                              })
+                            }
+                          }}
+                          onClick={(event) => {
+                            if (event.detail === 0)
+                              composerFooterRef.current?.focus()
+                            void submitMessage(question)
+                          }}
+                        >
+                          {question}
+                        </Button>
+                      ))}
                     </div>
                   ) : null}
                   <form
@@ -2017,7 +2122,7 @@ function TurnProgressView({
   onRetry?: () => void
 }) {
   const understandingSteps = turn.steps.filter(
-    (step) => step.stepType === "UNDERSTANDING" && step.publicMessage?.trim()
+    (step) => step.stepType === "UNDERSTANDING"
   )
   const toolSteps = turn.steps.filter((step) => step.stepType === "TOOL")
   const showThinking =
@@ -2028,30 +2133,15 @@ function TurnProgressView({
   return (
     <div className="mt-3 flex flex-col gap-3">
       {showThinking ? (
-        <TraceLine role="status" status="running">
-          <TraceTitle className="motion-reduce:shimmer-none">
-            {labels.processingQuestion}
-          </TraceTitle>
-        </TraceLine>
+        <UnderstandingProgress labels={labels} turnStatus={turn.status} />
       ) : null}
       {understandingSteps.map((step) => (
-        <Message
+        <UnderstandingProgress
           key={step.stepId}
-          align="start"
-          aria-live="polite"
-          className="animate-in fade-in motion-reduce:animate-none"
-        >
-          <MessageContent className="gap-1">
-            <MessageHeader className="sr-only">
-              {labels.assistantRole}
-            </MessageHeader>
-            <Bubble variant="ghost" align="start">
-              <BubbleContent>
-                <p className="whitespace-pre-wrap">{step.publicMessage}</p>
-              </BubbleContent>
-            </Bubble>
-          </MessageContent>
-        </Message>
+          labels={labels}
+          step={step}
+          turnStatus={turn.status}
+        />
       ))}
       {toolSteps.length > 0 ? (
         <TaskProgressGroup
@@ -2096,6 +2186,95 @@ function TurnProgressView({
         </Marker>
       ) : null}
     </div>
+  )
+}
+
+function UnderstandingProgress({
+  labels,
+  step,
+  turnStatus,
+}: {
+  labels: DemoConversationLabels
+  step?: CompleteMarketConversationTurnProgressStep
+  turnStatus: ConversationTurnProgressState["status"]
+}) {
+  const [open, setOpen] = React.useState<boolean>()
+  const summary = step?.publicMessage?.trim()
+  let state
+
+  if (step?.status === "COMPLETED") {
+    state = {
+      title: labels.requestUnderstood,
+      icon: CircleCheckIcon,
+      status: undefined,
+    }
+  } else if (turnStatus === "stopped") {
+    state = {
+      title: labels.understandingStopped,
+      icon: SquareIcon,
+      status: undefined,
+    }
+  } else if (step?.status === "FAILED" || turnStatus === "failed") {
+    state = {
+      title: labels.understandingFailed,
+      icon: CircleAlertIcon,
+      status: "error",
+    } as const
+  } else if (turnStatus === "interrupted") {
+    state = {
+      title: labels.understandingInterrupted,
+      icon: CircleAlertIcon,
+      status: "error",
+    } as const
+  } else if (turnStatus === "completed") {
+    state = {
+      title: labels.understandingIncomplete,
+      icon: CircleAlertIcon,
+      status: "error",
+    } as const
+  } else {
+    state = {
+      title: labels.understandingRequest,
+      icon: LoaderCircleIcon,
+      status: "running",
+    } as const
+  }
+
+  const Icon = state.icon
+  const running = state.status === "running"
+  const line = (
+    <TraceLine role={summary ? undefined : "status"} status={state.status}>
+      <TraceIcon>
+        <Icon
+          className={
+            running ? "animate-spin motion-reduce:animate-none" : undefined
+          }
+        />
+      </TraceIcon>
+      <TraceTitle
+        className="font-medium whitespace-normal"
+        aria-live={summary ? "polite" : undefined}
+      >
+        {state.title}
+      </TraceTitle>
+    </TraceLine>
+  )
+
+  return (
+    <Trace>
+      {summary ? (
+        <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+          <TraceCollapsibleTrigger className="min-h-6">
+            {line}
+          </TraceCollapsibleTrigger>
+          <TraceCollapsibleContent className="text-sm" keepMounted>
+            <p className="whitespace-pre-wrap">{summary}</p>
+          </TraceCollapsibleContent>
+        </TraceCollapsible>
+      ) : (
+        line
+      )}
+    </Trace>
   )
 }
 
