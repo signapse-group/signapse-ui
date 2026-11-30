@@ -8,16 +8,12 @@ import {
   ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
   CopyIcon,
   ClockIcon,
   EllipsisIcon,
-  LoaderCircleIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
-  SendIcon,
   SquareIcon,
   TriangleAlertIcon,
   XIcon,
@@ -152,7 +148,6 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceIcon,
   TraceLine,
   TraceTitle,
 } from "@/components/ui/trace"
@@ -220,6 +215,7 @@ interface ConversationTurnProgressState {
   userMessage: MarketChatMessageResponse
   expiresAt: string
   steps: CompleteMarketConversationTurnProgressStep[]
+  summaryReveal?: { stepId: string; startedAt: number }
   lastSequence?: number
   status: "streaming" | "interrupted" | "completed" | "failed" | "stopped"
   expired: boolean
@@ -613,7 +609,8 @@ export function MarketConversationAssistant({
 
   async function followAcceptedTurn(
     turn: ConversationTurnProgressState,
-    afterSequence?: number
+    afterSequence?: number,
+    revealNewSummary = false
   ) {
     const requestId = messagesRequestIdRef.current
     const attemptId = ++turnStreamAttemptRef.current
@@ -643,6 +640,7 @@ export function MarketConversationAssistant({
             const step = parseMarketConversationTurnProgressStep(payload)
             if (!step) return
 
+            const receivedAt = performance.now()
             setTurnProgressByMessageId((current) => {
               const latest = current[turn.userMessage.id]
               if (!latest) return current
@@ -651,11 +649,24 @@ export function MarketConversationAssistant({
                 latest.steps,
                 step
               )
+              const previous = latest.steps.find(
+                (item) => item.stepId === step.stepId
+              )
+              const startReveal =
+                revealNewSummary &&
+                step.stepType === "UNDERSTANDING" &&
+                step.publicMessage?.trim() &&
+                (!previous ||
+                  (step.sequenceNumber > previous.sequenceNumber &&
+                    step.publicMessage !== previous.publicMessage))
               return {
                 ...current,
                 [turn.userMessage.id]: {
                   ...latest,
                   steps,
+                  summaryReveal: startReveal
+                    ? { stepId: step.stepId, startedAt: receivedAt }
+                    : latest.summaryReveal,
                   lastSequence:
                     latest.lastSequence === undefined
                       ? step.sequenceNumber
@@ -728,6 +739,7 @@ export function MarketConversationAssistant({
           [turn.userMessage.id]: {
             ...latest,
             status: "interrupted",
+            summaryReveal: undefined,
             error: labels.streamInterrupted,
           },
         }
@@ -851,7 +863,7 @@ export function MarketConversationAssistant({
         ...current.filter((item) => item.id !== activeConversation.id),
       ])
 
-      const result = await followAcceptedTurn(turn)
+      const result = await followAcceptedTurn(turn, undefined, true)
       if (!result) {
         performanceMeasurement.finish("error")
         return
@@ -1593,7 +1605,7 @@ export function MarketConversationAssistant({
                     <div
                       role="group"
                       aria-label={labels.suggestions.label}
-                      className="mb-1 no-scrollbar flex scroll-px-1 scroll-fade-x gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
+                      className="mb-1 no-scrollbar flex scroll-fade-x scroll-px-1 gap-2 overflow-x-auto overscroll-x-contain p-1 has-[:focus-visible]:[--scroll-fade-mask:none]"
                     >
                       {suggestions.map((question) => (
                         <Button
@@ -1995,26 +2007,6 @@ function DemoMessage({
         </TooltipTrigger>
         <TooltipContentInOverlay>{labels.copy}</TooltipContentInOverlay>
       </Tooltip>
-      {hasStableAssistantContent ? (
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <Button
-                type="button"
-                variant="ghost"
-                size="icon-xs"
-                aria-label={labels.sendToTelegram}
-                onClick={() => toast.info(labels.telegramUnavailable)}
-              />
-            }
-          >
-            <SendIcon />
-          </TooltipTrigger>
-          <TooltipContentInOverlay>
-            {labels.sendToTelegram}
-          </TooltipContentInOverlay>
-        </Tooltip>
-      ) : null}
     </div>
   ) : null
 
@@ -2126,9 +2118,8 @@ function TurnProgressView({
   )
   const toolSteps = turn.steps.filter((step) => step.stepType === "TOOL")
   const showThinking =
-    turn.status === "streaming" &&
     understandingSteps.length === 0 &&
-    toolSteps.length === 0
+    (turn.status === "streaming" || turn.status === "interrupted")
 
   return (
     <div className="mt-3 flex flex-col gap-3">
@@ -2140,6 +2131,11 @@ function TurnProgressView({
           key={step.stepId}
           labels={labels}
           step={step}
+          startedAt={
+            turn.summaryReveal?.stepId === step.stepId
+              ? turn.summaryReveal.startedAt
+              : undefined
+          }
           turnStatus={turn.status}
         />
       ))}
@@ -2147,6 +2143,7 @@ function TurnProgressView({
         <TaskProgressGroup
           labels={labels}
           steps={toolSteps}
+          interrupted={turn.status === "interrupted"}
           terminal={
             turn.status === "completed" ||
             turn.status === "failed" ||
@@ -2193,88 +2190,91 @@ function UnderstandingProgress({
   labels,
   step,
   turnStatus,
+  startedAt,
 }: {
   labels: DemoConversationLabels
   step?: CompleteMarketConversationTurnProgressStep
   turnStatus: ConversationTurnProgressState["status"]
+  startedAt?: number
 }) {
   const [open, setOpen] = React.useState<boolean>()
   const summary = step?.publicMessage?.trim()
-  let state
-
-  if (step?.status === "COMPLETED") {
-    state = {
-      title: labels.requestUnderstood,
-      icon: CircleCheckIcon,
-      status: undefined,
-    }
-  } else if (turnStatus === "stopped") {
-    state = {
-      title: labels.understandingStopped,
-      icon: SquareIcon,
-      status: undefined,
-    }
-  } else if (step?.status === "FAILED" || turnStatus === "failed") {
-    state = {
-      title: labels.understandingFailed,
-      icon: CircleAlertIcon,
-      status: "error",
-    } as const
-  } else if (turnStatus === "interrupted") {
-    state = {
-      title: labels.understandingInterrupted,
-      icon: CircleAlertIcon,
-      status: "error",
-    } as const
-  } else if (turnStatus === "completed") {
-    state = {
-      title: labels.understandingIncomplete,
-      icon: CircleAlertIcon,
-      status: "error",
-    } as const
-  } else {
-    state = {
-      title: labels.understandingRequest,
-      icon: LoaderCircleIcon,
-      status: "running",
-    } as const
-  }
-
-  const Icon = state.icon
-  const running = state.status === "running"
+  const active = turnStatus === "streaming" && step?.status !== "FAILED"
+  const title = {
+    streaming: active
+      ? labels.understandingRequest
+      : labels.understandingFailed,
+    completed: labels.requestUnderstood,
+    interrupted: labels.understandingInterrupted,
+    failed: labels.understandingFailed,
+    stopped: labels.understandingStopped,
+  }[turnStatus]
+  if (!summary && turnStatus === "completed") return null
   const line = (
-    <TraceLine role={summary ? undefined : "status"} status={state.status}>
-      <TraceIcon>
-        <Icon
-          className={
-            running ? "animate-spin motion-reduce:animate-none" : undefined
-          }
-        />
-      </TraceIcon>
-      <TraceTitle
-        className="font-medium whitespace-normal"
-        aria-live={summary ? "polite" : undefined}
-      >
-        {state.title}
-      </TraceTitle>
+    <TraceLine
+      role={summary ? undefined : "status"}
+      status={active && !summary ? "running" : undefined}
+    >
+      <TraceTitle className="whitespace-normal">{title}</TraceTitle>
     </TraceLine>
   )
-
   return (
     <Trace>
       {summary ? (
-        <TraceCollapsible open={open ?? running} onOpenChange={setOpen}>
+        <TraceCollapsible
+          open={open ?? (active || turnStatus === "interrupted")}
+          onOpenChange={setOpen}
+        >
           <TraceCollapsibleTrigger className="min-h-6">
             {line}
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent className="text-sm" keepMounted>
-            <p className="whitespace-pre-wrap">{summary}</p>
+            <SummaryText
+              text={summary}
+              startedAt={active ? startedAt : undefined}
+            />
           </TraceCollapsibleContent>
         </TraceCollapsible>
       ) : (
         line
       )}
     </Trace>
+  )
+}
+
+function SummaryText({
+  text,
+  startedAt,
+}: {
+  text: string
+  startedAt?: number
+}) {
+  const [now, setNow] = React.useState(() => performance.now())
+  const words = React.useMemo(() => text.match(/\S+\s*/gu) ?? [], [text])
+  const duration = Math.min(words.length * 35, 900)
+  const animate =
+    startedAt !== undefined &&
+    !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  React.useEffect(() => {
+    if (!animate || startedAt === undefined) return
+    let frame: number
+    const tick = (time: number) => {
+      setNow(time)
+      if (time < startedAt + duration) frame = requestAnimationFrame(tick)
+    }
+    frame = requestAnimationFrame(tick)
+    return () => cancelAnimationFrame(frame)
+  }, [animate, startedAt, duration])
+  const count = animate
+    ? Math.max(1, Math.ceil(((now - startedAt) / duration) * words.length))
+    : words.length
+  return (
+    <p className="whitespace-pre-wrap">
+      <span aria-hidden="true">{words.slice(0, count).join("")}</span>
+      <span className="sr-only" aria-live="polite">
+        {text}
+      </span>
+    </p>
   )
 }
 
