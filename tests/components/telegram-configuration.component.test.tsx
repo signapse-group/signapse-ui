@@ -431,6 +431,20 @@ describe("Signal Engine routing", () => {
     )
   })
 
+  it("opens and closes the preview by keyboard and restores focus", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(signalEngineData([signalEngineSetting]))
+    const trigger = screen.getByRole("button", {
+      name: viDictionary.telegram.signalEnginePreview.button,
+    })
+
+    trigger.focus()
+    await user.keyboard("{Enter}")
+    expect(await screen.findByRole("dialog")).toBeVisible()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(trigger).toHaveFocus())
+  })
+
   it("clears a Signal Engine group by disabling the route and preserving its language", async () => {
     const user = userEvent.setup()
     renderConfiguration(signalEngineData([signalEngineSetting]))
