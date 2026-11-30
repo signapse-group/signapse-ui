@@ -2435,6 +2435,8 @@ export const vi = {
       description: "Hai mẫu Buy/Sell bằng ngôn ngữ hiển thị.",
       configurationUnverified: "Chưa xác minh được cấu hình",
       languageUnverified: "Chưa xác minh được ngôn ngữ mặc định",
+      languageNotSupported: "Chưa có mẫu xem trước cho ngôn ngữ này.",
+      languageNotVerified: "Cần xác minh ngôn ngữ đầu ra để xem mẫu tin nhắn.",
       samples: {
         vi: {
           buy: {
@@ -2723,6 +2725,8 @@ export const vi = {
         "Chưa thể xác minh cấu hình cảnh báo lịch kinh tế đã lưu. Hãy tải lại trước khi thay đổi.",
       signalEngineReadbackUnverified:
         "Chưa thể xác minh cấu hình Signal Engine đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineUpdateUnknown:
+        "Chưa xác định được thay đổi đã lưu hay chưa. Hãy tải lại cấu hình trước khi tiếp tục.",
       readbackWorkspaceUnknown: "Chưa xác định được không gian làm việc",
       workspaceIdFallback: "Không gian {id}",
       destinationUpdateError: "Không thể cập nhật điểm nhận cho định tuyến.",

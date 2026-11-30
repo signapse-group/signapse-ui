@@ -1,5 +1,6 @@
 "use client"
 
+import type { Ref } from "react"
 import { Eye, X } from "lucide-react"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
@@ -18,35 +19,34 @@ import {
 type PreviewLocale = "en" | "vi"
 
 function getPreviewLocale(
-  languageIsoCode: string | undefined,
-  fallback: PreviewLocale
-): PreviewLocale {
-  const language = languageIsoCode?.toLowerCase()
-
-  if (language?.startsWith("vi")) return "vi"
-  if (language?.startsWith("en")) return "en"
-  return fallback
+  languageIsoCode: string | undefined
+): PreviewLocale | undefined {
+  const language = languageIsoCode?.trim().toLowerCase()
+  return language === "vi" || language === "en" ? language : undefined
 }
 
 export function TelegramSignalEnginePreview({
   languageIsoCode,
   languageLabel,
   destinationLabel,
+  triggerRef,
 }: {
   languageIsoCode?: string
   languageLabel: string
   destinationLabel: string
+  triggerRef?: Ref<HTMLButtonElement>
 }) {
-  const { dictionary, locale } = useLocalization()
+  const { dictionary } = useLocalization()
   const copy = dictionary.telegram.signalEnginePreview
-  const previewLocale = getPreviewLocale(languageIsoCode, locale)
-  const samples = copy.samples[previewLocale]
+  const previewLocale = getPreviewLocale(languageIsoCode)
+  const samples = previewLocale ? copy.samples[previewLocale] : undefined
 
   return (
     <Dialog>
       <DialogTrigger
         render={
           <Button
+            ref={triggerRef}
             type="button"
             variant="outline"
             size="sm"
@@ -81,10 +81,18 @@ export function TelegramSignalEnginePreview({
         >
           <X aria-hidden="true" />
         </DialogClose>
-        <div className="grid gap-3" lang={previewLocale}>
-          <SignalEngineMessageSample sample={samples.buy} direction="buy" />
-          <SignalEngineMessageSample sample={samples.sell} direction="sell" />
-        </div>
+        {samples ? (
+          <div className="grid gap-3" lang={previewLocale}>
+            <SignalEngineMessageSample sample={samples.buy} direction="buy" />
+            <SignalEngineMessageSample sample={samples.sell} direction="sell" />
+          </div>
+        ) : (
+          <p role="status" className="text-sm text-muted-foreground">
+            {languageIsoCode
+              ? copy.languageNotSupported
+              : copy.languageNotVerified}
+          </p>
+        )}
       </DialogContent>
     </Dialog>
   )

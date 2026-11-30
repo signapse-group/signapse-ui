@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -23,6 +24,7 @@ vi.mock("@/app/api/telegram/action", () => ({
   reconnectTelegramBotConnection: vi.fn(),
   deleteTelegramDestination: vi.fn(),
   deleteTelegramMarketAnalysisSchedule: vi.fn(),
+  getTelegramFeatureSettings: vi.fn(),
   disableTelegramBotConnection: vi.fn(),
   disableTelegramMarketAnalysisSchedule: vi.fn(),
   sendTelegramTestMessage: vi.fn(),
@@ -50,6 +52,7 @@ import {
   deleteTelegramDestination,
   reconnectTelegramBotConnection,
   deleteTelegramMarketAnalysisSchedule,
+  getTelegramFeatureSettings,
   updateTelegramFeatureSetting,
   updateTelegramMarketAnalysisSchedule,
 } from "@/app/api/telegram/action"
@@ -280,6 +283,7 @@ describe("Signal Engine routing", () => {
       })
     }
     vi.mocked(updateTelegramFeatureSetting).mockReset()
+    vi.mocked(getTelegramFeatureSettings).mockReset()
     vi.mocked(toast.error).mockReset()
     vi.mocked(toast.success).mockReset()
     routerRefresh.mockReset()
@@ -458,9 +462,205 @@ describe("Signal Engine routing", () => {
         name: viDictionary.telegram.signalEnginePreview.button,
       })
     )
-    expect(await screen.findByRole("dialog")).toHaveTextContent(
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent(
       viDictionary.telegram.signalEnginePreview.languageUnverified
     )
+    expect(dialog).toHaveTextContent(
+      viDictionary.telegram.signalEnginePreview.languageNotVerified
+    )
+    expect(dialog).not.toHaveTextContent("BUY EUR/USD")
+  })
+
+  it("keeps catalog languages selectable without presenting a different language as their preview", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(
+      signalEngineData(
+        [
+          {
+            ...signalEngineSetting,
+            outputLanguage: { id: 3, isoCode: "fr", name: "Français" },
+          },
+        ],
+        {
+          languages: [
+            ...data.languages,
+            { id: 3, isoCode: "fr", name: "Français" },
+          ],
+        }
+      )
+    )
+    const row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(
+      within(row).getByRole("combobox", {
+        name: viDictionary.telegram.routing.languageAria.replace(
+          "{route}",
+          "Signal Engine"
+        ),
+      })
+    )
+    expect(
+      await screen.findByRole("option", { name: "Français (fr)" })
+    ).toBeVisible()
+    await user.keyboard("{Escape}")
+    await user.click(
+      within(row).getByRole("button", {
+        name: viDictionary.telegram.signalEnginePreview.button,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("Français")
+    expect(dialog).toHaveTextContent(
+      viDictionary.telegram.signalEnginePreview.languageNotSupported
+    )
+    expect(dialog).not.toHaveTextContent("BUY EUR/USD")
+    expect(dialog).not.toHaveTextContent("SELL EUR/USD")
+  })
+
+  it.each(["unknown response", "server action interruption"])(
+    "hides stale state after %s until scoped readback succeeds",
+    async (failure) => {
+      const user = userEvent.setup()
+      const initial = { ...signalEngineSetting, enabled: false }
+      const view = renderConfiguration(signalEngineData([initial]))
+      if (failure === "unknown response") {
+        vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+          success: true,
+          data: { readbackUnverified: true, outcomeUnknown: true },
+        })
+      } else {
+        vi.mocked(updateTelegramFeatureSetting).mockRejectedValueOnce(
+          new Error("Connection lost")
+        )
+      }
+
+      const row = screen.getByTestId("signal-engine-routing-card")
+      await user.click(within(row).getByRole("switch"))
+      const status = await within(row).findByRole("status")
+      expect(status).toHaveTextContent(
+        viDictionary.telegram.routing.signalEngineUpdateUnknown
+      )
+      expect(status).toHaveFocus()
+      expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+      expect(within(row).queryByRole("combobox")).not.toBeInTheDocument()
+      expect(toast.success).not.toHaveBeenCalled()
+      expect(routerRefresh).not.toHaveBeenCalled()
+
+      view.rerender(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <TelegramConfigurationPage data={signalEngineData([initial])} />
+        </LocalizationProvider>
+      )
+      expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+      let resolveReadback:
+        ((settings: (typeof signalEngineSetting)[]) => void) | undefined
+      vi.mocked(getTelegramFeatureSettings).mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            resolveReadback = resolve
+          })
+      )
+      await user.click(
+        within(row).getByRole("button", {
+          name: viDictionary.telegram.routing.retry,
+        })
+      )
+      expect(within(row).getByRole("status")).toHaveTextContent(
+        viDictionary.common.loading
+      )
+      expect(
+        within(row).getByRole("button", {
+          name: viDictionary.telegram.routing.retry,
+        })
+      ).toBeDisabled()
+      await act(async () => resolveReadback?.([signalEngineSetting]))
+      await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+      expect(getTelegramFeatureSettings).toHaveBeenCalledWith({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+      })
+      expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+      view.rerender(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <TelegramConfigurationPage
+            data={signalEngineData([signalEngineSetting])}
+          />
+        </LocalizationProvider>
+      )
+      expect(within(row).getByRole("switch")).toBeChecked()
+      await waitFor(() => expect(within(row).getByRole("switch")).toHaveFocus())
+      expect(row).toHaveTextContent("Signals group")
+      expect(row).toHaveTextContent("English (en)")
+      view.rerender(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <TelegramConfigurationPage data={signalEngineData([initial])} />
+        </LocalizationProvider>
+      )
+      expect(within(row).getByRole("switch")).not.toBeChecked()
+    }
+  )
+
+  it("accepts an empty scoped readback after an unknown first write", async () => {
+    const user = userEvent.setup()
+    const view = renderConfiguration(signalEngineData())
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+    vi.mocked(getTelegramFeatureSettings).mockResolvedValueOnce([])
+    const row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(
+      within(row).getByRole("combobox", {
+        name: destinationSelectorName("Signal Engine"),
+      })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "Signals group" })
+    )
+    expect(
+      await within(row).findByText(
+        viDictionary.telegram.routing.signalEngineUpdateUnknown
+      )
+    ).toBeVisible()
+    await user.click(
+      within(row).getByRole("button", {
+        name: viDictionary.telegram.routing.retry,
+      })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={signalEngineData()} />
+      </LocalizationProvider>
+    )
+    expect(within(row).getByRole("switch")).not.toBeChecked()
+    expect(row).toHaveTextContent(viDictionary.telegram.destination.placeholder)
+  })
+
+  it("keeps an unknown result unverified when readback fails or belongs to another workspace", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(
+      signalEngineData([{ ...signalEngineSetting, enabled: false }])
+    )
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+    vi.mocked(getTelegramFeatureSettings)
+      .mockRejectedValueOnce(new Error("Read failed"))
+      .mockResolvedValueOnce([{ ...signalEngineSetting, workspaceId: 99 }])
+    const row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(within(row).getByRole("switch"))
+    const retry = await within(row).findByRole("button", {
+      name: viDictionary.telegram.routing.retry,
+    })
+    await user.click(retry)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(1))
+    expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+    await user.click(retry)
+    await waitFor(() => expect(toast.error).toHaveBeenCalledTimes(2))
+    expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+    expect(routerRefresh).not.toHaveBeenCalled()
   })
 
   it("opens and closes the preview by keyboard and restores focus", async () => {
@@ -514,6 +714,145 @@ describe("Signal Engine routing", () => {
 
     await user.click(clear)
     await waitFor(() => expect(routerRefresh).toHaveBeenCalled())
+  })
+
+  it("saves and reads back group, language and enabled state per workspace, then disables an unavailable group without losing selections", async () => {
+    const user = userEvent.setup()
+    const languages = [
+      { id: 1, isoCode: "vi", name: "Tiếng Việt" },
+      { id: 2, isoCode: "en", name: "English" },
+    ]
+    const view = renderConfiguration(signalEngineData([], { languages }))
+    const show = (configuration: TelegramConfigurationData) =>
+      view.rerender(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <TelegramConfigurationPage data={configuration} />
+        </LocalizationProvider>
+      )
+    const groupSaved = {
+      ...signalEngineSetting,
+      enabled: false,
+      outputLanguage: null,
+    }
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: groupSaved,
+    })
+    let row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(
+      within(row).getByRole("combobox", {
+        name: destinationSelectorName("Signal Engine"),
+      })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "Signals group" })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: false,
+      destinationId: 18,
+    })
+    show(signalEngineData([groupSaved], { languages }))
+    expect(row).toHaveTextContent("Signals group")
+
+    const languageSaved = { ...groupSaved, outputLanguage: languages[0] }
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: languageSaved,
+    })
+    await user.click(
+      within(row).getByRole("combobox", {
+        name: viDictionary.telegram.routing.languageAria.replace(
+          "{route}",
+          "Signal Engine"
+        ),
+      })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "Tiếng Việt (vi)" })
+    )
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(2))
+    expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      outputLanguageIsoCode: "vi",
+    })
+    show(signalEngineData([languageSaved], { languages }))
+    expect(row).toHaveTextContent("Tiếng Việt (vi)")
+
+    const enabled = { ...languageSaved, enabled: true }
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: enabled,
+    })
+    await user.click(within(row).getByRole("switch"))
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(3))
+    expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: true,
+    })
+    show(signalEngineData([enabled], { languages }))
+    expect(within(row).getByRole("switch")).toBeChecked()
+
+    const other = {
+      ...signalEngineSetting,
+      workspaceId: 8,
+      workspaceName: "Other workspace",
+      destination: {
+        ...signalEngineGroup,
+        id: 19,
+        displayLabel: "Other group",
+      },
+      enabled: false,
+    }
+    show(
+      signalEngineData([other], {
+        languages,
+        signalEngineWorkspace: { id: 8, name: "Other workspace" },
+      })
+    )
+    row = screen.getByTestId("signal-engine-routing-card")
+    expect(row).toHaveTextContent("Other group")
+    expect(row).toHaveTextContent("English (en)")
+    expect(row).not.toHaveTextContent("Signals group")
+    expect(within(row).getByRole("switch")).not.toBeChecked()
+
+    const unavailable = {
+      ...enabled,
+      destination: { ...signalEngineGroup, status: "DISABLED" as const },
+    }
+    show(
+      signalEngineData([unavailable], {
+        languages,
+        destinations: [unavailable.destination],
+      })
+    )
+    row = screen.getByTestId("signal-engine-routing-card")
+    expect(within(row).getByRole("switch")).toBeChecked()
+    const disabled = { ...unavailable, enabled: false }
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: disabled,
+    })
+    await user.click(within(row).getByRole("switch"))
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(4))
+    expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: false,
+    })
+    show(
+      signalEngineData([disabled], {
+        languages,
+        destinations: [unavailable.destination],
+      })
+    )
+    expect(within(row).getByRole("switch")).not.toBeChecked()
+    expect(row).toHaveTextContent("Signals group — Không khả dụng")
+    expect(row).toHaveTextContent("Tiếng Việt (vi)")
   })
 
   it("keeps an unavailable saved group and language when a disable is pending or rejected", async () => {

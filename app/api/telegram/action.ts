@@ -591,6 +591,17 @@ export async function updateTelegramFeatureSetting(
     const apiError =
       error instanceof Error ? (error as BackendApiError) : undefined
 
+    if (
+      parsed.data.featureKey === "SIGNAL_ENGINE" &&
+      ![400, 401, 403, 404, 409].includes(apiError?.status ?? 0)
+    ) {
+      revalidateTelegramConfiguration()
+      return {
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      }
+    }
+
     return {
       success: false,
       error:

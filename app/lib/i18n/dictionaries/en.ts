@@ -2455,6 +2455,10 @@ export const en: Dictionary = {
       description: "Two Buy/Sell examples in the language shown.",
       configurationUnverified: "Configuration not verified",
       languageUnverified: "Default language not verified",
+      languageNotSupported:
+        "Message previews are not available in this language yet.",
+      languageNotVerified:
+        "Verify the output language to see message previews.",
       samples: {
         vi: {
           buy: {
@@ -2746,6 +2750,8 @@ export const en: Dictionary = {
         "Saved Economic calendar routing details could not be verified. Refresh before making changes.",
       signalEngineReadbackUnverified:
         "Saved Signal Engine routing details could not be verified. Refresh before making changes.",
+      signalEngineUpdateUnknown:
+        "The change may or may not have been saved. Reload the configuration before continuing.",
       readbackWorkspaceUnknown: "Workspace not identified",
       workspaceIdFallback: "Workspace {id}",
       destinationUpdateError: "Could not update the route destination.",

@@ -168,7 +168,8 @@ export type TelegramFeatureSettingReadback = z.infer<
 >
 
 export type TelegramFeatureSettingUpdateResult =
-  TelegramFeatureSettingReadback | { readbackUnverified: true }
+  | TelegramFeatureSettingReadback
+  | { readbackUnverified: true; outcomeUnknown?: true }
 
 export function getTelegramLinkTokenResponseSchema() {
   return z.object({

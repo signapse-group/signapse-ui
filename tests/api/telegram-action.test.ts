@@ -306,6 +306,172 @@ describe("Telegram scheduled asset analysis actions", () => {
     )
   })
 
+  it("marks a lost Signal Engine response as unknown and allows a scoped readback of a committed write", async () => {
+    const committed = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        chatId: "chat-8",
+        chatType: "GROUP" as const,
+        displayLabel: "Research room",
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockRejectedValueOnce(new Error("Response lost after commit"))
+      .mockResolvedValueOnce([committed])
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+    ).resolves.toEqual({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+    expect(revalidatePath).toHaveBeenCalledWith("/telegram")
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: 7,
+        featureKey: "SIGNAL_ENGINE",
+      })
+    ).resolves.toEqual([committed])
+    const path = vi.mocked(fetchAuthenticated).mock.calls[1]?.[0]
+    expect(new URLSearchParams(path!.split("?")[1]).get("$filter")).toBe(
+      "workspace.id eq 7 and featureKey eq 'SIGNAL_ENGINE'"
+    )
+  })
+
+  it("sends the saved Signal Engine sequence and reads each workspace independently", async () => {
+    const group = {
+      id: 8,
+      botConnectionId: 1,
+      chatId: "chat-8",
+      chatType: "GROUP" as const,
+      displayLabel: "Research room",
+      status: "ACTIVE" as const,
+    }
+    const assigned = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: false,
+      destination: group,
+      outputLanguage: null,
+    }
+    const localized = {
+      ...assigned,
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+    }
+    const enabled = { ...localized, enabled: true }
+    const other = { ...assigned, id: 45, workspaceId: 8 }
+    const disabled = {
+      ...localized,
+      destination: { ...group, status: "DISABLED" as const },
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(assigned)
+      .mockResolvedValueOnce(localized)
+      .mockResolvedValueOnce(enabled)
+      .mockResolvedValueOnce([enabled])
+      .mockResolvedValueOnce([other])
+      .mockResolvedValueOnce(disabled)
+      .mockResolvedValueOnce([disabled])
+
+    const common = { featureKey: "SIGNAL_ENGINE" as const, workspaceId: 7 }
+    await expect(
+      updateTelegramFeatureSetting({
+        ...common,
+        destinationId: 8,
+        enabled: false,
+      })
+    ).resolves.toEqual({ success: true, data: assigned })
+    await expect(
+      updateTelegramFeatureSetting({ ...common, outputLanguageIsoCode: "en" })
+    ).resolves.toEqual({ success: true, data: localized })
+    await expect(
+      updateTelegramFeatureSetting({ ...common, enabled: true })
+    ).resolves.toEqual({ success: true, data: enabled })
+    await expect(getTelegramFeatureSettings(common)).resolves.toEqual([enabled])
+    await expect(
+      getTelegramFeatureSettings({ ...common, workspaceId: 8 })
+    ).resolves.toEqual([other])
+    await expect(
+      updateTelegramFeatureSetting({ ...common, enabled: false })
+    ).resolves.toEqual({ success: true, data: disabled })
+    await expect(getTelegramFeatureSettings(common)).resolves.toEqual([
+      disabled,
+    ])
+
+    const calls = vi.mocked(fetchAuthenticated).mock.calls
+    expect(JSON.parse(calls[0]![1]!.body as string)).toEqual({
+      ...common,
+      destinationId: 8,
+      enabled: false,
+    })
+    expect(JSON.parse(calls[1]![1]!.body as string)).toEqual({
+      ...common,
+      outputLanguageIsoCode: "en",
+    })
+    expect(JSON.parse(calls[2]![1]!.body as string)).toEqual({
+      ...common,
+      enabled: true,
+    })
+    expect(new URLSearchParams(calls[3]![0].split("?")[1]).get("$filter")).toBe(
+      "workspace.id eq 7 and featureKey eq 'SIGNAL_ENGINE'"
+    )
+    expect(new URLSearchParams(calls[4]![0].split("?")[1]).get("$filter")).toBe(
+      "workspace.id eq 8 and featureKey eq 'SIGNAL_ENGINE'"
+    )
+    expect(JSON.parse(calls[5]![1]!.body as string)).toEqual({
+      ...common,
+      enabled: false,
+    })
+  })
+
+  it.each([408, 500, 503, 504])(
+    "treats Signal Engine HTTP %s as an unknown outcome",
+    async (status) => {
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Request failed", status)
+      )
+      await expect(
+        updateTelegramFeatureSetting({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: 7,
+          enabled: false,
+        })
+      ).resolves.toEqual({
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      })
+    }
+  )
+
+  it.each([400, 401, 403, 404, 409])(
+    "keeps Signal Engine HTTP %s as a definite rejection",
+    async (status) => {
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Rejected", status)
+      )
+      await expect(
+        updateTelegramFeatureSetting({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: 7,
+          enabled: false,
+        })
+      ).resolves.toMatchObject({ success: false })
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
   it("creates and updates schedules with normalized request bodies", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(scheduleResponse)
 

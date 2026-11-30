@@ -15,6 +15,7 @@ import { toast } from "sonner"
 
 import {
   deleteTelegramMarketAnalysisSchedule,
+  getTelegramFeatureSettings,
   updateTelegramFeatureSetting,
 } from "@/app/api/telegram/action"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
@@ -1350,22 +1351,34 @@ function FeatureRouteControls({
   )
   const languageFocusTarget = useRef<HTMLButtonElement | null>(null)
   const switchFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const previewFocusTarget = useRef<HTMLButtonElement | null>(null)
   const restoreFocusAfterClear = useRef(false)
+  const restoreFocusAfterReadback = useRef(false)
   const focusReadbackStatusAfterUpdate = useRef(false)
   const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
   const [unverifiedUpdate, setUnverifiedUpdate] = useState<{
     featureKey: FeatureRouteView["featureKey"]
     workspaceId: number
     routeAtUpdate: FeatureRouteView
+    outcomeUnknown?: boolean
+    confirmedReadback?: TelegramFeatureSettingResponse | null
   } | null>(null)
   const updateReadbackUnverified = Boolean(
     unverifiedUpdate &&
-    (route === unverifiedUpdate.routeAtUpdate ||
-      route.loadError ||
+    (route.loadError ||
       route.readbackUnverified ||
-      route.setting?.featureKey !== unverifiedUpdate.featureKey ||
-      route.setting?.workspaceId !== unverifiedUpdate.workspaceId)
+      currentWorkspaceId !== unverifiedUpdate.workspaceId ||
+      (unverifiedUpdate.outcomeUnknown
+        ? unverifiedUpdate.confirmedReadback === undefined ||
+          JSON.stringify(route.setting ?? null) !==
+            JSON.stringify(unverifiedUpdate.confirmedReadback)
+        : route === unverifiedUpdate.routeAtUpdate ||
+          route.setting?.featureKey !== unverifiedUpdate.featureKey ||
+          route.setting?.workspaceId !== unverifiedUpdate.workspaceId))
   )
+  if (unverifiedUpdate && !updateReadbackUnverified) {
+    setUnverifiedUpdate(null)
+  }
   const controlId = useId()
   const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
@@ -1374,14 +1387,14 @@ function FeatureRouteControls({
   const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
   const previewConfigurationUnverified =
     route.loadError || route.readbackUnverified || updateReadbackUnverified
-  const previewLanguageIsoCode =
-    (previewConfigurationUnverified
-      ? undefined
-      : route.setting?.outputLanguage?.isoCode) ??
-    defaultOutputLanguageIsoCode ??
-    undefined
+  const previewLanguageIsoCode = previewConfigurationUnverified
+    ? undefined
+    : (route.setting?.outputLanguage?.isoCode ??
+      defaultOutputLanguageIsoCode ??
+      undefined)
   const previewControl = isSignalEngineRoute ? (
     <TelegramSignalEnginePreview
+      triggerRef={previewFocusTarget}
       languageIsoCode={previewLanguageIsoCode}
       languageLabel={
         (!previewConfigurationUnverified &&
@@ -1425,6 +1438,25 @@ function FeatureRouteControls({
   }, [updateReadbackUnverified])
 
   useEffect(() => {
+    if (updateReadbackUnverified || !restoreFocusAfterReadback.current) return
+    restoreFocusAfterReadback.current = false
+    for (const target of [
+      switchFocusTarget.current,
+      destinationFocusTarget.current,
+      languageFocusTarget.current,
+      previewFocusTarget.current,
+    ]) {
+      if (
+        target?.isConnected &&
+        !(target instanceof HTMLButtonElement && target.disabled)
+      ) {
+        target.focus()
+        if (document.activeElement === target) break
+      }
+    }
+  }, [updateReadbackUnverified])
+
+  useEffect(() => {
     if (!restoreFocusAfterClear.current) return
 
     restoreFocusAfterClear.current = false
@@ -1450,6 +1482,41 @@ function FeatureRouteControls({
     destinationFocusTarget.current = element
   }
 
+  function retryReadback() {
+    if (!unverifiedUpdate?.outcomeUnknown || !isSignalEngineRoute) {
+      router.refresh()
+      return
+    }
+
+    startTransition(async () => {
+      try {
+        const settings = await getTelegramFeatureSettings({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: unverifiedUpdate.workspaceId,
+        })
+        if (
+          settings.length > 1 ||
+          (settings[0] &&
+            !isCompleteSignalEngineSetting(
+              settings[0],
+              unverifiedUpdate.workspaceId
+            ))
+        ) {
+          throw new Error("Invalid Signal Engine readback")
+        }
+        restoreFocusAfterReadback.current = true
+        setUnverifiedUpdate((current) =>
+          current === unverifiedUpdate
+            ? { ...current, confirmedReadback: settings[0] ?? null }
+            : current
+        )
+        router.refresh()
+      } catch {
+        toast.error(t.routing.settingsLoadError)
+      }
+    })
+  }
+
   if (isPersistedRoute && route.loadError) {
     return (
       <>
@@ -1470,7 +1537,8 @@ function FeatureRouteControls({
             variant="outline"
             size="sm"
             className="w-fit"
-            onClick={() => router.refresh()}
+            onClick={retryReadback}
+            disabled={isPending}
           >
             {t.routing.retry}
           </Button>
@@ -1495,20 +1563,26 @@ function FeatureRouteControls({
             ref={readbackStatusTarget}
             className="min-w-0 text-sm text-muted-foreground"
             role="status"
+            aria-busy={isPending}
             tabIndex={-1}
           >
-            {isEconomicCalendarRoute
-              ? t.routing.economicCalendarReadbackUnverified
-              : isSignalEngineRoute
-                ? t.routing.signalEngineReadbackUnverified
-                : t.routing.readbackUnverified}
+            {isPending
+              ? dictionary.common.loading
+              : isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown
+                ? t.routing.signalEngineUpdateUnknown
+                : isEconomicCalendarRoute
+                  ? t.routing.economicCalendarReadbackUnverified
+                  : isSignalEngineRoute
+                    ? t.routing.signalEngineReadbackUnverified
+                    : t.routing.readbackUnverified}
           </div>
           <Button
             type="button"
             variant="outline"
             size="sm"
             className="w-fit"
-            onClick={() => router.refresh()}
+            onClick={retryReadback}
+            disabled={isPending}
           >
             {t.routing.retry}
           </Button>
@@ -1650,19 +1724,32 @@ function FeatureRouteControls({
       toast.error(t.routing.updateError)
       return
     }
+    const parsedRequest = request.data
 
     startTransition(async () => {
-      const result = await updateTelegramFeatureSetting(request.data)
+      function markUnverified(outcomeUnknown: boolean) {
+        focusReadbackStatusAfterUpdate.current = true
+        setUnverifiedUpdate({
+          featureKey: parsedRequest.featureKey,
+          workspaceId: parsedRequest.workspaceId,
+          routeAtUpdate: route,
+          outcomeUnknown,
+        })
+        if (!outcomeUnknown) router.refresh()
+      }
+
+      let result
+      try {
+        result = await updateTelegramFeatureSetting(parsedRequest)
+      } catch {
+        if (isSignalEngineRoute) markUnverified(true)
+        else toast.error(t.routing.updateError)
+        return
+      }
 
       if (result.success) {
         if ("readbackUnverified" in result.data) {
-          focusReadbackStatusAfterUpdate.current = true
-          setUnverifiedUpdate({
-            featureKey: request.data.featureKey,
-            workspaceId: request.data.workspaceId,
-            routeAtUpdate: route,
-          })
-          router.refresh()
+          markUnverified(result.data.outcomeUnknown === true)
           return
         }
 
