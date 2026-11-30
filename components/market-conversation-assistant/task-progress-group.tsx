@@ -13,7 +13,6 @@ import {
   TraceCollapsible,
   TraceCollapsibleContent,
   TraceCollapsibleTrigger,
-  TraceDescription,
   TraceIcon,
   TraceLine,
   TraceTitle,
@@ -24,9 +23,11 @@ import type { DemoConversationLabels } from "./history-state"
 export function TaskProgressGroup({
   steps,
   terminal,
+  interrupted,
   labels,
 }: {
   steps: CompleteMarketConversationTurnProgressStep[]
+  interrupted: boolean
   terminal: boolean
   labels: DemoConversationLabels
 }) {
@@ -67,14 +68,11 @@ export function TaskProgressGroup({
 
   return (
     <Trace>
-      <TraceCollapsible
-        open={open ?? group.trace === "running"}
-        onOpenChange={setOpen}
-      >
+      <TraceCollapsible open={open ?? !terminal} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
-          <TraceLine status={group.trace}>
+          <TraceLine status={interrupted ? undefined : group.trace}>
             <TraceIcon>
-              {group.trace === "error" ? (
+              {interrupted || group.trace === "error" ? (
                 <CircleAlertIcon />
               ) : group.trace === "running" ? (
                 <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />
@@ -83,7 +81,11 @@ export function TaskProgressGroup({
               )}
             </TraceIcon>
             <TraceTitle>
-              {labels.taskProgress}: {group.title}
+              {group.trace === "running" && !interrupted
+                ? labels.lookupMarketData
+                : labels.taskProgress +
+                  ": " +
+                  (interrupted ? labels.understandingInterrupted : group.title)}
             </TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
@@ -94,14 +96,19 @@ export function TaskProgressGroup({
               return (
                 <TraceLine
                   key={step.stepId}
-                  status={state.trace}
+                  status={interrupted ? undefined : state.trace}
                   role="status"
                   aria-label={`${title}: ${state.row}`}
                 >
-                  <TraceTitle className="wrap-anywhere whitespace-normal">
+                  <TraceTitle
+                    className={
+                      step.status === "COMPLETED"
+                        ? "wrap-anywhere whitespace-normal text-foreground"
+                        : "wrap-anywhere whitespace-normal"
+                    }
+                  >
                     {title}
                   </TraceTitle>
-                  <TraceDescription>{state.row}</TraceDescription>
                 </TraceLine>
               )
             })}

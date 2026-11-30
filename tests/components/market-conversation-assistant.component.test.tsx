@@ -223,10 +223,9 @@ describe("MarketConversationAssistant submission contract", () => {
   it("restores the saved launcher side on mount", () => {
     window.localStorage.setItem("signapse.assistant-launcher-side", "left")
     renderAssistant()
-    expect(screen.getByRole("button", { name: "Ask Signapse" })).toHaveAttribute(
-      "data-launcher-side",
-      "left"
-    )
+    expect(
+      screen.getByRole("button", { name: "Ask Signapse" })
+    ).toHaveAttribute("data-launcher-side", "left")
   })
 
   it("hides the watchlist suggestion after an empty result and hides the row while typing", async () => {
@@ -315,10 +314,9 @@ describe("MarketConversationAssistant submission contract", () => {
     await user.click(
       screen.getByRole("button", { name: enDictionary.demoConversation.close })
     )
-    expect(screen.getByRole("button", { name: "Ask Signapse" })).toHaveAttribute(
-      "data-launcher-side",
-      "left"
-    )
+    expect(
+      screen.getByRole("button", { name: "Ask Signapse" })
+    ).toHaveAttribute("data-launcher-side", "left")
   })
 
   it("shows the native History empty state only after a successful empty response", async () => {
@@ -501,7 +499,9 @@ describe("MarketConversationAssistant submission contract", () => {
       name: runningLabel,
     })
     expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
-    expect(screen.getByText(publicMessage)).toBeVisible()
+    expect(
+      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
+    ).toBeVisible()
 
     streamOptions.onProgress({
       ...understandingStep,
@@ -517,22 +517,13 @@ describe("MarketConversationAssistant submission contract", () => {
       publicMessage: "Checking market events",
     })
 
-    const completedUnderstanding = await screen.findByRole("button", {
-      name: completedLabel,
-    })
-    expect(completedUnderstanding).toBe(runningUnderstanding)
-    expect(completedUnderstanding).toHaveAttribute("aria-expanded", "false")
-    expect(screen.getByText(publicMessage)).not.toBeVisible()
-    expect(screen.queryByText(runningLabel)).toBeNull()
-    completedUnderstanding.focus()
-    await user.keyboard("{Enter}")
-    expect(screen.getByText(publicMessage)).toBeVisible()
-    expect(
-      screen.getByText(publicMessage).closest('[data-slot="message"]')
-    ).toBeNull()
+    expect(runningUnderstanding).toHaveAccessibleName(runningLabel)
+    expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
     expect(await screen.findByText("Checking market events")).toBeVisible()
     expect(
-      screen.getByRole("button", { name: "Tiến độ: Đang xử lý" })
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.lookupMarketData,
+      })
     ).toHaveAttribute("aria-expanded", "true")
     expect(screen.queryByText("Gold moved", { exact: false })).toBeNull()
 
@@ -547,13 +538,12 @@ describe("MarketConversationAssistant submission contract", () => {
       name: "Tiến độ: Hoàn tất",
     })
     expect(trigger).toHaveAttribute("data-slot", "trace-collapsible-trigger")
-    expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(
       trigger.querySelector('[data-slot="trace-line"]')
     ).not.toHaveAttribute("data-status", "running")
     expect(trigger.querySelector(".animate-spin")).toBeNull()
     expect(screen.queryByText("Checking market events")).toBeNull()
-    await user.click(trigger)
     expect(screen.getByText("Market events checked")).toBeVisible()
     await user.click(trigger)
     expect(trigger).toHaveAttribute("aria-expanded", "false")
@@ -566,13 +556,22 @@ describe("MarketConversationAssistant submission contract", () => {
     })
     await waitFor(() => {
       expect(
-        screen.getByRole("button", { name: "Tiến độ: Đang xử lý" })
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.lookupMarketData,
+        })
       ).toHaveAttribute("aria-expanded", "false")
     })
 
     resolveStream(successfulTurn)
     expect(await screen.findByText("higher")).toBeVisible()
+    const completedUnderstanding = screen.getByRole("button", {
+      name: completedLabel,
+    })
+    expect(completedUnderstanding).toHaveAttribute("aria-expanded", "false")
+    completedUnderstanding.focus()
+    await user.keyboard("{Enter}")
     expect(completedUnderstanding).toHaveAttribute("aria-expanded", "true")
+    expect(screen.queryByRole("button", { name: /Telegram/i })).toBeNull()
     expect(
       completedUnderstanding.compareDocumentPosition(
         screen.getByRole("button", { name: "Tiến độ: Chưa hoàn tất" })
@@ -619,7 +618,7 @@ describe("MarketConversationAssistant submission contract", () => {
     const failedTask = await screen.findByRole("button", {
       name: "Tiến độ: Thất bại",
     })
-    await userEvent.click(failedTask)
+    expect(failedTask).toHaveAttribute("aria-expanded", "true")
     const failedStep = await screen.findByRole("status", {
       name: "Market events lookup failed: Thất bại",
     })
@@ -778,7 +777,9 @@ describe("MarketConversationAssistant submission contract", () => {
     })
     expect(trigger).toHaveAccessibleName(runningLabel)
     expect(trigger).toHaveAttribute("aria-expanded", "false")
-    expect(screen.getByText(publicMessage)).not.toBeVisible()
+    expect(
+      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
+    ).not.toBeVisible()
   })
 
   it("uses the English progress labels for the same turn pattern", async () => {
@@ -806,7 +807,7 @@ describe("MarketConversationAssistant submission contract", () => {
 
     expect((await screen.findAllByText("Received"))[0]).toBeVisible()
     expect(
-      await screen.findByRole("button", { name: "Progress: In progress" })
+      await screen.findByRole("button", { name: "Looking up market data" })
     ).toBeVisible()
   })
 
