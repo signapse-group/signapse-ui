@@ -35,7 +35,11 @@ import {
   updateAiTaskSelection,
 } from "@/app/api/ai-task-configurations/action"
 import { AiTaskConfigurationsList } from "@/app/[lang]/(main)/ai-task-configurations/ai-task-configurations-list"
-import type { AiTaskConfiguration } from "@/app/lib/ai-task-configurations/definitions"
+import { AiTaskConfigurationsSkeleton } from "@/app/[lang]/(main)/ai-task-configurations/ai-task-configurations-skeleton"
+import {
+  AI_TASK_TYPES,
+  type AiTaskConfiguration,
+} from "@/app/lib/ai-task-configurations/definitions"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 
@@ -90,6 +94,41 @@ describe("Signal Engine configuration row", () => {
     vi.mocked(updateAiTaskOutputTokens).mockReset()
   })
   afterEach(() => cleanup())
+
+  it("keeps loading groups, notes and rows aligned with the complete catalog", () => {
+    const loading = render(<AiTaskConfigurationsSkeleton />)
+    const loaded = render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <AiTaskConfigurationsList
+          configurations={AI_TASK_TYPES.map((task) => ({ ...engine, task }))}
+          connections={[{ id: 14, providerType: "DEEPSEEK" }]}
+          canUpdate
+          canReadConnections
+          canReadModelCatalog
+          canReadPrompts
+        />
+      </LocalizationProvider>
+    )
+    const groups = (container: HTMLElement) =>
+      Array.from(
+        container.querySelectorAll('[data-slot="app-list-table"] > section')
+      )
+    const loadingGroups = groups(loading.container)
+    const loadedGroups = groups(loaded.container)
+
+    expect(loadingGroups).toHaveLength(loadedGroups.length)
+    expect(
+      loadingGroups.map((group) => [
+        group.children[0].children.length,
+        group.children[1].children.length,
+      ])
+    ).toEqual(
+      loadedGroups.map((group) => [
+        group.children[0].children.length,
+        group.querySelectorAll("form").length,
+      ])
+    )
+  })
 
   it("shows the producer-mapped prompt only with prompt read permission", () => {
     const view = renderList()
