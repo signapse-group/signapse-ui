@@ -283,6 +283,7 @@ export function MarketConversationAssistant({
   const submissionIdentityRef =
     React.useRef<MarketConversationSubmissionIdentity | null>(null)
   const submissionLockRef = React.useRef(false)
+  const submissionAttemptRef = React.useRef(0)
   const stopRequestLockRef = React.useRef<{
     requestId: number
     turnId: number
@@ -766,12 +767,14 @@ export function MarketConversationAssistant({
       !message ||
       isBusy ||
       isMessagesLoading ||
+      activeTurnMessageIdRef.current !== null ||
       submissionLockRef.current
     ) {
       return
     }
 
     submissionLockRef.current = true
+    const submissionAttempt = ++submissionAttemptRef.current
     const draftAtSubmit = draft
     const requestId = messagesRequestIdRef.current
     const submissionIdentity = getMarketConversationSubmissionIdentity(
@@ -866,6 +869,7 @@ export function MarketConversationAssistant({
       }))
       activeTurnMessageIdRef.current = acceptedTurn.userMessage.id
       setActiveTurnMessageId(acceptedTurn.userMessage.id)
+      submissionLockRef.current = false
       setHistoryConversations((current) => [
         activeConversation,
         ...current.filter((item) => item.id !== activeConversation.id),
@@ -915,22 +919,28 @@ export function MarketConversationAssistant({
         performanceMeasurement.finish("stale")
       }
     } finally {
-      submissionLockRef.current = false
-      if (requestId === messagesRequestIdRef.current) {
-        setPendingUserMessage(null)
-        if (!submissionAccepted) {
-          setDraft(preserveDraft ? draftAtSubmit : message)
+      if (submissionAttempt === submissionAttemptRef.current) {
+        submissionLockRef.current = false
+        if (requestId === messagesRequestIdRef.current) {
+          setPendingUserMessage(null)
+          if (!submissionAccepted) {
+            setDraft(preserveDraft ? draftAtSubmit : message)
+          }
+          setIsCreating(false)
+          setIsSubmitting(false)
         }
-        setIsCreating(false)
-        setIsSubmitting(false)
       }
     }
   }
 
   function applyCurrentTurnSnapshot(
     conversationId: number,
-    snapshot: MarketConversationTurnCurrentResponse
+    snapshot: MarketConversationTurnCurrentResponse,
+    preserveCurrentTurn = false
   ) {
+    // A delayed running snapshot cannot supersede a newer local submission.
+    if (preserveCurrentTurn && snapshot.status === "RESERVED") return
+
     const userMessageId = snapshot.userMessage.id
     const previousActiveTurnId = activeTurnMessageIdRef.current
     const existingTurn = turnProgressByMessageId[userMessageId]
@@ -981,6 +991,7 @@ export function MarketConversationAssistant({
     setTurnProgressByMessageId((current) => {
       const next = { ...current }
       if (
+        !preserveCurrentTurn &&
         previousActiveTurnId != null &&
         previousActiveTurnId !== userMessageId
       ) {
@@ -1000,6 +1011,8 @@ export function MarketConversationAssistant({
       next[userMessageId] = turn
       return next
     })
+    if (preserveCurrentTurn) return
+
     activeTurnMessageIdRef.current =
       snapshot.status === "RESERVED" ? userMessageId : null
     setActiveTurnMessageId(activeTurnMessageIdRef.current)
@@ -1098,6 +1111,7 @@ export function MarketConversationAssistant({
     const conversation = selectedConversation
     const turnId = activeTurnMessageIdRef.current
     const requestId = messagesRequestIdRef.current
+    const submissionAttemptAtStop = submissionAttemptRef.current
     if (
       !conversation ||
       turnId === null ||
@@ -1114,8 +1128,16 @@ export function MarketConversationAssistant({
 
     function applyIfCurrent(snapshot: MarketConversationTurnCurrentResponse) {
       const activeId = activeTurnMessageIdRef.current
-      if (activeId !== turnId) {
-        if (activeId === null || snapshot.userMessage.id !== activeId) return
+      const preserveCurrentTurn =
+        activeId !== turnId &&
+        activeId !== snapshot.userMessage.id &&
+        (activeId !== null ||
+          submissionAttemptRef.current !== submissionAttemptAtStop)
+      if (preserveCurrentTurn) {
+        applyCurrentTurnSnapshot(conversationId, snapshot, true)
+        return
+      }
+      if (activeId !== null && activeId !== turnId) {
         if (snapshot.status === "RESERVED") {
           setSubmissionError(labels.stopStillRunning)
           return
@@ -1908,7 +1930,10 @@ function MessageTrackingRail({
             )
             const assistantPreview = truncatePreview(
               turn.assistant
-                ? getMessagePreviewText(turn.assistant, labels.messageFailed)
+                ? turn.assistant.status === "FAILED" &&
+                  turn.assistant.failureReason === STOPPED_TURN_FAILURE_REASON
+                  ? labels.turnStopped
+                  : getMessagePreviewText(turn.assistant, labels.messageFailed)
                 : labels.assistantResponseUnavailable,
               ASSISTANT_PREVIEW_LIMIT
             )
