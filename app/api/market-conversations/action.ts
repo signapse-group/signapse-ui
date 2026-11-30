@@ -1,6 +1,6 @@
 "use server"
 
-import { fetchAuthenticated } from "@/app/api/auth/action"
+import { fetchAuthenticated, type BackendApiError } from "@/app/api/auth/action"
 import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
@@ -11,6 +11,7 @@ import {
   MarketConversationMessagePageResponse,
   MarketConversationSummaryResponse,
   MarketConversationTurnAcceptedResponse,
+  MarketConversationTurnCurrentResponse,
   SubmitMarketConversationMessageRequest,
   getCreateMarketConversationSchema,
   getSubmitMarketConversationIdempotencyKeySchema,
@@ -18,6 +19,7 @@ import {
   marketConversationDetailResponseSchema,
   marketConversationMessagePageResponseSchema,
   marketConversationSummaryResponseSchema,
+  marketConversationTurnCurrentResponseSchema,
   pageMarketConversationSummaryResponseSchema,
   marketConversationTurnAcceptedResponseSchema,
 } from "@/app/lib/market-query/definitions"
@@ -142,6 +144,62 @@ export async function getMarketConversationMessages(
     response,
     dictionary.marketConversations.responseInvalid
   )
+}
+
+export async function getCurrentMarketConversationTurn(
+  conversationId: number
+): Promise<MarketConversationTurnCurrentResponse | null> {
+  const dictionary = await getMarketConversationDictionary()
+  let response: unknown
+
+  try {
+    response = await fetchAuthenticated<unknown>(
+      `/market-conversations/${conversationId}/turns/current`
+    )
+  } catch (error: unknown) {
+    if (
+      error instanceof Error &&
+      "status" in error &&
+      (error as BackendApiError).status === 404
+    ) {
+      return null
+    }
+
+    throw error
+  }
+
+  return parseOrThrow(
+    marketConversationTurnCurrentResponseSchema,
+    response,
+    dictionary.marketConversations.responseInvalid
+  )
+}
+
+export async function stopMarketConversationTurn(
+  conversationId: number
+): Promise<ActionResult<MarketConversationTurnCurrentResponse>> {
+  const dictionary = await getMarketConversationDictionary()
+
+  try {
+    const response = await fetchAuthenticated<unknown>(
+      `/market-conversations/${conversationId}/turns/stop`,
+      { method: "POST" }
+    )
+
+    return {
+      success: true,
+      data: parseOrThrow(
+        marketConversationTurnCurrentResponseSchema,
+        response,
+        dictionary.marketConversations.responseInvalid
+      ),
+    }
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getActionError(error, dictionary.marketConversations.stopError),
+    }
+  }
 }
 
 export async function submitMarketConversationMessage(

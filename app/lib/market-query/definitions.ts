@@ -114,6 +114,18 @@ export interface MarketConversationTurnAcceptedResponse {
   eventsUrl: string
 }
 
+export type MarketConversationTurnStatus = "RESERVED" | "COMPLETED" | "FAILED"
+
+export interface MarketConversationTurnCurrentResponse {
+  submissionId: number
+  status: MarketConversationTurnStatus
+  expiresAt: string
+  userMessage: MarketChatMessageResponse
+  assistantMessage?: MarketChatMessageResponse
+  progress: MarketConversationTurnProgressStepResponse[]
+  eventsUrl: string
+}
+
 export type MarketConversationTurnProgressStepType = "UNDERSTANDING" | "TOOL"
 
 export type MarketConversationTurnProgressStatus =
@@ -336,6 +348,61 @@ export const marketConversationTurnProgressStepResponseSchema = z.object({
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
 }) satisfies z.ZodType<MarketConversationTurnProgressStepResponse>
+
+export const marketConversationTurnCurrentResponseSchema = z
+  .object({
+    submissionId: z.number().int().positive(),
+    status: z.enum(["RESERVED", "COMPLETED", "FAILED"]),
+    expiresAt: z.string().datetime({ offset: true }),
+    userMessage: marketChatMessageResponseSchema,
+    assistantMessage: marketChatMessageResponseSchema.optional(),
+    progress: z.array(marketConversationTurnProgressStepResponseSchema),
+    eventsUrl: z.string().min(1),
+  })
+  .superRefine((turn, context) => {
+    if (
+      turn.userMessage.role !== "USER" ||
+      typeof turn.userMessage.content !== "string" ||
+      !turn.userMessage.content.trim()
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["userMessage"],
+        message: "Current turns must include the original user question.",
+      })
+    }
+
+    if (turn.status === "RESERVED" && turn.assistantMessage) {
+      context.addIssue({
+        code: "custom",
+        path: ["assistantMessage"],
+        message: "Reserved turns cannot include a saved assistant result.",
+      })
+    }
+
+    if (turn.status !== "RESERVED" && !turn.assistantMessage) {
+      context.addIssue({
+        code: "custom",
+        path: ["assistantMessage"],
+        message: "Terminal turns must include the saved assistant result.",
+      })
+    }
+
+    if (turn.assistantMessage) {
+      if (
+        turn.assistantMessage.role !== "ASSISTANT" ||
+        (turn.status === "COMPLETED" &&
+          turn.assistantMessage.status !== "COMPLETED") ||
+        (turn.status === "FAILED" && turn.assistantMessage.status !== "FAILED")
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["assistantMessage"],
+          message: "The saved assistant result must match the turn status.",
+        })
+      }
+    }
+  }) satisfies z.ZodType<MarketConversationTurnCurrentResponse>
 
 export const pageMarketConversationSummaryResponseSchema = z.object({
   content: z.array(marketConversationSummaryResponseSchema),
