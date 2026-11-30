@@ -1,6 +1,30 @@
 # SIGN-715 Signal Engine routing evidence
 
-## Candidate and sources
+## Resume — 2026-11-30
+
+- Runtime candidate: `65bd05b78c54e7f98e3b7617e5c3050fc76c0389`, on `codex/SIGN-715-signal-engine-routing`. A later evidence-only commit may be the PR head.
+- Approved [SIGN-713](https://signapse-group.atlassian.net/browse/SIGN-713) references were opened from the coordinator's verified copies: [routing, attachment 10325](signal-engine-approved-routing.png) (SHA-256 `f4444a7c8454f7845211daccf38bd7d152641aa410c7fcdf56ffe05e517832e8`) and [preview v2, attachment 10327](signal-engine-approved-preview-v2.png) (SHA-256 `bcfe119d6bfb61c384f7f5d51df4d365322b4776aa3b3dbfe31afdcc313c83f9`). The Jira attachment download connector remains unavailable; the coordinator confirmed the copies and hashes in [comment 12009](https://signapse-group.atlassian.net/browse/SIGN-715?focusedCommentId=12009).
+- The same coordinator comment confirms that the enabled dev language catalog contained `en` and `vi`; both have preview translations. A future catalog change needs corresponding sample translations.
+- [Dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs) was fetched 2026-11-30 11:28 UTC with `x-build-revision` `2d3a1198647fb98f2ef3ac4b8f6b6c3c48219ce2`, matching the successful [backend Deploy run](https://github.com/dgminhtam/signapse/actions/runs/46373358455). GET/PUT `/telegram/feature-settings`, GET `/telegram/destinations`, and GET `/languages` retain the relevant permission, workspace, nullable readback, sparse update, eligibility, error and catalog rules. Producer delivery of the original API was recorded in [SIGN-714 comment 11992](https://signapse-group.atlassian.net/browse/SIGN-714?focusedCommentId=11992).
+
+### Design comparison and QA handoff
+
+The source PNGs show the route title, preview and switch above the destination/language fields, and a dialog with two vertically stacked message samples. The runtime candidate adjusts the existing Feature routing composition to that hierarchy, uses the approved sample structure, and shows the saved group and output language in the dialog. Adaptations use local Base UI wrappers, localized English/Vietnamese copy, semantic theme colors and container-based reflow. The destination clear action follows the approved control and sends an atomic clear/disable while preserving language. Source comparison established these intended changes; it did not verify their rendered appearance.
+
+The prior candidate Preview (`f85e94a874102f0d58f5521ac7541031e21b7c95`) returned HTTP 302 to Vercel SSO for `/vi/telegram` on 2026-11-30. No current-candidate PNG or visual comparison was available in this session. The shared browser automation runner and native zoom checks belong to QA under the current FE verification rules. The authorized Pen Desktop MCP is unavailable on this server; no Pen operation was attempted.
+
+QA **SIGN-717** should capture and compare the delivered candidate against both PNGs in light and dark themes: row and open modal at 390×844 with mobile navigation closed, 1024×768 with collapsed sidebar, and 1520×1024 with expanded sidebar; check affected transitions at 767/768 and 1439/1440 CSS px, 360px mobile, and native 200% zoom. Exercise first-use, selected and unavailable group, pending/error/readback, both output languages, open/close/focus restoration, resize while open, and no page overflow. Expected: controls remain reachable, saved values survive rejection/disable, and the two correctly localized samples remain readable. QA owns live authorization, persistence and feature checks after delivery.
+
+### Local checks
+
+- Focused permissions, action and Telegram configuration suites: **164 tests passed**, including group clear/rejection, preview language and dialog focus restoration.
+- `pnpm typecheck`, scoped ESLint, `pnpm build`, `pnpm test:contract` (88 fixture operations) and `git diff --check`: passed. These checks do not establish live API behavior or visual conformance.
+
+## Previous attempt — 2026-11-28
+
+The following records the earlier candidate and its then-unresolved inputs; the coordinator's later resolution and current handoff are above.
+
+### Candidate and sources
 
 - Repository: `signapse-group/signapse-ui`
 - Branch: `codex/SIGN-715-signal-engine-routing`
@@ -9,7 +33,7 @@
 - Responsive contract: `docs/design/DESIGN.md#responsive-contract`.
 - Published producer contract: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), OpenAPI 3.1.0, build revision `c17dbc55644db1b154dd0cb9edc9115ab5f3a6fa` (fetched 2026-11-28 UTC).
 
-## Design and render observation
+### Design and render observation
 
 The approved PNGs could not be opened in this session. The Jira attachment content request returned HTTP 403, and the authorized `downloadJiraIssueAttachment` connector is not available here. The local approved Pen Desktop MCP is also unavailable on this server; no Pen operation was run. This leaves the required comparison against attachments 10325 and 10327 unresolved.
 
@@ -19,7 +43,7 @@ The active language set also remains unverified. An unauthenticated `GET /langua
 
 The missing observation is the Signal Engine row and stacked Buy/Sell preview compared with the two approved PNGs, including 390×844, 1024×768, 1520×1024, 767/768 and 1439/1440 CSS px, light and dark themes, sidebar mode, mobile 360px, browser zoom 200%, and dialog focus/close behavior. The local Responsive Contract defines the expected reflow and no-overflow behavior. The coordinator must restore access to the approved PNGs and confirm the active language set; after that, FE can capture and compare the current candidate. QA retains live feature acceptance.
 
-## Local behavior checks
+### Local behavior checks
 
 - `pnpm exec vitest run tests/core/telegram-permissions.test.ts tests/api/telegram-action.test.ts tests/components/telegram-configuration.component.test.tsx` — passed (162 tests).
 - `pnpm typecheck` — passed.
