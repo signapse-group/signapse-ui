@@ -7,6 +7,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import {
@@ -198,16 +199,17 @@ describe("MarketConversationAssistant submission contract", () => {
   })
 
   it("opens from the icon launcher with the keyboard and restores launcher focus", async () => {
+    window.localStorage.setItem("signapse.assistant-launcher-side", "left")
     renderAssistant()
     const user = userEvent.setup()
     const launcher = screen.getByRole("button", {
       name: "Ask Signapse",
     })
 
-    expect(launcher).toHaveAttribute("data-launcher-side", "right")
     expect(launcher).toHaveAccessibleName("Ask Signapse")
     launcher.focus()
     await user.keyboard("{Enter}")
+    expect(screen.queryByRole("button", { name: "Tùy chọn chat" })).toBeNull()
     expect(
       screen.getByText(
         "AI can make mistakes. Please verify important information.",
@@ -220,15 +222,7 @@ describe("MarketConversationAssistant submission contract", () => {
     await waitFor(() => expect(launcher).toHaveFocus())
   })
 
-  it("restores the saved launcher side on mount", () => {
-    window.localStorage.setItem("signapse.assistant-launcher-side", "left")
-    renderAssistant()
-    expect(
-      screen.getByRole("button", { name: "Ask Signapse" })
-    ).toHaveAttribute("data-launcher-side", "left")
-  })
-
-  it("hides the watchlist suggestion after an empty result and hides the row while typing", async () => {
+  it("hides the empty watchlist suggestion and keeps other suggestions visible while typing", async () => {
     getWorkspaceWatchlistAssets.mockResolvedValue({ totalElements: 0 })
     renderAssistant("en", ["watchlist:read"])
     const user = userEvent.setup()
@@ -257,7 +251,12 @@ describe("MarketConversationAssistant submission contract", () => {
       }),
       "Gold"
     )
-    expect(screen.queryByRole("group", { name: suggestions.label })).toBeNull()
+    expect(
+      screen.getByRole("button", { name: suggestions.market })
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: suggestions.calendar })
+    ).toBeVisible()
   })
 
   it("submits a localized suggestion once and restores its exact text for retry", async () => {
@@ -297,26 +296,6 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(submitMarketConversationMessage.mock.calls[1]).toEqual(
       submitMarketConversationMessage.mock.calls[0]
     )
-  })
-
-  it("changes the launcher side from the chat menu using the keyboard", async () => {
-    renderAssistant("en")
-    const user = userEvent.setup()
-    await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
-    screen
-      .getByRole("button", { name: enDictionary.aiAssistant.options })
-      .focus()
-    await user.keyboard("{Enter}")
-    expect(
-      screen.getByRole("menuitem", { name: enDictionary.aiAssistant.moveLeft })
-    ).toHaveFocus()
-    await user.keyboard("{Enter}")
-    await user.click(
-      screen.getByRole("button", { name: enDictionary.demoConversation.close })
-    )
-    expect(
-      screen.getByRole("button", { name: "Ask Signapse" })
-    ).toHaveAttribute("data-launcher-side", "left")
   })
 
   it("shows the native History empty state only after a successful empty response", async () => {
@@ -517,14 +496,20 @@ describe("MarketConversationAssistant submission contract", () => {
       publicMessage: "Checking market events",
     })
 
-    expect(runningUnderstanding).toHaveAccessibleName(runningLabel)
+    await waitFor(() =>
+      expect(runningUnderstanding).toHaveAccessibleName(completedLabel)
+    )
+    expect(screen.queryByText(runningLabel)).toBeNull()
     expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
-    expect(await screen.findByText("Checking market events")).toBeVisible()
-    expect(
-      screen.getByRole("button", {
-        name: viDictionary.demoConversation.lookupMarketData,
-      })
-    ).toHaveAttribute("aria-expanded", "true")
+    const toolRow = await screen.findByRole("status", {
+      name: /Checking market events/,
+    })
+    expect(toolRow).toHaveAttribute("data-status", "running")
+    const trigger = screen.getByRole("button", {
+      name: viDictionary.demoConversation.taskProgress,
+    })
+    expect(trigger).toHaveAttribute("aria-expanded", "true")
+    expect(trigger.querySelector(".animate-spin")).toBeVisible()
     expect(screen.queryByText("Gold moved", { exact: false })).toBeNull()
 
     streamOptions.onProgress({
@@ -534,19 +519,22 @@ describe("MarketConversationAssistant submission contract", () => {
       status: "COMPLETED",
       publicMessage: "Market events checked",
     })
-    const trigger = await screen.findByRole("button", {
-      name: "Tiến độ: Hoàn tất",
-    })
+    expect(
+      (await screen.findByText(runningLabel)).closest("[data-status=running]")
+    ).toBeTruthy()
+    expect(toolRow).not.toHaveAttribute("data-status", "running")
     expect(trigger).toHaveAttribute("data-slot", "trace-collapsible-trigger")
     expect(trigger).toHaveAttribute("aria-expanded", "true")
     expect(
       trigger.querySelector('[data-slot="trace-line"]')
     ).not.toHaveAttribute("data-status", "running")
     expect(trigger.querySelector(".animate-spin")).toBeNull()
+    expect(trigger.querySelector(".lucide-circle-check")).toBeVisible()
     expect(screen.queryByText("Checking market events")).toBeNull()
     expect(screen.getByText("Market events checked")).toBeVisible()
     await user.click(trigger)
     expect(trigger).toHaveAttribute("aria-expanded", "false")
+    expect(trigger.querySelector(".lucide-circle-check")).toBeVisible()
     streamOptions.onProgress({
       stepId: "tool-2",
       sequenceNumber: 6,
@@ -557,11 +545,13 @@ describe("MarketConversationAssistant submission contract", () => {
     await waitFor(() => {
       expect(
         screen.getByRole("button", {
-          name: viDictionary.demoConversation.lookupMarketData,
+          name: viDictionary.demoConversation.taskProgress,
         })
       ).toHaveAttribute("aria-expanded", "false")
     })
 
+    await waitFor(() => expect(screen.queryByText(runningLabel)).toBeNull())
+    expect(trigger.querySelector(".animate-spin")).toBeVisible()
     resolveStream(successfulTurn)
     expect(await screen.findByText("higher")).toBeVisible()
     const completedUnderstanding = screen.getByRole("button", {
@@ -574,19 +564,47 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(screen.queryByRole("button", { name: /Telegram/i })).toBeNull()
     expect(
       completedUnderstanding.compareDocumentPosition(
-        screen.getByRole("button", { name: "Tiến độ: Chưa hoàn tất" })
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.taskProgress,
+        })
       ) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
     const finalTask = screen.getByRole("button", {
-      name: "Tiến độ: Chưa hoàn tất",
+      name: viDictionary.demoConversation.taskProgress,
     })
     expect(finalTask.querySelector(".animate-spin")).toBeNull()
+    expect(finalTask.querySelector(".lucide-circle-check")).toBeNull()
     expect(finalTask).toHaveAttribute("aria-expanded", "false")
     expect(
       screen.getByRole("textbox", {
         name: viDictionary.demoConversation.persistedComposerLabel,
       })
     ).toBeEnabled()
+  })
+
+  it("copies the original Markdown and briefly confirms on the selected message", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockResolvedValue(successfulTurn)
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    const answer = await screen.findByText("higher")
+    const message = answer.closest<HTMLElement>('[data-slot="message"]')!
+    const labels = viDictionary.demoConversation
+    const copy = within(message).getByRole("button", { name: labels.copy })
+
+    await user.click(copy)
+    expect(await navigator.clipboard.readText()).toBe(
+      successfulTurn.assistantMessage.content
+    )
+    expect(copy).toHaveAccessibleName(labels.copySuccess)
+    expect(copy.querySelector(".lucide-check")).toBeVisible()
+    expect(screen.getByRole("button", { name: labels.copy })).not.toBe(copy)
+    await waitFor(() => expect(copy).toHaveAccessibleName(labels.copy), {
+      timeout: 3500,
+    })
   })
 
   it("updates a failed tool step in place with a localized status", async () => {
@@ -616,7 +634,7 @@ describe("MarketConversationAssistant submission contract", () => {
     await openAndSubmit("What moved gold today?")
 
     const failedTask = await screen.findByRole("button", {
-      name: "Tiến độ: Thất bại",
+      name: viDictionary.demoConversation.taskProgress,
     })
     expect(failedTask).toHaveAttribute("aria-expanded", "true")
     const failedStep = await screen.findByRole("status", {
@@ -807,7 +825,7 @@ describe("MarketConversationAssistant submission contract", () => {
 
     expect((await screen.findAllByText("Received"))[0]).toBeVisible()
     expect(
-      await screen.findByRole("button", { name: "Looking up market data" })
+      await screen.findByRole("button", { name: "Lookup steps" })
     ).toBeVisible()
   })
 

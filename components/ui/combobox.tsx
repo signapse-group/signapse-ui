@@ -55,10 +55,12 @@ function ComboboxInput({
   disabled = false,
   showTrigger = true,
   showClear = false,
+  clearButtonProps,
   ...props
 }: ComboboxPrimitive.Input.Props & {
   showTrigger?: boolean
   showClear?: boolean
+  clearButtonProps?: Pick<ComboboxPrimitive.Clear.Props, "aria-label" | "tabIndex">
 }) {
   return (
     <InputGroup className={cn("w-auto", className)}>
@@ -77,7 +79,7 @@ function ComboboxInput({
             disabled={disabled}
           />
         )}
-        {showClear && <ComboboxClear disabled={disabled} />}
+        {showClear && <ComboboxClear disabled={disabled} {...clearButtonProps} />}
       </InputGroupAddon>
       {children}
     </InputGroup>

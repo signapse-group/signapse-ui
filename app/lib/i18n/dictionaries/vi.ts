@@ -1543,6 +1543,9 @@ export const vi = {
     rowSaveError: "Không thể lưu cấu hình của tác vụ này.",
     partialSave:
       "Đã lưu {saved}. Chưa lưu được {failed}; thay đổi của bạn vẫn được giữ lại.",
+    lastSavedSelection:
+      "Lựa chọn đã xác nhận gần nhất: {connection} / {model}.",
+    lastSavedToken: "Giới hạn token đã xác nhận gần nhất: {value}.",
     saveSuccess: "Đã lưu cấu hình tác vụ.",
     save: "Lưu",
     saving: "Đang lưu",
@@ -1583,6 +1586,7 @@ export const vi = {
     configurationScopeDescription:
       "Kết nối, model và giới hạn token được lưu riêng cho từng tác vụ và vẫn còn sau khi khởi động lại hoặc triển khai. Liên kết prompt cần quyền riêng; các chỉnh sửa prompt tạm thời được khôi phục về nội dung gốc chính thức khi backend khởi động lại.",
     groups: {
+      signalEngine: "Signapse Signal Engine",
       newsProcessing: "Xử lý tin tức",
       economicCalendar: "Lịch kinh tế",
       eventIntelligence: "Phân tích sự kiện",
@@ -1591,12 +1595,14 @@ export const vi = {
       scheduledTelegramAnalysis: "Phân tích Telegram theo lịch",
     },
     groupNotes: {
+      signalEngine: "Một yêu cầu chấm trả về cả hai kịch bản Buy và Sell.",
       aiAssistant:
         "Cả hai bước đều lấy cấu hình tại thời điểm bắt đầu mỗi lượt hỏi và trả lời.",
       scheduledTelegramAnalysis:
         "Một cấu hình cho Assessment, Scalping và Explanation, kể cả các lượt hiệu chỉnh. Giới hạn token áp dụng cho từng yêu cầu; tất cả prompt được lấy tại thời điểm bắt đầu lượt chạy.",
     },
     taskNames: {
+      SIGNAL_ENGINE_ASSESSMENT: "Chấm Signal Engine",
       NEWS_CONTENT_NORMALIZATION: "Chuẩn hóa nội dung tin tức",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION: "Bản địa hóa lịch kinh tế",
       NEWS_EVENT_EXTRACTION: "Suy luận sự kiện chính",
@@ -1610,6 +1616,7 @@ export const vi = {
       SCHEDULED_TELEGRAM_ANALYSIS: "Phân tích Telegram theo lịch",
     },
     taskDescriptions: {
+      SIGNAL_ENGINE_ASSESSMENT: "Đánh giá cả hai hướng trong cùng một yêu cầu.",
       NEWS_CONTENT_NORMALIZATION:
         "Chuẩn hóa và bản địa hóa nội dung bài viết trước khi xử lý sự kiện.",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
@@ -1633,6 +1640,7 @@ export const vi = {
         "Một cấu hình cho Assessment, Scalping và Explanation, kể cả các lượt hiệu chỉnh.",
     },
     promptTypeLabels: {
+      SIGNAL_ENGINE_ASSESSMENT: "Chấm Signal Engine",
       ECONOMIC_CALENDAR_ENTRY_TEXT_LOCALIZATION:
         "Bản địa hóa mô tả lịch kinh tế",
       NEWS_ARTICLE_CONTENT_LOCALIZATION: "Chuẩn hóa nội dung tin tức",
@@ -1816,9 +1824,6 @@ export const vi = {
   aiAssistant: {
     open: "Mở trợ lý AI",
     launcher: "Ask Signapse",
-    options: "Tùy chọn chat",
-    moveLeft: "Chuyển nút sang trái",
-    moveRight: "Chuyển nút sang phải",
     loading: "Đang tải trợ lý AI",
     error: "Không thể tải trợ lý AI.",
   },
@@ -1877,12 +1882,8 @@ export const vi = {
     understandingFailed: "Suy nghĩ thất bại",
     understandingInterrupted: "Tạm gián đoạn",
     understandingStopped: "Đã dừng",
-    lookupMarketData: "Đang tra cứu dữ liệu thị trường",
     revealingResponse: "Đang trả lời",
-    taskProgress: "Tiến độ",
-    taskInProgress: "Đang xử lý",
-    taskCompleted: "Hoàn tất",
-    taskFailed: "Thất bại",
+    taskProgress: "Các bước tra cứu",
     toolStep: "Lệnh công cụ",
     stepInProgress: "Đang chạy",
     stepCompleted: "Hoàn tất",
@@ -2469,9 +2470,6 @@ export const vi = {
     readDenied: "Bạn không có quyền truy cập khu vực cấu hình Telegram.",
     validationInvalid: "Dữ liệu Telegram không hợp lệ.",
     botTokenRequired: "Vui lòng nhập token bot.",
-    infrastructureTitle: "Hạ tầng Telegram",
-    infrastructureDescription:
-      "Kết nối bot Telegram và xác minh các điểm nhận cho thông báo của không gian làm việc.",
     scheduleNameRequired: "Vui lòng nhập tên lịch.",
     timezoneRequired: "Vui lòng nhập múi giờ.",
     timezoneInvalid: "Vui lòng chọn múi giờ IANA hợp lệ.",
@@ -2487,43 +2485,81 @@ export const vi = {
     routeDefinitions: {
       ECONOMIC_CALENDAR_ALERT: {
         label: "Cảnh báo lịch kinh tế",
-        description:
-          "Gửi đánh giá tác động trước và sau khi dữ liệu kinh tế được công bố.",
       },
       MARKET_NEWS_ALERT: {
         label: "Cảnh báo tin thị trường",
-        description:
-          "Gửi tóm tắt sự kiện thị trường khi tin tức đủ liên quan tới danh sách theo dõi.",
+      },
+      SIGNAL_ENGINE: {
+        label: "Signal Engine",
+        description: "Định tuyến tín hiệu mua/bán đến nhóm Telegram đã chọn.",
       },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Phân tích thị trường định kỳ",
-        description:
-          "Định tuyến bản phân tích AI theo lịch gửi cố định trong ngày.",
       },
     },
-    readiness: {
-      bot: "Bot Telegram",
-      activeBots: "{count} bot đang hoạt động.",
-      noBotPermission: "Bạn chưa có quyền xem bot.",
-      accessLimited: "Giới hạn quyền truy cập",
-      ready: "Sẵn sàng",
-      unavailable: "Không thể tải",
-      needsConfig: "Cần cấu hình",
-      destinations: "Điểm nhận",
-      activeDestinations: "{count} điểm nhận đang hoạt động.",
-      noDestinationPermission: "Bạn chưa có quyền xem điểm nhận.",
-      needsLink: "Cần liên kết",
-      routing: "Định tuyến",
-      noRoutingPermission: "Bạn chưa có quyền xem định tuyến.",
-      routingLoadError: "Không thể tải cấu hình định tuyến đã lưu.",
-      configuredRoutes: "{configured}/{total} luồng đã bật trong {workspace}.",
-      noWorkspace: "Chưa có không gian làm việc hiện tại.",
-      routesEnabled: "Có luồng bật",
-      needsReview: "Cần rà soát",
-      scheduledAnalysis: "Phân tích định kỳ",
-      activeSchedules: "{count} lịch gửi đang hoạt động.",
-      noSchedulePermission: "Bạn chưa có quyền xem lịch gửi.",
-      noSchedules: "Chưa có lịch",
+    signalEnginePreview: {
+      button: "Xem trước tin nhắn",
+      title: "Mẫu tin nhắn",
+      description: "Hai mẫu Buy/Sell bằng ngôn ngữ hiển thị.",
+      configurationUnverified: "Chưa xác minh được cấu hình",
+      languageUnverified: "Chưa xác minh được ngôn ngữ mặc định",
+      languageNotSupported: "Chưa có mẫu xem trước cho ngôn ngữ này.",
+      languageNotVerified: "Cần xác minh ngôn ngữ đầu ra để xem mẫu tin nhắn.",
+      samples: {
+        vi: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Vùng vào", value: "1,0840–1,0845" },
+              { label: "Điều kiện", value: "Buy khi giá chạm vùng." },
+              { label: "SL", value: "1,0835 · TP: 1,0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Vùng quan sát", value: "1,0870–1,0875" },
+              {
+                label: "Xác nhận",
+                value: "Sau khi chạm vùng, chờ nến M15 đóng dưới 1,0870.",
+              },
+              {
+                label: "Vùng vào",
+                value:
+                  "Từ 1,0865 đến dưới 1,0870. Nếu nến đóng dưới 1,0865, bỏ qua kịch bản.",
+              },
+              { label: "SL", value: "1,0880 · TP: 1,0840" },
+            ],
+          },
+        },
+        en: {
+          buy: {
+            header: "BUY EUR/USD · M15 · 72/100",
+            fields: [
+              { label: "Entry zone", value: "1.0840–1.0845" },
+              { label: "Condition", value: "Buy when price touches the zone." },
+              { label: "SL", value: "1.0835 · TP: 1.0865" },
+            ],
+          },
+          sell: {
+            header: "SELL EUR/USD · M15 · 64/100",
+            fields: [
+              { label: "Watch zone", value: "1.0870–1.0875" },
+              {
+                label: "Confirmation",
+                value:
+                  "After the zone is touched, wait for an M15 candle to close below 1.0870.",
+              },
+              {
+                label: "Entry zone",
+                value:
+                  "From 1.0865 to below 1.0870. If a candle closes below 1.0865, skip the scenario.",
+              },
+              { label: "SL", value: "1.0880 · TP: 1.0840" },
+            ],
+          },
+        },
+      },
     },
     common: {
       status: "Trạng thái",
@@ -2543,22 +2579,17 @@ export const vi = {
       readError: "Không thể tải dữ liệu của mục này.",
       accessLimitedDescription:
         "Tài khoản hiện tại không có quyền đọc khu vực này.",
-      currentWorkspaceScope: "Theo không gian hiện tại",
     },
     bot: {
-      sectionTitle: "Bot Telegram",
+      sectionTitle: "Kết nối bot",
       sectionDescription:
-        "Bot do người dùng quản lý, token chỉ nhập khi tạo và không hiển thị lại trên giao diện.",
+        "Các bot được dùng chung giữa các không gian làm việc của bạn.",
       accessLimited: "Không có quyền xem bot Telegram",
       noUsername: "Chưa có username",
-      noBotName: "Chưa có tên bot",
       statusUnverified: "Chưa xác minh trạng thái",
       connectionDetailsUnverified:
         "Một số dữ liệu kết nối chưa được trả về. Hãy tải lại để xác minh bản ghi đã lưu.",
       unverifiedLabel: "Bot Telegram chưa xác minh",
-      webhookRegistered: "Đã đăng ký {time}",
-      webhookNotRegistered: "Chưa có thời điểm đăng ký",
-      lastValidated: "Xác thực gần nhất {time}",
       readOnlyDescription:
         "Bạn có thể xem các bot hiện có. Cần quyền quản lý để cập nhật hoặc gỡ một kết nối.",
       webhookRegistrationFailed: "Đăng ký webhook thất bại.",
@@ -2633,13 +2664,11 @@ export const vi = {
     },
     destination: {
       sectionTitle: "Điểm nhận",
-      sectionDescription:
-        "Chat, group hoặc channel đã xác minh bằng lệnh /start qua bot được chọn.",
+      sectionDescription: "Xác minh nơi bot có thể gửi tin nhắn.",
       accessLimited: "Không có quyền xem điểm nhận",
       loadError: "Không thể tải danh sách điểm nhận để chọn.",
       readOnlyDescription:
         "Bạn có thể xem các điểm nhận này, nhưng cần quyền quản lý điểm nhận để thay đổi.",
-      noChatMetadata: "Chưa có metadata chat",
       emptyTitle: "Chưa có điểm nhận",
       emptyDescription:
         "Tạo lệnh liên kết rồi gửi lệnh đó trong Telegram để xác minh chat, group hoặc channel.",
@@ -2693,6 +2722,7 @@ export const vi = {
       botUnavailable:
         "Bot đã chọn không còn hoạt động. Hãy chọn bot đang hoạt động và tạo lệnh mới.",
       noActiveDestination: "Chưa có điểm nhận đang hoạt động.",
+      noMatchingDestination: "Không tìm thấy điểm nhận phù hợp.",
       placeholder: "Chọn điểm nhận",
       fallbackLabel: "Điểm nhận #{id}",
       invalidData: "Dữ liệu điểm nhận không hợp lệ.",
@@ -2703,8 +2733,6 @@ export const vi = {
     },
     routing: {
       sectionTitle: "Định tuyến tính năng",
-      sectionDescription:
-        "Mỗi luồng Telegram chọn một điểm nhận riêng trong không gian làm việc.",
       featureColumn: "Tính năng",
       workspaceColumn: "Không gian",
       destinationColumn: "Điểm nhận",
@@ -2717,6 +2745,8 @@ export const vi = {
         "Không thể tải cấu hình định tuyến đã lưu. Hãy thử tải lại.",
       retry: "Thử lại",
       noDestination: "Chưa gán điểm nhận",
+      noEligibleSignalDestination:
+        "Chưa có nhóm Telegram đang hoạt động, đủ điều kiện cho Signal Engine.",
       destinationReadOnly: "Cần quyền xem danh sách điểm nhận để thay đổi.",
       unavailableDestination: "Không khả dụng",
       clearDestination: "Xóa điểm nhận cho {route}",
@@ -2729,6 +2759,12 @@ export const vi = {
         "Chưa thể xác minh cấu hình tuyến tin thị trường đã lưu. Hãy tải lại trước khi thay đổi.",
       economicCalendarReadbackUnverified:
         "Chưa thể xác minh cấu hình cảnh báo lịch kinh tế đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineReadbackUnverified:
+        "Chưa thể xác minh cấu hình Signal Engine đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineUpdateUnknown:
+        "Chưa xác định được thay đổi đã lưu hay chưa. Hãy tải lại cấu hình trước khi tiếp tục.",
+      signalEngineReadbackSnapshot:
+        "Cấu hình hiển thị tại thời điểm tải lại; lần lưu trước chưa được xác nhận và vẫn có thể làm thay đổi cấu hình.",
       readbackWorkspaceUnknown: "Chưa xác định được không gian làm việc",
       workspaceIdFallback: "Không gian {id}",
       destinationUpdateError: "Không thể cập nhật điểm nhận cho định tuyến.",
@@ -2761,13 +2797,14 @@ export const vi = {
       languageClearSuccess: "Đã xóa ghi đè ngôn ngữ đầu ra.",
       updatePermissionDenied:
         "Bạn không có quyền cập nhật định tuyến Telegram này.",
+      signalEngineEligibilityError:
+        "Không thể cập nhật định tuyến. Hãy kiểm tra nhóm Telegram và bot liên kết: nhóm phải được xác minh và cả hai còn hoạt động, rồi thử lại.",
       updateError: "Không thể cập nhật định tuyến Telegram.",
     },
     schedule: {
       sectionTitle: "Phân tích theo lịch",
       panelTitle: "Lịch gửi phân tích",
-      panelDescription:
-        "Gửi bản phân tích AI theo giờ địa phương cho một tài sản trong danh sách theo dõi.",
+      panelDescription: "Lịch mới cần một điểm nhận Telegram đã xác minh.",
       scheduleColumn: "Lịch gửi",
       deliveryColumn: "Nơi nhận",
       workspaceColumn: "Không gian",
@@ -2847,7 +2884,7 @@ export const vi = {
       timezoneGroupEtc: "Etc",
       outputLanguageLabel: "Ngôn ngữ đầu ra",
       outputLanguageDescription:
-        "Dùng ngôn ngữ mặc định hoặc chọn ngôn ngữ được backend hỗ trợ.",
+        "Dùng ngôn ngữ mặc định hoặc chọn ngôn ngữ khác cho bản phân tích.",
       languageCatalogError:
         "Không thể tải danh sách ngôn ngữ. Bạn vẫn có thể dùng ngôn ngữ mặc định.",
       languageUnavailable: "Ngôn ngữ ghi đè hiện không khả dụng",
@@ -2895,12 +2932,12 @@ export const vi = {
     searchPlaceholder: "Tìm theo mục đích hoặc loại prompt...",
     searchPending: "Đang cập nhật kết quả tìm kiếm",
     supportedPromptCount: "{count} prompt được hỗ trợ",
+    matchingPromptCount: "{count} prompt phù hợp",
     noPromptsTitle: "Không có prompt được hỗ trợ",
     noPromptsDescription: "Producer không trả về prompt nào.",
     noResultsTitle: "Không tìm thấy prompt phù hợp",
     noResultsDescription: "Thử tìm bằng mục đích hoặc loại prompt khác.",
     editContent: "Chỉnh sửa nội dung",
-    updatedUnavailable: "Chưa ghi nhận thời điểm cập nhật.",
     listWarningTitle: "Prompt hotfix tạm thời",
     listWarningDescription:
       "Thay đổi chỉ áp dụng cho các lượt mới. Khởi động lại backend hoặc triển khai phiên bản mới sẽ khôi phục seed chính thức. Hãy đưa thay đổi lâu dài vào bản phát hành tiếp theo.",
@@ -2939,6 +2976,7 @@ export const vi = {
     errorTitle: "Đã xảy ra lỗi",
     errorDescription: "Không thể tải dữ liệu prompt hệ thống do lỗi hệ thống.",
     workflowGroups: {
+      signalEngine: "Signal Engine",
       calendar: "Lịch",
       news: "Tin tức",
       events: "Sự kiện",

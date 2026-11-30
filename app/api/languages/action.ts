@@ -8,3 +8,12 @@ export async function getLanguages() {
 
   return LanguageCatalogResponseSchema.parse(response)
 }
+
+export async function getSystemDefaultLanguage() {
+  // A blank header asks the catalog for the system default, not the UI locale.
+  const response = await fetchAuthenticated<unknown>("/languages", {
+    headers: { "Accept-Language": "" },
+  })
+
+  return LanguageCatalogResponseSchema.parse(response).currentLanguage
+}

@@ -1,11 +1,7 @@
 "use client"
 
 import * as React from "react"
-import {
-  CircleAlertIcon,
-  CircleCheckIcon,
-  LoaderCircleIcon,
-} from "lucide-react"
+import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon } from "lucide-react"
 
 import type { CompleteMarketConversationTurnProgressStep } from "@/app/lib/market-query/turn-progress"
 import {
@@ -35,22 +31,18 @@ export function TaskProgressGroup({
   const states = {
     COMPLETED: {
       trace: undefined,
-      title: labels.taskCompleted,
       row: labels.stepCompleted,
     },
     IN_PROGRESS: {
       trace: "running",
-      title: labels.taskInProgress,
       row: labels.stepInProgress,
     },
     FAILED: {
       trace: "error",
-      title: labels.taskFailed,
       row: labels.stepFailed,
     },
     INCOMPLETE: {
       trace: "error",
-      title: labels.stepIncomplete,
       row: labels.stepIncomplete,
     },
   } as const
@@ -61,32 +53,25 @@ export function TaskProgressGroup({
         ? states.INCOMPLETE
         : states[step.status],
   }))
-  const group =
-    rows.find(({ step }) => step.status === "FAILED")?.state ??
-    rows.find(({ step }) => step.status === "IN_PROGRESS")?.state ??
-    states.COMPLETED
+  const expanded = open ?? !terminal
+  const running =
+    !interrupted && rows.some(({ state }) => state.trace === "running")
+  const completed = steps.every((step) => step.status === "COMPLETED")
+  const StatusIcon = completed ? CircleCheckIcon : CircleAlertIcon
 
   return (
     <Trace>
-      <TraceCollapsible open={open ?? !terminal} onOpenChange={setOpen}>
+      <TraceCollapsible open={expanded} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
-          <TraceLine status={interrupted ? undefined : group.trace}>
+          <TraceLine status={!expanded && running ? "running" : undefined}>
             <TraceIcon>
-              {interrupted || group.trace === "error" ? (
-                <CircleAlertIcon />
-              ) : group.trace === "running" ? (
+              {running ? (
                 <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />
               ) : (
-                <CircleCheckIcon />
+                <StatusIcon />
               )}
             </TraceIcon>
-            <TraceTitle>
-              {group.trace === "running" && !interrupted
-                ? labels.lookupMarketData
-                : labels.taskProgress +
-                  ": " +
-                  (interrupted ? labels.understandingInterrupted : group.title)}
-            </TraceTitle>
+            <TraceTitle>{labels.taskProgress}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -100,13 +85,7 @@ export function TaskProgressGroup({
                   role="status"
                   aria-label={`${title}: ${state.row}`}
                 >
-                  <TraceTitle
-                    className={
-                      step.status === "COMPLETED"
-                        ? "wrap-anywhere whitespace-normal text-foreground"
-                        : "wrap-anywhere whitespace-normal"
-                    }
-                  >
+                  <TraceTitle className="wrap-anywhere whitespace-normal">
                     {title}
                   </TraceTitle>
                 </TraceLine>

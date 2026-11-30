@@ -42,6 +42,21 @@ function isAiTaskType(value: unknown): value is AiTaskType {
   )
 }
 
+function getSaveError(error: unknown, fallback: string, denied: string) {
+  if (!(error instanceof Error) || !("status" in error)) return fallback
+  if (error.status === 403) return denied
+  if (
+    typeof error.status === "number" &&
+    [400, 404, 409].includes(error.status)
+  ) {
+    const message = error.message.replace(/[\u0000-\u001f\u007f]/g, " ").trim()
+    if (message && message.length <= 240 && !/\bat\s+\S+\s*\(/i.test(message)) {
+      return message
+    }
+  }
+  return fallback
+}
+
 export async function getAiTaskConfigurations(): Promise<
   AiTaskConfiguration[]
 > {
@@ -174,6 +189,14 @@ export async function updateAiTaskSelection(
     }
   }
 
+  // The producer returns the full task configuration after an update.
+  if (!hasPermission(permissions, AI_TASK_CONFIGURATION_READ_PERMISSION)) {
+    return {
+      success: false,
+      error: dictionary.aiTaskConfigurations.readDenied,
+    }
+  }
+
   if (!isAiTaskType(rawTask)) {
     return {
       success: false,
@@ -214,10 +237,14 @@ export async function updateAiTaskSelection(
 
     revalidateAiTaskConfigurationPage()
     return { success: true, data: result.data }
-  } catch {
+  } catch (error: unknown) {
     return {
       success: false,
-      error: dictionary.aiTaskConfigurations.selectionSaveError,
+      error: getSaveError(
+        error,
+        dictionary.aiTaskConfigurations.selectionSaveError,
+        dictionary.aiTaskConfigurations.updateDenied
+      ),
     }
   }
 }
@@ -235,6 +262,13 @@ export async function updateAiTaskOutputTokens(
     return {
       success: false,
       error: dictionary.aiTaskConfigurations.updateDenied,
+    }
+  }
+
+  if (!hasPermission(permissions, AI_TASK_CONFIGURATION_READ_PERMISSION)) {
+    return {
+      success: false,
+      error: dictionary.aiTaskConfigurations.readDenied,
     }
   }
 
@@ -277,10 +311,14 @@ export async function updateAiTaskOutputTokens(
 
     revalidateAiTaskConfigurationPage()
     return { success: true, data: result.data }
-  } catch {
+  } catch (error: unknown) {
     return {
       success: false,
-      error: dictionary.aiTaskConfigurations.tokenSaveError,
+      error: getSaveError(
+        error,
+        dictionary.aiTaskConfigurations.tokenSaveError,
+        dictionary.aiTaskConfigurations.updateDenied
+      ),
     }
   }
 }

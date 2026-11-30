@@ -1,7 +1,7 @@
 import { AppListTable } from "@/components/app-list-table"
 import { Skeleton } from "@/components/ui/skeleton"
 
-const TASKS_BY_GROUP = [2, 1, 4, 1, 2, 1]
+const TASKS_BY_GROUP = [1, 2, 1, 4, 1, 2, 1]
 
 export function AiTaskConfigurationsSkeleton() {
   return (
@@ -19,10 +19,10 @@ export function AiTaskConfigurationsSkeleton() {
       <AppListTable className="mt-0">
         {TASKS_BY_GROUP.map((taskCount, groupIndex) => (
           <section key={groupIndex}>
-            <div className="flex flex-col gap-2 border-y border-border px-4 py-3 md:px-6">
-              <Skeleton className="h-5 w-48" />
-              {groupIndex > 3 ? (
-                <Skeleton className="h-4 w-96 max-w-full" />
+            <div className="flex flex-col gap-1 border-y border-border bg-muted/40 px-4 py-2.5 md:px-6">
+              <Skeleton className="h-6 w-48" />
+              {groupIndex === 0 || groupIndex > 4 ? (
+                <Skeleton className="h-5 w-96 max-w-full" />
               ) : null}
             </div>
             <div className="divide-y divide-border">
@@ -33,17 +33,19 @@ export function AiTaskConfigurationsSkeleton() {
                 >
                   <div className="flex flex-col gap-1 sm:col-span-2 xl:col-span-1">
                     <Skeleton className="h-5 w-52" />
-                    <Skeleton className="h-4 w-full max-w-xs" />
-                    <Skeleton className="h-4 w-24" />
-                    <Skeleton className="h-8 w-28" />
+                    <Skeleton className="h-5 w-full max-w-xs" />
+                    <Skeleton className="h-5 w-24" />
+                    <Skeleton className="h-7 w-28" />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Skeleton className="h-4 w-20" />
                     <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-4 w-full max-w-48" />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Skeleton className="h-4 w-20" />
                     <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-4 w-full max-w-48" />
                   </div>
                   <div className="flex flex-col gap-2">
                     <Skeleton className="h-4 w-32" />
@@ -51,7 +53,7 @@ export function AiTaskConfigurationsSkeleton() {
                     <Skeleton className="h-4 w-36" />
                   </div>
                   <div className="flex items-end xl:items-center">
-                    <Skeleton className="h-9 w-20" />
+                    <Skeleton className="h-8 w-20" />
                   </div>
                 </div>
               ))}
