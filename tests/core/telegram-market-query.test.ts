@@ -133,12 +133,14 @@ describe("market-query contract", () => {
     expect(
       marketConversationMessagePageResponseSchema.safeParse({
         content: [first],
+        stoppedTurns: [],
         hasMore: true,
       }).success
     ).toBe(false)
     expect(
       marketConversationMessagePageResponseSchema.safeParse({
         content: [first],
+        stoppedTurns: [],
         hasMore: true,
         nextBeforeMessageId: 1,
       }).success
