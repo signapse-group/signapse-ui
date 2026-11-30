@@ -1220,7 +1220,7 @@ export function MarketConversationAssistant({
       steps,
       lastSequence,
       status,
-      restored: existingTurn?.restored,
+      restored: existingTurn ? existingTurn.restored : true,
     }
 
     setMessages((current) =>
@@ -2555,7 +2555,7 @@ function SummaryText({
   startedAt?: number
 }) {
   const [now, setNow] = React.useState(() => performance.now())
-  const words = React.useMemo(() => text.match(/\S+\s*/gu) ?? [], [text])
+  const words = React.useMemo(() => text.match(/\s*\S+\s*/gu) ?? [], [text])
   const duration = Math.min(words.length * 35, 900)
   const animate =
     startedAt !== undefined &&

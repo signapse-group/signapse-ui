@@ -406,7 +406,7 @@ describe("MarketConversationAssistant submission contract", () => {
       sequenceNumber: 1,
       stepType: "UNDERSTANDING",
       status: "COMPLETED",
-      publicMessage: "I will check the market context first.",
+      publicMessage: "  I will check the market context first.\n  Next step.  ",
     }
     const tool = {
       stepId: "tool-1",
@@ -441,11 +441,12 @@ describe("MarketConversationAssistant submission contract", () => {
     )
     await openHistoryConversation(user, conversation.title)
 
-    expect(
-      await screen.findByText("I will check the market context first.", {
-        selector: "span[aria-hidden=true]",
-      })
-    ).toBeVisible()
+    const restoredUnderstanding = await screen.findByText(
+      /I will check the market context first/,
+      { selector: "span[aria-hidden=true]" }
+    )
+    expect(restoredUnderstanding).toBeVisible()
+    expect(restoredUnderstanding.textContent).toBe(understanding.publicMessage)
     expect(await screen.findByText("Checking market events")).toBeVisible()
     expect(await screen.findByText("Đang xử lý")).toBeVisible()
     expect(
