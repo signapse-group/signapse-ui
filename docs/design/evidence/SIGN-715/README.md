@@ -2,10 +2,11 @@
 
 ## Resume — 2026-11-30
 
-- Runtime candidate: `65bd05b78c54e7f98e3b7617e5c3050fc76c0389`, on `codex/SIGN-715-signal-engine-routing`. Later evidence and test commits may be the PR head.
+- Runtime candidate: `9b9028a33f3ae5267735ec4dc0470d1d0103883c`, on `codex/SIGN-715-signal-engine-routing`. A later evidence-only commit may be the PR head.
 - Approved [SIGN-713](https://signapse-group.atlassian.net/browse/SIGN-713) references were opened from the coordinator's verified copies: [routing, attachment 10325](signal-engine-approved-routing.png) (SHA-256 `f4444a7c8454f7845211daccf38bd7d152641aa410c7fcdf56ffe05e517832e8`) and [preview v2, attachment 10327](signal-engine-approved-preview-v2.png) (SHA-256 `bcfe119d6bfb61c384f7f5d51df4d365322b4776aa3b3dbfe31afdcc313c83f9`). The Jira attachment download connector remains unavailable; the coordinator confirmed the copies and hashes in [comment 12009](https://signapse-group.atlassian.net/browse/SIGN-715?focusedCommentId=12009).
 - The same coordinator comment confirms that the enabled dev language catalog contained `en` and `vi`; both have preview translations. A future catalog change needs corresponding sample translations.
 - [Dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs) was fetched 2026-11-30 11:28 UTC with `x-build-revision` `2d3a1198647fb98f2ef3ac4b8f6b6c3c48219ce2`, matching the successful [backend Deploy run](https://github.com/dgminhtam/signapse/actions/runs/46373358455). GET/PUT `/telegram/feature-settings`, GET `/telegram/destinations`, and GET `/languages` retain the relevant permission, workspace, nullable readback, sparse update, eligibility, error and catalog rules. Producer delivery of the original API was recorded in [SIGN-714 comment 11992](https://signapse-group.atlassian.net/browse/SIGN-714?focusedCommentId=11992).
+- When no route language is saved, the preview uses the saved Telegram preference or requests the catalog with a blank `Accept-Language` to obtain the producer's system default. The normal catalog request still localizes language names to the app locale. If the default lookup fails, the preview identifies the language as unverified and explicit language choices remain available. A valid `/me` workspace summary also remains usable when the workspace list fails.
 
 ### Design comparison and QA handoff
 
@@ -17,7 +18,7 @@ QA **SIGN-717** should capture and compare the delivered candidate against both 
 
 ### Local checks
 
-- Focused permissions, action and Telegram configuration suites: **165 tests passed**, including group clear/rejection, preview language, keyboard opening/dismissal and dialog focus restoration.
+- Focused permissions, workspace loader, transport, language action, Telegram action and configuration suites: **185 tests passed**, including workspace fallback, system default language, group clear/rejection, keyboard opening/dismissal and dialog focus restoration.
 - `pnpm typecheck`, scoped ESLint, `pnpm build`, `pnpm test:contract` (88 fixture operations) and `git diff --check`: passed. These checks do not establish live API behavior or visual conformance.
 
 ## Previous attempt — 2026-11-28
