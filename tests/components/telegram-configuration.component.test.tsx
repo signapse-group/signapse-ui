@@ -285,7 +285,7 @@ describe("Signal Engine routing", () => {
     routerRefresh.mockReset()
   })
 
-  it("hides the route without permission and scopes saved state to its workspace", () => {
+  it("hides the route without permission and scopes saved state to its workspace", async () => {
     renderConfiguration(
       signalEngineData([signalEngineSetting], {
         sectionAccess: {
@@ -305,10 +305,18 @@ describe("Signal Engine routing", () => {
 
     const row = screen.getByTestId("signal-engine-routing-card")
     expect(row).toHaveTextContent(
-      viDictionary.telegram.routing.readbackUnverified
+      viDictionary.telegram.routing.signalEngineReadbackUnverified
     )
     expect(row).not.toHaveTextContent("Other")
     expect(within(row).queryByRole("switch")).not.toBeInTheDocument()
+    await userEvent.setup().click(
+      within(row).getByRole("button", {
+        name: viDictionary.telegram.signalEnginePreview.button,
+      })
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      viDictionary.telegram.signalEnginePreview.configurationUnverified
+    )
   })
 
   it("keeps the permitted row visible when workspace lookup fails", () => {
@@ -428,6 +436,30 @@ describe("Signal Engine routing", () => {
     expect(dialog).toHaveTextContent("Buy khi giá chạm vùng.")
     expect(dialog).toHaveTextContent(
       "Nếu nến đóng dưới 1,0865, bỏ qua kịch bản."
+    )
+  })
+
+  it("identifies an unavailable default language without disabling explicit choices", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(
+      signalEngineData([], { defaultOutputLanguageIsoCode: null })
+    )
+    const row = screen.getByTestId("signal-engine-routing-card")
+    expect(
+      within(row).getByRole("combobox", {
+        name: viDictionary.telegram.routing.languageAria.replace(
+          "{route}",
+          "Signal Engine"
+        ),
+      })
+    ).toBeEnabled()
+    await user.click(
+      within(row).getByRole("button", {
+        name: viDictionary.telegram.signalEnginePreview.button,
+      })
+    )
+    expect(await screen.findByRole("dialog")).toHaveTextContent(
+      viDictionary.telegram.signalEnginePreview.languageUnverified
     )
   })
 

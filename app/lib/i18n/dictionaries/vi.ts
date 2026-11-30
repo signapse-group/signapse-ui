@@ -2432,7 +2432,9 @@ export const vi = {
     signalEnginePreview: {
       button: "Xem trước tin nhắn",
       title: "Mẫu tin nhắn",
-      description: "Hai mẫu Buy/Sell dùng ngôn ngữ đã chọn cho tuyến này.",
+      description: "Hai mẫu Buy/Sell bằng ngôn ngữ hiển thị.",
+      configurationUnverified: "Chưa xác minh được cấu hình",
+      languageUnverified: "Chưa xác minh được ngôn ngữ mặc định",
       samples: {
         vi: {
           buy: {
@@ -2719,6 +2721,8 @@ export const vi = {
         "Chưa thể xác minh cấu hình tuyến tin thị trường đã lưu. Hãy tải lại trước khi thay đổi.",
       economicCalendarReadbackUnverified:
         "Chưa thể xác minh cấu hình cảnh báo lịch kinh tế đã lưu. Hãy tải lại trước khi thay đổi.",
+      signalEngineReadbackUnverified:
+        "Chưa thể xác minh cấu hình Signal Engine đã lưu. Hãy tải lại trước khi thay đổi.",
       readbackWorkspaceUnknown: "Chưa xác định được không gian làm việc",
       workspaceIdFallback: "Không gian {id}",
       destinationUpdateError: "Không thể cập nhật điểm nhận cho định tuyến.",

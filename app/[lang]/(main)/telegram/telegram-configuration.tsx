@@ -825,7 +825,7 @@ function FeatureRoutingSection({
   signalEngineWorkspace: TelegramConfigurationData["signalEngineWorkspace"]
   economicCalendarWorkspace: TelegramConfigurationData["economicCalendarWorkspace"]
   languages: TelegramConfigurationData["languages"]
-  defaultOutputLanguageIsoCode: string
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
   canUpdateEconomicCalendarRouting: boolean
   canUpdateMarketNewsRouting: boolean
@@ -1340,7 +1340,7 @@ function FeatureRouteControls({
   canReadDestinations: boolean
   canUpdate: boolean
   languages: LanguageResponse[]
-  defaultOutputLanguageIsoCode: string
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
 }) {
   const router = useRouter()
@@ -1372,23 +1372,32 @@ function FeatureRouteControls({
   const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
   const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
   const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+  const previewConfigurationUnverified =
+    route.loadError || route.readbackUnverified || updateReadbackUnverified
   const previewLanguageIsoCode =
-    route.setting?.outputLanguage?.isoCode ?? defaultOutputLanguageIsoCode
+    (previewConfigurationUnverified
+      ? undefined
+      : route.setting?.outputLanguage?.isoCode) ??
+    defaultOutputLanguageIsoCode ??
+    undefined
   const previewControl = isSignalEngineRoute ? (
     <TelegramSignalEnginePreview
       languageIsoCode={previewLanguageIsoCode}
       languageLabel={
-        route.setting?.outputLanguage?.name ||
+        (!previewConfigurationUnverified &&
+          route.setting?.outputLanguage?.name) ||
         languages.find(
           (language) => language.isoCode === previewLanguageIsoCode
         )?.name ||
         previewLanguageIsoCode ||
-        t.routing.defaultLanguage
+        t.signalEnginePreview.languageUnverified
       }
       destinationLabel={
-        route.setting?.destination
-          ? getDestinationLabel(route.setting.destination, dictionary)
-          : t.routing.noDestination
+        previewConfigurationUnverified
+          ? t.signalEnginePreview.configurationUnverified
+          : route.setting?.destination
+            ? getDestinationLabel(route.setting.destination, dictionary)
+            : t.routing.noDestination
       }
     />
   ) : null
@@ -1490,7 +1499,9 @@ function FeatureRouteControls({
           >
             {isEconomicCalendarRoute
               ? t.routing.economicCalendarReadbackUnverified
-              : t.routing.readbackUnverified}
+              : isSignalEngineRoute
+                ? t.routing.signalEngineReadbackUnverified
+                : t.routing.readbackUnverified}
           </div>
           <Button
             type="button"

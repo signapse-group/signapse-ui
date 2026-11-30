@@ -1,6 +1,9 @@
 import { Suspense } from "react"
 
-import { getLanguages } from "@/app/api/languages/action"
+import {
+  getLanguages,
+  getSystemDefaultLanguage,
+} from "@/app/api/languages/action"
 import {
   getTelegramBotConnections,
   getTelegramDestinations,
@@ -123,6 +126,7 @@ async function TelegramConfigurationContent({
     error:
       sectionAccess.signalEngineRouting &&
       workspace.data === null &&
+      summary.data === null &&
       (workspace.error || summary.error),
   }))
   const economicCalendarWorkspacePromise = currentWorkspacePromise.then(
@@ -204,6 +208,15 @@ async function TelegramConfigurationContent({
       : undefined,
     { currentLanguage: "vi", preferredLanguage: null, languages: [] }
   )
+  const defaultOutputLanguagePromise = languagesPromise.then(
+    async (catalog) => {
+      if (!sectionAccess.signalEngineRouting || catalog.error) return null
+      if (catalog.data.preferredLanguage) return catalog.data.preferredLanguage
+
+      const systemDefault = await loadSection(getSystemDefaultLanguage, null)
+      return systemDefault.data
+    }
+  )
   const watchlistAssetsPromise = currentWorkspacePromise.then(
     ({ data: currentWorkspace }) =>
       loadSection(
@@ -226,6 +239,7 @@ async function TelegramConfigurationContent({
     schedulesResult,
     watchlistAssetsResult,
     languagesResult,
+    defaultOutputLanguageIsoCode,
   ] = await Promise.all([
     currentWorkspacePromise,
     economicCalendarWorkspacePromise,
@@ -238,6 +252,7 @@ async function TelegramConfigurationContent({
     schedulesPromise,
     watchlistAssetsPromise,
     languagesPromise,
+    defaultOutputLanguagePromise,
   ])
 
   return (
@@ -259,9 +274,7 @@ async function TelegramConfigurationContent({
         currentWorkspace: currentWorkspaceResult.data,
         watchlistAssets: watchlistAssetsResult.data,
         languages: languagesResult.data.languages,
-        defaultOutputLanguageIsoCode:
-          languagesResult.data.preferredLanguage ??
-          languagesResult.data.currentLanguage,
+        defaultOutputLanguageIsoCode,
         languageCatalogError: languagesResult.error,
         scheduleLoadError: schedulesResult.error,
         botConnectionsLoadError: botConnectionsResult.error,

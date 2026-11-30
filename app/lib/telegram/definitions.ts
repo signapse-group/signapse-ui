@@ -415,7 +415,7 @@ export interface TelegramConfigurationData {
   currentWorkspace: WorkspaceResponse | null
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   languages: LanguageResponse[]
-  defaultOutputLanguageIsoCode: string
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
   scheduleLoadError: boolean
   botConnectionsLoadError: boolean
