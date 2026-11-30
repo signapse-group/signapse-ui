@@ -1558,6 +1558,8 @@ export const en: Dictionary = {
     rowSaveError: "Could not save this task's settings.",
     partialSave:
       "{saved} saved. {failed} could not be saved; your changes are still here.",
+    lastSavedSelection: "Last confirmed selection: {connection} / {model}.",
+    lastSavedToken: "Last confirmed output-token limit: {value}.",
     saveSuccess: "Task settings saved.",
     save: "Save",
     saving: "Saving",
@@ -1599,6 +1601,7 @@ export const en: Dictionary = {
     configurationScopeDescription:
       "Connection, model and token settings persist after restart or deployment. Prompt links require separate prompt access; prompt hotfixes reset to the official seed when the backend restarts.",
     groups: {
+      signalEngine: "Signapse Signal Engine",
       newsProcessing: "News processing",
       economicCalendar: "Economic calendar",
       eventIntelligence: "Event intelligence",
@@ -1607,12 +1610,14 @@ export const en: Dictionary = {
       scheduledTelegramAnalysis: "Scheduled Telegram analysis",
     },
     groupNotes: {
+      signalEngine: "One scoring request returns both Buy and Sell scenarios.",
       aiAssistant:
         "Both steps capture their configuration at the start of each question–answer turn.",
       scheduledTelegramAnalysis:
         "One configuration for Assessment, Scalping and Explanation, including corrections. The token limit applies to each request; all prompts are captured at the start of the run.",
     },
     taskNames: {
+      SIGNAL_ENGINE_ASSESSMENT: "Signal Engine scoring",
       NEWS_CONTENT_NORMALIZATION: "News content normalization",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
         "Economic calendar localization",
@@ -1627,6 +1632,7 @@ export const en: Dictionary = {
       SCHEDULED_TELEGRAM_ANALYSIS: "Scheduled Telegram analysis",
     },
     taskDescriptions: {
+      SIGNAL_ENGINE_ASSESSMENT: "Assess both directions in one request.",
       NEWS_CONTENT_NORMALIZATION:
         "Normalize and localize article content before event processing.",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
@@ -1651,6 +1657,7 @@ export const en: Dictionary = {
         "One configuration for Assessment, Scalping and Explanation, including corrections.",
     },
     promptTypeLabels: {
+      SIGNAL_ENGINE_ASSESSMENT: "Signal Engine scoring",
       ECONOMIC_CALENDAR_ENTRY_TEXT_LOCALIZATION:
         "Economic calendar localization",
       NEWS_ARTICLE_CONTENT_LOCALIZATION: "News content normalization",
@@ -2908,12 +2915,12 @@ export const en: Dictionary = {
     searchPlaceholder: "Search by purpose or prompt type...",
     searchPending: "Updating prompt search",
     supportedPromptCount: "{count} supported prompts",
+    matchingPromptCount: "Matching prompts: {count}",
     noPromptsTitle: "No supported prompts",
     noPromptsDescription: "The producer returned no available prompts.",
     noResultsTitle: "No matching prompts",
     noResultsDescription: "Try another purpose or prompt type.",
     editContent: "Edit content",
-    updatedUnavailable: "No update time is recorded.",
     listWarningTitle: "Temporary prompt hotfixes",
     listWarningDescription:
       "Changes apply to new runs. Restarting the backend or deploying restores the official seed. Include lasting fixes in the next release.",
@@ -2953,6 +2960,7 @@ export const en: Dictionary = {
     errorDescription:
       "Could not load system prompt data due to a system error.",
     workflowGroups: {
+      signalEngine: "Signal Engine",
       calendar: "Calendar",
       news: "News",
       events: "Events",

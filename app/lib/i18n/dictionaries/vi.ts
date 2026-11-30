@@ -1543,6 +1543,9 @@ export const vi = {
     rowSaveError: "Không thể lưu cấu hình của tác vụ này.",
     partialSave:
       "Đã lưu {saved}. Chưa lưu được {failed}; thay đổi của bạn vẫn được giữ lại.",
+    lastSavedSelection:
+      "Lựa chọn đã xác nhận gần nhất: {connection} / {model}.",
+    lastSavedToken: "Giới hạn token đã xác nhận gần nhất: {value}.",
     saveSuccess: "Đã lưu cấu hình tác vụ.",
     save: "Lưu",
     saving: "Đang lưu",
@@ -1583,6 +1586,7 @@ export const vi = {
     configurationScopeDescription:
       "Kết nối, model và giới hạn token được lưu riêng cho từng tác vụ và vẫn còn sau khi khởi động lại hoặc triển khai. Liên kết prompt cần quyền riêng; các chỉnh sửa prompt tạm thời được khôi phục về nội dung gốc chính thức khi backend khởi động lại.",
     groups: {
+      signalEngine: "Signapse Signal Engine",
       newsProcessing: "Xử lý tin tức",
       economicCalendar: "Lịch kinh tế",
       eventIntelligence: "Phân tích sự kiện",
@@ -1591,12 +1595,14 @@ export const vi = {
       scheduledTelegramAnalysis: "Phân tích Telegram theo lịch",
     },
     groupNotes: {
+      signalEngine: "Một yêu cầu chấm trả về cả hai kịch bản Buy và Sell.",
       aiAssistant:
         "Cả hai bước đều lấy cấu hình tại thời điểm bắt đầu mỗi lượt hỏi và trả lời.",
       scheduledTelegramAnalysis:
         "Một cấu hình cho Assessment, Scalping và Explanation, kể cả các lượt hiệu chỉnh. Giới hạn token áp dụng cho từng yêu cầu; tất cả prompt được lấy tại thời điểm bắt đầu lượt chạy.",
     },
     taskNames: {
+      SIGNAL_ENGINE_ASSESSMENT: "Chấm Signal Engine",
       NEWS_CONTENT_NORMALIZATION: "Chuẩn hóa nội dung tin tức",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION: "Bản địa hóa lịch kinh tế",
       NEWS_EVENT_EXTRACTION: "Suy luận sự kiện chính",
@@ -1610,6 +1616,7 @@ export const vi = {
       SCHEDULED_TELEGRAM_ANALYSIS: "Phân tích Telegram theo lịch",
     },
     taskDescriptions: {
+      SIGNAL_ENGINE_ASSESSMENT: "Đánh giá cả hai hướng trong cùng một yêu cầu.",
       NEWS_CONTENT_NORMALIZATION:
         "Chuẩn hóa và bản địa hóa nội dung bài viết trước khi xử lý sự kiện.",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
@@ -1633,6 +1640,7 @@ export const vi = {
         "Một cấu hình cho Assessment, Scalping và Explanation, kể cả các lượt hiệu chỉnh.",
     },
     promptTypeLabels: {
+      SIGNAL_ENGINE_ASSESSMENT: "Chấm Signal Engine",
       ECONOMIC_CALENDAR_ENTRY_TEXT_LOCALIZATION:
         "Bản địa hóa mô tả lịch kinh tế",
       NEWS_ARTICLE_CONTENT_LOCALIZATION: "Chuẩn hóa nội dung tin tức",
@@ -2888,12 +2896,12 @@ export const vi = {
     searchPlaceholder: "Tìm theo mục đích hoặc loại prompt...",
     searchPending: "Đang cập nhật kết quả tìm kiếm",
     supportedPromptCount: "{count} prompt được hỗ trợ",
+    matchingPromptCount: "{count} prompt phù hợp",
     noPromptsTitle: "Không có prompt được hỗ trợ",
     noPromptsDescription: "Producer không trả về prompt nào.",
     noResultsTitle: "Không tìm thấy prompt phù hợp",
     noResultsDescription: "Thử tìm bằng mục đích hoặc loại prompt khác.",
     editContent: "Chỉnh sửa nội dung",
-    updatedUnavailable: "Chưa ghi nhận thời điểm cập nhật.",
     listWarningTitle: "Prompt hotfix tạm thời",
     listWarningDescription:
       "Thay đổi chỉ áp dụng cho các lượt mới. Khởi động lại backend hoặc triển khai phiên bản mới sẽ khôi phục seed chính thức. Hãy đưa thay đổi lâu dài vào bản phát hành tiếp theo.",
@@ -2932,6 +2940,7 @@ export const vi = {
     errorTitle: "Đã xảy ra lỗi",
     errorDescription: "Không thể tải dữ liệu prompt hệ thống do lỗi hệ thống.",
     workflowGroups: {
+      signalEngine: "Signal Engine",
       calendar: "Lịch",
       news: "Tin tức",
       events: "Sự kiện",

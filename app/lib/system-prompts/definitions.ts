@@ -18,6 +18,7 @@ export const SYSTEM_PROMPT_CONTENT_TYPES = [
   "TELEGRAM_MARKET_ANALYSIS_ASSESSMENT",
   "TELEGRAM_MARKET_ANALYSIS_SCALPING",
   "TELEGRAM_MARKET_ANALYSIS_EXPLANATION",
+  "SIGNAL_ENGINE_ASSESSMENT",
 ] as const
 
 export type SystemPromptContentType =
@@ -71,6 +72,7 @@ export function getSystemPromptWorkflowGroup(
 ) {
   const workflows = dictionary.systemPrompts.workflowGroups
 
+  if (promptType === "SIGNAL_ENGINE_ASSESSMENT") return workflows.signalEngine
   if (promptType.startsWith("TELEGRAM_")) return workflows.telegram
   if (promptType.startsWith("ECONOMIC_CALENDAR_")) return workflows.calendar
   if (promptType.startsWith("NEWS_ARTICLE_")) return workflows.news

@@ -31,8 +31,10 @@ import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import type { SystemPromptContentResponse } from "@/app/lib/system-prompts/definitions"
 import { SystemPromptForm } from "@/app/[lang]/(main)/system-prompts/system-prompt-form"
 import { SystemPromptDraftProvider } from "@/app/[lang]/(main)/system-prompts/system-prompt-draft-provider"
+import { renderToString } from "react-dom/server"
 import { toast } from "sonner"
 
 const initialData = {
@@ -59,7 +61,7 @@ const localizations = [
 function renderForm(
   locale: "vi" | "en" = "vi",
   dictionary: Dictionary = viDictionary,
-  prompt = initialData,
+  prompt: SystemPromptContentResponse = initialData,
   readOnly = false
 ) {
   return render(
@@ -83,6 +85,29 @@ describe("system prompt content editor", () => {
   })
 
   afterEach(() => cleanup())
+
+  it("keeps the editor unavailable until hydration can retain changes", () => {
+    const html = renderToString(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <SystemPromptDraftProvider>
+          <SystemPromptForm initialData={initialData} />
+        </SystemPromptDraftProvider>
+      </LocalizationProvider>
+    )
+    const document = new DOMParser().parseFromString(html, "text/html")
+    expect(
+      document.querySelector("#prompt-content")?.hasAttribute("disabled")
+    ).toBe(true)
+    expect(
+      document.querySelector('button[type="submit"]')?.hasAttribute("disabled")
+    ).toBe(true)
+
+    renderForm("en", enDictionary)
+    expect(
+      screen.getByRole("textbox", { name: /^Prompt content/ })
+    ).toBeEnabled()
+    expect(screen.getByRole("button", { name: "Save hotfix" })).toBeEnabled()
+  })
 
   it.each(localizations)(
     "shows localized lifecycle warnings in $locale",
@@ -240,6 +265,58 @@ describe("system prompt content editor", () => {
       content: editedContent,
     })
     expect(routerPush).not.toHaveBeenCalled()
+  })
+
+  it("prevents new edits during a save and restores the draft after rejection", async () => {
+    const user = userEvent.setup()
+    let finish!: (
+      result: Awaited<ReturnType<typeof updateSystemPrompt>>
+    ) => void
+    vi.mocked(updateSystemPrompt).mockReturnValue(
+      new Promise((resolve) => {
+        finish = resolve
+      })
+    )
+    renderForm("en", enDictionary)
+    const content = screen.getByRole("textbox", { name: /^Prompt content/ })
+    const draft = initialData.requiredVariables
+      .map((variable) => `{${variable}}`)
+      .join(" ")
+    fireEvent.change(content, { target: { value: draft } })
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+    expect(content).toBeDisabled()
+
+    finish({ success: false, error: "Rejected" })
+    await waitFor(() => expect(content).toBeEnabled())
+    expect(content).toHaveValue(draft)
+    expect(screen.getByRole("alert")).toHaveTextContent("Rejected")
+  })
+
+  it("uses Engine seed variables and accepts moving them within the draft", async () => {
+    const user = userEvent.setup()
+    const enginePrompt = {
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      name: "Signapse Signal Engine",
+      content: "Assess both directions at {asOfTime}.",
+      requiredVariables: ["asOfTime"],
+      lastModifiedDate: null,
+    }
+    renderForm("en", enDictionary, enginePrompt)
+    const content = screen.getByRole("textbox", { name: /^Prompt content/ })
+    fireEvent.change(content, { target: { value: "Assess both directions." } })
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+    expect(screen.getByRole("alert")).toHaveTextContent("{asOfTime}")
+    expect(updateSystemPrompt).not.toHaveBeenCalled()
+
+    fireEvent.change(content, {
+      target: { value: "At {asOfTime}, assess both directions." },
+    })
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+    await waitFor(() =>
+      expect(updateSystemPrompt).toHaveBeenCalledWith(enginePrompt.promptType, {
+        content: "At {asOfTime}, assess both directions.",
+      })
+    )
   })
 
   it("shows save confirmation and leaves the editor only after API success", async () => {

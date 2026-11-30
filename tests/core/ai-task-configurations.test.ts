@@ -6,6 +6,7 @@ import {
   AiTaskOutputTokenRequestSchema,
   AiTaskSelectionRequestSchema,
 } from "@/app/lib/ai-task-configurations/definitions"
+import { aiTaskConfigurationReferenceSchema } from "@/app/lib/ai-provider-configs/definitions"
 
 function taskConfiguration(task: (typeof AI_TASK_TYPES)[number]) {
   return {
@@ -24,7 +25,29 @@ function taskConfiguration(task: (typeof AI_TASK_TYPES)[number]) {
 }
 
 describe("AI task configuration DTOs", () => {
-  it("requires the exact eleven distinct producer task types", () => {
+  it("accepts the published Engine task, prompt reference and connection reference", () => {
+    const engine = {
+      ...taskConfiguration(AI_TASK_TYPES[0]),
+      task: "SIGNAL_ENGINE_ASSESSMENT",
+      feature: "SIGNAL_ENGINE",
+      promptTypes: ["SIGNAL_ENGINE_ASSESSMENT"],
+    }
+    const catalog = [
+      ...AI_TASK_TYPES.filter(
+        (task) => task !== "SIGNAL_ENGINE_ASSESSMENT"
+      ).map(taskConfiguration),
+      engine,
+    ]
+    expect(AiTaskConfigurationsResponseSchema.parse(catalog)).toEqual(catalog)
+    expect(
+      aiTaskConfigurationReferenceSchema.parse({
+        task: "SIGNAL_ENGINE_ASSESSMENT",
+        model: "model-1",
+      })
+    ).toEqual({ task: "SIGNAL_ENGINE_ASSESSMENT", model: "model-1" })
+  })
+
+  it("requires the exact twelve distinct producer task types", () => {
     const catalog = AI_TASK_TYPES.map(taskConfiguration)
     expect(AiTaskConfigurationsResponseSchema.parse(catalog)).toEqual(catalog)
     expect(
@@ -37,7 +60,7 @@ describe("AI task configuration DTOs", () => {
         catalog[0],
       ]).success
     ).toBe(false)
-    expect(AI_TASK_TYPES).toHaveLength(11)
+    expect(AI_TASK_TYPES).toHaveLength(12)
   })
 
   it("rejects inconsistent configured and effective-token response fields", () => {
@@ -83,6 +106,12 @@ describe("AI task configuration DTOs", () => {
         apiKey: "not-in-the-published-request",
       })
     ).toEqual(request)
+    expect(
+      AiTaskSelectionRequestSchema.safeParse({
+        connectionId: 42,
+        model: "  \n",
+      }).success
+    ).toBe(false)
   })
 
   it("accepts a positive int32 custom limit or null to use the default", () => {

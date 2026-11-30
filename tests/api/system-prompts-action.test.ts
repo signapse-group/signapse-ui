@@ -103,6 +103,30 @@ describe("system prompt actions", () => {
     )
   })
 
+  it("rejects a detail response for a different prompt", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:read"])
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...prompt,
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+    })
+
+    await expect(getSystemPromptByType(prompt.promptType)).rejects.toThrow(
+      testDictionary.systemPrompts.responseInvalid
+    )
+  })
+
+  it("does not fetch or return prompt data with update permission alone", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:update"])
+
+    await expect(
+      updateSystemPrompt(prompt.promptType, { content: prompt.content })
+    ).resolves.toEqual({
+      success: false,
+      error: testDictionary.systemPrompts.readDenied,
+    })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
   it.each([
     ["blank content", " \n\t"],
     [
@@ -110,7 +134,10 @@ describe("system prompt actions", () => {
       "x".repeat(SYSTEM_PROMPT_MAX_CONTENT_LENGTH + 1),
     ],
   ])("rejects %s before calling the API", async (_label, content) => {
-    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:update"])
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "system-prompt:read",
+      "system-prompt:update",
+    ])
 
     const result = await updateSystemPrompt(prompt.promptType, { content })
 
@@ -125,7 +152,10 @@ describe("system prompt actions", () => {
   })
 
   it("sends only content and reports success only after a valid response", async () => {
-    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:update"])
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "system-prompt:read",
+      "system-prompt:update",
+    ])
     vi.mocked(fetchAuthenticated).mockResolvedValue({
       ...prompt,
       content: "Reworded {locale} at {asOfTime}.",
@@ -158,8 +188,27 @@ describe("system prompt actions", () => {
     )
   })
 
+  it("does not report a saved prompt when the response has different content", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "system-prompt:read",
+      "system-prompt:update",
+    ])
+    vi.mocked(fetchAuthenticated).mockResolvedValue(prompt)
+
+    await expect(
+      updateSystemPrompt(prompt.promptType, { content: "New {asOfTime}" })
+    ).resolves.toEqual({
+      success: false,
+      error: testDictionary.systemPrompts.responseInvalid,
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
   it("retains placeholder errors, handles denial, and hides unexpected errors", async () => {
-    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:update"])
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "system-prompt:read",
+      "system-prompt:update",
+    ])
     vi.mocked(fetchAuthenticated).mockRejectedValue(
       Object.assign(
         new Error("Missing prompt variables: {locale}, {asOfTime}"),

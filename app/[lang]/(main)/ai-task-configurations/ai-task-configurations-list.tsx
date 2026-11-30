@@ -42,6 +42,7 @@ import { getProviderOptionLabel } from "../ai-provider-configs/ai-provider-confi
 const TOKEN_LIMIT_MAX = 2_147_483_647
 
 type GroupKey =
+  | "signalEngine"
   | "newsProcessing"
   | "economicCalendar"
   | "eventIntelligence"
@@ -52,8 +53,13 @@ type GroupKey =
 const TASK_GROUPS: {
   key: GroupKey
   taskTypes: readonly AiTaskType[]
-  note?: "aiAssistant" | "scheduledTelegramAnalysis"
+  note?: "signalEngine" | "aiAssistant" | "scheduledTelegramAnalysis"
 }[] = [
+  {
+    key: "signalEngine",
+    taskTypes: ["SIGNAL_ENGINE_ASSESSMENT"],
+    note: "signalEngine",
+  },
   {
     key: "newsProcessing",
     taskTypes: ["NEWS_CONTENT_NORMALIZATION", "NEWS_EVENT_EXTRACTION"],
@@ -337,9 +343,11 @@ function AiTaskConfigurationRow({
     [catalogs, t.modelCatalogError]
   )
 
+  // Neither selector has a clear option; Base UI can emit null as options change.
   function handleConnectionChange(value: string | null) {
-    const nextConnectionId = value ? Number(value) : null
-    if (nextConnectionId !== null && !Number.isSafeInteger(nextConnectionId)) {
+    if (value === null) return
+    const nextConnectionId = Number(value)
+    if (!Number.isSafeInteger(nextConnectionId) || nextConnectionId < 1) {
       return
     }
     setConnectionId(nextConnectionId)
@@ -349,7 +357,8 @@ function AiTaskConfigurationRow({
   }
 
   function handleModelChange(value: string | null) {
-    setModel(value ?? "")
+    if (value === null) return
+    setModel(value)
     setSelectionError(undefined)
     setFeedback(undefined)
   }
@@ -373,7 +382,8 @@ function AiTaskConfigurationRow({
     }
 
     const value = formatNumber(savedConfiguration.defaultOutputTokens)
-    return initialConfiguration.task === "SCHEDULED_TELEGRAM_ANALYSIS"
+    return initialConfiguration.task === "SCHEDULED_TELEGRAM_ANALYSIS" ||
+      initialConfiguration.task === "SIGNAL_ENGINE_ASSESSMENT"
       ? formatMessage(t.defaultPerRequest, { value })
       : formatMessage(t.defaultLabel, { value })
   }
@@ -463,9 +473,7 @@ function AiTaskConfigurationRow({
           : selectionWasSaved
             ? modelControlId
             : undefined)
-      setFocusAfterSubmit(
-        focusTargetId ? { controlId: focusTargetId } : null
-      )
+      setFocusAfterSubmit(focusTargetId ? { controlId: focusTargetId } : null)
 
       if (selectionWasSaved || tokenWasSaved) {
         setSavedConfiguration(latestSavedConfiguration)
@@ -580,7 +588,7 @@ function AiTaskConfigurationRow({
           <span className="sr-only"> {t.connectionRequired}</span>
         </Label>
         <Select
-          value={connectionId === null ? undefined : String(connectionId)}
+          value={connectionId === null ? null : String(connectionId)}
           onValueChange={handleConnectionChange}
           disabled={
             !canUpdate ||
@@ -659,6 +667,12 @@ function AiTaskConfigurationRow({
             className="text-xs text-destructive"
           >
             {connectionSelectionError}
+            <span className="block text-muted-foreground">
+              {formatMessage(t.lastSavedSelection, {
+                connection: selectedConnectionLabel,
+                model: savedConfiguration.selectedModel ?? t.noSelection,
+              })}
+            </span>
           </p>
         ) : null}
       </div>
@@ -669,7 +683,7 @@ function AiTaskConfigurationRow({
           <span className="sr-only"> {t.modelRequired}</span>
         </Label>
         <Select
-          value={model || undefined}
+          value={model || null}
           onValueChange={handleModelChange}
           onOpenChange={(open) => {
             if (
@@ -742,6 +756,12 @@ function AiTaskConfigurationRow({
             className="text-xs text-destructive"
           >
             {modelSelectionError}
+            <span className="block text-muted-foreground">
+              {formatMessage(t.lastSavedSelection, {
+                connection: selectedConnectionLabel,
+                model: savedConfiguration.selectedModel ?? t.noSelection,
+              })}
+            </span>
           </p>
         ) : null}
         {catalogError ? (
@@ -805,6 +825,14 @@ function AiTaskConfigurationRow({
             className="text-xs text-destructive"
           >
             {tokenError}
+            <span className="block text-muted-foreground">
+              {formatMessage(t.lastSavedToken, {
+                value:
+                  savedConfiguration.customOutputTokens === null
+                    ? getTokenDefaultLabel()
+                    : formatNumber(savedConfiguration.customOutputTokens),
+              })}
+            </span>
           </p>
         ) : null}
       </div>
