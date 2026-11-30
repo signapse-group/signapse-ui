@@ -290,6 +290,26 @@ describe("system prompt content editor", () => {
     await waitFor(() => expect(content).toBeEnabled())
     expect(content).toHaveValue(draft)
     expect(screen.getByRole("alert")).toHaveTextContent("Rejected")
+    expect(content).toHaveFocus()
+  })
+
+  it("keeps the draft and reports a retryable error if the action fails", async () => {
+    const user = userEvent.setup()
+    vi.mocked(updateSystemPrompt).mockRejectedValueOnce(new Error("network"))
+    renderForm("en", enDictionary)
+    const content = screen.getByRole("textbox", { name: /^Prompt content/ })
+    const draft = initialData.requiredVariables
+      .map((variable) => `{${variable}}`)
+      .join(" ")
+    fireEvent.change(content, { target: { value: draft } })
+    await user.click(screen.getByRole("button", { name: "Save hotfix" }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      enDictionary.systemPrompts.updateError
+    )
+    expect(content).toHaveValue(draft)
+    expect(content).toHaveFocus()
+    expect(routerPush).not.toHaveBeenCalled()
   })
 
   it("uses Engine seed variables and accepts moving them within the draft", async () => {

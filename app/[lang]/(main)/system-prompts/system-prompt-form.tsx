@@ -2,7 +2,13 @@
 
 import { ArrowLeft } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useSyncExternalStore, useTransition } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react"
 import type { FormEvent } from "react"
 import { toast } from "sonner"
 
@@ -78,6 +84,10 @@ export function SystemPromptForm({
     (variable) => !content.includes(`{${variable}}`)
   )
 
+  useEffect(() => {
+    if (error && !isPending) textareaRef.current?.focus()
+  }, [error, isPending])
+
   function leaveEditor() {
     if (isDirty) {
       setDiscardOpen(true)
@@ -124,11 +134,10 @@ export function SystemPromptForm({
       const result = await updateSystemPrompt(
         initialData.promptType,
         parsed.data
-      )
+      ).catch(() => ({ success: false as const, error: t.updateError }))
 
       if (!result.success) {
         setError(result.error)
-        textareaRef.current?.focus()
         return
       }
 
