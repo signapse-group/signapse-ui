@@ -56,7 +56,10 @@ import {
   updateAiTaskSelection,
 } from "@/app/api/ai-task-configurations/action"
 import { getSystemPromptContentByType } from "@/app/api/system-prompts/action"
-import { AI_TASK_TYPES } from "@/app/lib/ai-task-configurations/definitions"
+import {
+  AI_TASK_TYPES,
+  type AiTaskConfiguration,
+} from "@/app/lib/ai-task-configurations/definitions"
 import { revalidatePath } from "next/cache"
 
 const config = {
@@ -93,7 +96,21 @@ describe("AI task configuration actions", () => {
     vi.mocked(revalidatePath).mockClear()
   })
 
-  it("validates and reads the producer's fixed eleven-task catalog", async () => {
+  it("does not fetch or return task configuration data with update permission alone", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:update",
+    ])
+
+    await expect(
+      updateAiTaskSelection(config.task, { connectionId: 14, model: "model" })
+    ).resolves.toEqual({ success: false, error: "Task read denied" })
+    await expect(
+      updateAiTaskOutputTokens(config.task, { maxOutputTokens: 8192 })
+    ).resolves.toEqual({ success: false, error: "Task read denied" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("validates and reads the producer's fixed task catalog", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
       "ai-task-configuration:read",
     ])
@@ -123,6 +140,7 @@ describe("AI task configuration actions", () => {
 
   it("sends a task selection to the producer and confirms the matching row", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     vi.mocked(fetchAuthenticated).mockResolvedValue(config)
@@ -150,6 +168,142 @@ describe("AI task configuration actions", () => {
     )
   })
 
+  it("returns a producer validation reason while hiding unexpected server errors", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
+      "ai-task-configuration:update",
+    ])
+    const rejection = Object.assign(
+      new Error("Model is not available on every key"),
+      { status: 400 }
+    )
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(rejection)
+    await expect(
+      updateAiTaskSelection(config.task, { connectionId: 14, model: "model" })
+    ).resolves.toEqual({
+      success: false,
+      error: "Model is not available on every key",
+    })
+
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(new Error("internal secret"), { status: 500 })
+    )
+    await expect(
+      updateAiTaskOutputTokens(config.task, { maxOutputTokens: 8192 })
+    ).resolves.toEqual({
+      success: false,
+      error: "Could not save token limit",
+    })
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(new Error("Internal failure at sensitive.path(file)"), {
+        status: 400,
+      })
+    )
+    await expect(
+      updateAiTaskSelection(config.task, { connectionId: 14, model: "model" })
+    ).resolves.toEqual({
+      success: false,
+      error: "Could not save selection",
+    })
+  })
+
+  it("reads back Engine updates independently without changing another task", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
+      "ai-task-configuration:update",
+    ])
+    const engine: AiTaskConfiguration = {
+      ...config,
+      task: "SIGNAL_ENGINE_ASSESSMENT",
+      feature: "SIGNAL_ENGINE",
+      promptTypes: ["SIGNAL_ENGINE_ASSESSMENT"],
+      selectedProviderType: "DEEPSEEK",
+      defaultOutputTokens: 8192,
+      effectiveOutputTokens: 8192,
+    }
+    let saved = { ...engine }
+    const other = configurations.find((item) => item.task === config.task)!
+    vi.mocked(fetchAuthenticated).mockImplementation(
+      async (path: string, options?: RequestInit) => {
+        if (path === "/ai-task-configurations") {
+          return configurations.map((item) =>
+            item.task === engine.task ? saved : item
+          )
+        }
+        if (path.endsWith("/selection")) {
+          const request = JSON.parse(String(options?.body))
+          if (request.model === "unavailable") {
+            throw Object.assign(new Error("Model unavailable"), { status: 400 })
+          }
+          saved = {
+            ...saved,
+            selectedConnectionId: request.connectionId,
+            selectedModel: request.model,
+          }
+          return saved
+        }
+        if (path.endsWith("/output-token")) {
+          const { maxOutputTokens } = JSON.parse(String(options?.body))
+          saved = {
+            ...saved,
+            customOutputTokens: maxOutputTokens,
+            effectiveOutputTokens: maxOutputTokens ?? 8192,
+          }
+          return saved
+        }
+        throw new Error(`Unexpected request: ${path}`)
+      }
+    )
+
+    expect(
+      await updateAiTaskSelection(engine.task, {
+        connectionId: 14,
+        model: "unavailable",
+      })
+    ).toEqual({ success: false, error: "Model unavailable" })
+    expect(
+      (await updateAiTaskOutputTokens(engine.task, { maxOutputTokens: 4096 }))
+        .success
+    ).toBe(true)
+    let readback = await getAiTaskConfigurations()
+    expect(readback.find((item) => item.task === engine.task)).toMatchObject({
+      selectedModel: engine.selectedModel,
+      customOutputTokens: 4096,
+      effectiveOutputTokens: 4096,
+    })
+    expect(readback.find((item) => item.task === other.task)).toEqual(other)
+
+    expect(
+      (
+        await updateAiTaskSelection(engine.task, {
+          connectionId: 14,
+          model: "new-model",
+        })
+      ).success
+    ).toBe(true)
+    expect(
+      (await updateAiTaskOutputTokens(engine.task, { maxOutputTokens: null }))
+        .success
+    ).toBe(true)
+    readback = await getAiTaskConfigurations()
+    expect(readback.find((item) => item.task === engine.task)).toMatchObject({
+      selectedModel: "new-model",
+      customOutputTokens: null,
+      effectiveOutputTokens: 8192,
+    })
+    expect(readback.find((item) => item.task === other.task)).toEqual(other)
+    expect(
+      vi.mocked(fetchAuthenticated).mock.calls.map(([path]) => path)
+    ).toEqual([
+      "/ai-task-configurations/SIGNAL_ENGINE_ASSESSMENT/selection",
+      "/ai-task-configurations/SIGNAL_ENGINE_ASSESSMENT/output-token",
+      "/ai-task-configurations",
+      "/ai-task-configurations/SIGNAL_ENGINE_ASSESSMENT/selection",
+      "/ai-task-configurations/SIGNAL_ENGINE_ASSESSMENT/output-token",
+      "/ai-task-configurations",
+    ])
+  })
+
   it("checks task update and model catalog permissions independently", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
       "ai-task-configuration:read",
@@ -162,6 +316,7 @@ describe("AI task configuration actions", () => {
     ).resolves.toEqual({ success: false, error: "Task update denied" })
 
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     await expect(getAiTaskModelCatalog(14)).resolves.toEqual({
@@ -173,6 +328,7 @@ describe("AI task configuration actions", () => {
 
   it("does not report success when the producer responds with another task", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     vi.mocked(fetchAuthenticated).mockResolvedValue({
@@ -194,6 +350,7 @@ describe("AI task configuration actions", () => {
 
   it("does not report success when the producer does not persist the requested selection", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     vi.mocked(fetchAuthenticated).mockResolvedValue({
@@ -216,6 +373,7 @@ describe("AI task configuration actions", () => {
 
   it("supports clearing a custom token limit back to the task default", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     vi.mocked(fetchAuthenticated).mockResolvedValue(config)
@@ -234,6 +392,7 @@ describe("AI task configuration actions", () => {
 
   it("does not report success when the producer does not persist the requested token limit", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     vi.mocked(fetchAuthenticated).mockResolvedValue(config)
@@ -249,6 +408,7 @@ describe("AI task configuration actions", () => {
 
   it("rejects invalid token limits and updates without permission before HTTP", async () => {
     vi.mocked(getCurrentPermissions).mockResolvedValue([
+      "ai-task-configuration:read",
       "ai-task-configuration:update",
     ])
     await expect(
@@ -339,6 +499,24 @@ describe("AI task configuration actions", () => {
     await expect(
       getSystemPromptContentByType(prompt.promptType)
     ).rejects.toThrow("Prompt read denied")
+  })
+
+  it("loads the mapped Engine prompt and its producer variables", async () => {
+    vi.mocked(getCurrentPermissions).mockResolvedValue(["system-prompt:read"])
+    const prompt = {
+      promptType: "SIGNAL_ENGINE_ASSESSMENT",
+      name: "Signapse Signal Engine",
+      content: "Assess both directions at {asOfTime}.",
+      requiredVariables: ["asOfTime"],
+      lastModifiedDate: null,
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValue(prompt)
+    await expect(
+      getSystemPromptContentByType(prompt.promptType)
+    ).resolves.toEqual(prompt)
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/system-prompts/SIGNAL_ENGINE_ASSESSMENT"
+    )
   })
 
   it("rejects prompt content that violates the published response contract", async () => {

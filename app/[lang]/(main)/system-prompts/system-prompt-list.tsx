@@ -149,9 +149,14 @@ export function SystemPromptList({ prompts }: SystemPromptListProps) {
           className="text-sm text-muted-foreground"
           role="status"
         >
-          {formatMessage(t.supportedPromptCount, {
-            count: formatNumber(prompts.length),
-          })}
+          {formatMessage(
+            normalizedSearch ? t.matchingPromptCount : t.supportedPromptCount,
+            {
+              count: formatNumber(
+                normalizedSearch ? filteredPrompts.length : prompts.length
+              ),
+            }
+          )}
         </p>
       </div>
 
@@ -211,15 +216,7 @@ export function SystemPromptList({ prompts }: SystemPromptListProps) {
                             )}
                           </AppTimeMetadata>
                         </time>
-                      ) : (
-                        <span
-                          className="text-xs text-muted-foreground tabular-nums"
-                          title={t.updatedUnavailable}
-                          aria-label={t.updatedUnavailable}
-                        >
-                          —
-                        </span>
-                      )}
+                      ) : null}
                     </TableCell>
                     <TableCell className="py-3 text-right">
                       {canUpdate ? (

@@ -10,15 +10,7 @@ import {
   type SetStateAction,
 } from "react"
 import { useRouter } from "next/navigation"
-import {
-  Activity,
-  Bot,
-  CalendarClock,
-  MessageCircle,
-  RadioTower,
-  Trash2,
-  X,
-} from "lucide-react"
+import { Activity, CalendarClock, Newspaper, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -47,20 +39,19 @@ import {
 } from "@/components/app-list-table"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Item, ItemActions, ItemContent } from "@/components/ui/item"
 import {
   Select,
   SelectContent,
@@ -90,7 +81,6 @@ import {
   ActionConfirmDialog,
   AccessLimitedRow,
   getDestinationLabel,
-  ReadinessBadge,
   SectionReadError,
   SectionHeader,
   StatusBadge,
@@ -99,7 +89,6 @@ import {
 type RouteDefinition = {
   featureKey: TelegramFeatureKey
   label: string
-  description: string
 }
 
 type FeatureRouteView = RouteDefinition & {
@@ -138,7 +127,7 @@ function isUpdateReadbackUnverified(
 
 const DEFAULT_FEATURE_LANGUAGE_VALUE = "__default__"
 const TELEGRAM_CONFIGURATION_LAYOUT_CLASS =
-  "grid w-full min-w-0 gap-6 min-[1440px]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)] lg:grid-cols-[minmax(0,1.15fr)_minmax(20rem,1fr)]"
+  "grid w-full min-w-0 gap-6 min-[1440px]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)] min-[1024px]:grid-cols-[minmax(0,1.24fr)_minmax(20rem,1fr)]"
 
 function getRouteDefinitions(dictionary: Dictionary): RouteDefinition[] {
   const routes = dictionary.telegram.routeDefinitions
@@ -147,17 +136,14 @@ function getRouteDefinitions(dictionary: Dictionary): RouteDefinition[] {
     {
       featureKey: "ECONOMIC_CALENDAR_ALERT",
       label: routes.ECONOMIC_CALENDAR_ALERT.label,
-      description: routes.ECONOMIC_CALENDAR_ALERT.description,
     },
     {
       featureKey: "MARKET_NEWS_ALERT",
       label: routes.MARKET_NEWS_ALERT.label,
-      description: routes.MARKET_NEWS_ALERT.description,
     },
     {
       featureKey: "SIGNAL_ENGINE",
       label: routes.SIGNAL_ENGINE.label,
-      description: routes.SIGNAL_ENGINE.description,
     },
   ]
 }
@@ -402,89 +388,63 @@ export function TelegramConfigurationPage({
 
   return (
     <div className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}>
-      <div className="flex min-w-0 flex-col gap-6">
-        <FeatureRoutingSection
-          routes={visibleRoutes}
-          activeDestinations={activeDestinations}
-          destinationsLoadError={data.destinationsLoadError}
-          languages={data.languages}
-          defaultOutputLanguageIsoCode={data.defaultOutputLanguageIsoCode}
-          languageCatalogError={data.languageCatalogError}
-          canUpdateEconomicCalendarRouting={
-            data.manageAccess.economicCalendarRouting
-          }
-          canUpdateMarketNewsRouting={data.manageAccess.marketNewsRouting}
-          canUpdateSignalEngineRouting={data.manageAccess.signalEngineRouting}
-          canReadDestinations={data.sectionAccess.destinations}
-          currentWorkspace={data.currentWorkspace}
-          signalEngineWorkspace={data.signalEngineWorkspace}
-          economicCalendarWorkspace={data.economicCalendarWorkspace}
-          unverifiedSignalEngineUpdate={signalEngineUpdateForWorkspace}
-          setUnverifiedSignalEngineUpdate={setUnverifiedSignalEngineUpdate}
-        />
-        {canShowSchedulePanel ? (
-          <MarketAnalysisSchedulePanel
-            schedules={schedules}
-            activeDestinations={activeDestinations}
-            currentWorkspace={data.currentWorkspace}
-            watchlistAssets={data.watchlistAssets}
-            watchlistAssetsAvailable={
-              data.sectionAccess.watchlistAssets &&
-              !data.watchlistAssetsLoadError
-            }
-            languages={data.languages}
-            languageCatalogError={data.languageCatalogError}
-            scheduleLoadError={data.scheduleLoadError}
-            optionsLoadError={
-              data.destinationsLoadError ||
-              data.currentWorkspaceLoadError ||
-              data.watchlistAssetsLoadError
-            }
-            canReadSchedules={data.sectionAccess.schedules}
-            scheduleActions={data.scheduleActions}
-          />
-        ) : null}
-      </div>
-      <div className="flex min-w-0 flex-col gap-6">
-        <section
-          className="flex min-w-0 flex-col gap-4"
-          aria-labelledby="telegram-infrastructure"
-        >
-          <SectionHeader
-            id="telegram-infrastructure"
-            title={dictionary.telegram.infrastructureTitle}
-            description={dictionary.telegram.infrastructureDescription}
-          />
-          <div className="grid min-w-0 gap-4">
-            <BotConnectionsCard
-              botConnections={data.botConnections}
-              canRead={data.sectionAccess.botConnections}
-              canUpdate={data.manageAccess.botConnectionsUpdate}
-              canCreate={canCreateBotConnections}
-              canDelete={data.manageAccess.botConnectionsDelete}
-              loadError={data.botConnectionsLoadError}
-            />
-            <DestinationsCard
-              destinations={data.destinations}
-              loadError={data.destinationsLoadError}
-              activeBotConnections={activeBotConnections}
-              canRead={data.sectionAccess.destinations}
-              canReadBotConnections={data.sectionAccess.botConnections}
-              canManage={data.manageAccess.destinations}
-              botConnectionsLoadError={data.botConnectionsLoadError}
-            />
-          </div>
-        </section>
-        <ReadinessSummary
-          data={data}
-          routes={visibleRoutes}
+      <FeatureRoutingSection
+        routes={visibleRoutes}
+        activeDestinations={activeDestinations}
+        destinationsLoadError={data.destinationsLoadError}
+        languages={data.languages}
+        defaultOutputLanguageIsoCode={data.defaultOutputLanguageIsoCode}
+        languageCatalogError={data.languageCatalogError}
+        canUpdateEconomicCalendarRouting={
+          data.manageAccess.economicCalendarRouting
+        }
+        canUpdateMarketNewsRouting={data.manageAccess.marketNewsRouting}
+        canUpdateSignalEngineRouting={data.manageAccess.signalEngineRouting}
+        canReadDestinations={data.sectionAccess.destinations}
+        currentWorkspace={data.currentWorkspace}
+        signalEngineWorkspace={data.signalEngineWorkspace}
+        economicCalendarWorkspace={data.economicCalendarWorkspace}
+        unverifiedSignalEngineUpdate={signalEngineUpdateForWorkspace}
+        setUnverifiedSignalEngineUpdate={setUnverifiedSignalEngineUpdate}
+      />
+      {canShowSchedulePanel ? (
+        <MarketAnalysisSchedulePanel
           schedules={schedules}
-          activeBotCount={activeBotConnections.length}
-          activeDestinationCount={activeDestinations.length}
-          signalEngineUpdateUnverified={
-            data.currentWorkspace?.id === data.signalEngineWorkspace?.id &&
-            signalEngineUpdateUnverified
+          activeDestinations={activeDestinations}
+          currentWorkspace={data.currentWorkspace}
+          watchlistAssets={data.watchlistAssets}
+          watchlistAssetsAvailable={
+            data.sectionAccess.watchlistAssets && !data.watchlistAssetsLoadError
           }
+          languages={data.languages}
+          languageCatalogError={data.languageCatalogError}
+          scheduleLoadError={data.scheduleLoadError}
+          optionsLoadError={
+            data.destinationsLoadError ||
+            data.currentWorkspaceLoadError ||
+            data.watchlistAssetsLoadError
+          }
+          canReadSchedules={data.sectionAccess.schedules}
+          scheduleActions={data.scheduleActions}
+        />
+      ) : null}
+      <div className="flex min-w-0 flex-col gap-8 min-[1024px]:col-start-2 min-[1024px]:row-start-1">
+        <BotConnectionsCard
+          botConnections={data.botConnections}
+          canRead={data.sectionAccess.botConnections}
+          canUpdate={data.manageAccess.botConnectionsUpdate}
+          canCreate={canCreateBotConnections}
+          canDelete={data.manageAccess.botConnectionsDelete}
+          loadError={data.botConnectionsLoadError}
+        />
+        <DestinationsCard
+          destinations={data.destinations}
+          loadError={data.destinationsLoadError}
+          activeBotConnections={activeBotConnections}
+          canRead={data.sectionAccess.destinations}
+          canReadBotConnections={data.sectionAccess.botConnections}
+          canManage={data.manageAccess.destinations}
+          botConnectionsLoadError={data.botConnectionsLoadError}
         />
       </div>
     </div>
@@ -493,391 +453,50 @@ export function TelegramConfigurationPage({
 
 export function TelegramConfigurationSkeleton({
   sectionAccess,
-  canReadWorkspace = false,
   canCreateBotConnections = false,
   canManageDestinations = false,
 }: {
   sectionAccess: TelegramConfigurationData["sectionAccess"]
-  canReadWorkspace?: boolean
   canCreateBotConnections?: boolean
   canManageDestinations?: boolean
 }) {
-  const routingOnly =
-    (sectionAccess.economicCalendarRouting ||
-      sectionAccess.signalEngineRouting) &&
-    !sectionAccess.botConnections &&
-    !sectionAccess.destinations &&
-    !sectionAccess.featureSettings &&
-    !sectionAccess.marketNewsRouting &&
-    !sectionAccess.schedules
-
-  if (routingOnly) {
-    return (
-      <div
-        className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}
-        data-testid="telegram-configuration-skeleton"
-        aria-busy="true"
-      >
-        <div className="flex min-w-0 flex-col gap-6">
-          <section className="flex min-w-0 flex-col gap-4">
-            <div className="space-y-2" aria-hidden="true">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="h-4 w-full max-w-xl" />
-            </div>
-            <AppListTable className="mt-0">
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 p-4 sm:grid-cols-2">
-                <div className="min-w-0 space-y-2" aria-hidden="true">
-                  <Skeleton className="h-5 w-48 max-w-full" />
-                  <Skeleton className="h-4 w-56 max-w-full" />
-                </div>
-                <Skeleton
-                  className="h-8 w-32 justify-self-end"
-                  aria-hidden="true"
-                />
-                <div
-                  className="col-span-2 grid gap-3 md:grid-cols-2"
-                  aria-hidden="true"
-                >
-                  <Skeleton className="h-9 w-full" />
-                  <Skeleton className="h-9 w-full" />
-                </div>
-                {sectionAccess.signalEngineRouting ? (
-                  <Skeleton className="col-span-2 h-8 w-36 justify-self-end" />
-                ) : null}
-              </div>
-            </AppListTable>
-          </section>
-        </div>
-        <div className="flex min-w-0 flex-col gap-6">
-          <section
-            className="flex min-w-0 flex-col gap-4"
-            data-testid="telegram-infrastructure-skeleton"
-            aria-hidden="true"
-          >
-            <div className="space-y-2">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="h-4 w-full" />
-            </div>
-            <div className="grid min-w-0 gap-4">
-              {[canCreateBotConnections, canManageDestinations].map(
-                (hasAction, cardIndex) => (
-                  <Card key={cardIndex} className="min-w-0">
-                    <CardHeader>
-                      <Skeleton className="h-5 w-32" />
-                      <Skeleton className="h-4 w-full" />
-                      {hasAction ? (
-                        <CardAction>
-                          <Skeleton className="h-9 w-28" />
-                        </CardAction>
-                      ) : null}
-                    </CardHeader>
-                    <CardContent className="flex min-w-0 flex-col gap-3">
-                      <Skeleton className="h-12 w-full" />
-                    </CardContent>
-                  </Card>
-                )
-              )}
-            </div>
-          </section>
-          {canReadWorkspace ? (
-            <div
-              className="grid gap-3 min-[1440px]:grid-cols-2"
-              data-testid="telegram-readiness-skeleton"
-              aria-hidden="true"
-            >
-              <Card size="sm" className="min-w-0">
-                <CardHeader>
-                  <Skeleton className="h-5 w-28" />
-                  <Skeleton className="h-4 w-full" />
-                  <CardAction>
-                    <Skeleton className="h-6 w-20" />
-                  </CardAction>
-                </CardHeader>
-              </Card>
-            </div>
-          ) : null}
-        </div>
-      </div>
-    )
-  }
-
-  return (
-    <div className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}>
-      <div className="order-2 flex min-w-0 flex-col gap-6">
-        <div className="grid min-w-0 gap-4">
-          {Array.from({ length: 2 }).map((_, cardIndex) => (
-            <Card key={cardIndex} className="min-w-0">
-              <CardHeader>
-                <Skeleton className="h-5 w-32" />
-                <Skeleton className="h-4 w-full" />
-                <CardAction>
-                  <Skeleton className="h-9 w-28" />
-                </CardAction>
-              </CardHeader>
-              <CardContent className="flex flex-col gap-3">
-                {Array.from({ length: 2 }).map((__, itemIndex) => (
-                  <Item
-                    key={itemIndex}
-                    variant="outline"
-                    className="items-start"
-                  >
-                    <ItemContent className="min-w-0 gap-2">
-                      <Skeleton className="h-5 w-40" />
-                      <Skeleton className="h-4 w-56 max-w-full" />
-                      <Skeleton className="h-4 w-32" />
-                    </ItemContent>
-                    <ItemActions
-                      className={cn(
-                        "ms-auto self-start",
-                        cardIndex === 1 &&
-                          "basis-full justify-end sm:basis-auto"
-                      )}
-                    >
-                      {cardIndex === 1 ? (
-                        <Skeleton className="h-8 w-24" />
-                      ) : null}
-                      <Skeleton className="size-8" />
-                    </ItemActions>
-                  </Item>
-                ))}
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-        <div className="grid gap-3 min-[1440px]:grid-cols-2">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Card key={index} size="sm">
-              <CardHeader>
-                <Skeleton className="h-5 w-28" />
-                <Skeleton className="h-4 w-full" />
-              </CardHeader>
-              <CardContent>
-                <Skeleton className="h-5 w-20" />
-              </CardContent>
-            </Card>
-          ))}
-        </div>
-      </div>
-      <div className="order-1 flex min-w-0 flex-col gap-6">
-        <div className="space-y-2">
-          <Skeleton className="h-5 w-36" />
-          <Skeleton className="h-4 w-full" />
-        </div>
-        <AppListTable className="mt-0">
-          <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3 border-b border-border p-4">
-            <div className="min-w-0">
-              <Skeleton className="h-5 w-40" />
-              <Skeleton className="mt-2 h-4 w-56 max-w-full" />
-              <Skeleton className="mt-2 h-4 w-32" />
-            </div>
-            <Skeleton className="h-8 w-32" />
-            <div className="col-span-2 grid gap-3 md:grid-cols-2">
-              <div className="space-y-1">
-                <Skeleton className="h-4 w-20" />
-                <Skeleton className="h-9 w-full" />
-              </div>
-              <div className="space-y-1">
-                <Skeleton className="h-4 w-28" />
-                <Skeleton className="h-9 w-full" />
-              </div>
-            </div>
-          </div>
-          <Table>
-            <TableHeader>
-              <AppListTableHeaderRow>
-                <AppListTableHead>
-                  <Skeleton className="h-4 w-24" />
-                </AppListTableHead>
-                <AppListTableHead>
-                  <Skeleton className="h-4 w-28" />
-                </AppListTableHead>
-                <AppListTableHead>
-                  <Skeleton className="h-4 w-20" />
-                </AppListTableHead>
-                <AppListTableHead>
-                  <Skeleton className="h-4 w-16" />
-                </AppListTableHead>
-                <AppListTableHead>
-                  <Skeleton className="h-4 w-24" />
-                </AppListTableHead>
-              </AppListTableHeaderRow>
-            </TableHeader>
-            <TableBody>
-              {Array.from({ length: 2 }).map((_, rowIndex) => (
-                <TableRow key={rowIndex}>
-                  <TableCell>
-                    <Skeleton className="h-5 w-44" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-5 w-32" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-5 w-24" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="h-5 w-28" />
-                  </TableCell>
-                  <TableCell>
-                    <Skeleton className="mx-auto h-5 w-20" />
-                  </TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </AppListTable>
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="space-y-2">
-            <Skeleton className="h-5 w-40" />
-            <Skeleton className="h-4 w-full" />
-          </div>
-          <div className="flex flex-col gap-4 rounded-lg border bg-muted/20 p-4">
-            <div className="flex items-center justify-between gap-4">
-              <Skeleton className="h-5 w-36" />
-              <Skeleton className="h-9 w-24" />
-            </div>
-            <div className="overflow-x-auto">
-              <div className="grid min-w-[72rem] grid-cols-8 gap-3">
-                {Array.from({ length: 8 }).map((_, columnIndex) => (
-                  <Skeleton key={columnIndex} className="h-10 w-full" />
-                ))}
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  )
-}
-
-function ReadinessSummary({
-  data,
-  routes,
-  schedules,
-  activeBotCount,
-  activeDestinationCount,
-  signalEngineUpdateUnverified,
-}: {
-  data: TelegramConfigurationData
-  routes: FeatureRouteView[]
-  schedules: TelegramMarketAnalysisScheduleResponse[]
-  activeBotCount: number
-  activeDestinationCount: number
-  signalEngineUpdateUnverified: boolean
-}) {
-  const { dictionary, formatMessage, formatNumber } = useLocalization()
-  const t = dictionary.telegram
-  const formatCount = (value: number) => formatNumber(value)
-  const configuredRoutes = routes.filter(
-    (route) => route.setting?.destination && route.setting.enabled
-  ).length
-  const activeSchedules = schedules.filter(
-    (schedule) => schedule.status === "ACTIVE"
-  ).length
-  const readinessItems = [
-    ...(data.sectionAccess.botConnections && !data.botConnectionsLoadError
-      ? [
-          {
-            label: t.readiness.bot,
-            description: formatMessage(t.readiness.activeBots, {
-              count: formatCount(activeBotCount),
-            }),
-            state:
-              activeBotCount > 0 ? t.readiness.ready : t.readiness.needsConfig,
-            status:
-              activeBotCount > 0 ? ("ready" as const) : ("attention" as const),
-            icon: Bot,
-          },
-        ]
-      : []),
-    ...(data.sectionAccess.destinations && !data.destinationsLoadError
-      ? [
-          {
-            label: t.readiness.destinations,
-            description: formatMessage(t.readiness.activeDestinations, {
-              count: formatCount(activeDestinationCount),
-            }),
-            state:
-              activeDestinationCount > 0
-                ? t.readiness.ready
-                : t.readiness.needsLink,
-            status:
-              activeDestinationCount > 0
-                ? ("ready" as const)
-                : ("attention" as const),
-            icon: MessageCircle,
-          },
-        ]
-      : []),
-    ...(routes.length > 0 &&
-    data.currentWorkspace &&
-    !data.featureSettingsLoadError &&
-    !routes.some((route) => route.readbackUnverified || route.loadError)
-      ? [
-          {
-            label: t.readiness.routing,
-            description: signalEngineUpdateUnverified
-              ? t.readiness.routingUnverified
-              : formatMessage(t.readiness.configuredRoutes, {
-                  configured: formatCount(configuredRoutes),
-                  total: formatCount(routes.length),
-                  workspace: data.currentWorkspace.name,
-                }),
-            state:
-              configuredRoutes > 0 && !signalEngineUpdateUnverified
-                ? t.readiness.routesEnabled
-                : t.readiness.needsReview,
-            status:
-              configuredRoutes > 0 && !signalEngineUpdateUnverified
-                ? ("ready" as const)
-                : ("attention" as const),
-            icon: RadioTower,
-          },
-        ]
-      : []),
-    ...(data.sectionAccess.schedules && !data.scheduleLoadError
-      ? [
-          {
-            label: t.readiness.scheduledAnalysis,
-            description: formatMessage(t.readiness.activeSchedules, {
-              count: formatCount(activeSchedules),
-            }),
-            state:
-              activeSchedules > 0 ? t.readiness.ready : t.readiness.noSchedules,
-            status:
-              activeSchedules > 0 ? ("ready" as const) : ("attention" as const),
-            icon: CalendarClock,
-          },
-        ]
-      : []),
-  ]
-
-  if (readinessItems.length === 0) return null
-
   return (
     <div
-      className="grid gap-3 min-[1440px]:grid-cols-2"
-      data-testid="telegram-readiness-summary"
+      className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}
+      aria-busy="true"
+      data-testid="telegram-configuration-skeleton"
     >
-      {readinessItems.map((item) => {
-        const Icon = item.icon
-
-        return (
-          <Card key={item.label} size="sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Icon className="size-4 text-muted-foreground" />
-                {item.label}
-              </CardTitle>
-              <CardDescription>{item.description}</CardDescription>
-              <CardAction>
-                <ReadinessBadge status={item.status}>
-                  {item.state}
-                </ReadinessBadge>
-              </CardAction>
-            </CardHeader>
-          </Card>
-        )
-      })}
+      <div className="space-y-3" aria-hidden="true">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-4 w-48" />
+        {[
+          sectionAccess.signalEngineRouting,
+          sectionAccess.marketNewsRouting,
+          sectionAccess.economicCalendarRouting,
+        ].map((visible, index) =>
+          visible ? <Skeleton key={index} className="h-28 w-full" /> : null
+        )}
+      </div>
+      {sectionAccess.schedules ? (
+        <Skeleton className="h-36 w-full min-[1024px]:col-span-2 min-[1024px]:row-start-2" />
+      ) : null}
+      <div
+        className="flex min-w-0 flex-col gap-8 min-[1024px]:col-start-2 min-[1024px]:row-start-1"
+        aria-hidden="true"
+        data-testid="telegram-infrastructure-skeleton"
+      >
+        {[canCreateBotConnections, canManageDestinations].map(
+          (hasAction, index) => (
+            <div key={index} className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <Skeleton className="h-6 w-32" />
+                {hasAction ? <Skeleton className="h-8 w-24" /> : null}
+              </div>
+              <Skeleton className="h-14 w-full" />
+            </div>
+          )
+        )}
+      </div>
     </div>
   )
 }
@@ -924,7 +543,11 @@ function FeatureRoutingSection({
       <SectionHeader
         id="telegram-routing"
         title={t.routing.sectionTitle}
-        description={t.routing.sectionDescription}
+        description={
+          currentWorkspace
+            ? currentWorkspace.name + " · " + t.common.currentWorkspace
+            : undefined
+        }
       />
       <AppListTable className="mt-0">
         {routes.length === 0 ? (
@@ -999,18 +622,24 @@ function FeatureRoutingSection({
                     >
                       {isSignalEngineRoute ? (
                         <Activity
-                          className="size-4 text-muted-foreground"
                           aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
                         />
-                      ) : null}
+                      ) : isEconomicCalendarRoute ? (
+                        <CalendarClock
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <Newspaper
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
                       {route.label}
                     </h3>
-                    {!isSignalEngineRoute ? (
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {route.description}
-                      </p>
-                    ) : null}
-                    {isMarketNewsRoute ? (
+                    {isMarketNewsRoute &&
+                    (!currentWorkspace || route.readbackUnverified) ? (
                       <span className="mt-2 block text-xs text-muted-foreground">
                         {workspaceLabel}
                       </span>
@@ -1080,14 +709,22 @@ function MarketAnalysisSchedulePanel({
   )
   const hasScheduleActions = Object.values(scheduleActions).some(Boolean)
 
+  const renderSendTimes = (times: string[]) => (
+    <ul aria-label={t.schedule.localTimesLabel} className="tabular-nums">
+      {times.map((time) => (
+        <li key={time}>{time}</li>
+      ))}
+    </ul>
+  )
+
   const renderDesktopState = () => {
     if (!canReadSchedules) {
-      return <AccessLimitedRow colSpan={3} title={t.schedule.accessLimited} />
+      return <AccessLimitedRow colSpan={5} title={t.schedule.accessLimited} />
     }
 
     if (scheduleLoadError) {
       return (
-        <AppListTableEmptyState colSpan={3}>
+        <AppListTableEmptyState colSpan={5}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <CalendarClock />
@@ -1110,7 +747,7 @@ function MarketAnalysisSchedulePanel({
 
     if (operationalSchedules.length === 0) {
       return (
-        <AppListTableEmptyState colSpan={3}>
+        <AppListTableEmptyState colSpan={5}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <CalendarClock />
@@ -1139,21 +776,20 @@ function MarketAnalysisSchedulePanel({
             {schedule.workspaceName}
           </p>
         </TableCell>
+        <TableCell className="align-top">
+          {renderSendTimes(schedule.localTimes)}
+        </TableCell>
+        <TableCell className="align-top break-words whitespace-normal">
+          {schedule.timezone}
+        </TableCell>
         <TableCell className="align-top text-sm whitespace-normal text-muted-foreground">
-          <div className="flex min-w-0 flex-col gap-1">
-            <span>
-              {schedule.localTimes.join(", ")} · {schedule.timezone}
-            </span>
-            <span>
-              {schedule.destination
-                ? getDestinationLabel(schedule.destination, dictionary)
-                : t.schedule.noDestination}
-              {" · "}
-              {schedule.outputLanguage?.name ??
-                schedule.outputLanguage?.isoCode ??
-                t.schedule.defaultLanguage}
-            </span>
-          </div>
+          {schedule.destination
+            ? getDestinationLabel(schedule.destination, dictionary)
+            : t.schedule.noDestination}
+          {" · "}
+          {schedule.outputLanguage?.name ??
+            schedule.outputLanguage?.isoCode ??
+            t.schedule.defaultLanguage}
         </TableCell>
         <TableCell className="align-top">
           <ScheduleActionButtons
@@ -1234,8 +870,12 @@ function MarketAnalysisSchedulePanel({
             {schedule.workspaceName}
           </p>
           <div className="mt-2 flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
+            <div>
+              <span>{t.schedule.localTimesLabel}</span>
+              {renderSendTimes(schedule.localTimes)}
+            </div>
             <span>
-              {schedule.localTimes.join(", ")} · {schedule.timezone}
+              {t.schedule.timezoneLabel} · {schedule.timezone}
             </span>
             <span>
               {schedule.destination
@@ -1265,7 +905,7 @@ function MarketAnalysisSchedulePanel({
 
   return (
     <section
-      className="flex flex-col gap-4"
+      className="flex min-w-0 flex-col gap-4 min-[1024px]:col-span-2 min-[1024px]:row-start-2"
       aria-labelledby="telegram-schedule-heading"
     >
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
@@ -1308,9 +948,13 @@ function MarketAnalysisSchedulePanel({
         <Table className="w-full table-fixed">
           <TableHeader>
             <AppListTableHeaderRow>
-              <AppListTableHead className="w-1/2">
+              <AppListTableHead className="w-1/3">
                 {t.schedule.scheduleColumn}
               </AppListTableHead>
+              <AppListTableHead className="w-24">
+                {t.schedule.localTimesLabel}
+              </AppListTableHead>
+              <AppListTableHead>{t.schedule.timezoneLabel}</AppListTableHead>
               <AppListTableHead>{t.schedule.deliveryColumn}</AppListTableHead>
               <AppListTableHead className="w-20 text-right">
                 {t.common.actions}
@@ -1513,6 +1157,7 @@ function FeatureRouteControls({
   const persistedDestinationId = route.setting?.destination?.id.toString() ?? ""
   const persistedLanguageIsoCode = route.setting?.outputLanguage?.isoCode ?? ""
   const [destinationId, setDestinationId] = useState(persistedDestinationId)
+  const [destinationQuery, setDestinationQuery] = useState<string | null>(null)
   const [outputLanguageIsoCode, setOutputLanguageIsoCode] = useState(
     persistedLanguageIsoCode
   )
@@ -1553,10 +1198,7 @@ function FeatureRouteControls({
       languageFocusTarget.current,
       switchFocusTarget.current,
     ]) {
-      if (
-        !focusTarget?.isConnected ||
-        (focusTarget instanceof HTMLButtonElement && focusTarget.disabled)
-      ) {
+      if (!focusTarget?.isConnected || focusTarget.matches(":disabled")) {
         continue
       }
 
@@ -1855,8 +1497,8 @@ function FeatureRouteControls({
         if (isPersistedRoute && overrides.destinationId === null) {
           restoreFocusAfterClear.current = true
           if (
-            destinationFocusTarget.current instanceof HTMLButtonElement &&
-            !destinationFocusTarget.current.disabled
+            destinationFocusTarget.current &&
+            !destinationFocusTarget.current.matches(":disabled")
           ) {
             destinationFocusTarget.current.focus()
           }
@@ -1947,30 +1589,30 @@ function FeatureRouteControls({
       ? t.routing.languageDestinationRequired
       : null
   const switchDescriptionId = `telegram-route-switch-description-${controlId}`
+  const clearDestinationLabel = formatMessage(t.routing.destinationClearAria, {
+    route: route.label,
+  })
+  function clearDestination() {
+    updateRoute(
+      { destinationId: null, enabled: false },
+      t.routing.destinationClearSuccess
+    )
+  }
+  const selectedDestination =
+    destinationItems.find((item) => item.value === selectedDestinationId) ??
+    null
+  const canChooseDestination =
+    canReadDestinations && routeDestinations.length > 0
   const clearDestinationButton =
     (isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute) &&
     savedDestination ? (
       <Button
         type="button"
         variant="ghost"
-        size={
-          isEconomicCalendarRoute || isSignalEngineRoute ? "icon-sm" : "icon"
-        }
-        className={
-          isEconomicCalendarRoute || isSignalEngineRoute
-            ? "size-7 shrink-0"
-            : "absolute end-0 top-1/2 z-10 -translate-y-1/2"
-        }
-        aria-label={formatMessage(t.routing.destinationClearAria, {
-          route: route.label,
-        })}
+        size="icon-sm"
+        aria-label={clearDestinationLabel}
         disabled={!canUpdateRoute || isPending}
-        onClick={() =>
-          updateRoute(
-            { destinationId: null, enabled: false },
-            t.routing.destinationClearSuccess
-          )
-        }
+        onClick={clearDestination}
       >
         <X aria-hidden="true" />
       </Button>
@@ -2022,49 +1664,68 @@ function FeatureRouteControls({
           : t.destination.noActiveDestination}
       </span>
     ) : (
-      <div className="relative">
-        <Select
+      <div className="flex min-w-0 items-center gap-2">
+        <Combobox
           items={destinationItems}
-          value={selectedDestinationId || null}
-          onValueChange={handleDestinationChange}
+          value={selectedDestination}
+          isItemEqualToValue={(item, value) => item.value === value.value}
+          inputValue={destinationQuery ?? selectedDestination?.label ?? ""}
+          onInputValueChange={(query, details) => {
+            if (details.reason === "input-change") setDestinationQuery(query)
+          }}
+          onOpenChange={(open) => {
+            if (!open) setDestinationQuery(null)
+          }}
+          onValueChange={(item, details) => {
+            if (details.reason === "clear-press" && savedDestination) {
+              setDestinationQuery(null)
+              clearDestination()
+            } else if (item && details.reason === "item-press") {
+              setDestinationQuery(null)
+              handleDestinationChange(item.value)
+            }
+          }}
           disabled={destinationControlDisabled}
         >
-          <SelectTrigger
+          <ComboboxInput
             ref={setDestinationFocusTarget}
             aria-label={formatMessage(t.routing.destinationSelectorAria, {
               route: route.label,
             })}
             aria-busy={isPending}
-            className={cn(
-              "w-full",
-              isPersistedRoute && savedDestination && "pe-10"
-            )}
-          >
-            <SelectValue placeholder={t.destination.placeholder} />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectGroup>
-              {destinationItems.map((destination) => (
-                <SelectItem
-                  key={destination.value}
-                  value={destination.value}
-                  disabled={destination.disabled}
+            className="min-w-0 flex-1"
+            placeholder={t.destination.placeholder}
+            disabled={destinationControlDisabled}
+            onBlur={() => setDestinationQuery(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setDestinationQuery(null)
+            }}
+            showClear={
+              isPersistedRoute &&
+              Boolean(savedDestination) &&
+              canChooseDestination
+            }
+            clearButtonProps={{
+              "aria-label": clearDestinationLabel,
+              tabIndex: 0,
+            }}
+          />
+          <ComboboxContent>
+            <ComboboxEmpty>{t.destination.noMatchingDestination}</ComboboxEmpty>
+            <ComboboxList>
+              {(item) => (
+                <ComboboxItem
+                  key={item.value}
+                  value={item}
+                  disabled={item.disabled}
                 >
-                  {destination.label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
-        {clearDestinationButton ? (
-          isEconomicCalendarRoute || isSignalEngineRoute ? (
-            <div className="absolute end-0 top-1/2 z-10 -translate-y-1/2">
-              {clearDestinationButton}
-            </div>
-          ) : (
-            clearDestinationButton
-          )
-        ) : null}
+                  {item.label}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        {!canChooseDestination && clearDestinationButton}
       </div>
     )
   const languageControl = routeSupportsLanguage ? (
@@ -2187,7 +1848,7 @@ function FeatureRouteControls({
           "col-span-2 grid gap-3",
           isSignalEngineRoute
             ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
-            : "md:grid-cols-2"
+            : "md:grid-cols-[minmax(0,1fr)_12rem]"
         )}
       >
         <div className="flex min-w-0 flex-col gap-1">

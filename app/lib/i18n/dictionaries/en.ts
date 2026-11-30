@@ -1558,6 +1558,8 @@ export const en: Dictionary = {
     rowSaveError: "Could not save this task's settings.",
     partialSave:
       "{saved} saved. {failed} could not be saved; your changes are still here.",
+    lastSavedSelection: "Last confirmed selection: {connection} / {model}.",
+    lastSavedToken: "Last confirmed output-token limit: {value}.",
     saveSuccess: "Task settings saved.",
     save: "Save",
     saving: "Saving",
@@ -1599,6 +1601,7 @@ export const en: Dictionary = {
     configurationScopeDescription:
       "Connection, model and token settings persist after restart or deployment. Prompt links require separate prompt access; prompt hotfixes reset to the official seed when the backend restarts.",
     groups: {
+      signalEngine: "Signapse Signal Engine",
       newsProcessing: "News processing",
       economicCalendar: "Economic calendar",
       eventIntelligence: "Event intelligence",
@@ -1607,12 +1610,14 @@ export const en: Dictionary = {
       scheduledTelegramAnalysis: "Scheduled Telegram analysis",
     },
     groupNotes: {
+      signalEngine: "One scoring request returns both Buy and Sell scenarios.",
       aiAssistant:
         "Both steps capture their configuration at the start of each question–answer turn.",
       scheduledTelegramAnalysis:
         "One configuration for Assessment, Scalping and Explanation, including corrections. The token limit applies to each request; all prompts are captured at the start of the run.",
     },
     taskNames: {
+      SIGNAL_ENGINE_ASSESSMENT: "Signal Engine scoring",
       NEWS_CONTENT_NORMALIZATION: "News content normalization",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
         "Economic calendar localization",
@@ -1627,6 +1632,7 @@ export const en: Dictionary = {
       SCHEDULED_TELEGRAM_ANALYSIS: "Scheduled Telegram analysis",
     },
     taskDescriptions: {
+      SIGNAL_ENGINE_ASSESSMENT: "Assess both directions in one request.",
       NEWS_CONTENT_NORMALIZATION:
         "Normalize and localize article content before event processing.",
       ECONOMIC_CALENDAR_DESCRIPTION_TRANSLATION:
@@ -1651,6 +1657,7 @@ export const en: Dictionary = {
         "One configuration for Assessment, Scalping and Explanation, including corrections.",
     },
     promptTypeLabels: {
+      SIGNAL_ENGINE_ASSESSMENT: "Signal Engine scoring",
       ECONOMIC_CALENDAR_ENTRY_TEXT_LOCALIZATION:
         "Economic calendar localization",
       NEWS_ARTICLE_CONTENT_LOCALIZATION: "News content normalization",
@@ -2483,9 +2490,6 @@ export const en: Dictionary = {
     readDenied: "You do not have permission to access Telegram settings.",
     validationInvalid: "Telegram data is invalid.",
     botTokenRequired: "Enter the bot token.",
-    infrastructureTitle: "Telegram infrastructure",
-    infrastructureDescription:
-      "Connect Telegram bots and verify the destinations that receive workspace notifications.",
     scheduleNameRequired: "Enter the schedule name.",
     timezoneRequired: "Enter the timezone.",
     timezoneInvalid: "Choose a valid IANA timezone.",
@@ -2500,13 +2504,9 @@ export const en: Dictionary = {
     routeDefinitions: {
       ECONOMIC_CALENDAR_ALERT: {
         label: "Economic calendar alerts",
-        description:
-          "Send impact assessments before and after economic data is published.",
       },
       MARKET_NEWS_ALERT: {
         label: "Market news alerts",
-        description:
-          "Send market event summaries when news is relevant enough to the watchlist.",
       },
       SIGNAL_ENGINE: {
         label: "Signal Engine",
@@ -2515,7 +2515,6 @@ export const en: Dictionary = {
       },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Scheduled market analysis",
-        description: "Route AI market analysis on fixed daily send schedules.",
       },
     },
     signalEnginePreview: {
@@ -2584,32 +2583,6 @@ export const en: Dictionary = {
         },
       },
     },
-    readiness: {
-      bot: "Telegram bot",
-      activeBots: "{count} active bots.",
-      noBotPermission: "You do not have permission to view bots.",
-      accessLimited: "Access limited",
-      ready: "Ready",
-      unavailable: "Unavailable",
-      needsConfig: "Needs setup",
-      destinations: "Destinations",
-      activeDestinations: "{count} active destinations.",
-      noDestinationPermission:
-        "You do not have permission to view destinations.",
-      needsLink: "Needs linking",
-      routing: "Routing",
-      noRoutingPermission: "You do not have permission to view routing.",
-      routingLoadError: "Saved routing settings could not be loaded.",
-      routingUnverified: "Routing status could not be verified.",
-      configuredRoutes: "{configured}/{total} routes enabled in {workspace}.",
-      noWorkspace: "No current workspace.",
-      routesEnabled: "Routes enabled",
-      needsReview: "Needs review",
-      scheduledAnalysis: "Scheduled analysis",
-      activeSchedules: "{count} active schedules.",
-      noSchedulePermission: "You do not have permission to view schedules.",
-      noSchedules: "No schedules",
-    },
     common: {
       status: "Status",
       actions: "Actions",
@@ -2628,22 +2601,16 @@ export const en: Dictionary = {
       readError: "Could not load this section's data.",
       accessLimitedDescription:
         "The current account does not have permission to read this section.",
-      currentWorkspaceScope: "Current workspace",
     },
     bot: {
-      sectionTitle: "Telegram bot",
-      sectionDescription:
-        "User-managed bots. Tokens are entered only when created and are not shown again in the interface.",
+      sectionTitle: "Bot connections",
+      sectionDescription: "Bots are shared across your workspaces.",
       accessLimited: "No permission to view Telegram bots",
       noUsername: "No username yet",
-      noBotName: "No bot name yet",
       statusUnverified: "Status unverified",
       connectionDetailsUnverified:
         "Some connection details were not returned. Refresh to verify the saved record.",
       unverifiedLabel: "Unverified Telegram bot",
-      webhookRegistered: "Registered {time}",
-      webhookNotRegistered: "No registration time yet",
-      lastValidated: "Last validated {time}",
       readOnlyDescription:
         "You can view existing bots. Permissions are required to update or remove a connection.",
       webhookRegistrationFailed: "Webhook registration failed.",
@@ -2718,13 +2685,11 @@ export const en: Dictionary = {
     },
     destination: {
       sectionTitle: "Destinations",
-      sectionDescription:
-        "Chats, groups, or channels verified by sending /start through the selected bot.",
+      sectionDescription: "Verify where your bots can send messages.",
       accessLimited: "No permission to view destinations",
       loadError: "Could not load destination choices.",
       readOnlyDescription:
         "You can view these destinations, but destination management permission is required for changes.",
-      noChatMetadata: "No chat metadata yet",
       emptyTitle: "No destinations yet",
       emptyDescription:
         "Create a link command, then send it in Telegram to verify a chat, group, or channel.",
@@ -2780,6 +2745,7 @@ export const en: Dictionary = {
       botUnavailable:
         "The selected bot is no longer active. Choose an active bot and create a new command.",
       noActiveDestination: "No active destinations yet.",
+      noMatchingDestination: "No matching destinations.",
       placeholder: "Choose destination",
       fallbackLabel: "Destination #{id}",
       invalidData: "Destination data is invalid.",
@@ -2790,8 +2756,6 @@ export const en: Dictionary = {
     },
     routing: {
       sectionTitle: "Feature routing",
-      sectionDescription:
-        "Each Telegram flow chooses a separate destination in the workspace.",
       featureColumn: "Feature",
       workspaceColumn: "Workspace",
       destinationColumn: "Destination",
@@ -2864,7 +2828,7 @@ export const en: Dictionary = {
       sectionTitle: "Scheduled analysis",
       panelTitle: "Analysis send schedule",
       panelDescription:
-        "Send AI analysis at local times for one watchlist asset.",
+        "New schedules require a verified Telegram destination.",
       scheduleColumn: "Schedule",
       deliveryColumn: "Delivery",
       workspaceColumn: "Workspace",
@@ -2942,7 +2906,7 @@ export const en: Dictionary = {
       timezoneGroupEtc: "Etc",
       outputLanguageLabel: "Output language",
       outputLanguageDescription:
-        "Use the default language or choose a language supported by the backend.",
+        "Use the default language or choose another language for the analysis.",
       languageCatalogError:
         "The language list is unavailable. You can still use the default language.",
       languageUnavailable: "Current language override is unavailable",
@@ -2990,12 +2954,12 @@ export const en: Dictionary = {
     searchPlaceholder: "Search by purpose or prompt type...",
     searchPending: "Updating prompt search",
     supportedPromptCount: "{count} supported prompts",
+    matchingPromptCount: "Matching prompts: {count}",
     noPromptsTitle: "No supported prompts",
     noPromptsDescription: "The producer returned no available prompts.",
     noResultsTitle: "No matching prompts",
     noResultsDescription: "Try another purpose or prompt type.",
     editContent: "Edit content",
-    updatedUnavailable: "No update time is recorded.",
     listWarningTitle: "Temporary prompt hotfixes",
     listWarningDescription:
       "Changes apply to new runs. Restarting the backend or deploying restores the official seed. Include lasting fixes in the next release.",
@@ -3035,6 +2999,7 @@ export const en: Dictionary = {
     errorDescription:
       "Could not load system prompt data due to a system error.",
     workflowGroups: {
+      signalEngine: "Signal Engine",
       calendar: "Calendar",
       news: "News",
       events: "Events",

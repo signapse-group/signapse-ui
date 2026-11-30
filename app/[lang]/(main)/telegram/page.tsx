@@ -78,7 +78,6 @@ export default async function TelegramPage() {
       fallback={
         <TelegramConfigurationSkeleton
           sectionAccess={sectionAccess}
-          canReadWorkspace={hasPermission(permissions, "workspace:read")}
           canCreateBotConnections={canCreateBotConnections}
           canManageDestinations={manageAccess.destinations}
         />

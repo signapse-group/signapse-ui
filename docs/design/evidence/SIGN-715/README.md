@@ -1,5 +1,12 @@
 # SIGN-715 Signal Engine routing evidence
 
+## Integration with current dev — 2026-11-30
+
+- Merged `origin/dev` `83a7de89dfab221c144a9b3676af079325f625cb` after [PR #194](https://github.com/signapse-group/signapse-ui/pull/194) changed the shared Telegram page. The resolution preserves its approved page layout, schedule placement and clearable destination combobox, while retaining the Signal Engine row, eligible group filtering, preview and uncertain-save handling. A disabled saved group can still be cleared when only private destinations are active.
+- PR #194 removed the old readiness summary from the page. The coordinator's requested summary check therefore verifies that no stale routing count is rendered; the earlier summary observations below apply only to their recorded candidates. The Signal Engine row keeps the unconfirmed warning after a snapshot read, including across workspace switches and later saves during the mounted session.
+- After integration, eight focused Vitest suites passed **228/228**, including Signal Engine group search/clear, rejected and interrupted saves, scoped delayed readback, workspace isolation, Telegram schedule and test-message behavior. `pnpm typecheck`, scoped ESLint, `pnpm build`, `pnpm test:contract` (92 fixture operations) and `git diff --check` passed. The `typecheck` initially ran concurrently with `build` and failed while `.next/types` was being regenerated; it passed when rerun after the build finished.
+- The source PNGs, producer revision and render/QA limitations recorded in the next section remain applicable. The current candidate still needs a rendered comparison against both PNGs and the page layout inherited from PR #194; no visual or responsive pass is claimed. The authorized Pen Desktop MCP is unavailable here, and no Pen operation was attempted.
+
 ## Implement resume — 2026-11-30
 
 - [Coordinator decision 12081](https://signapse-group.atlassian.net/browse/SIGN-715?focusedCommentId=12081) supersedes the producer dependency in blocker 12061 below. It retains AC2 and the existing API: a definite rejection preserves the confirmed configuration; an interrupted PUT is unconfirmed, and a scoped GET describes only the configuration at the time of that read.

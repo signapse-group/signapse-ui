@@ -34,6 +34,7 @@ export const AI_TASK_TYPES = [
   "MARKET_QUESTION_UNDERSTANDING",
   "MARKET_CONVERSATION_RESPONSE",
   "SCHEDULED_TELEGRAM_ANALYSIS",
+  "SIGNAL_ENGINE_ASSESSMENT",
 ] as const
 
 export type AiTaskType = (typeof AI_TASK_TYPES)[number]
@@ -55,6 +56,7 @@ export const AI_TASK_PROMPT_REFERENCE_TYPES = [
   "TELEGRAM_MARKET_ANALYSIS_ASSESSMENT",
   "TELEGRAM_MARKET_ANALYSIS_SCALPING",
   "TELEGRAM_MARKET_ANALYSIS_EXPLANATION",
+  "SIGNAL_ENGINE_ASSESSMENT",
 ] as const
 
 export type AiTaskPromptReferenceType =
@@ -125,7 +127,7 @@ export const AiTaskConfigurationsResponseSchema = z
     if (actualTasks.length !== AI_TASK_TYPES.length) {
       context.addIssue({
         code: "custom",
-        message: "The task catalog must contain exactly eleven configurations.",
+        message: "The task catalog must contain all published configurations.",
       })
     }
 
@@ -142,15 +144,19 @@ export const AiTaskConfigurationsResponseSchema = z
     ) {
       context.addIssue({
         code: "custom",
-        message:
-          "The task catalog does not contain the published eleven tasks.",
+        message: "The task catalog does not contain the published tasks.",
       })
     }
   })
 
 export const AiTaskSelectionRequestSchema = z.object({
   connectionId: z.number().int().positive(),
-  model: z.string().min(1),
+  model: z
+    .string()
+    .min(1)
+    .regex(
+      /^(?=[\s\S]*[^\u0000-\u0020])(?=[\s\S]*[^\u0009-\u000d\u001c-\u0020\u1680\u2000-\u2006\u2008-\u200a\u2028\u2029\u205f\u3000])[\s\S]*$/
+    ),
 })
 
 export type AiTaskSelectionRequest = z.infer<
