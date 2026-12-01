@@ -1891,6 +1891,8 @@ export const vi = {
     stepIncomplete: "Chưa hoàn tất",
     streamInterrupted: "Luồng tiến độ trực tiếp bị gián đoạn.",
     streamRetry: "Kết nối lại",
+    turnVerificationUncertain: "Chưa thể xác minh kết quả lượt này.",
+    verifyTurnAgain: "Kiểm tra lại lượt",
     turnExpired: "Lượt này đã hết hạn trước khi trợ lý hoàn tất.",
     retryTurn: "Thử lại",
     trackingLabel: "Vị trí hội thoại",

@@ -212,11 +212,18 @@ interface ConversationTurnProgressState {
   expired: boolean
   error?: string
   stopRequested?: boolean
+  historyVerificationFailed?: boolean
 }
 
 type TurnProgressViewState = Pick<
   ConversationTurnProgressState,
-  "steps" | "summaryReveal" | "status" | "expired" | "error" | "stopRequested"
+  | "steps"
+  | "summaryReveal"
+  | "status"
+  | "expired"
+  | "error"
+  | "stopRequested"
+  | "historyVerificationFailed"
 > & { restored?: boolean }
 
 function mergeStoppedTurnHistory(
@@ -1073,6 +1080,9 @@ export function MarketConversationAssistant({
         lastSequence: getLastSequence(mergedSteps),
         status: stillInterrupted ? "interrupted" : turn.status,
         error: stillInterrupted ? latest.error : undefined,
+        historyVerificationFailed: stillInterrupted
+          ? latest.historyVerificationFailed
+          : undefined,
         summaryReveal: latest?.summaryReveal,
         stopRequested: latest?.stopRequested,
       }
@@ -1187,7 +1197,31 @@ export function MarketConversationAssistant({
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
     } catch {
-      // The older turn stays interrupted so its history can be checked again.
+      if (
+        requestId !== messagesRequestIdRef.current ||
+        previousTurnId == null
+      ) {
+        return
+      }
+      setTurnProgressByMessageId((current) => {
+        const turn = current[previousTurnId]
+        if (
+          !turn ||
+          (turn.status !== "streaming" && turn.status !== "interrupted") ||
+          terminalTurnMessageIdsRef.current.has(previousTurnId)
+        ) {
+          return current
+        }
+        return {
+          ...current,
+          [previousTurnId]: {
+            ...turn,
+            status: "interrupted",
+            error: labels.turnVerificationUncertain,
+            historyVerificationFailed: true,
+          },
+        }
+      })
     }
   }
 
@@ -1681,8 +1715,9 @@ export function MarketConversationAssistant({
                                 const turn = turnProgressByMessageId[message.id]
                                 if (turn?.status === "interrupted") {
                                   if (
+                                    !turn.historyVerificationFailed &&
                                     activeTurnMessageIdRef.current ===
-                                    message.id
+                                      message.id
                                   ) {
                                     void followAcceptedTurn(
                                       turn,
@@ -2342,7 +2377,9 @@ function TurnProgressView({
             variant="outline"
             onClick={onReconnect}
           >
-            {labels.streamRetry}
+            {turn.historyVerificationFailed
+              ? labels.verifyTurnAgain
+              : labels.streamRetry}
           </Button>
         </Marker>
       ) : null}

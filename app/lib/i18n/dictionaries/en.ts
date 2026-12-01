@@ -1912,6 +1912,8 @@ export const en: Dictionary = {
     stepIncomplete: "Incomplete",
     streamInterrupted: "Live progress was interrupted.",
     streamRetry: "Reconnect",
+    turnVerificationUncertain: "This turn's result could not be verified.",
+    verifyTurnAgain: "Check turn again",
     turnExpired: "This turn expired before the assistant could complete it.",
     retryTurn: "Try again",
     trackingLabel: "Conversation position",

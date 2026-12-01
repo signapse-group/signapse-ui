@@ -134,17 +134,18 @@ function renderAssistant(
   )
 }
 
-async function openAndSubmit(message: string) {
+async function openAndSubmit(message: string, locale: "en" | "vi" = "vi") {
   const user = userEvent.setup()
+  const dictionary = locale === "vi" ? viDictionary : enDictionary
   await user.click(
-    screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    screen.getByRole("button", { name: dictionary.aiAssistant.launcher })
   )
   const composer = screen.getByRole("textbox", {
-    name: viDictionary.demoConversation.persistedComposerLabel,
+    name: dictionary.demoConversation.persistedComposerLabel,
   })
   await user.type(composer, message)
   await user.click(
-    screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    screen.getByRole("button", { name: dictionary.demoConversation.send })
   )
   return { composer, user }
 }
@@ -1972,6 +1973,194 @@ describe("MarketConversationAssistant submission contract", () => {
     }
   )
 
+  it.each([
+    ["vi", "completed"],
+    ["vi", "running"],
+    ["vi", "stream-completes-first"],
+    ["en", "completed"],
+    ["en", "running"],
+    ["en", "stream-completes-first"],
+  ] as const)(
+    "safely rechecks a %s %s local turn when delayed Stop history fails",
+    async (locale, localStatus) => {
+      const labels = (locale === "vi" ? viDictionary : enDictionary)
+        .demoConversation
+      const firstTurn = {
+        ...acceptedTurn,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          createdDate: "2026-11-30T10:00:00Z",
+        },
+      }
+      const firstResult = {
+        userMessage: firstTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          createdDate: "2026-11-30T10:01:00Z",
+        },
+      }
+      const localTurn = {
+        ...acceptedTurn,
+        submissionId: 109,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 601,
+          content: "Question B",
+          createdDate:
+            localStatus !== "running"
+              ? "2026-11-30T10:02:00Z"
+              : "2026-11-30T10:05:00Z",
+        },
+      }
+      const localAnswer = {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Saved answer B",
+        createdDate: "2026-11-30T10:03:00Z",
+      }
+      const otherTurn = {
+        ...stoppedTurn,
+        submissionId: 110,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 701,
+          content: "Question C",
+          createdDate:
+            localStatus !== "running"
+              ? "2026-11-30T10:04:00Z"
+              : "2026-11-30T10:02:00Z",
+        },
+        assistantMessage: {
+          ...stoppedTurn.assistantMessage,
+          id: 702,
+          createdDate:
+            localStatus !== "running"
+              ? "2026-11-30T10:05:00Z"
+              : "2026-11-30T10:03:00Z",
+        },
+      }
+      let resolveFirst!: (result: typeof firstResult) => void
+      let resolveLocal!: (result: {
+        userMessage: typeof localTurn.userMessage
+        assistantMessage: typeof localAnswer
+      }) => void
+      let resolveStop!: (result: {
+        success: true
+        data: typeof otherTurn
+      }) => void
+      let rejectHistory!: (error: Error) => void
+      submitMarketConversationMessage
+        .mockResolvedValueOnce({ success: true, data: firstTurn })
+        .mockResolvedValueOnce({ success: true, data: localTurn })
+      streamMarketConversationTurn
+        .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (resolveLocal = resolve)))
+      stopMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => (resolveStop = resolve))
+      )
+      if (localStatus === "stream-completes-first") {
+        getMarketConversationMessages.mockReturnValueOnce(
+          new Promise((_, reject) => (rejectHistory = reject))
+        )
+      } else {
+        getMarketConversationMessages.mockRejectedValueOnce(
+          new Error("History unavailable")
+        )
+      }
+      getMarketConversationMessages.mockResolvedValueOnce({
+        content:
+          localStatus !== "running"
+            ? [
+                firstTurn.userMessage,
+                firstResult.assistantMessage,
+                localTurn.userMessage,
+                localAnswer,
+                otherTurn.userMessage,
+                otherTurn.assistantMessage,
+              ]
+            : [
+                firstTurn.userMessage,
+                firstResult.assistantMessage,
+                otherTurn.userMessage,
+                otherTurn.assistantMessage,
+                localTurn.userMessage,
+              ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+      renderAssistant(locale)
+      const { composer, user } = await openAndSubmit(
+        "What moved gold today?",
+        locale
+      )
+      await user.click(screen.getByRole("button", { name: labels.stop }))
+      await act(async () => resolveFirst(firstResult))
+      await waitFor(() => expect(composer).toBeEnabled())
+      await user.type(composer, "Question B")
+      await user.click(screen.getByRole("button", { name: labels.send }))
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+      )
+      await act(async () => resolveStop({ success: true, data: otherTurn }))
+
+      if (localStatus === "stream-completes-first") {
+        await act(async () =>
+          resolveLocal({
+            userMessage: localTurn.userMessage,
+            assistantMessage: localAnswer,
+          })
+        )
+        expect(await screen.findByText("Saved answer B")).toBeVisible()
+        await act(async () => rejectHistory(new Error("History unavailable")))
+        expect(composer).toBeEnabled()
+        expect(
+          screen.queryByRole("button", { name: labels.verifyTurnAgain })
+        ).toBeNull()
+        return
+      }
+
+      const recheck = await screen.findByRole("button", {
+        name: labels.verifyTurnAgain,
+      })
+      expect(composer).toBeDisabled()
+      await user.click(recheck)
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(2)
+      )
+      expect(stopMarketConversationTurn).toHaveBeenCalledTimes(1)
+      if (localStatus === "completed") {
+        expect(await screen.findByText("Saved answer B")).toBeVisible()
+        expect(composer).toBeEnabled()
+        await act(async () =>
+          resolveLocal({
+            userMessage: localTurn.userMessage,
+            assistantMessage: { ...localAnswer, content: "Late answer B" },
+          })
+        )
+        expect(screen.queryByText("Late answer B")).toBeNull()
+        expect(composer).toBeEnabled()
+      } else {
+        expect(composer).toBeDisabled()
+        expect(
+          screen.getByRole("button", { name: labels.verifyTurnAgain })
+        ).toBeVisible()
+        await act(async () =>
+          resolveLocal({
+            userMessage: localTurn.userMessage,
+            assistantMessage: {
+              ...localAnswer,
+              createdDate: "2026-11-30T10:06:00Z",
+            },
+          })
+        )
+        expect(await screen.findByText("Saved answer B")).toBeVisible()
+        expect(composer).toBeEnabled()
+      }
+    }
+  )
+
   it("does not restore a stale running snapshot after a newer local turn finishes", async () => {
     const nextTurn = {
       ...acceptedTurn,
@@ -2808,7 +2997,9 @@ describe("MarketConversationAssistant submission contract", () => {
     renderAssistant()
     const { composer, user } = await openAndSubmit("What moved gold today?")
     await user.click(screen.getByRole("button", { name: "Dừng" }))
-    await user.click(await screen.findByRole("button", { name: "Kết nối lại" }))
+    await user.click(
+      await screen.findByRole("button", { name: "Kiểm tra lại lượt" })
+    )
     expect(await screen.findByRole("button", { name: "Thử lại" })).toBeVisible()
     expect(composer).toBeDisabled()
 
@@ -2967,15 +3158,27 @@ describe("MarketConversationAssistant submission contract", () => {
   })
 
   it("restores A's stopped steps in producer order after B, even across history pages", async () => {
+    const oldQuestion = {
+      ...acceptedTurn.userMessage,
+      id: 520,
+      createdDate: "2026-11-30T22:50:00Z",
+    }
+    const oldMarker = {
+      ...stoppedTurn.assistantMessage,
+      id: 510,
+      createdDate: "2026-11-30T22:50:20Z",
+    }
     const laterQuestion = {
       ...acceptedTurn.userMessage,
       id: 601,
       content: "Question B",
+      createdDate: "2026-11-30T22:51:00Z",
     }
     const laterAnswer = {
       ...successfulTurn.assistantMessage,
       id: 602,
       content: "Answer B",
+      createdDate: "2026-11-30T22:52:00Z",
     }
     getMarketConversations.mockResolvedValue({
       content: [conversation],
@@ -2983,12 +3186,12 @@ describe("MarketConversationAssistant submission contract", () => {
     })
     getMarketConversationMessages
       .mockResolvedValueOnce({
-        content: [stoppedTurn.assistantMessage, laterQuestion, laterAnswer],
+        content: [oldMarker, laterQuestion, laterAnswer],
         stoppedTurns: [
           {
             submissionId: 108,
-            userMessageId: 501,
-            assistantMessageId: 502,
+            userMessageId: 520,
+            assistantMessageId: 510,
             progress: [
               {
                 stepId: "understanding",
@@ -3021,10 +3224,10 @@ describe("MarketConversationAssistant submission contract", () => {
           },
         ],
         hasMore: true,
-        nextBeforeMessageId: 502,
+        nextBeforeMessageId: 510,
       })
       .mockResolvedValueOnce({
-        content: [acceptedTurn.userMessage],
+        content: [oldQuestion],
         stoppedTurns: [],
         hasMore: false,
         nextBeforeMessageId: null,
@@ -3088,7 +3291,7 @@ describe("MarketConversationAssistant submission contract", () => {
         before.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING
       ).toBeTruthy()
     }
-    expect(getMarketConversationMessages).toHaveBeenCalledWith(42, 502)
+    expect(getMarketConversationMessages).toHaveBeenCalledWith(42, 510)
   })
 
   it("stops after stream reconnection with the English control and marker labels", async () => {

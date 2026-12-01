@@ -466,22 +466,76 @@ export function deriveMarketConversationTitle(
 export function normalizeMarketConversationMessages(
   messages: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  return [...messages].sort((left, right) => left.id - right.id)
+  const ordered = [...messages]
+  if (
+    ordered.some(
+      (message) =>
+        !message.createdDate || Number.isNaN(Date.parse(message.createdDate))
+    )
+  ) {
+    return ordered
+  }
+
+  return ordered.sort((left, right) => {
+    const leftDate = left.createdDate!
+    const rightDate = right.createdDate!
+    const timeDifference = Date.parse(leftDate) - Date.parse(rightDate)
+    if (timeDifference !== 0) return timeDifference
+
+    // Date.parse truncates sub-millisecond precision from the backend.
+    const leftFraction =
+      leftDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const rightFraction =
+      rightDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const fractionLength = Math.max(leftFraction.length, rightFraction.length)
+    const fractionDifference = leftFraction
+      .padEnd(fractionLength, "0")
+      .localeCompare(rightFraction.padEnd(fractionLength, "0"))
+    return fractionDifference || left.id - right.id
+  })
 }
 
 export function reconcileMarketConversationMessages(
   current: readonly MarketChatMessageResponse[],
   incoming: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  const messagesById = new Map(
-    current.map((message) => [message.id, message] as const)
-  )
+  const messages = [...new Map(current.map((item) => [item.id, item])).values()]
+  let previousIndex = -1
 
-  for (const message of incoming) {
-    messagesById.set(message.id, message)
+  for (let index = 0; index < incoming.length; index += 1) {
+    const message = incoming[index]
+    let position = messages.findIndex((item) => item.id === message.id)
+    if (position < 0) {
+      const nextIds = new Set(incoming.slice(index + 1).map((item) => item.id))
+      const nextPosition = messages.findIndex(
+        (item, itemIndex) => itemIndex > previousIndex && nextIds.has(item.id)
+      )
+      const previous = incoming[index - 1]
+      const isAnswerToPrevious =
+        previous?.role === "USER" &&
+        message.role === "ASSISTANT" &&
+        messages[previousIndex]?.id === previous.id
+      position = isAnswerToPrevious
+        ? previousIndex + 1
+        : nextPosition < 0
+          ? messages.length
+          : nextPosition
+      messages.splice(position, 0, message)
+    } else {
+      messages[position] = {
+        ...message,
+        createdDate: message.createdDate ?? messages[position].createdDate,
+      }
+      if (position <= previousIndex) {
+        const [existing] = messages.splice(position, 1)
+        position = previousIndex
+        messages.splice(position, 0, existing)
+      }
+    }
+    previousIndex = position
   }
 
-  return normalizeMarketConversationMessages([...messagesById.values()])
+  return normalizeMarketConversationMessages(messages)
 }
 
 export function getMarketQueryArtifactTypeLabels(
