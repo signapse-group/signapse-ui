@@ -1609,11 +1609,13 @@ describe("MarketConversationAssistant submission contract", () => {
   })
 
   it.each([
-    ["stop response", "vi"],
-    ["stream result", "en"],
+    ["stop response", "vi", "snapshot"],
+    ["stream result", "en", "snapshot"],
+    ["stream result", "en", "replay"],
+    ["stream result", "vi", "no steps"],
   ] as const)(
-    "restores the backend's appearance order after a cross-tab turn stops via %s (%s)",
-    async (terminalSource, locale) => {
+    "restores the backend's appearance order after a cross-tab turn stops via %s (%s, %s)",
+    async (terminalSource, locale, progressSource) => {
       const labels = (locale === "vi" ? viDictionary : enDictionary)
         .demoConversation
       const first = {
@@ -1641,7 +1643,7 @@ describe("MarketConversationAssistant submission contract", () => {
           content: "Other tab question",
         },
         assistantMessage: undefined,
-        progress: [second, first],
+        progress: progressSource === "snapshot" ? [second, first] : [],
       }
       const otherStoppedTurn = {
         ...otherRunningTurn,
@@ -1737,6 +1739,30 @@ describe("MarketConversationAssistant submission contract", () => {
       await waitFor(() =>
         expect(getMarketConversationMessages).toHaveBeenCalledTimes(1)
       )
+      if (progressSource === "replay") {
+        await act(async () => {
+          const stream = streamMarketConversationTurn.mock.calls[1][0]
+          stream.onProgress(second)
+          stream.onProgress(first)
+        })
+      }
+
+      if (progressSource === "no steps") {
+        await act(async () =>
+          resolveOther({
+            userMessage: otherRunningTurn.userMessage,
+            assistantMessage: otherStoppedTurn.assistantMessage,
+          })
+        )
+        expect(await screen.findByText(labels.turnStopped)).toBeVisible()
+        expect(composer).toBeEnabled()
+        expect(
+          screen.queryByRole("button", { name: labels.taskProgress })
+        ).toBeNull()
+        expect(screen.queryByText(labels.stoppedOrderUnverified)).toBeNull()
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(1)
+        return
+      }
 
       const tasks = screen.getByRole("button", {
         name: labels.taskProgress,
