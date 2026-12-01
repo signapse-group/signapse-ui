@@ -140,4 +140,25 @@ describe("system prompt breadcrumbs", () => {
       ).toHaveClass("hidden", "md:block")
     }
   )
+
+  it.each([{ permissions: [] }, { permissions: ["system-prompt:update"] }])(
+    "does not claim an edit or detail mode without read permission ($permissions)",
+    ({ permissions }) => {
+      mocks.pathname = "/en/system-prompts/SIGNAL_ENGINE_ASSESSMENT"
+      render(
+        <LocalizationProvider locale="en" dictionary={en}>
+          <PermissionProvider permissions={permissions}>
+            <AppBreadcrumb />
+          </PermissionProvider>
+        </LocalizationProvider>
+      )
+
+      expect(screen.queryByText(en.common.edit)).not.toBeInTheDocument()
+      expect(screen.queryByText(en.common.detail)).not.toBeInTheDocument()
+      expect(screen.getByText(en.navigation.systemPrompts)).toHaveAttribute(
+        "aria-current",
+        "page"
+      )
+    }
+  )
 })

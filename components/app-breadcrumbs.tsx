@@ -7,7 +7,10 @@ import { usePathname } from "next/navigation"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { stripLocaleFromPathname } from "@/app/lib/i18n/routing"
-import { canUpdateSystemPrompts } from "@/app/lib/system-prompts/permissions"
+import {
+  canReadSystemPrompts,
+  canUpdateSystemPrompts,
+} from "@/app/lib/system-prompts/permissions"
 import { usePermissions } from "@/components/permission-provider"
 import {
   Breadcrumb,
@@ -92,6 +95,8 @@ export function AppBreadcrumb() {
     segments.length === 1 && segments[0] === "email-delivery"
   const isSystemPromptDetailRoute =
     segments[0] === "system-prompts" && segments.length === 2
+  const showSystemPromptMode =
+    isSystemPromptDetailRoute && canReadSystemPrompts(permissions)
   const isAiProviderConfigDetailRoute =
     segments.length === 2 &&
     segments[0] === "ai-provider-configs" &&
@@ -169,7 +174,7 @@ export function AppBreadcrumb() {
                 />
               ) : null}
               <BreadcrumbItem className="group/prompt min-w-0">
-                {isSystemPromptDetailRoute ? (
+                {showSystemPromptMode ? (
                   <>
                     <BreadcrumbLink
                       className="truncate md:hidden md:focus:block"
@@ -194,7 +199,7 @@ export function AppBreadcrumb() {
                   </BreadcrumbLink>
                 )}
               </BreadcrumbItem>
-              {isSystemPromptDetailRoute ? (
+              {showSystemPromptMode ? (
                 <>
                   <BreadcrumbSeparator className="md:hidden" />
                   <BreadcrumbItem className="min-w-0 md:hidden">
