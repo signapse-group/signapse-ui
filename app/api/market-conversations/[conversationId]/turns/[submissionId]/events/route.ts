@@ -5,8 +5,8 @@ import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import { injectTraceContextForBackend } from "@/app/lib/observability/server"
 
-// Leave time for the backend to flush the terminal event at its ten-minute deadline.
-export const maxDuration = 615
+// Each connection is renewed before the hosting limit while the same turn keeps running.
+export const maxDuration = 300
 
 function parsePositiveInteger(value: string) {
   if (!/^\d+$/.test(value)) return null
