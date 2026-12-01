@@ -164,7 +164,7 @@ describe("MarketConversationAssistant submission contract", () => {
           ({
             matches:
               media.includes("prefers-reduced-motion") ||
-              (mobileViewport && media === "(max-width: 767px)"),
+              (!mobileViewport && media === "(min-width: 768px)"),
             media,
             onchange: null,
             addListener: vi.fn(),

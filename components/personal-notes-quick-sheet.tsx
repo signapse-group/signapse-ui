@@ -482,11 +482,18 @@ function PersonalNotesQuickSheet() {
   return (
     <Sheet open={open} onOpenChange={handleOpenChange}>
       <SheetTrigger
-        render={<Button type="button" variant="outline" />}
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={personalNotes.trigger}
+            className="relative size-8 after:absolute after:-inset-1.5 md:h-8 md:w-auto md:after:hidden"
+          />
+        }
         aria-controls={PERSONAL_NOTES_SHEET_CONTENT_ID}
       >
         <NotebookPenIcon data-icon="inline-start" />
-        {personalNotes.trigger}
+        <span className="hidden md:inline">{personalNotes.trigger}</span>
       </SheetTrigger>
       <SheetContent
         ref={sheetContentRef}

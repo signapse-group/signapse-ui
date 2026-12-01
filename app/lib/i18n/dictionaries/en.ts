@@ -6,6 +6,7 @@ export const en: Dictionary = {
     selectorShortLabel: "Language",
     currentLanguage: "Current language",
     vietnamese: "Tiếng Việt",
+    vietnameseName: "Vietnamese",
     english: "English",
   },
   common: {
@@ -43,6 +44,7 @@ export const en: Dictionary = {
     updatedAt: "Updated",
   },
   navigation: {
+    more: "More",
     analysis: "Analysis",
     data: "Data",
     administration: "Administration",
@@ -276,6 +278,7 @@ export const en: Dictionary = {
     loading: "Loading contact requests",
   },
   theme: {
+    appearance: "Appearance",
     toggle: "Choose theme",
     light: "Light",
     dark: "Dark",
