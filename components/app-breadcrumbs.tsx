@@ -5,8 +5,14 @@ import { LocalizedLink as Link } from "@/components/localized-link"
 import { usePathname } from "next/navigation"
 
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import { AI_PROVIDER_CONFIG_PERMISSIONS } from "@/app/lib/ai-provider-configs/permissions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { stripLocaleFromPathname } from "@/app/lib/i18n/routing"
+import {
+  NEWS_OUTLET_READ_PERMISSION,
+  NEWS_OUTLET_UPDATE_PERMISSION,
+} from "@/app/lib/news-outlets/permissions"
+import { hasPermission } from "@/app/lib/permissions"
 import {
   canReadSystemPrompts,
   canUpdateSystemPrompts,
@@ -20,6 +26,21 @@ import {
   BreadcrumbPage,
   BreadcrumbSeparator,
 } from "./ui/breadcrumb"
+
+const DETAIL_ROUTE_PERMISSIONS = new Map<
+  string,
+  { read: string; update: string }
+>([
+  ["blogs", { read: "blog:read", update: "blog:update" }],
+  [
+    "news-outlets",
+    {
+      read: NEWS_OUTLET_READ_PERMISSION,
+      update: NEWS_OUTLET_UPDATE_PERMISSION,
+    },
+  ],
+  ["ai-provider-configs", AI_PROVIDER_CONFIG_PERMISSIONS],
+])
 
 function getFriendlySegmentNames(
   dictionary: Dictionary,
@@ -101,6 +122,22 @@ export function AppBreadcrumb() {
     segments.length === 2 &&
     segments[0] === "ai-provider-configs" &&
     /^\d+$/.test(segments[1])
+  const routePermissions =
+    segments.length === 2 && segments[1] !== "create"
+      ? DETAIL_ROUTE_PERMISSIONS.get(segments[0])
+      : undefined
+  const detailId = routePermissions
+    ? Number(decodeURIComponent(segments[1]))
+    : NaN
+  const isValidDetailId =
+    Number.isInteger(detailId) &&
+    detailId > 0 &&
+    (segments[0] !== "news-outlets" || Number.isSafeInteger(detailId))
+  const canReadDetail =
+    routePermissions &&
+    isValidDetailId &&
+    hasPermission(permissions, routePermissions.read)
+  const hideDetailModeOnMobile = routePermissions && !canReadDetail
   const isSystemPromptViewRoute =
     segments.length === 3 &&
     segments[0] === "system-prompts" &&
@@ -161,19 +198,28 @@ export function AppBreadcrumb() {
                 ? dictionary.common.edit
                 : formatSegment(segment, index, dictionary, isRoleCreateRoute)
           const showSeparator = showOverviewCrumb || index > 0
+          const hideCrumbOnMobile = hideDetailModeOnMobile && index === 1
 
           return (
             <React.Fragment key={href}>
               {showSeparator ? (
                 <BreadcrumbSeparator
                   className={
-                    index > 0
-                      ? undefined
-                      : "hidden peer-focus-within/overview:block md:block"
+                    hideCrumbOnMobile
+                      ? "hidden md:block"
+                      : index > 0
+                        ? undefined
+                        : "hidden peer-focus-within/overview:block md:block"
                   }
                 />
               ) : null}
-              <BreadcrumbItem className="group/prompt min-w-0">
+              <BreadcrumbItem
+                className={
+                  hideCrumbOnMobile
+                    ? "group/prompt hidden min-w-0 md:block"
+                    : "group/prompt min-w-0"
+                }
+              >
                 {showSystemPromptMode ? (
                   <>
                     <BreadcrumbLink
@@ -186,9 +232,32 @@ export function AppBreadcrumb() {
                       {title}
                     </BreadcrumbPage>
                   </>
+                ) : hideDetailModeOnMobile && index === 0 ? (
+                  <>
+                    <BreadcrumbLink
+                      className="hidden truncate focus:block md:block"
+                      render={<Link href={href} />}
+                    >
+                      {title}
+                    </BreadcrumbLink>
+                    <BreadcrumbPage className="truncate group-focus-within/prompt:hidden md:hidden">
+                      {title}
+                    </BreadcrumbPage>
+                  </>
                 ) : isLast ? (
                   <BreadcrumbPage className="max-w-[45vw] truncate md:max-w-[36rem]">
-                    {title}
+                    {routePermissions && canReadDetail ? (
+                      <>
+                        <span className="md:hidden">
+                          {hasPermission(permissions, routePermissions.update)
+                            ? dictionary.common.edit
+                            : dictionary.common.detail}
+                        </span>
+                        <span className="hidden md:inline">{title}</span>
+                      </>
+                    ) : (
+                      title
+                    )}
                   </BreadcrumbPage>
                 ) : (
                   <BreadcrumbLink

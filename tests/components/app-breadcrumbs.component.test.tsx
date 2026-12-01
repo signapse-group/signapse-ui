@@ -162,3 +162,149 @@ describe("system prompt breadcrumbs", () => {
     }
   )
 })
+
+describe("permission-dependent detail breadcrumbs", () => {
+  const routes = [
+    {
+      path: "blogs",
+      permission: "blog",
+      feature: { en: "Blog", vi: "Blog" },
+      desktopMode: "detail",
+    },
+    {
+      path: "news-outlets",
+      permission: "news-outlet",
+      feature: { en: "News outlets", vi: "Nguồn tin" },
+      desktopMode: "detail",
+    },
+    {
+      path: "ai-provider-configs",
+      permission: "ai-provider-config",
+      feature: { en: "AI connections", vi: "Kết nối AI" },
+      desktopMode: "edit",
+    },
+  ] as const
+
+  for (const route of routes) {
+    for (const { locale, dictionary } of [
+      { locale: "en" as const, dictionary: en },
+      { locale: "vi" as const, dictionary: viDictionary },
+    ]) {
+      it.each([
+        { suffixes: ["read", "update"], mode: "edit" as const },
+        { suffixes: ["read"], mode: "detail" as const },
+      ])(
+        `shows ${route.path} $mode in ${locale} according to the page mode`,
+        ({ suffixes, mode }) => {
+          mocks.pathname = `/${locale}/${route.path}/123`
+          render(
+            <LocalizationProvider locale={locale} dictionary={dictionary}>
+              <PermissionProvider
+                permissions={suffixes.map(
+                  (suffix) => `${route.permission}:${suffix}`
+                )}
+              >
+                <AppBreadcrumb />
+              </PermissionProvider>
+            </LocalizationProvider>
+          )
+
+          expect(screen.getByText(route.feature[locale])).toHaveAttribute(
+            "href",
+            `/${locale}/${route.path}`
+          )
+          const mobileMode = screen.getByText(dictionary.common[mode], {
+            selector: ".md\\:hidden",
+          })
+          expect(
+            mobileMode.closest('[aria-current="page"]')
+          ).toBeInTheDocument()
+          expect(
+            screen.getByText(dictionary.common[route.desktopMode], {
+              selector: ".hidden.md\\:inline",
+            })
+          ).toBeInTheDocument()
+        }
+      )
+
+      it.each([{ suffixes: [] }, { suffixes: ["update"] }])(
+        `shows no ${route.path} mode on mobile without read permission in ${locale} ($suffixes)`,
+        ({ suffixes }) => {
+          mocks.pathname = `/${locale}/${route.path}/123`
+          render(
+            <LocalizationProvider locale={locale} dictionary={dictionary}>
+              <PermissionProvider
+                permissions={suffixes.map(
+                  (suffix) => `${route.permission}:${suffix}`
+                )}
+              >
+                <AppBreadcrumb />
+              </PermissionProvider>
+            </LocalizationProvider>
+          )
+
+          const feature = screen.getByText(route.feature[locale], {
+            selector: '[aria-current="page"]',
+          })
+          expect(feature).toHaveClass("md:hidden")
+          const desktopMode = screen.getByText(
+            dictionary.common[route.desktopMode]
+          )
+          expect(desktopMode.closest("li")).toHaveClass("hidden", "md:block")
+          expect(desktopMode.closest("li")?.previousElementSibling).toHaveClass(
+            "hidden",
+            "md:block"
+          )
+          expect(
+            screen.getByText(route.feature[locale], { selector: "a" })
+          ).toHaveClass("focus:block", "md:block")
+        }
+      )
+    }
+  }
+
+  it.each(routes)("keeps Create for the $path route", ({ path }) => {
+    mocks.pathname = `/en/${path}/create`
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <AppBreadcrumb />
+      </LocalizationProvider>
+    )
+
+    expect(screen.getByText("Create")).toHaveAttribute("aria-current", "page")
+  })
+
+  it("supports a valid numeric route ID and wildcard permissions", () => {
+    mocks.pathname = "/en/blogs/1e2"
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <PermissionProvider permissions={["*"]}>
+          <AppBreadcrumb />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    expect(
+      screen.getByText("Edit", { selector: ".md\\:hidden" })
+    ).toBeInTheDocument()
+  })
+
+  it("does not show Edit for an invalid AI connection ID without read access", () => {
+    mocks.pathname = "/en/ai-provider-configs/0"
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <PermissionProvider permissions={["ai-provider-config:update"]}>
+          <AppBreadcrumb />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    expect(
+      screen.getByText("AI connections", { selector: '[aria-current="page"]' })
+    ).toHaveClass("md:hidden")
+    expect(screen.getByText("Edit").closest("li")).toHaveClass(
+      "hidden",
+      "md:block"
+    )
+  })
+})
