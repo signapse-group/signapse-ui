@@ -1984,6 +1984,24 @@ export const vi = {
     },
   },
   marketCharts: {
+    signalEngine: {
+      title: "Signapse Signal Engine",
+      toggle: "Signal Engine",
+      buy: "Buy",
+      sell: "Sell",
+      scoredAt: "Chấm lúc",
+      analyzing: "Đang phân tích",
+      updating: "Đang cập nhật",
+      insufficientData: "Thiếu dữ liệu để phân tích",
+      error: "Không thể tải kịch bản Signal Engine.",
+      entryZone: "Entry zone",
+      watchZone: "Watch zone",
+      condition: "Điều kiện vào",
+      confirmation: "Xác nhận",
+      buyLimit: "Giá Buy tối đa",
+      sellLimit: "Giá Sell tối thiểu",
+      skip: "Bỏ qua khi",
+    },
     readDenied:
       "Bạn cần quyền xem biểu đồ giá và quyền đọc watchlist của workspace để mở khu vực này.",
     watchlistLoadError:

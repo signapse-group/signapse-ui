@@ -67,7 +67,11 @@ import {
 } from "./market-chart-candle-client"
 import { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
-import { useHasAnyPermission } from "@/components/permission-provider"
+import {
+  useHasAnyPermission,
+  useHasPermission,
+} from "@/components/permission-provider"
+import { SIGNAL_ENGINE_USE_PERMISSION } from "@/app/lib/signal-engine/permissions"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -226,6 +230,7 @@ import {
   type MarketChartInitialLoadObserver,
 } from "./market-chart-initial-load-observability"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
+import { SignalEnginePanel } from "./signal-engine-panel"
 
 type WorkbenchPhase = "idle" | "loading" | "success" | "error"
 
@@ -786,6 +791,36 @@ function getAnnotationGroupsSummaryDirection(
     : "MIXED"
 }
 
+function SignalEngineSwitch({
+  id,
+  checked,
+  disabled,
+  onChange,
+}: {
+  id: string
+  checked: boolean
+  disabled: boolean
+  onChange: (checked: boolean) => void
+}) {
+  const { dictionary } = useLocalization()
+  return (
+    <Field
+      orientation="horizontal"
+      className="w-auto gap-2 rounded-md border px-2 py-1"
+    >
+      <FieldLabel htmlFor={id}>
+        {dictionary.marketCharts.signalEngine.toggle}
+      </FieldLabel>
+      <Switch
+        id={id}
+        checked={checked}
+        disabled={disabled}
+        onCheckedChange={onChange}
+      />
+    </Field>
+  )
+}
+
 function MarketChartTopToolbar({
   activeIndicators,
   annotationLayerEnabled,
@@ -797,6 +832,8 @@ function MarketChartTopToolbar({
   isBusy,
   isFullscreen,
   phase,
+  canUseSignalEngine,
+  signalEngineEnabled,
   volumeAvailable,
   selection,
   selectedAsset,
@@ -811,6 +848,7 @@ function MarketChartTopToolbar({
   onIndicatorChange,
   onScreenshot,
   onTimeframeChange,
+  onSignalEngineChange,
 }: {
   activeIndicators: MarketChartIndicatorName[]
   annotationLayerEnabled: boolean
@@ -822,6 +860,8 @@ function MarketChartTopToolbar({
   isBusy: boolean
   isFullscreen: boolean
   phase: WorkbenchPhase
+  canUseSignalEngine: boolean
+  signalEngineEnabled: boolean
   volumeAvailable: boolean
   selection: MarketChartSelectionState
   selectedAsset: WorkspaceWatchlistAssetListItemResponse | null
@@ -839,6 +879,7 @@ function MarketChartTopToolbar({
   onIndicatorChange: (indicators: MarketChartIndicatorName[]) => void
   onScreenshot: () => void
   onTimeframeChange: (value: MarketChartTimeframe) => void
+  onSignalEngineChange: (checked: boolean) => void
 }) {
   const { dictionary } = useLocalization()
   const [mobileActionsOpen, setMobileActionsOpen] = useState(false)
@@ -1223,6 +1264,15 @@ function MarketChartTopToolbar({
               </PopoverContentInOverlay>
             </Popover>
 
+            {canUseSignalEngine ? (
+              <SignalEngineSwitch
+                id="market-chart-signal-engine"
+                checked={signalEngineEnabled}
+                disabled={!selectedAsset}
+                onChange={onSignalEngineChange}
+              />
+            ) : null}
+
             <Tooltip>
               <TooltipTrigger
                 render={
@@ -1319,6 +1369,14 @@ function MarketChartTopToolbar({
                   <SlidersHorizontal data-icon="inline-start" />
                   {dictionary.marketCharts.controls.indicatorLabel}
                 </Button>
+                {canUseSignalEngine ? (
+                  <SignalEngineSwitch
+                    id="market-chart-signal-engine-mobile"
+                    checked={signalEngineEnabled}
+                    disabled={!selectedAsset}
+                    onChange={onSignalEngineChange}
+                  />
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
@@ -1486,6 +1544,8 @@ function ChartSurface({
 }) {
   const localization = useLocalization()
   const { dictionary, formatMessage } = localization
+  const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
+  const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
   const [activeOutcomeHoverRange, setActiveOutcomeHoverRange] =
     useState<MarketChartOutcomeHoverRange | null>(null)
@@ -1774,6 +1834,8 @@ function ChartSurface({
           isBusy={isBusy}
           isFullscreen={isFullscreen}
           phase={phase}
+          canUseSignalEngine={canUseSignalEngine}
+          signalEngineEnabled={signalEngineEnabled}
           volumeAvailable={volumeAvailable}
           selection={selection}
           selectedAsset={selectedAsset}
@@ -1794,11 +1856,20 @@ function ChartSurface({
             resetVolumeIndicator()
             onTimeframeChange(value)
           }}
+          onSignalEngineChange={setSignalEngineEnabled}
         />
         <div
           data-fullscreen={isFullscreen}
           className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
         >
+          {canUseSignalEngine && signalEngineEnabled && selectedAsset ? (
+            <SignalEnginePanel
+              key={`${selectedAsset.assetId}:${selection.timeframe}`}
+              assetId={selectedAsset.assetId}
+              symbol={selectedAsset.assetSymbol}
+              timeframe={selection.timeframe}
+            />
+          ) : null}
           {/* Canvas: always mounted when there's a selected asset */}
           {selectedAsset ? (
             <div
