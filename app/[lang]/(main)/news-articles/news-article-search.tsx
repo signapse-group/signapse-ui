@@ -52,7 +52,7 @@ export function NewsArticleSearch({ className }: { className?: string }) {
       <label htmlFor={SEARCH_INPUT_ID} className="sr-only">
         {dictionary.newsArticles.searchLabel}
       </label>
-      <InputGroup>
+      <InputGroup className="min-h-11 md:min-h-8">
         <InputGroupAddon>
           {isPending ? (
             <Spinner aria-label={dictionary.newsArticles.searchPending} />
@@ -65,6 +65,7 @@ export function NewsArticleSearch({ className }: { className?: string }) {
           defaultValue={currentSearch}
           id={SEARCH_INPUT_ID}
           type="search"
+          className="h-full"
           placeholder={dictionary.newsArticles.searchPlaceholder}
           onChange={(event) => {
             handleSearch(event.target.value)

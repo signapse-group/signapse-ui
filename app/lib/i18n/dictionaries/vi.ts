@@ -895,6 +895,8 @@ export const vi = {
     publisherOptionsRetry: "Thử lại",
     filtersLabel: "Bộ lọc",
     clearFilters: "Xóa bộ lọc",
+    fromDate: "Từ ngày",
+    toDate: "Đến ngày",
     startDateLabel: "Ngày bắt đầu",
     endDateLabel: "Ngày kết thúc",
     clearStartDate: "Bỏ ngày bắt đầu",
