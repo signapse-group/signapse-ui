@@ -1,19 +1,27 @@
 import { Suspense } from "react"
 
-import { getLanguages } from "@/app/api/languages/action"
+import {
+  getLanguages,
+  getSystemDefaultLanguage,
+} from "@/app/api/languages/action"
 import {
   getTelegramBotConnections,
   getTelegramDestinations,
   getTelegramFeatureSettings,
   getTelegramMarketAnalysisSchedules,
 } from "@/app/api/telegram/action"
-import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
+import { getAllWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { hasPermission } from "@/app/lib/permissions"
-import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import {
-  canReadTelegramConfiguration,
+  getCurrentPermissions,
+  getCurrentWorkspaceSummary,
+} from "@/app/lib/permissions-server"
+import {
+  canAccessTelegramConfiguration,
+  TELEGRAM_BOT_CONNECTION_CREATE_PERMISSION,
   getTelegramManageAccess,
+  getTelegramScheduleActionAccess,
   getTelegramSectionAccess,
 } from "@/app/lib/telegram/permissions"
 import { getActiveWorkspaceForCurrentUser } from "@/app/lib/workspaces/current"
@@ -27,10 +35,21 @@ import {
 const WATCHLIST_ASSET_SEARCH = {
   filter: "",
   page: 0,
-  size: 100,
-  sort: [{ field: "assetSymbol", direction: "asc" as const }],
+  size: 2000,
+  sort: [],
 }
-// ponytail: preload up to 100 workspace assets; add pagination/search if this ceiling is exceeded.
+
+function loadSection<T>(
+  load: (() => Promise<T>) | undefined,
+  fallback: T
+): Promise<{ data: T; error: boolean }> {
+  if (!load) return Promise.resolve({ data: fallback, error: false })
+
+  return Promise.resolve()
+    .then(load)
+    .then((data) => ({ data, error: false }))
+    .catch(() => ({ data: fallback, error: true }))
+}
 
 export default async function TelegramPage() {
   const [permissions, dictionary] = await Promise.all([
@@ -39,8 +58,13 @@ export default async function TelegramPage() {
   ])
   const sectionAccess = getTelegramSectionAccess(permissions)
   const manageAccess = getTelegramManageAccess(permissions)
+  const scheduleActions = getTelegramScheduleActionAccess(permissions)
+  const canCreateBotConnections = hasPermission(
+    permissions,
+    TELEGRAM_BOT_CONNECTION_CREATE_PERMISSION
+  )
 
-  if (!canReadTelegramConfiguration(permissions)) {
+  if (!canAccessTelegramConfiguration(permissions)) {
     return (
       <AccessDenied
         description={dictionary.telegram.readDenied}
@@ -50,11 +74,21 @@ export default async function TelegramPage() {
   }
 
   return (
-    <Suspense fallback={<TelegramConfigurationSkeleton />}>
+    <Suspense
+      fallback={
+        <TelegramConfigurationSkeleton
+          sectionAccess={sectionAccess}
+          canCreateBotConnections={canCreateBotConnections}
+          canManageDestinations={manageAccess.destinations}
+        />
+      }
+    >
       <TelegramConfigurationContent
         sectionAccess={sectionAccess}
         manageAccess={manageAccess}
+        scheduleActions={scheduleActions}
         canReadWorkspace={hasPermission(permissions, "workspace:read")}
+        canCreateBotConnections={canCreateBotConnections}
       />
     </Suspense>
   )
@@ -63,62 +97,193 @@ export default async function TelegramPage() {
 async function TelegramConfigurationContent({
   sectionAccess,
   manageAccess,
+  scheduleActions,
   canReadWorkspace,
+  canCreateBotConnections,
 }: {
   sectionAccess: ReturnType<typeof getTelegramSectionAccess>
   manageAccess: ReturnType<typeof getTelegramManageAccess>
+  scheduleActions: ReturnType<typeof getTelegramScheduleActionAccess>
   canReadWorkspace: boolean
+  canCreateBotConnections: boolean
 }) {
-  const currentWorkspace = canReadWorkspace
-    ? await getActiveWorkspaceForCurrentUser()
-    : null
+  const currentWorkspacePromise = loadSection(
+    canReadWorkspace ? () => getActiveWorkspaceForCurrentUser() : undefined,
+    null
+  )
+  const currentWorkspaceSummaryPromise = loadSection(
+    sectionAccess.signalEngineRouting
+      ? () => getCurrentWorkspaceSummary()
+      : undefined,
+    null
+  )
+  const signalEngineWorkspacePromise = Promise.all([
+    currentWorkspacePromise,
+    currentWorkspaceSummaryPromise,
+  ]).then(([workspace, summary]) => ({
+    data: workspace.data ?? summary.data,
+    error:
+      sectionAccess.signalEngineRouting &&
+      workspace.data === null &&
+      summary.data === null &&
+      (workspace.error || summary.error),
+  }))
+  const economicCalendarWorkspacePromise = currentWorkspacePromise.then(
+    ({ data: currentWorkspace }) =>
+      loadSection(
+        sectionAccess.economicCalendarRouting
+          ? async () => currentWorkspace ?? (await getCurrentWorkspaceSummary())
+          : undefined,
+        null
+      )
+  )
+  const botConnectionsPromise = loadSection(
+    sectionAccess.botConnections
+      ? () => getTelegramBotConnections()
+      : undefined,
+    []
+  )
+  const destinationsPromise = loadSection(
+    sectionAccess.destinations ? () => getTelegramDestinations() : undefined,
+    []
+  )
+  const featureSettingsPromise = loadSection(
+    sectionAccess.marketNewsRouting
+      ? () => getTelegramFeatureSettings({ featureKey: "MARKET_NEWS_ALERT" })
+      : undefined,
+    []
+  )
+  const signalEngineSettingsPromise = signalEngineWorkspacePromise.then(
+    ({ data: signalEngineWorkspace, error: workspaceError }) =>
+      loadSection(
+        sectionAccess.signalEngineRouting && signalEngineWorkspace
+          ? () =>
+              getTelegramFeatureSettings({
+                workspaceId: signalEngineWorkspace.id,
+                featureKey: "SIGNAL_ENGINE",
+              })
+          : undefined,
+        []
+      ).then((settings) => ({
+        ...settings,
+        error:
+          settings.error ||
+          (sectionAccess.signalEngineRouting && workspaceError),
+      }))
+  )
+  const economicCalendarSettingsPromise = economicCalendarWorkspacePromise.then(
+    ({ data: economicCalendarWorkspace, error: workspaceError }) =>
+      loadSection(
+        sectionAccess.economicCalendarRouting && economicCalendarWorkspace
+          ? () =>
+              getTelegramFeatureSettings({
+                workspaceId: economicCalendarWorkspace.id,
+                featureKey: "ECONOMIC_CALENDAR_ALERT",
+              })
+          : undefined,
+        []
+      ).then((settings) => ({
+        ...settings,
+        error:
+          settings.error ||
+          (sectionAccess.economicCalendarRouting &&
+            (workspaceError || economicCalendarWorkspace === null)),
+      }))
+  )
+  const schedulesPromise = loadSection(
+    sectionAccess.schedules
+      ? () => getTelegramMarketAnalysisSchedules()
+      : undefined,
+    []
+  )
+  const languagesPromise = loadSection(
+    sectionAccess.schedules ||
+      sectionAccess.marketNewsRouting ||
+      sectionAccess.economicCalendarRouting ||
+      sectionAccess.signalEngineRouting ||
+      scheduleActions.create ||
+      scheduleActions.update
+      ? () => getLanguages()
+      : undefined,
+    { currentLanguage: "vi", preferredLanguage: null, languages: [] }
+  )
+  const defaultOutputLanguagePromise = languagesPromise.then(
+    async (catalog) => {
+      if (!sectionAccess.signalEngineRouting || catalog.error) return null
+      if (catalog.data.preferredLanguage) return catalog.data.preferredLanguage
 
-  const schedulesPromise = sectionAccess.schedules
-    ? getTelegramMarketAnalysisSchedules()
-        .then((data) => ({ data, error: false }))
-        .catch(() => ({ data: [], error: true }))
-    : Promise.resolve({ data: [], error: false })
-
-  const languagesPromise =
-    sectionAccess.schedules || sectionAccess.featureSettings
-    ? getLanguages()
-        .then((catalog) => ({ data: catalog.languages, error: false }))
-        .catch(() => ({ data: [], error: true }))
-    : Promise.resolve({ data: [], error: false })
+      const systemDefault = await loadSection(getSystemDefaultLanguage, null)
+      return systemDefault.data
+    }
+  )
+  const watchlistAssetsPromise = currentWorkspacePromise.then(
+    ({ data: currentWorkspace }) =>
+      loadSection(
+        sectionAccess.watchlistAssets && currentWorkspace
+          ? () => getAllWorkspaceWatchlistAssets(WATCHLIST_ASSET_SEARCH)
+          : undefined,
+        []
+      )
+  )
 
   const [
-    botConnections,
-    destinations,
-    featureSettings,
+    currentWorkspaceResult,
+    economicCalendarWorkspaceResult,
+    botConnectionsResult,
+    destinationsResult,
+    featureSettingsResult,
+    signalEngineWorkspaceResult,
+    signalEngineSettingsResult,
+    economicCalendarSettingsResult,
     schedulesResult,
-    watchlistAssetsPage,
+    watchlistAssetsResult,
     languagesResult,
+    defaultOutputLanguageIsoCode,
   ] = await Promise.all([
-    sectionAccess.botConnections ? getTelegramBotConnections() : [],
-    sectionAccess.destinations ? getTelegramDestinations() : [],
-    sectionAccess.featureSettings ? getTelegramFeatureSettings() : [],
+    currentWorkspacePromise,
+    economicCalendarWorkspacePromise,
+    botConnectionsPromise,
+    destinationsPromise,
+    featureSettingsPromise,
+    signalEngineWorkspacePromise,
+    signalEngineSettingsPromise,
+    economicCalendarSettingsPromise,
     schedulesPromise,
-    sectionAccess.watchlistAssets && currentWorkspace
-      ? getWorkspaceWatchlistAssets(WATCHLIST_ASSET_SEARCH)
-      : null,
+    watchlistAssetsPromise,
     languagesPromise,
+    defaultOutputLanguagePromise,
   ])
 
   return (
     <TelegramConfigurationPage
       data={{
-        botConnections,
-        destinations,
-        featureSettings,
+        botConnections: botConnectionsResult.data,
+        destinations: destinationsResult.data,
+        destinationsLoadError: destinationsResult.error,
+        featureSettings: featureSettingsResult.data,
+        featureSettingsLoadError: featureSettingsResult.error,
+        signalEngineSettings: signalEngineSettingsResult.data,
+        signalEngineWorkspace: signalEngineWorkspaceResult.data,
+        signalEngineLoadError:
+          signalEngineWorkspaceResult.error || signalEngineSettingsResult.error,
+        economicCalendarSettings: economicCalendarSettingsResult.data,
+        economicCalendarWorkspace: economicCalendarWorkspaceResult.data,
+        economicCalendarLoadError: economicCalendarSettingsResult.error,
         schedules: schedulesResult.data,
-        currentWorkspace,
-        watchlistAssets: watchlistAssetsPage?.content ?? [],
-        languages: languagesResult.data,
+        currentWorkspace: currentWorkspaceResult.data,
+        watchlistAssets: watchlistAssetsResult.data,
+        languages: languagesResult.data.languages,
+        defaultOutputLanguageIsoCode,
         languageCatalogError: languagesResult.error,
         scheduleLoadError: schedulesResult.error,
+        botConnectionsLoadError: botConnectionsResult.error,
+        currentWorkspaceLoadError: currentWorkspaceResult.error,
+        watchlistAssetsLoadError: watchlistAssetsResult.error,
         sectionAccess,
         manageAccess,
+        scheduleActions,
       }}
+      canCreateBotConnections={canCreateBotConnections}
     />
   )
 }

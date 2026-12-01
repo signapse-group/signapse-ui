@@ -1,20 +1,21 @@
 "use client"
 
-import { Fragment, useState, useTransition } from "react"
-import { useRouter } from "next/navigation"
 import {
-  Bot,
-  CalendarClock,
-  CircleAlert,
-  MessageCircle,
-  RadioTower,
-  Trash2,
-} from "lucide-react"
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  useTransition,
+  type Dispatch,
+  type SetStateAction,
+} from "react"
+import { useRouter } from "next/navigation"
+import { Activity, CalendarClock, Newspaper, Trash2, X } from "lucide-react"
 import { toast } from "sonner"
 
 import {
   deleteTelegramMarketAnalysisSchedule,
-  disableTelegramMarketAnalysisSchedule,
+  getTelegramFeatureSettings,
   updateTelegramFeatureSetting,
 } from "@/app/api/telegram/action"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
@@ -22,13 +23,12 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import { isSelectableLanguage } from "@/app/lib/languages/definitions"
 import type { LanguageResponse } from "@/app/lib/languages/definitions"
 import {
-  TELEGRAM_FEATURE_KEYS,
+  TelegramBotConnectionResponse,
   TelegramConfigurationData,
   TelegramDestinationResponse,
   TelegramFeatureKey,
   TelegramFeatureSettingResponse,
   TelegramMarketAnalysisScheduleResponse,
-  UpdateTelegramFeatureSettingRequest,
   getUpdateTelegramFeatureSettingSchema,
 } from "@/app/lib/telegram/definitions"
 import {
@@ -37,28 +37,21 @@ import {
   AppListTableHead,
   AppListTableHeaderRow,
 } from "@/components/app-list-table"
-import {
-  AppListToolbar,
-  AppListToolbarLeading,
-  AppListToolbarTrailing,
-} from "@/components/app-list-toolbar"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import {
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty"
-import { Item, ItemActions, ItemContent } from "@/components/ui/item"
 import {
   Select,
   SelectContent,
@@ -83,11 +76,12 @@ import {
   CreateTelegramScheduleDialog,
   UpdateTelegramScheduleDialog,
 } from "./telegram-schedule-form"
+import { TelegramSignalEnginePreview } from "./telegram-signal-engine-preview"
 import {
   ActionConfirmDialog,
   AccessLimitedRow,
   getDestinationLabel,
-  ReadinessBadge,
+  SectionReadError,
   SectionHeader,
   StatusBadge,
 } from "./telegram-configuration-shared"
@@ -95,14 +89,45 @@ import {
 type RouteDefinition = {
   featureKey: TelegramFeatureKey
   label: string
-  description: string
 }
 
 type FeatureRouteView = RouteDefinition & {
   setting?: TelegramFeatureSettingResponse
+  loadError?: boolean
+  readbackUnverified?: boolean
+}
+
+type UnverifiedRouteUpdate = {
+  featureKey: FeatureRouteView["featureKey"]
+  workspaceId: number
+  routeAtUpdate: FeatureRouteView
+  outcomeUnknown?: boolean
+  observedReadback?: TelegramFeatureSettingResponse | null
+}
+
+function isUpdateReadbackUnverified(
+  route: FeatureRouteView,
+  workspaceId: number | undefined,
+  update: UnverifiedRouteUpdate | null
+) {
+  return Boolean(
+    update &&
+    (route.loadError ||
+      route.readbackUnverified ||
+      workspaceId !== update.workspaceId ||
+      (update.outcomeUnknown
+        ? update.observedReadback === undefined ||
+          JSON.stringify(route.setting ?? null) !==
+            JSON.stringify(update.observedReadback)
+        : route.setting === update.routeAtUpdate.setting ||
+          route.setting?.featureKey !== update.featureKey ||
+          route.setting?.workspaceId !== update.workspaceId))
+  )
 }
 
 const DEFAULT_FEATURE_LANGUAGE_VALUE = "__default__"
+const TELEGRAM_CONFIGURATION_LAYOUT_CLASS =
+  "grid w-full min-w-0 gap-6 min-[1440px]:grid-cols-[minmax(0,1.5fr)_minmax(22rem,1fr)] min-[1024px]:grid-cols-[minmax(0,1.24fr)_minmax(20rem,1fr)]"
 
 function getRouteDefinitions(dictionary: Dictionary): RouteDefinition[] {
   const routes = dictionary.telegram.routeDefinitions
@@ -111,442 +136,541 @@ function getRouteDefinitions(dictionary: Dictionary): RouteDefinition[] {
     {
       featureKey: "ECONOMIC_CALENDAR_ALERT",
       label: routes.ECONOMIC_CALENDAR_ALERT.label,
-      description: routes.ECONOMIC_CALENDAR_ALERT.description,
     },
     {
       featureKey: "MARKET_NEWS_ALERT",
       label: routes.MARKET_NEWS_ALERT.label,
-      description: routes.MARKET_NEWS_ALERT.description,
     },
     {
-      featureKey: "SCHEDULED_MARKET_ANALYSIS",
-      label: routes.SCHEDULED_MARKET_ANALYSIS.label,
-      description: routes.SCHEDULED_MARKET_ANALYSIS.description,
+      featureKey: "SIGNAL_ENGINE",
+      label: routes.SIGNAL_ENGINE.label,
     },
   ]
 }
 
+function isCompleteMarketNewsSetting(setting: TelegramFeatureSettingResponse) {
+  return (
+    setting.featureKey === "MARKET_NEWS_ALERT" &&
+    typeof setting.workspaceId === "number" &&
+    typeof setting.enabled === "boolean"
+  )
+}
+
+function isCompleteEconomicCalendarSetting(
+  setting: TelegramFeatureSettingResponse,
+  workspaceId: number
+) {
+  return (
+    setting.featureKey === "ECONOMIC_CALENDAR_ALERT" &&
+    setting.workspaceId === workspaceId &&
+    typeof setting.id === "number" &&
+    typeof setting.enabled === "boolean" &&
+    (setting.outputLanguage === null ||
+      Boolean(setting.outputLanguage?.isoCode?.trim())) &&
+    !(setting.enabled && setting.destination === null)
+  )
+}
+
+function isCompleteSignalEngineSetting(
+  setting: TelegramFeatureSettingResponse,
+  workspaceId: number
+) {
+  return (
+    setting.featureKey === "SIGNAL_ENGINE" &&
+    setting.workspaceId === workspaceId &&
+    typeof setting.id === "number" &&
+    typeof setting.enabled === "boolean" &&
+    (setting.outputLanguage === null ||
+      Boolean(setting.outputLanguage?.isoCode?.trim())) &&
+    !(setting.enabled && setting.destination === null)
+  )
+}
+
 export function TelegramConfigurationPage({
   data,
+  canCreateBotConnections = false,
 }: {
   data: TelegramConfigurationData
+  canCreateBotConnections?: boolean
 }) {
   const { dictionary } = useLocalization()
+  const [unverifiedSignalEngineUpdates, setUnverifiedSignalEngineUpdates] =
+    useState<Record<number, UnverifiedRouteUpdate>>({})
   const featureSettings = data.currentWorkspace
     ? data.featureSettings.filter(
         (setting) => setting.workspaceId === data.currentWorkspace?.id
       )
-    : []
-  const schedules = data.currentWorkspace
-    ? data.schedules.filter(
-        (schedule) => schedule.workspaceId === data.currentWorkspace?.id
+    : data.sectionAccess.marketNewsRouting
+      ? data.featureSettings.filter(
+          (setting) => setting.featureKey === "MARKET_NEWS_ALERT"
+        )
+      : []
+  const economicCalendarRoute = getRouteDefinitions(dictionary).find(
+    (route) => route.featureKey === "ECONOMIC_CALENDAR_ALERT"
+  )
+  const signalEngineRoute = getRouteDefinitions(dictionary).find(
+    (route) => route.featureKey === "SIGNAL_ENGINE"
+  )
+  const signalEngineSettings = data.signalEngineSettings.filter(
+    (setting) =>
+      setting.featureKey === "SIGNAL_ENGINE" &&
+      setting.workspaceId === data.signalEngineWorkspace?.id
+  )
+  const singleSignalEngineSetting =
+    signalEngineSettings.length === 1 ? signalEngineSettings[0] : undefined
+  const hasUnidentifiedSignalEngineSetting =
+    data.signalEngineSettings.some(
+      (setting) =>
+        setting.featureKey !== "SIGNAL_ENGINE" ||
+        setting.workspaceId !== data.signalEngineWorkspace?.id
+    ) || signalEngineSettings.length > 1
+  const signalEngineRouteView: FeatureRouteView | null =
+    data.sectionAccess.signalEngineRouting && signalEngineRoute
+      ? {
+          ...signalEngineRoute,
+          setting:
+            data.signalEngineWorkspace && !hasUnidentifiedSignalEngineSetting
+              ? singleSignalEngineSetting
+              : undefined,
+          loadError:
+            data.signalEngineLoadError || data.signalEngineWorkspace === null,
+          readbackUnverified:
+            !data.signalEngineLoadError &&
+            data.signalEngineWorkspace !== null &&
+            (hasUnidentifiedSignalEngineSetting ||
+              (singleSignalEngineSetting !== undefined &&
+                !isCompleteSignalEngineSetting(
+                  singleSignalEngineSetting,
+                  data.signalEngineWorkspace.id
+                ))),
+        }
+      : null
+  const signalEngineWorkspaceId = data.signalEngineWorkspace?.id
+  const signalEngineUpdateForWorkspace = signalEngineWorkspaceId
+    ? (unverifiedSignalEngineUpdates[signalEngineWorkspaceId] ?? null)
+    : null
+  const setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  > = (update) => {
+    if (!signalEngineWorkspaceId) return
+    setUnverifiedSignalEngineUpdates((current) => {
+      const previous = current[signalEngineWorkspaceId] ?? null
+      const next = typeof update === "function" ? update(previous) : update
+      if (next === previous) return current
+      if (next) return { ...current, [signalEngineWorkspaceId]: next }
+      const remaining = { ...current }
+      delete remaining[signalEngineWorkspaceId]
+      return remaining
+    })
+  }
+  const signalEngineUpdateUnverified = Boolean(
+    signalEngineRouteView &&
+    (signalEngineUpdateForWorkspace?.outcomeUnknown ||
+      isUpdateReadbackUnverified(
+        signalEngineRouteView,
+        data.signalEngineWorkspace?.id,
+        signalEngineUpdateForWorkspace
+      ))
+  )
+  if (signalEngineUpdateForWorkspace && !signalEngineUpdateUnverified) {
+    setUnverifiedSignalEngineUpdate(null)
+  }
+  const economicCalendarSettings = data.economicCalendarSettings.filter(
+    (setting) =>
+      setting.featureKey === "ECONOMIC_CALENDAR_ALERT" &&
+      setting.workspaceId === data.economicCalendarWorkspace?.id
+  )
+  const singleEconomicCalendarSetting =
+    economicCalendarSettings.length === 1
+      ? economicCalendarSettings[0]
+      : undefined
+  const hasUnidentifiedEconomicCalendarSetting =
+    data.economicCalendarSettings.some(
+      (setting) =>
+        setting.featureKey !== "ECONOMIC_CALENDAR_ALERT" ||
+        setting.workspaceId !== data.economicCalendarWorkspace?.id
+    ) || economicCalendarSettings.length > 1
+  const economicCalendarRouteView: FeatureRouteView | null =
+    data.sectionAccess.economicCalendarRouting && economicCalendarRoute
+      ? {
+          ...economicCalendarRoute,
+          setting: !hasUnidentifiedEconomicCalendarSetting
+            ? singleEconomicCalendarSetting
+            : undefined,
+          loadError:
+            data.economicCalendarLoadError ||
+            data.economicCalendarWorkspace === null,
+          readbackUnverified:
+            !data.economicCalendarLoadError &&
+            data.economicCalendarWorkspace !== null &&
+            (hasUnidentifiedEconomicCalendarSetting ||
+              (singleEconomicCalendarSetting !== undefined &&
+                !isCompleteEconomicCalendarSetting(
+                  singleEconomicCalendarSetting,
+                  data.economicCalendarWorkspace.id
+                ))),
+        }
+      : null
+  const hasUnidentifiedMarketNewsSetting =
+    data.sectionAccess.marketNewsRouting &&
+    data.featureSettings.some((setting) => {
+      const mayBelongToCurrentWorkspace =
+        !data.currentWorkspace ||
+        setting.workspaceId == null ||
+        setting.workspaceId === data.currentWorkspace.id
+
+      return (
+        mayBelongToCurrentWorkspace &&
+        (setting.featureKey === undefined ||
+          (data.currentWorkspace != null &&
+            setting.featureKey === "MARKET_NEWS_ALERT" &&
+            setting.workspaceId == null))
       )
+    })
+  const schedules = data.schedules
+  const canShowSchedulePanel =
+    data.sectionAccess.schedules ||
+    data.scheduleActions.create ||
+    data.scheduleActions.update ||
+    data.scheduleActions.delete
+  const routes = getRouteDefinitions(dictionary)
+    .filter((route) =>
+      route.featureKey === "MARKET_NEWS_ALERT"
+        ? data.sectionAccess.marketNewsRouting
+        : false
+    )
+    .map((route) => ({
+      ...route,
+      setting: featureSettings.find(
+        (setting) => setting.featureKey === route.featureKey
+      ),
+    }))
+  const marketNewsRoute = routes.find(
+    (route) => route.featureKey === "MARKET_NEWS_ALERT"
+  )
+  const marketNewsSettings = featureSettings.filter(
+    (setting) => setting.featureKey === "MARKET_NEWS_ALERT"
+  )
+  const marketNewsRoutes: FeatureRouteView[] = marketNewsRoute
+    ? marketNewsSettings.map((setting) => ({
+        ...marketNewsRoute,
+        setting,
+        loadError: data.featureSettingsLoadError,
+        readbackUnverified: !isCompleteMarketNewsSetting(setting),
+      }))
     : []
-  const routes = getRouteDefinitions(dictionary).map((route) => ({
-    ...route,
-    setting: featureSettings.find(
-      (setting) => setting.featureKey === route.featureKey
-    ),
-  }))
+
+  if (marketNewsRoute && hasUnidentifiedMarketNewsSetting) {
+    marketNewsRoutes.push({
+      ...marketNewsRoute,
+      setting: undefined,
+      loadError: data.featureSettingsLoadError,
+      readbackUnverified: true,
+    })
+  } else if (marketNewsRoute && marketNewsRoutes.length === 0) {
+    marketNewsRoutes.push({
+      ...marketNewsRoute,
+      loadError: data.featureSettingsLoadError,
+    })
+  }
+  const visibleRoutes: FeatureRouteView[] = [
+    ...(signalEngineRouteView ? [signalEngineRouteView] : []),
+    ...marketNewsRoutes,
+    ...(economicCalendarRouteView ? [economicCalendarRouteView] : []),
+  ]
   const activeBotConnections = data.botConnections.filter(
-    (connection) => connection.status === "ACTIVE"
+    (connection): connection is TelegramBotConnectionResponse =>
+      connection.status === "ACTIVE" && connection.id !== undefined
   )
   const activeDestinations = data.destinations.filter(
     (destination) => destination.status === "ACTIVE"
   )
 
   return (
-    <div className="flex w-full flex-col gap-6">
-      <ReadinessSummary
-        data={data}
-        routes={routes}
-        schedules={schedules}
-        activeBotCount={activeBotConnections.length}
-        activeDestinationCount={activeDestinations.length}
-      />
-      <section
-        className="flex min-w-0 flex-col gap-4"
-        aria-labelledby="telegram-infrastructure"
-      >
-        <SectionHeader
-          id="telegram-infrastructure"
-          title={dictionary.telegram.infrastructureTitle}
-          description={dictionary.telegram.infrastructureDescription}
-        />
-        <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-          <BotConnectionsCard
-            botConnections={data.botConnections}
-            canRead={data.sectionAccess.botConnections}
-            canManage={data.manageAccess.botConnections}
-          />
-          <DestinationsCard
-            destinations={data.destinations}
-            activeBotConnections={activeBotConnections}
-            canRead={data.sectionAccess.destinations}
-            canReadBotConnections={data.sectionAccess.botConnections}
-            canManage={data.manageAccess.destinations}
-          />
-        </div>
-      </section>
+    <div className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}>
       <FeatureRoutingSection
-        routes={routes}
-        schedules={schedules}
+        routes={visibleRoutes}
         activeDestinations={activeDestinations}
-        currentWorkspace={data.currentWorkspace}
-        watchlistAssets={data.watchlistAssets}
+        destinationsLoadError={data.destinationsLoadError}
         languages={data.languages}
+        defaultOutputLanguageIsoCode={data.defaultOutputLanguageIsoCode}
         languageCatalogError={data.languageCatalogError}
-        scheduleLoadError={data.scheduleLoadError}
-        canReadFeatureSettings={data.sectionAccess.featureSettings}
-        canUpdateFeatureSettings={data.manageAccess.featureSettings}
-        canReadSchedules={data.sectionAccess.schedules}
-        canManageSchedules={data.manageAccess.schedules}
+        canUpdateEconomicCalendarRouting={
+          data.manageAccess.economicCalendarRouting
+        }
+        canUpdateMarketNewsRouting={data.manageAccess.marketNewsRouting}
+        canUpdateSignalEngineRouting={data.manageAccess.signalEngineRouting}
+        canReadDestinations={data.sectionAccess.destinations}
+        currentWorkspace={data.currentWorkspace}
+        signalEngineWorkspace={data.signalEngineWorkspace}
+        economicCalendarWorkspace={data.economicCalendarWorkspace}
+        unverifiedSignalEngineUpdate={signalEngineUpdateForWorkspace}
+        setUnverifiedSignalEngineUpdate={setUnverifiedSignalEngineUpdate}
       />
+      {canShowSchedulePanel ? (
+        <MarketAnalysisSchedulePanel
+          schedules={schedules}
+          activeDestinations={activeDestinations}
+          currentWorkspace={data.currentWorkspace}
+          watchlistAssets={data.watchlistAssets}
+          watchlistAssetsAvailable={
+            data.sectionAccess.watchlistAssets && !data.watchlistAssetsLoadError
+          }
+          languages={data.languages}
+          languageCatalogError={data.languageCatalogError}
+          scheduleLoadError={data.scheduleLoadError}
+          optionsLoadError={
+            data.destinationsLoadError ||
+            data.currentWorkspaceLoadError ||
+            data.watchlistAssetsLoadError
+          }
+          canReadSchedules={data.sectionAccess.schedules}
+          scheduleActions={data.scheduleActions}
+        />
+      ) : null}
+      <div className="flex min-w-0 flex-col gap-8 min-[1024px]:col-start-2 min-[1024px]:row-start-1">
+        <BotConnectionsCard
+          botConnections={data.botConnections}
+          canRead={data.sectionAccess.botConnections}
+          canUpdate={data.manageAccess.botConnectionsUpdate}
+          canCreate={canCreateBotConnections}
+          canDelete={data.manageAccess.botConnectionsDelete}
+          loadError={data.botConnectionsLoadError}
+        />
+        <DestinationsCard
+          destinations={data.destinations}
+          loadError={data.destinationsLoadError}
+          activeBotConnections={activeBotConnections}
+          canRead={data.sectionAccess.destinations}
+          canReadBotConnections={data.sectionAccess.botConnections}
+          canManage={data.manageAccess.destinations}
+          botConnectionsLoadError={data.botConnectionsLoadError}
+        />
+      </div>
     </div>
   )
 }
 
-export function TelegramConfigurationSkeleton() {
-  return (
-    <div className="flex w-full flex-col gap-6">
-      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <Card key={index} size="sm">
-            <CardHeader>
-              <Skeleton className="h-5 w-28" />
-              <Skeleton className="h-4 w-full" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-5 w-20" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <div className="grid min-w-0 gap-4 xl:grid-cols-2">
-        {Array.from({ length: 2 }).map((_, cardIndex) => (
-          <Card key={cardIndex} className="min-w-0">
-            <CardHeader>
-              <Skeleton className="h-5 w-32" />
-              <Skeleton className="h-4 w-full" />
-              <CardAction>
-                <Skeleton className="h-9 w-28" />
-              </CardAction>
-            </CardHeader>
-            <CardContent className="flex flex-col gap-3">
-              {Array.from({ length: 2 }).map((__, itemIndex) => (
-                <Item key={itemIndex} variant="outline" className="items-start">
-                  <ItemContent className="min-w-0 gap-2">
-                    <Skeleton className="h-5 w-40" />
-                    <Skeleton className="h-4 w-56 max-w-full" />
-                    <Skeleton className="h-4 w-32" />
-                  </ItemContent>
-                  <ItemActions
-                    className={cn(
-                      "ms-auto self-start",
-                      cardIndex === 1 && "basis-full justify-end sm:basis-auto"
-                    )}
-                  >
-                    {cardIndex === 1 ? <Skeleton className="h-8 w-24" /> : null}
-                    <Skeleton className="size-8" />
-                  </ItemActions>
-                </Item>
-              ))}
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-      <AppListTable className="mt-0">
-        <Table>
-          <TableHeader>
-            <AppListTableHeaderRow>
-              <AppListTableHead>
-                <Skeleton className="h-4 w-24" />
-              </AppListTableHead>
-              <AppListTableHead>
-                <Skeleton className="h-4 w-28" />
-              </AppListTableHead>
-              <AppListTableHead>
-                <Skeleton className="h-4 w-20" />
-              </AppListTableHead>
-              <AppListTableHead>
-                <Skeleton className="h-4 w-16" />
-              </AppListTableHead>
-              <AppListTableHead>
-                <Skeleton className="h-4 w-24" />
-              </AppListTableHead>
-            </AppListTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {Array.from({ length: 3 }).map((_, rowIndex) => (
-              <TableRow key={rowIndex}>
-                <TableCell>
-                  <Skeleton className="h-5 w-44" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-5 w-32" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-5 w-24" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="h-5 w-28" />
-                </TableCell>
-                <TableCell>
-                  <Skeleton className="mx-auto h-5 w-20" />
-                </TableCell>
-              </TableRow>
-            ))}
-            <TableRow>
-              <TableCell colSpan={5} className="p-4">
-                <div className="flex flex-col gap-4 rounded-lg border bg-muted/20 p-4">
-                  <div className="flex items-center justify-between gap-4">
-                    <Skeleton className="h-5 w-36" />
-                    <Skeleton className="h-9 w-24" />
-                  </div>
-                  <div className="overflow-x-auto">
-                    <div className="grid min-w-[72rem] grid-cols-8 gap-3">
-                      {Array.from({ length: 8 }).map((__, columnIndex) => (
-                        <Skeleton key={columnIndex} className="h-10 w-full" />
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              </TableCell>
-            </TableRow>
-          </TableBody>
-        </Table>
-      </AppListTable>
-    </div>
-  )
-}
-
-function ReadinessSummary({
-  data,
-  routes,
-  schedules,
-  activeBotCount,
-  activeDestinationCount,
+export function TelegramConfigurationSkeleton({
+  sectionAccess,
+  canCreateBotConnections = false,
+  canManageDestinations = false,
 }: {
-  data: TelegramConfigurationData
-  routes: FeatureRouteView[]
-  schedules: TelegramMarketAnalysisScheduleResponse[]
-  activeBotCount: number
-  activeDestinationCount: number
+  sectionAccess: TelegramConfigurationData["sectionAccess"]
+  canCreateBotConnections?: boolean
+  canManageDestinations?: boolean
 }) {
-  const { dictionary, formatMessage, formatNumber } = useLocalization()
-  const t = dictionary.telegram
-  const formatCount = (value: number) => formatNumber(value)
-  const configuredRoutes = routes.filter(
-    (route) => route.setting?.destination && route.setting.enabled
-  ).length
-  const activeSchedules = schedules.filter(
-    (schedule) => schedule.status === "ACTIVE"
-  ).length
-  const readinessItems = [
-    {
-      label: t.readiness.bot,
-      description: data.sectionAccess.botConnections
-        ? formatMessage(t.readiness.activeBots, {
-            count: formatCount(activeBotCount),
-          })
-        : t.readiness.noBotPermission,
-      state: activeBotCount > 0 ? t.readiness.ready : t.readiness.needsConfig,
-      status: activeBotCount > 0 ? ("ready" as const) : ("attention" as const),
-      icon: Bot,
-    },
-    {
-      label: t.readiness.destinations,
-      description: data.sectionAccess.destinations
-        ? formatMessage(t.readiness.activeDestinations, {
-            count: formatCount(activeDestinationCount),
-          })
-        : t.readiness.noDestinationPermission,
-      state:
-        activeDestinationCount > 0 ? t.readiness.ready : t.readiness.needsLink,
-      status:
-        activeDestinationCount > 0
-          ? ("ready" as const)
-          : ("attention" as const),
-      icon: MessageCircle,
-    },
-    {
-      label: t.readiness.routing,
-      description: data.currentWorkspace
-        ? formatMessage(t.readiness.configuredRoutes, {
-            configured: formatCount(configuredRoutes),
-            total: formatCount(TELEGRAM_FEATURE_KEYS.length),
-            workspace: data.currentWorkspace.name,
-          })
-        : t.readiness.noWorkspace,
-      state:
-        configuredRoutes > 0
-          ? t.readiness.routesEnabled
-          : t.readiness.needsReview,
-      status:
-        configuredRoutes > 0 ? ("ready" as const) : ("attention" as const),
-      icon: RadioTower,
-    },
-    {
-      label: t.readiness.scheduledAnalysis,
-      description: data.sectionAccess.schedules
-        ? formatMessage(t.readiness.activeSchedules, {
-            count: formatCount(activeSchedules),
-          })
-        : t.readiness.noSchedulePermission,
-      state: activeSchedules > 0 ? t.readiness.ready : t.readiness.noSchedules,
-      status: activeSchedules > 0 ? ("ready" as const) : ("attention" as const),
-      icon: CalendarClock,
-    },
-  ]
-
   return (
-    <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-      {readinessItems.map((item) => {
-        const Icon = item.icon
-
-        return (
-          <Card key={item.label} size="sm">
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <Icon className="size-4 text-muted-foreground" />
-                {item.label}
-              </CardTitle>
-              <CardDescription>{item.description}</CardDescription>
-              <CardAction>
-                <ReadinessBadge status={item.status}>
-                  {item.state}
-                </ReadinessBadge>
-              </CardAction>
-            </CardHeader>
-          </Card>
-        )
-      })}
+    <div
+      className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}
+      aria-busy="true"
+      data-testid="telegram-configuration-skeleton"
+    >
+      <div className="space-y-3" aria-hidden="true">
+        <Skeleton className="h-6 w-36" />
+        <Skeleton className="h-4 w-48" />
+        {[
+          sectionAccess.signalEngineRouting,
+          sectionAccess.marketNewsRouting,
+          sectionAccess.economicCalendarRouting,
+        ].map((visible, index) =>
+          visible ? <Skeleton key={index} className="h-28 w-full" /> : null
+        )}
+      </div>
+      {sectionAccess.schedules ? (
+        <Skeleton className="h-36 w-full min-[1024px]:col-span-2 min-[1024px]:row-start-2" />
+      ) : null}
+      <div
+        className="flex min-w-0 flex-col gap-8 min-[1024px]:col-start-2 min-[1024px]:row-start-1"
+        aria-hidden="true"
+        data-testid="telegram-infrastructure-skeleton"
+      >
+        {[canCreateBotConnections, canManageDestinations].map(
+          (hasAction, index) => (
+            <div key={index} className="space-y-3">
+              <div className="flex items-center justify-between gap-3">
+                <Skeleton className="h-6 w-32" />
+                {hasAction ? <Skeleton className="h-8 w-24" /> : null}
+              </div>
+              <Skeleton className="h-14 w-full" />
+            </div>
+          )
+        )}
+      </div>
     </div>
   )
 }
 
 function FeatureRoutingSection({
   routes,
-  schedules,
   activeDestinations,
+  destinationsLoadError,
   currentWorkspace,
-  watchlistAssets,
+  signalEngineWorkspace,
+  economicCalendarWorkspace,
   languages,
+  defaultOutputLanguageIsoCode,
   languageCatalogError,
-  scheduleLoadError,
-  canReadFeatureSettings,
-  canUpdateFeatureSettings,
-  canReadSchedules,
-  canManageSchedules,
+  canUpdateEconomicCalendarRouting,
+  canUpdateMarketNewsRouting,
+  canUpdateSignalEngineRouting,
+  canReadDestinations,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   routes: FeatureRouteView[]
-  schedules: TelegramMarketAnalysisScheduleResponse[]
   activeDestinations: TelegramDestinationResponse[]
+  destinationsLoadError: boolean
   currentWorkspace: TelegramConfigurationData["currentWorkspace"]
-  watchlistAssets: TelegramConfigurationData["watchlistAssets"]
+  signalEngineWorkspace: TelegramConfigurationData["signalEngineWorkspace"]
+  economicCalendarWorkspace: TelegramConfigurationData["economicCalendarWorkspace"]
   languages: TelegramConfigurationData["languages"]
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
-  scheduleLoadError: boolean
-  canReadFeatureSettings: boolean
-  canUpdateFeatureSettings: boolean
-  canReadSchedules: boolean
-  canManageSchedules: boolean
+  canUpdateEconomicCalendarRouting: boolean
+  canUpdateMarketNewsRouting: boolean
+  canUpdateSignalEngineRouting: boolean
+  canReadDestinations: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
-  const { dictionary } = useLocalization()
+  const { dictionary, formatMessage } = useLocalization()
   const t = dictionary.telegram
-
   return (
     <section className="flex flex-col gap-4" aria-labelledby="telegram-routing">
       <SectionHeader
         id="telegram-routing"
         title={t.routing.sectionTitle}
-        description={t.routing.sectionDescription}
+        description={
+          currentWorkspace
+            ? currentWorkspace.name + " · " + t.common.currentWorkspace
+            : undefined
+        }
       />
       <AppListTable className="mt-0">
-        <Table>
-          <TableHeader>
-            <AppListTableHeaderRow>
-              <AppListTableHead className="w-[32%]">
-                {t.routing.featureColumn}
-              </AppListTableHead>
-              <AppListTableHead className="w-40">
-                {t.routing.workspaceColumn}
-              </AppListTableHead>
-              <AppListTableHead className="w-52">
-                {t.routing.destinationColumn}
-              </AppListTableHead>
-              <AppListTableHead className="w-64">
-                {t.routing.languageColumn}
-              </AppListTableHead>
-              <AppListTableHead className="w-32 text-center">
-                {t.routing.enabledColumn}
-              </AppListTableHead>
-            </AppListTableHeaderRow>
-          </TableHeader>
-          <TableBody>
-            {!canReadFeatureSettings ? (
-              <AccessLimitedRow colSpan={5} title={t.routing.accessLimited} />
-            ) : (
-              routes.map((route) => {
-                const isScheduledMarketAnalysis =
-                  route.featureKey === "SCHEDULED_MARKET_ANALYSIS"
+        {routes.length === 0 ? (
+          <Table>
+            <TableBody>
+              <AccessLimitedRow colSpan={1} title={t.routing.accessLimited} />
+            </TableBody>
+          </Table>
+        ) : (
+          routes.map((route, index) => {
+            const isEconomicCalendarRoute =
+              route.featureKey === "ECONOMIC_CALENDAR_ALERT"
+            const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
+            const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+            const routeWorkspace = isEconomicCalendarRoute
+              ? economicCalendarWorkspace
+              : isSignalEngineRoute
+                ? signalEngineWorkspace
+                : currentWorkspace
+            const workspaceId = routeWorkspace?.id ?? route.setting?.workspaceId
+            const workspaceLabel = route.readbackUnverified
+              ? (route.setting?.workspaceName ??
+                (route.setting?.workspaceId !== undefined
+                  ? formatMessage(t.routing.workspaceIdFallback, {
+                      id: route.setting.workspaceId,
+                    })
+                  : t.routing.readbackWorkspaceUnknown))
+              : (route.setting?.workspaceName ??
+                (isEconomicCalendarRoute ? undefined : routeWorkspace?.name) ??
+                (route.setting?.workspaceId !== undefined
+                  ? formatMessage(t.routing.workspaceIdFallback, {
+                      id: route.setting.workspaceId,
+                    })
+                  : t.routing.noSavedWorkspaceSettings))
+            const rowId = `${route.featureKey}-${workspaceId ?? index}`
+            const titleId = `telegram-route-title-${rowId}`
+            const controlRoute =
+              isMarketNewsRoute && !currentWorkspace && route.setting
+                ? { ...route, label: `${route.label} — ${workspaceLabel}` }
+                : route
 
-                return (
-                  <Fragment key={route.featureKey}>
-                    <TableRow className="border-border transition-colors hover:bg-muted/50">
-                      <TableCell className="align-top whitespace-normal">
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <span className="font-medium text-foreground">
-                            {route.label}
-                          </span>
-                          <span className="text-sm text-muted-foreground">
-                            {route.description}
-                          </span>
-                            <code className="w-fit rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
-                            {route.featureKey}
-                          </code>
-                        </div>
-                      </TableCell>
-                      <TableCell className="align-top text-sm text-muted-foreground">
-                        {currentWorkspace?.name ??
-                          t.routing.noWorkspaceSelected}
-                      </TableCell>
-                      <FeatureRouteControls
-                        key={`${route.featureKey}:${route.setting?.destination?.id ?? "none"}:${route.setting?.outputLanguage?.isoCode ?? "default"}`}
-                        route={route}
-                        activeDestinations={activeDestinations}
-                        currentWorkspaceId={currentWorkspace?.id}
-                        canUpdate={canUpdateFeatureSettings}
-                        languages={languages}
-                        languageCatalogError={languageCatalogError}
-                      />
-                    </TableRow>
-                    {isScheduledMarketAnalysis ? (
-                      <TableRow className="border-border bg-muted/10 hover:bg-muted/10">
-                        <TableCell
-                          colSpan={5}
-                          className="p-4 whitespace-normal"
-                        >
-                          <MarketAnalysisSchedulePanel
-                            schedules={schedules}
-                            activeDestinations={activeDestinations}
-                            currentWorkspace={currentWorkspace}
-                            watchlistAssets={watchlistAssets}
-                            languages={languages}
-                            languageCatalogError={languageCatalogError}
-                            scheduleLoadError={scheduleLoadError}
-                            canReadSchedules={canReadSchedules}
-                            canManageSchedules={canManageSchedules}
-                          />
-                        </TableCell>
-                      </TableRow>
+            return (
+              <div
+                key={rowId}
+                className={cn(
+                  "p-4",
+                  isSignalEngineRoute && "@container",
+                  index < routes.length - 1 && "border-b border-border"
+                )}
+                data-feature-key={route.featureKey}
+                data-testid={
+                  isEconomicCalendarRoute
+                    ? "economic-calendar-routing-card"
+                    : isMarketNewsRoute
+                      ? "market-news-routing-card"
+                      : isSignalEngineRoute
+                        ? "signal-engine-routing-card"
+                        : undefined
+                }
+                aria-labelledby={titleId}
+              >
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
+                  <div
+                    className={cn(
+                      "min-w-0 flex-1",
+                      isSignalEngineRoute && "col-span-2 @lg:col-span-1"
+                    )}
+                  >
+                    <h3
+                      id={titleId}
+                      className="flex items-center gap-2 font-medium text-foreground"
+                    >
+                      {isSignalEngineRoute ? (
+                        <Activity
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : isEconomicCalendarRoute ? (
+                        <CalendarClock
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      ) : (
+                        <Newspaper
+                          aria-hidden="true"
+                          className="size-4 shrink-0 text-muted-foreground"
+                        />
+                      )}
+                      {route.label}
+                    </h3>
+                    {isMarketNewsRoute &&
+                    (!currentWorkspace || route.readbackUnverified) ? (
+                      <span className="mt-2 block text-xs text-muted-foreground">
+                        {workspaceLabel}
+                      </span>
                     ) : null}
-                  </Fragment>
-                )
-              })
-            )}
-          </TableBody>
-        </Table>
+                  </div>
+                  <FeatureRouteControls
+                    route={controlRoute}
+                    activeDestinations={activeDestinations}
+                    destinationsLoadError={destinationsLoadError}
+                    currentWorkspaceId={workspaceId}
+                    canReadDestinations={canReadDestinations}
+                    canUpdate={
+                      isSignalEngineRoute
+                        ? canUpdateSignalEngineRouting
+                        : isEconomicCalendarRoute
+                          ? canUpdateEconomicCalendarRouting
+                          : canUpdateMarketNewsRouting
+                    }
+                    languages={languages}
+                    defaultOutputLanguageIsoCode={defaultOutputLanguageIsoCode}
+                    languageCatalogError={languageCatalogError}
+                    unverifiedSignalEngineUpdate={unverifiedSignalEngineUpdate}
+                    setUnverifiedSignalEngineUpdate={
+                      setUnverifiedSignalEngineUpdate
+                    }
+                  />
+                </div>
+              </div>
+            )
+          })
+        )}
       </AppListTable>
     </section>
   )
@@ -557,21 +681,25 @@ function MarketAnalysisSchedulePanel({
   activeDestinations,
   currentWorkspace,
   watchlistAssets,
+  watchlistAssetsAvailable,
   languages,
   languageCatalogError,
   scheduleLoadError,
+  optionsLoadError,
   canReadSchedules,
-  canManageSchedules,
+  scheduleActions,
 }: {
   schedules: TelegramMarketAnalysisScheduleResponse[]
   activeDestinations: TelegramDestinationResponse[]
   currentWorkspace: TelegramConfigurationData["currentWorkspace"]
   watchlistAssets: TelegramConfigurationData["watchlistAssets"]
+  watchlistAssetsAvailable: boolean
   languages: TelegramConfigurationData["languages"]
   languageCatalogError: boolean
   scheduleLoadError: boolean
+  optionsLoadError: boolean
   canReadSchedules: boolean
-  canManageSchedules: boolean
+  scheduleActions: TelegramConfigurationData["scheduleActions"]
 }) {
   const router = useRouter()
   const { dictionary } = useLocalization()
@@ -579,296 +707,789 @@ function MarketAnalysisSchedulePanel({
   const operationalSchedules = schedules.filter(
     (schedule) => schedule.status !== "REMOVED"
   )
+  const hasScheduleActions = Object.values(scheduleActions).some(Boolean)
 
-  return (
-    <div className="flex flex-col gap-4 rounded-lg border bg-background p-4">
-      <AppListToolbar>
-        <AppListToolbarLeading>
-          <div className="flex min-w-0 flex-col gap-1">
-            <h3 className="text-sm font-semibold text-foreground">
-              {t.schedule.panelTitle}
-            </h3>
-            <p className="text-sm text-muted-foreground">
-              {t.schedule.panelDescription}
+  const renderSendTimes = (times: string[]) => (
+    <ul aria-label={t.schedule.localTimesLabel} className="tabular-nums">
+      {times.map((time) => (
+        <li key={time}>{time}</li>
+      ))}
+    </ul>
+  )
+
+  const renderDesktopState = () => {
+    if (!canReadSchedules) {
+      return <AccessLimitedRow colSpan={5} title={t.schedule.accessLimited} />
+    }
+
+    if (scheduleLoadError) {
+      return (
+        <AppListTableEmptyState colSpan={5}>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CalendarClock />
+            </EmptyMedia>
+            <EmptyTitle role="alert">{t.schedule.loadError}</EmptyTitle>
+            <EmptyDescription>
+              {t.schedule.loadErrorDescription}
+            </EmptyDescription>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => router.refresh()}
+            >
+              {t.schedule.retry}
+            </Button>
+          </EmptyHeader>
+        </AppListTableEmptyState>
+      )
+    }
+
+    if (operationalSchedules.length === 0) {
+      return (
+        <AppListTableEmptyState colSpan={5}>
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <CalendarClock />
+            </EmptyMedia>
+            <EmptyTitle>{t.schedule.emptyTitle}</EmptyTitle>
+            <EmptyDescription>{t.schedule.emptyDescription}</EmptyDescription>
+          </EmptyHeader>
+        </AppListTableEmptyState>
+      )
+    }
+
+    return operationalSchedules.map((schedule) => (
+      <TableRow key={schedule.id} className="border-border hover:bg-muted/50">
+        <TableCell className="align-top whitespace-normal">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="font-medium text-foreground">{schedule.name}</span>
+            {schedule.status === "DISABLED" ? (
+              <StatusBadge
+                status={schedule.status}
+                label={t.schedule.inactiveStatus}
+              />
+            ) : null}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {formatScheduledAsset(schedule, dictionary)} ·{" "}
+            {schedule.workspaceName}
+          </p>
+        </TableCell>
+        <TableCell className="align-top">
+          {renderSendTimes(schedule.localTimes)}
+        </TableCell>
+        <TableCell className="align-top break-words whitespace-normal">
+          {schedule.timezone}
+        </TableCell>
+        <TableCell className="align-top text-sm whitespace-normal text-muted-foreground">
+          {schedule.destination
+            ? getDestinationLabel(schedule.destination, dictionary)
+            : t.schedule.noDestination}
+          {" · "}
+          {schedule.outputLanguage?.name ??
+            schedule.outputLanguage?.isoCode ??
+            t.schedule.defaultLanguage}
+        </TableCell>
+        <TableCell className="align-top">
+          <ScheduleActionButtons
+            schedule={schedule}
+            scheduleActions={scheduleActions}
+            activeDestinations={activeDestinations}
+            currentWorkspace={currentWorkspace}
+            watchlistAssets={watchlistAssets}
+            watchlistAssetsAvailable={watchlistAssetsAvailable}
+            languages={languages}
+            languageCatalogError={languageCatalogError}
+            layout="desktop"
+          />
+        </TableCell>
+      </TableRow>
+    ))
+  }
+
+  const renderMobileState = () => {
+    if (!canReadSchedules) {
+      return (
+        <p role="status" className="p-4 text-sm text-muted-foreground">
+          {t.schedule.accessLimited}
+        </p>
+      )
+    }
+
+    if (scheduleLoadError) {
+      return (
+        <div className="flex flex-col items-start gap-3 p-4">
+          <div>
+            <p role="alert" className="font-medium">
+              {t.schedule.loadError}
+            </p>
+            <p className="mt-1 text-sm text-muted-foreground">
+              {t.schedule.loadErrorDescription}
             </p>
           </div>
-          {!canReadSchedules ? null : canManageSchedules ? (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => router.refresh()}
+          >
+            {t.schedule.retry}
+          </Button>
+        </div>
+      )
+    }
+
+    if (operationalSchedules.length === 0) {
+      return (
+        <div className="p-4">
+          <p className="font-medium">{t.schedule.emptyTitle}</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {t.schedule.emptyDescription}
+          </p>
+        </div>
+      )
+    }
+
+    return operationalSchedules.map((schedule) => (
+      <article
+        key={schedule.id}
+        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 border-b p-4 last:border-b-0"
+      >
+        <div className="min-w-0 break-words">
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
+            <span className="font-medium text-foreground">{schedule.name}</span>
+            {schedule.status === "DISABLED" ? (
+              <StatusBadge
+                status={schedule.status}
+                label={t.schedule.inactiveStatus}
+              />
+            ) : null}
+          </div>
+          <p className="mt-1 text-sm text-muted-foreground">
+            {formatScheduledAsset(schedule, dictionary)} ·{" "}
+            {schedule.workspaceName}
+          </p>
+          <div className="mt-2 flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
+            <div>
+              <span>{t.schedule.localTimesLabel}</span>
+              {renderSendTimes(schedule.localTimes)}
+            </div>
+            <span>
+              {t.schedule.timezoneLabel} · {schedule.timezone}
+            </span>
+            <span>
+              {schedule.destination
+                ? getDestinationLabel(schedule.destination, dictionary)
+                : t.schedule.noDestination}
+              {" · "}
+              {schedule.outputLanguage?.name ??
+                schedule.outputLanguage?.isoCode ??
+                t.schedule.defaultLanguage}
+            </span>
+          </div>
+        </div>
+        <ScheduleActionButtons
+          schedule={schedule}
+          scheduleActions={scheduleActions}
+          activeDestinations={activeDestinations}
+          currentWorkspace={currentWorkspace}
+          watchlistAssets={watchlistAssets}
+          watchlistAssetsAvailable={watchlistAssetsAvailable}
+          languages={languages}
+          languageCatalogError={languageCatalogError}
+          layout="mobile"
+        />
+      </article>
+    ))
+  }
+
+  return (
+    <section
+      className="flex min-w-0 flex-col gap-4 min-[1024px]:col-span-2 min-[1024px]:row-start-2"
+      aria-labelledby="telegram-schedule-heading"
+    >
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="flex min-w-0 flex-col gap-1">
+          <h2
+            id="telegram-schedule-heading"
+            tabIndex={-1}
+            className="text-lg font-semibold text-foreground"
+          >
+            {t.schedule.panelTitle}
+          </h2>
+          <p className="text-sm text-muted-foreground">
+            {t.schedule.panelDescription}
+          </p>
+        </div>
+        <div className="flex flex-col items-start gap-1 md:ms-auto md:items-end">
+          {scheduleActions.create ? (
             <CreateTelegramScheduleDialog
               activeDestinations={activeDestinations}
               currentWorkspace={currentWorkspace}
               watchlistAssets={watchlistAssets}
               languages={languages}
               languageCatalogError={languageCatalogError}
-              canManage={canManageSchedules}
+              canCreate={scheduleActions.create}
             />
-          ) : (
+          ) : !hasScheduleActions ? (
             <span className="text-sm text-muted-foreground">
               {t.schedule.readOnlyDescription}
             </span>
-          )}
-        </AppListToolbarLeading>
-        <AppListToolbarTrailing>
-          <Badge variant="outline">{t.common.currentWorkspaceScope}</Badge>
-        </AppListToolbarTrailing>
-      </AppListToolbar>
-      <AppListTable className="mt-0">
-        <div className="overflow-x-auto">
-          <Table className="min-w-[72rem]">
-            <TableHeader>
-              <AppListTableHeaderRow>
-                <AppListTableHead className="w-[20%]">
-                  {t.schedule.scheduleColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-44">
-                  {t.schedule.workspaceColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-52">
-                  {t.schedule.destinationColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-44">
-                  {t.schedule.localTimesColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-44">
-                  {t.schedule.assetColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-44">
-                  {t.schedule.languageColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-32">
-                  {t.schedule.statusColumn}
-                </AppListTableHead>
-                <AppListTableHead className="w-32 text-right">
-                  {t.common.actions}
-                </AppListTableHead>
-              </AppListTableHeaderRow>
-            </TableHeader>
-            <TableBody>
-              {!canReadSchedules ? (
-                <AccessLimitedRow
-                  colSpan={8}
-                  title={t.schedule.accessLimited}
-                />
-              ) : scheduleLoadError ? (
-                <AppListTableEmptyState colSpan={8}>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <CalendarClock />
-                    </EmptyMedia>
-                    <EmptyTitle>{t.schedule.loadError}</EmptyTitle>
-                    <EmptyDescription>
-                      {t.schedule.loadErrorDescription}
-                    </EmptyDescription>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      onClick={() => router.refresh()}
-                    >
-                      {t.schedule.retry}
-                    </Button>
-                  </EmptyHeader>
-                </AppListTableEmptyState>
-              ) : operationalSchedules.length > 0 ? (
-                operationalSchedules.map((schedule) => {
-                  const disableTriggerId = `telegram-schedule-disable-${schedule.id}`
-                  const deleteTriggerId = `telegram-schedule-delete-${schedule.id}`
-
-                  return (
-                    <TableRow
-                      key={schedule.id}
-                      className="border-border transition-colors hover:bg-muted/50"
-                    >
-                      <TableCell className="align-top break-words whitespace-normal">
-                        <div className="flex min-w-0 flex-col gap-1">
-                          <span className="font-medium text-foreground">
-                            {schedule.name}
-                          </span>
-                          <span className="text-sm text-muted-foreground">
-                            {schedule.timezone}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell className="align-top text-sm text-muted-foreground">
-                        {schedule.workspaceName ??
-                          currentWorkspace?.name ??
-                          t.schedule.currentWorkspaceFallback}
-                      </TableCell>
-                      <TableCell className="align-top text-sm break-words whitespace-normal text-muted-foreground">
-                        {schedule.destination
-                          ? getDestinationLabel(
-                              schedule.destination,
-                              dictionary
-                            )
-                          : t.schedule.noDestination}
-                      </TableCell>
-                      <TableCell className="align-top text-sm whitespace-normal text-muted-foreground">
-                        {schedule.localTimes.join(", ")}
-                      </TableCell>
-                      <TableCell className="align-top text-sm break-words whitespace-normal text-muted-foreground">
-                        {formatScheduledAsset(schedule, dictionary)}
-                      </TableCell>
-                      <TableCell className="align-top text-sm break-words whitespace-normal text-muted-foreground">
-                        {schedule.outputLanguage?.name ??
-                          schedule.outputLanguage?.isoCode ??
-                          t.schedule.defaultLanguage}
-                      </TableCell>
-                      <TableCell className="align-top">
-                        <StatusBadge status={schedule.status} />
-                      </TableCell>
-                      <TableCell className="align-top">
-                        <div className="flex flex-wrap justify-end gap-1">
-                          {canManageSchedules &&
-                          schedule.status === "ACTIVE" ? (
-                            <UpdateTelegramScheduleDialog
-                              schedule={schedule}
-                              activeDestinations={activeDestinations}
-                              currentWorkspace={currentWorkspace}
-                              watchlistAssets={watchlistAssets}
-                              languages={languages}
-                              languageCatalogError={languageCatalogError}
-                              canManage={canManageSchedules}
-                            />
-                          ) : null}
-                          {canManageSchedules &&
-                          schedule.status === "ACTIVE" ? (
-                            <ActionConfirmDialog
-                              intent="warning"
-                              title={t.schedule.disableTitle}
-                              description={t.schedule.disableDescription}
-                              actionLabel={t.common.disable}
-                              triggerLabel={t.schedule.disableTrigger}
-                              restoreFocusId={disableTriggerId}
-                              trigger={
-                                <Button
-                                  id={disableTriggerId}
-                                  type="button"
-                                  variant="ghost"
-                                  size="icon-sm"
-                                  aria-label={t.schedule.disableTrigger}
-                                >
-                                  <CircleAlert data-icon="inline-start" />
-                                </Button>
-                              }
-                              action={() =>
-                                disableTelegramMarketAnalysisSchedule(
-                                  schedule.id
-                                )
-                              }
-                              successMessage={t.schedule.disableSuccess}
-                            />
-                          ) : null}
-                          {canManageSchedules ? (
-                            <ActionConfirmDialog
-                              title={t.schedule.deleteTitle}
-                              description={t.schedule.deleteDescription}
-                              actionLabel={t.schedule.deleteAction}
-                              triggerLabel={t.schedule.deleteTrigger}
-                              restoreFocusId={deleteTriggerId}
-                              trigger={
-                                <Button
-                                  id={deleteTriggerId}
-                                  type="button"
-                                  variant="destructive"
-                                  size="icon-sm"
-                                  aria-label={t.schedule.deleteTrigger}
-                                >
-                                  <Trash2 data-icon="inline-start" />
-                                </Button>
-                              }
-                              action={() =>
-                                deleteTelegramMarketAnalysisSchedule(
-                                  schedule.id
-                                )
-                              }
-                              successMessage={t.schedule.deleteSuccess}
-                            />
-                          ) : null}
-                        </div>
-                      </TableCell>
-                    </TableRow>
-                  )
-                })
-              ) : (
-                <AppListTableEmptyState colSpan={8}>
-                  <EmptyHeader>
-                    <EmptyMedia variant="icon">
-                      <CalendarClock />
-                    </EmptyMedia>
-                    <EmptyTitle>{t.schedule.emptyTitle}</EmptyTitle>
-                    <EmptyDescription>
-                      {t.schedule.emptyDescription}
-                    </EmptyDescription>
-                  </EmptyHeader>
-                </AppListTableEmptyState>
-              )}
-            </TableBody>
-          </Table>
+          ) : null}
         </div>
+      </div>
+      {optionsLoadError ? (
+        <SectionReadError message={t.schedule.optionsLoadError} />
+      ) : null}
+      <AppListTable className="mt-0 md:hidden">
+        {renderMobileState()}
       </AppListTable>
+      <AppListTable className="mt-0 hidden md:block">
+        <Table className="w-full table-fixed">
+          <TableHeader>
+            <AppListTableHeaderRow>
+              <AppListTableHead className="w-1/3">
+                {t.schedule.scheduleColumn}
+              </AppListTableHead>
+              <AppListTableHead className="w-24">
+                {t.schedule.localTimesLabel}
+              </AppListTableHead>
+              <AppListTableHead>{t.schedule.timezoneLabel}</AppListTableHead>
+              <AppListTableHead>{t.schedule.deliveryColumn}</AppListTableHead>
+              <AppListTableHead className="w-20 text-right">
+                {t.common.actions}
+              </AppListTableHead>
+            </AppListTableHeaderRow>
+          </TableHeader>
+          <TableBody>{renderDesktopState()}</TableBody>
+        </Table>
+      </AppListTable>
+    </section>
+  )
+}
+
+function ScheduleActionButtons({
+  schedule,
+  scheduleActions,
+  activeDestinations,
+  currentWorkspace,
+  watchlistAssets,
+  watchlistAssetsAvailable,
+  languages,
+  languageCatalogError,
+  layout,
+}: {
+  schedule: TelegramMarketAnalysisScheduleResponse
+  scheduleActions: TelegramConfigurationData["scheduleActions"]
+  activeDestinations: TelegramDestinationResponse[]
+  currentWorkspace: TelegramConfigurationData["currentWorkspace"]
+  watchlistAssets: TelegramConfigurationData["watchlistAssets"]
+  watchlistAssetsAvailable: boolean
+  languages: TelegramConfigurationData["languages"]
+  languageCatalogError: boolean
+  layout: "mobile" | "desktop"
+}) {
+  const { dictionary } = useLocalization()
+  const t = dictionary.telegram
+  const deleteTriggerId =
+    "telegram-schedule-delete-" + schedule.id + "-" + layout
+  const otherDeleteTriggerId = `telegram-schedule-delete-${schedule.id}-${layout === "mobile" ? "desktop" : "mobile"}`
+
+  return (
+    <div
+      className={
+        layout === "mobile"
+          ? "flex shrink-0 items-start gap-2"
+          : "flex flex-wrap justify-end gap-1"
+      }
+    >
+      {scheduleActions.update && schedule.status === "ACTIVE" ? (
+        <UpdateTelegramScheduleDialog
+          schedule={schedule}
+          activeDestinations={activeDestinations}
+          watchlistAssets={watchlistAssets}
+          languages={languages}
+          languageCatalogError={languageCatalogError}
+          assetEditable={
+            watchlistAssetsAvailable &&
+            currentWorkspace?.id === schedule.workspaceId
+          }
+          assetPreservedReason={
+            !watchlistAssetsAvailable
+              ? "watchlistUnavailable"
+              : currentWorkspace
+                ? "otherWorkspace"
+                : "workspaceUnavailable"
+          }
+          canUpdate={scheduleActions.update}
+        />
+      ) : null}
+      {scheduleActions.delete ? (
+        <ActionConfirmDialog
+          title={t.schedule.deleteTitle}
+          description={t.schedule.deleteDescription}
+          actionLabel={t.schedule.deleteAction}
+          triggerLabel={t.schedule.deleteTrigger}
+          triggerTooltip={t.schedule.deleteTrigger}
+          restoreFocusId={deleteTriggerId}
+          restoreFocusCandidates={[otherDeleteTriggerId]}
+          successFocusId="telegram-schedule-heading"
+          trigger={
+            <Button
+              id={deleteTriggerId}
+              type="button"
+              variant="destructive"
+              size="icon-sm"
+              aria-label={t.schedule.deleteTrigger}
+              aria-describedby={`${deleteTriggerId}-tooltip`}
+              title={t.schedule.deleteTrigger}
+            >
+              <Trash2 data-icon="inline-start" />
+            </Button>
+          }
+          action={() => deleteTelegramMarketAnalysisSchedule(schedule.id)}
+          successMessage={t.schedule.deleteSuccess}
+        />
+      ) : null}
     </div>
   )
 }
+
 function FeatureRouteControls({
   route,
   activeDestinations,
+  destinationsLoadError,
   currentWorkspaceId,
+  canReadDestinations,
   canUpdate,
   languages,
+  defaultOutputLanguageIsoCode,
   languageCatalogError,
+  unverifiedSignalEngineUpdate,
+  setUnverifiedSignalEngineUpdate,
 }: {
   route: FeatureRouteView
   activeDestinations: TelegramDestinationResponse[]
+  destinationsLoadError: boolean
   currentWorkspaceId?: number
+  canReadDestinations: boolean
   canUpdate: boolean
   languages: LanguageResponse[]
+  defaultOutputLanguageIsoCode: string | null
   languageCatalogError: boolean
+  unverifiedSignalEngineUpdate: UnverifiedRouteUpdate | null
+  setUnverifiedSignalEngineUpdate: Dispatch<
+    SetStateAction<UnverifiedRouteUpdate | null>
+  >
 }) {
   const router = useRouter()
+  const [isPending, startTransition] = useTransition()
+  const destinationFocusTarget = useRef<HTMLButtonElement | HTMLElement | null>(
+    null
+  )
+  const languageFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const switchFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const previewFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const restoreFocusAfterClear = useRef(false)
+  const restoreFocusAfterReadback = useRef(false)
+  const focusReadbackStatusAfterUpdate = useRef(false)
+  const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
+  const [localUnverifiedUpdate, setLocalUnverifiedUpdate] =
+    useState<UnverifiedRouteUpdate | null>(null)
+  const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
+  const unverifiedUpdate = isSignalEngineRoute
+    ? unverifiedSignalEngineUpdate
+    : localUnverifiedUpdate
+  const setUnverifiedUpdate = isSignalEngineRoute
+    ? setUnverifiedSignalEngineUpdate
+    : setLocalUnverifiedUpdate
+  const updateReadbackUnverified = isUpdateReadbackUnverified(
+    route,
+    currentWorkspaceId,
+    unverifiedUpdate
+  )
+  if (!isSignalEngineRoute && unverifiedUpdate && !updateReadbackUnverified) {
+    setLocalUnverifiedUpdate(null)
+  }
+  const controlId = useId()
+  const { dictionary, formatMessage } = useLocalization()
+  const t = dictionary.telegram
+  const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
+  const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
+  const previewConfigurationUnverified =
+    route.loadError || route.readbackUnverified || updateReadbackUnverified
+  const previewLanguageIsoCode = previewConfigurationUnverified
+    ? undefined
+    : (route.setting?.outputLanguage?.isoCode ??
+      defaultOutputLanguageIsoCode ??
+      undefined)
+  const previewControl = isSignalEngineRoute ? (
+    <TelegramSignalEnginePreview
+      triggerRef={previewFocusTarget}
+      languageIsoCode={previewLanguageIsoCode}
+      languageLabel={
+        (!previewConfigurationUnverified &&
+          route.setting?.outputLanguage?.name) ||
+        languages.find(
+          (language) => language.isoCode === previewLanguageIsoCode
+        )?.name ||
+        previewLanguageIsoCode ||
+        t.signalEnginePreview.languageUnverified
+      }
+      destinationLabel={
+        previewConfigurationUnverified
+          ? t.signalEnginePreview.configurationUnverified
+          : route.setting?.destination
+            ? getDestinationLabel(route.setting.destination, dictionary)
+            : t.routing.noDestination
+      }
+    />
+  ) : null
+  const isPersistedRoute =
+    isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute
   const persistedDestinationId = route.setting?.destination?.id.toString() ?? ""
   const persistedLanguageIsoCode = route.setting?.outputLanguage?.isoCode ?? ""
   const [destinationId, setDestinationId] = useState(persistedDestinationId)
+  const [destinationQuery, setDestinationQuery] = useState<string | null>(null)
   const [outputLanguageIsoCode, setOutputLanguageIsoCode] = useState(
     persistedLanguageIsoCode
   )
-  const [isPending, startTransition] = useTransition()
-  const { dictionary, formatMessage } = useLocalization()
-  const t = dictionary.telegram
-  const routeSupportsLanguage =
-    route.featureKey !== "SCHEDULED_MARKET_ANALYSIS"
-  const hasDestination = activeDestinations.some(
-    (destination) => destination.id.toString() === destinationId
+
+  useEffect(() => {
+    if (!focusReadbackStatusAfterUpdate.current) return
+
+    focusReadbackStatusAfterUpdate.current = false
+    readbackStatusTarget.current?.focus()
+  }, [updateReadbackUnverified])
+
+  useEffect(() => {
+    if (updateReadbackUnverified || !restoreFocusAfterReadback.current) return
+    restoreFocusAfterReadback.current = false
+    for (const target of [
+      switchFocusTarget.current,
+      destinationFocusTarget.current,
+      languageFocusTarget.current,
+      previewFocusTarget.current,
+    ]) {
+      if (
+        target?.isConnected &&
+        !(target instanceof HTMLButtonElement && target.disabled)
+      ) {
+        target.focus()
+        if (document.activeElement === target) break
+      }
+    }
+  }, [updateReadbackUnverified])
+
+  useEffect(() => {
+    if (!restoreFocusAfterClear.current) return
+
+    restoreFocusAfterClear.current = false
+
+    for (const focusTarget of [
+      destinationFocusTarget.current,
+      languageFocusTarget.current,
+      switchFocusTarget.current,
+    ]) {
+      if (!focusTarget?.isConnected || focusTarget.matches(":disabled")) {
+        continue
+      }
+
+      focusTarget.focus()
+      if (document.activeElement === focusTarget) break
+    }
+  }, [persistedDestinationId, persistedLanguageIsoCode, route.setting?.enabled])
+
+  function setDestinationFocusTarget(element: HTMLElement | null) {
+    destinationFocusTarget.current = element
+  }
+
+  function retryReadback() {
+    if (!unverifiedUpdate?.outcomeUnknown || !isSignalEngineRoute) {
+      router.refresh()
+      return
+    }
+
+    startTransition(async () => {
+      try {
+        const settings = await getTelegramFeatureSettings({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: unverifiedUpdate.workspaceId,
+        })
+        if (
+          settings.length > 1 ||
+          (settings[0] &&
+            !isCompleteSignalEngineSetting(
+              settings[0],
+              unverifiedUpdate.workspaceId
+            ))
+        ) {
+          throw new Error("Invalid Signal Engine readback")
+        }
+        restoreFocusAfterReadback.current = true
+        setUnverifiedUpdate((current) =>
+          current === unverifiedUpdate
+            ? { ...current, observedReadback: settings[0] ?? null }
+            : current
+        )
+        router.refresh()
+      } catch {
+        toast.error(t.routing.settingsLoadError)
+      }
+    })
+  }
+
+  if (isPersistedRoute && route.loadError) {
+    return (
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div
+          className="col-span-2 flex min-w-0 flex-col gap-2 text-sm"
+          role="alert"
+        >
+          <span className="text-destructive">
+            {t.routing.settingsLoadError}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      </>
+    )
+  }
+
+  if (
+    isPersistedRoute &&
+    (route.readbackUnverified || updateReadbackUnverified)
+  ) {
+    return (
+      <>
+        {previewControl ? (
+          <div className="col-span-2 justify-self-end @lg:col-span-1 @lg:col-start-2 @lg:row-start-1">
+            {previewControl}
+          </div>
+        ) : null}
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div
+            ref={readbackStatusTarget}
+            className="min-w-0 text-sm text-muted-foreground"
+            role="status"
+            aria-busy={isPending}
+            tabIndex={-1}
+          >
+            {isPending
+              ? dictionary.common.loading
+              : isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown
+                ? t.routing.signalEngineUpdateUnknown
+                : isEconomicCalendarRoute
+                  ? t.routing.economicCalendarReadbackUnverified
+                  : isSignalEngineRoute
+                    ? t.routing.signalEngineReadbackUnverified
+                    : t.routing.readbackUnverified}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      </>
+    )
+  }
+  const routeSupportsLanguage = route.featureKey !== "SCHEDULED_MARKET_ANALYSIS"
+  const savedDestination = route.setting?.destination ?? null
+  const savedDestinationLabel = savedDestination
+    ? `${getDestinationLabel(savedDestination, dictionary)}${
+        (isEconomicCalendarRoute && savedDestination.status !== "ACTIVE") ||
+        (isSignalEngineRoute &&
+          (savedDestination.status !== "ACTIVE" ||
+            (canReadDestinations &&
+              !destinationsLoadError &&
+              !activeDestinations.some(
+                (destination) => destination.id === savedDestination.id
+              ))))
+          ? ` — ${t.routing.unavailableDestination}`
+          : ""
+      }`
+    : null
+  const selectedDestinationId = isPersistedRoute
+    ? persistedDestinationId
+    : destinationId
+  const hasSelectedActiveDestination = Boolean(
+    selectedDestinationId &&
+    (canReadDestinations && !(isSignalEngineRoute && destinationsLoadError)
+      ? activeDestinations.some(
+          (destination) => destination.id.toString() === selectedDestinationId
+        )
+      : savedDestination?.status === "ACTIVE") &&
+    (!isPersistedRoute || savedDestination?.status === "ACTIVE")
   )
+  const canUpdateRoute = canUpdate && Boolean(currentWorkspaceId)
   const destinationControlDisabled =
-    !canUpdate || !currentWorkspaceId || isPending
-  const controlsDisabled =
-    !canUpdate || !currentWorkspaceId || !hasDestination || isPending
+    !canUpdateRoute ||
+    !canReadDestinations ||
+    activeDestinations.length === 0 ||
+    isPending
+  const mayDisableUnavailableRoute =
+    (isMarketNewsRoute || isSignalEngineRoute) &&
+    Boolean(route.setting?.enabled)
+  const switchDisabled =
+    !canUpdateRoute ||
+    isPending ||
+    (!isEconomicCalendarRoute &&
+      !hasSelectedActiveDestination &&
+      !mayDisableUnavailableRoute)
+  const languageControlDisabled =
+    !canUpdateRoute ||
+    (!isPersistedRoute && !hasSelectedActiveDestination) ||
+    isPending ||
+    languageCatalogError
+  const shouldExplainMissingDestination =
+    isPersistedRoute &&
+    canUpdateRoute &&
+    !route.setting?.enabled &&
+    !hasSelectedActiveDestination
+  const missingDestinationDescription = canReadDestinations
+    ? t.routing.enableDestinationRequired
+    : t.routing.destinationReadRequired
+  const switchDescription =
+    (isEconomicCalendarRoute || isSignalEngineRoute) && !canUpdate
+      ? t.routing.routeReadOnlyDescription
+      : isMarketNewsRoute && route.setting && !canUpdate
+        ? t.routing.routeReadOnlyDescription
+        : shouldExplainMissingDestination
+          ? missingDestinationDescription
+          : null
+  const destinationItems = [
+    ...(isPersistedRoute && savedDestination
+      ? [
+          {
+            value: persistedDestinationId,
+            label:
+              savedDestinationLabel ??
+              getDestinationLabel(savedDestination, dictionary),
+            disabled:
+              savedDestination.status !== "ACTIVE" ||
+              !canReadDestinations ||
+              !activeDestinations.some(
+                (destination) => destination.id === savedDestination.id
+              ),
+          },
+        ]
+      : []),
+    ...activeDestinations
+      .filter(
+        (destination) =>
+          !isPersistedRoute ||
+          destination.id.toString() !== persistedDestinationId
+      )
+      .map((destination) => ({
+        value: destination.id.toString(),
+        label: getDestinationLabel(destination, dictionary),
+        disabled: false,
+      })),
+  ]
 
   function updateRoute(
-    overrides: Partial<UpdateTelegramFeatureSettingRequest>,
+    overrides: {
+      destinationId?: number | null
+      enabled?: boolean
+      outputLanguageIsoCode?: string | null
+    },
     successMessage: string
   ) {
-    const nextDestinationId =
-      overrides.destinationId?.toString() ?? destinationId
+    if (!currentWorkspaceId) return
+    if (!isPersistedRoute && !destinationId && overrides.destinationId == null)
+      return
 
-    if (!currentWorkspaceId || !nextDestinationId) return
-
-    const request = getUpdateTelegramFeatureSettingSchema().safeParse({
-      featureKey: route.featureKey,
-      workspaceId: currentWorkspaceId,
-      destinationId: Number(nextDestinationId),
-      enabled: route.setting?.enabled ?? false,
-      outputLanguageIsoCode: outputLanguageIsoCode || undefined,
-      ...overrides,
-    })
+    const requestInput = isPersistedRoute
+      ? {
+          featureKey: route.featureKey,
+          workspaceId: currentWorkspaceId,
+          ...(route.setting ? {} : { enabled: false }),
+          ...overrides,
+        }
+      : {
+          featureKey: route.featureKey,
+          workspaceId: currentWorkspaceId,
+          destinationId: Number(
+            typeof overrides.destinationId === "number"
+              ? overrides.destinationId
+              : destinationId
+          ),
+          enabled: route.setting?.enabled ?? false,
+          outputLanguageIsoCode: outputLanguageIsoCode || undefined,
+          ...overrides,
+        }
+    const request =
+      getUpdateTelegramFeatureSettingSchema(dictionary).safeParse(requestInput)
 
     if (!request.success) {
       toast.error(t.routing.updateError)
       return
     }
+    const parsedRequest = request.data
 
     startTransition(async () => {
-      const result = await updateTelegramFeatureSetting(request.data)
+      function markUnverified(outcomeUnknown: boolean) {
+        const remainsUnknown =
+          outcomeUnknown || Boolean(unverifiedUpdate?.outcomeUnknown)
+        focusReadbackStatusAfterUpdate.current = true
+        setUnverifiedUpdate({
+          featureKey: parsedRequest.featureKey,
+          workspaceId: parsedRequest.workspaceId,
+          routeAtUpdate: route,
+          outcomeUnknown: remainsUnknown,
+        })
+        if (!remainsUnknown) router.refresh()
+      }
+
+      let result
+      try {
+        result = await updateTelegramFeatureSetting(parsedRequest)
+      } catch {
+        if (isSignalEngineRoute) markUnverified(true)
+        else toast.error(t.routing.updateError)
+        return
+      }
 
       if (result.success) {
+        if ("readbackUnverified" in result.data) {
+          markUnverified(result.data.outcomeUnknown === true)
+          return
+        }
+
+        const savedSetting = result.data
+        setUnverifiedUpdate((current) =>
+          isSignalEngineRoute && current?.outcomeUnknown
+            ? { ...current, observedReadback: savedSetting }
+            : null
+        )
+        if (isPersistedRoute && overrides.destinationId === null) {
+          restoreFocusAfterClear.current = true
+          if (
+            destinationFocusTarget.current &&
+            !destinationFocusTarget.current.matches(":disabled")
+          ) {
+            destinationFocusTarget.current.focus()
+          }
+        }
         toast.success(successMessage)
         router.refresh()
       } else {
@@ -880,7 +1501,7 @@ function FeatureRouteControls({
   function handleDestinationChange(value: string | null) {
     if (value === null) return
 
-    setDestinationId(value)
+    if (!isPersistedRoute) setDestinationId(value)
     updateRoute(
       { destinationId: Number(value) },
       t.routing.destinationUpdateSuccess
@@ -890,11 +1511,14 @@ function FeatureRouteControls({
   function handleLanguageChange(value: string | null) {
     if (value === null || !routeSupportsLanguage) return
 
-    const nextLanguage =
-      value === DEFAULT_FEATURE_LANGUAGE_VALUE ? "" : value
-    setOutputLanguageIsoCode(nextLanguage)
+    const nextLanguage = value === DEFAULT_FEATURE_LANGUAGE_VALUE ? "" : value
+    if (!isPersistedRoute) setOutputLanguageIsoCode(nextLanguage)
     updateRoute(
-      { outputLanguageIsoCode: nextLanguage || undefined },
+      {
+        outputLanguageIsoCode: isPersistedRoute
+          ? nextLanguage || null
+          : nextLanguage || undefined,
+      },
       nextLanguage
         ? t.routing.languageUpdateSuccess
         : t.routing.languageClearSuccess
@@ -902,6 +1526,11 @@ function FeatureRouteControls({
   }
 
   function handleCheckedChange(enabled: boolean) {
+    if (enabled && !hasSelectedActiveDestination && !isEconomicCalendarRoute) {
+      toast.error(t.routing.enableDestinationRequired)
+      return
+    }
+
     updateRoute(
       { enabled },
       enabled ? t.routing.enabledSuccess : t.routing.disabledSuccess
@@ -940,131 +1569,305 @@ function FeatureRouteControls({
     })),
   ]
 
-  const languageDescriptionId = `telegram-route-${route.featureKey}-language-description`
+  const languageDescriptionId = `telegram-route-language-description-${controlId}`
   const languageDescription = languageCatalogError
     ? t.routing.languageCatalogError
-    : !hasDestination
+    : !isPersistedRoute && !hasSelectedActiveDestination
       ? t.routing.languageDestinationRequired
       : null
-
-  return (
-    <>
-      <TableCell className="align-top whitespace-normal">
-        {activeDestinations.length === 0 ? (
-          <span className="text-sm text-muted-foreground">
-            {t.destination.noActiveDestination}
+  const switchDescriptionId = `telegram-route-switch-description-${controlId}`
+  const clearDestinationLabel = formatMessage(t.routing.destinationClearAria, {
+    route: route.label,
+  })
+  function clearDestination() {
+    updateRoute(
+      { destinationId: null, enabled: false },
+      t.routing.destinationClearSuccess
+    )
+  }
+  const selectedDestination =
+    destinationItems.find((item) => item.value === selectedDestinationId) ??
+    null
+  const canChooseDestination =
+    canReadDestinations && activeDestinations.length > 0
+  const clearDestinationButton =
+    (isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute) &&
+    savedDestination ? (
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-sm"
+        aria-label={clearDestinationLabel}
+        disabled={!canUpdateRoute || isPending}
+        onClick={clearDestination}
+      >
+        <X aria-hidden="true" />
+      </Button>
+    ) : null
+  const destinationControl =
+    (isEconomicCalendarRoute || isSignalEngineRoute) && !canReadDestinations ? (
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="truncate text-sm text-muted-foreground">
+            {savedDestination ? savedDestinationLabel : t.routing.noDestination}
           </span>
-        ) : (
-          <Select
-            items={activeDestinations.map((destination) => ({
-              value: destination.id.toString(),
-              label: getDestinationLabel(destination, dictionary),
-            }))}
-            value={destinationId || null}
-            onValueChange={handleDestinationChange}
-            disabled={destinationControlDisabled}
+          <span className="text-xs text-muted-foreground" role="status">
+            {t.routing.destinationReadOnly}
+          </span>
+        </div>
+        {clearDestinationButton}
+      </div>
+    ) : (isEconomicCalendarRoute || isSignalEngineRoute) &&
+      destinationsLoadError ? (
+      <div className="flex min-w-0 items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="truncate text-sm text-muted-foreground">
+            {savedDestination ? savedDestinationLabel : t.routing.noDestination}
+          </span>
+          <span role="alert" className="text-xs text-destructive">
+            {t.destination.loadError}
+          </span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-fit"
+            onClick={() => router.refresh()}
           >
-            <SelectTrigger aria-label={route.label} className="w-full">
-              <SelectValue placeholder={t.destination.placeholder} />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {activeDestinations.map((destination) => (
-                  <SelectItem
-                    key={destination.id}
-                    value={destination.id.toString()}
-                  >
-                    {getDestinationLabel(destination, dictionary)}
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        )}
-      </TableCell>
-      <TableCell className="align-top whitespace-normal">
-        {routeSupportsLanguage ? (
-          <div className="flex min-w-0 flex-col gap-1">
-            <Select
-              items={languageItems}
-              value={outputLanguageIsoCode || DEFAULT_FEATURE_LANGUAGE_VALUE}
-              onValueChange={handleLanguageChange}
-              disabled={
-                controlsDisabled ||
-                languageCatalogError ||
-                !routeSupportsLanguage
-              }
-            >
-              <SelectTrigger
-                className="w-full"
-                aria-label={formatMessage(t.routing.languageAria, {
-                  route: route.label,
-                })}
-                aria-describedby={
-                  languageDescription ? languageDescriptionId : undefined
-                }
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={DEFAULT_FEATURE_LANGUAGE_VALUE}>
-                    {t.routing.defaultLanguage}
-                  </SelectItem>
-                  {languageOptions.map((language) => (
-                    <SelectItem key={language.isoCode} value={language.isoCode}>
-                      {language.name || language.isoCode} ({language.isoCode})
-                      {!hasCurrentLanguageInCatalog &&
-                      language.isoCode === currentOutputLanguage?.isoCode
-                        ? ` — ${t.routing.languageUnavailable}`
-                        : ""}
-                    </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            {languageDescription ? (
-              <span
-                id={languageDescriptionId}
-                className="text-xs text-muted-foreground"
-                role="status"
-              >
-                {languageDescription}
-              </span>
-            ) : null}
-          </div>
-        ) : (
-          <span className="text-sm text-muted-foreground">
-            {t.routing.languageNotApplicable}
-          </span>
-        )}
-      </TableCell>
-      <TableCell className="align-top">
-        <div
-          className="mx-auto inline-flex h-8 w-32 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-xs data-[disabled=true]:opacity-60"
-          data-disabled={controlsDisabled ? true : undefined}
+            {t.routing.retry}
+          </Button>
+        </div>
+        {clearDestinationButton}
+      </div>
+    ) : !savedDestination && activeDestinations.length === 0 ? (
+      <span
+        ref={setDestinationFocusTarget}
+        className="text-sm text-muted-foreground"
+        role="status"
+        tabIndex={-1}
+      >
+        {isSignalEngineRoute
+          ? t.routing.noEligibleSignalDestination
+          : t.destination.noActiveDestination}
+      </span>
+    ) : (
+      <div className="flex min-w-0 items-center gap-2">
+        <Combobox
+          items={destinationItems}
+          value={selectedDestination}
+          isItemEqualToValue={(item, value) => item.value === value.value}
+          inputValue={destinationQuery ?? selectedDestination?.label ?? ""}
+          onInputValueChange={(query, details) => {
+            if (details.reason === "input-change") setDestinationQuery(query)
+          }}
+          onOpenChange={(open) => {
+            if (!open) setDestinationQuery(null)
+          }}
+          onValueChange={(item, details) => {
+            if (details.reason === "clear-press" && savedDestination) {
+              setDestinationQuery(null)
+              clearDestination()
+            } else if (item && details.reason === "item-press") {
+              setDestinationQuery(null)
+              handleDestinationChange(item.value)
+            }
+          }}
+          disabled={destinationControlDisabled}
         >
-          <span
-            className={cn(
-              "min-w-14 text-left text-xs font-medium",
-              route.setting?.enabled
-                ? "text-foreground"
-                : "text-muted-foreground"
-            )}
-          >
-            {route.setting?.enabled ? t.common.enabled : t.common.paused}
-          </span>
-          <Switch
-            checked={Boolean(route.setting?.enabled)}
-            disabled={controlsDisabled}
-            onCheckedChange={handleCheckedChange}
-            aria-label={formatMessage(t.routing.switchAria, {
+          <ComboboxInput
+            ref={setDestinationFocusTarget}
+            aria-label={formatMessage(t.routing.destinationSelectorAria, {
               route: route.label,
             })}
+            aria-busy={isPending}
+            className="min-w-0 flex-1"
+            placeholder={t.destination.placeholder}
+            disabled={destinationControlDisabled}
+            onBlur={() => setDestinationQuery(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setDestinationQuery(null)
+            }}
+            showClear={
+              isPersistedRoute &&
+              Boolean(savedDestination) &&
+              canChooseDestination
+            }
+            clearButtonProps={{
+              "aria-label": clearDestinationLabel,
+              tabIndex: 0,
+            }}
           />
+          <ComboboxContent>
+            <ComboboxEmpty>{t.destination.noMatchingDestination}</ComboboxEmpty>
+            <ComboboxList>
+              {(item) => (
+                <ComboboxItem
+                  key={item.value}
+                  value={item}
+                  disabled={item.disabled}
+                >
+                  {item.label}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        {!canChooseDestination && clearDestinationButton}
+      </div>
+    )
+  const languageControl = routeSupportsLanguage ? (
+    <div className="flex min-w-0 flex-col gap-1">
+      <Select
+        items={languageItems}
+        value={
+          (isPersistedRoute
+            ? persistedLanguageIsoCode
+            : outputLanguageIsoCode) || DEFAULT_FEATURE_LANGUAGE_VALUE
+        }
+        onValueChange={handleLanguageChange}
+        disabled={languageControlDisabled}
+      >
+        <SelectTrigger
+          ref={languageFocusTarget}
+          className="w-full"
+          aria-busy={isPending}
+          aria-label={formatMessage(t.routing.languageAria, {
+            route: route.label,
+          })}
+          aria-describedby={
+            languageDescription ? languageDescriptionId : undefined
+          }
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            <SelectItem value={DEFAULT_FEATURE_LANGUAGE_VALUE}>
+              {t.routing.defaultLanguage}
+            </SelectItem>
+            {languageOptions.map((language) => (
+              <SelectItem key={language.isoCode} value={language.isoCode}>
+                {language.name || language.isoCode} ({language.isoCode})
+                {!hasCurrentLanguageInCatalog &&
+                language.isoCode === currentOutputLanguage?.isoCode
+                  ? ` — ${t.routing.languageUnavailable}`
+                  : ""}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+      {languageDescription ? (
+        <span
+          id={languageDescriptionId}
+          className="text-xs text-muted-foreground"
+          role="status"
+        >
+          {languageDescription}
+        </span>
+      ) : null}
+    </div>
+  ) : (
+    <span className="text-sm text-muted-foreground">
+      {t.routing.languageNotApplicable}
+    </span>
+  )
+  const switchControl = (
+    <div className="flex flex-col items-center gap-1">
+      <div
+        className={cn(
+          "ms-auto inline-flex h-8 w-32 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-xs data-[disabled=true]:opacity-60"
+        )}
+        data-disabled={switchDisabled ? true : undefined}
+      >
+        <span
+          className={cn(
+            "min-w-14 text-left text-xs font-medium",
+            route.setting?.enabled ? "text-foreground" : "text-muted-foreground"
+          )}
+        >
+          {route.setting?.enabled ? t.common.enabled : t.common.paused}
+        </span>
+        <Switch
+          ref={switchFocusTarget}
+          checked={Boolean(route.setting?.enabled)}
+          disabled={switchDisabled}
+          onCheckedChange={handleCheckedChange}
+          aria-label={formatMessage(t.routing.switchAria, {
+            route: route.label,
+          })}
+          aria-describedby={switchDescription ? switchDescriptionId : undefined}
+          aria-busy={isPending}
+        />
+      </div>
+      {switchDescription ? (
+        <span
+          id={switchDescriptionId}
+          className="max-w-32 text-center text-xs text-muted-foreground"
+          role="status"
+        >
+          {switchDescription}
+        </span>
+      ) : null}
+      {isPending ? (
+        <span className="sr-only" role="status">
+          {t.routing.saving}
+        </span>
+      ) : null}
+    </div>
+  )
+
+  return (
+    <div className="contents">
+      <div
+        className={cn(
+          "justify-self-end",
+          isSignalEngineRoute
+            ? "col-span-2 flex flex-wrap items-start justify-end gap-2 @lg:col-span-1 @lg:col-start-2 @lg:row-start-1"
+            : "col-start-2 row-start-1"
+        )}
+      >
+        {previewControl}
+        {switchControl}
+      </div>
+      <div
+        className={cn(
+          "col-span-2 grid gap-3",
+          isSignalEngineRoute
+            ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
+            : "md:grid-cols-[minmax(0,1fr)_12rem]"
+        )}
+      >
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t.routing.destinationColumn}
+          </span>
+          {destinationControl}
         </div>
-      </TableCell>
-    </>
+        <div className="flex min-w-0 flex-col gap-1">
+          <span className="text-xs font-medium text-muted-foreground">
+            {t.routing.languageColumn}
+          </span>
+          {languageControl}
+        </div>
+      </div>
+      {isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown ? (
+        <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">
+          <div className="text-sm text-muted-foreground" role="status">
+            {t.routing.signalEngineReadbackSnapshot}
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={retryReadback}
+            disabled={isPending}
+          >
+            {t.routing.retry}
+          </Button>
+        </div>
+      ) : null}
+    </div>
   )
 }
 

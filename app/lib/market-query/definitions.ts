@@ -93,12 +93,21 @@ export interface MarketConversationDetailResponse extends MarketConversationSumm
 
 export interface MarketConversationMessagePageResponse {
   content: MarketChatMessageResponse[]
+  stoppedTurns: MarketConversationStoppedTurnResponse[]
   hasMore: boolean
-  nextBeforeMessageId?: number | null
+  nextBeforeMessageId: number | null
+}
+
+export interface MarketConversationStoppedTurnResponse {
+  submissionId: number
+  userMessageId: number
+  assistantMessageId: number
+  progress: MarketConversationTurnProgressStepResponse[]
 }
 
 export interface SubmitMarketConversationMessageRequest {
   message: string
+  asOfTime?: string | null
 }
 
 export interface SubmitMarketConversationMessageResponse {
@@ -106,10 +115,44 @@ export interface SubmitMarketConversationMessageResponse {
   assistantMessage: MarketChatMessageResponse
 }
 
+export interface MarketConversationTurnAcceptedResponse {
+  submissionId: number
+  userMessage: MarketChatMessageResponse
+  expiresAt: string
+  eventsUrl: string
+}
+
+export type MarketConversationTurnStatus = "RESERVED" | "COMPLETED" | "FAILED"
+
+export interface MarketConversationTurnCurrentResponse {
+  submissionId: number
+  status: MarketConversationTurnStatus
+  expiresAt: string
+  userMessage: MarketChatMessageResponse
+  assistantMessage?: MarketChatMessageResponse
+  progress: MarketConversationTurnProgressStepResponse[]
+  eventsUrl: string
+}
+
+export type MarketConversationTurnProgressStepType = "UNDERSTANDING" | "TOOL"
+
+export type MarketConversationTurnProgressStatus =
+  "IN_PROGRESS" | "COMPLETED" | "FAILED"
+
+export interface MarketConversationTurnProgressStepResponse {
+  stepId?: string
+  sequenceNumber?: number
+  stepType?: MarketConversationTurnProgressStepType
+  status?: MarketConversationTurnProgressStatus
+  publicMessage?: string
+  createdDate?: string
+  lastModifiedDate?: string | null
+}
+
 export function getMarketQueryRequestSchema(dictionary: Dictionary) {
   return z.object({
     question: z.string().trim().min(1, dictionary.marketQuery.questionRequired),
-    asOfTime: z.string().datetime().nullish(),
+    asOfTime: z.string().datetime({ offset: true }).nullish(),
   }) satisfies z.ZodType<MarketQueryRequest>
 }
 
@@ -181,6 +224,7 @@ export function getSubmitMarketConversationMessageSchema(
       .string()
       .trim()
       .min(1, dictionary.marketConversations.messageRequired),
+    asOfTime: z.string().datetime({ offset: true }).nullish(),
   }) satisfies z.ZodType<SubmitMarketConversationMessageRequest>
 }
 
@@ -265,11 +309,62 @@ export const marketConversationDetailResponseSchema =
     messages: z.array(marketChatMessageResponseSchema),
   }) satisfies z.ZodType<MarketConversationDetailResponse>
 
+export const submitMarketConversationMessageResponseSchema = z.object({
+  userMessage: marketChatMessageResponseSchema,
+  assistantMessage: marketChatMessageResponseSchema,
+}) satisfies z.ZodType<SubmitMarketConversationMessageResponse>
+
+export const marketConversationTurnAcceptedResponseSchema = z
+  .object({
+    submissionId: z.number().int().positive(),
+    userMessage: marketChatMessageResponseSchema,
+    expiresAt: z.string().datetime({ offset: true }),
+    eventsUrl: z.string().min(1),
+  })
+  .superRefine((turn, context) => {
+    if (turn.userMessage.role !== "USER") {
+      context.addIssue({
+        code: "custom",
+        path: ["userMessage", "role"],
+        message: "Accepted turns must include a user message.",
+      })
+    }
+  }) satisfies z.ZodType<MarketConversationTurnAcceptedResponse>
+
+export const marketConversationTurnProgressStepResponseSchema = z.object({
+  stepId: z.string().optional(),
+  sequenceNumber: z.number().int().optional(),
+  stepType: z.enum(["UNDERSTANDING", "TOOL"]).optional(),
+  status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]).optional(),
+  publicMessage: z.string().optional(),
+  createdDate: z.string().optional(),
+  lastModifiedDate: z.string().nullish(),
+}) satisfies z.ZodType<MarketConversationTurnProgressStepResponse>
+
+const stoppedTurnProgressStepSchema =
+  marketConversationTurnProgressStepResponseSchema.extend({
+    stepId: z.string(),
+    sequenceNumber: z.number().int(),
+    stepType: z.enum(["UNDERSTANDING", "TOOL"]),
+    status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]),
+    publicMessage: z.string(),
+    createdDate: z.string(),
+    lastModifiedDate: z.string().nullable(),
+  })
+
 export const marketConversationMessagePageResponseSchema = z
   .object({
     content: z.array(marketChatMessageResponseSchema),
+    stoppedTurns: z.array(
+      z.object({
+        submissionId: z.number().int(),
+        userMessageId: z.number().int(),
+        assistantMessageId: z.number().int(),
+        progress: z.array(stoppedTurnProgressStepSchema),
+      })
+    ),
     hasMore: z.boolean(),
-    nextBeforeMessageId: nullableNumberSchema.optional(),
+    nextBeforeMessageId: nullableNumberSchema,
   })
   .superRefine((page, context) => {
     if (page.hasMore && page.nextBeforeMessageId == null) {
@@ -281,10 +376,60 @@ export const marketConversationMessagePageResponseSchema = z
     }
   }) satisfies z.ZodType<MarketConversationMessagePageResponse>
 
-export const submitMarketConversationMessageResponseSchema = z.object({
-  userMessage: marketChatMessageResponseSchema,
-  assistantMessage: marketChatMessageResponseSchema,
-}) satisfies z.ZodType<SubmitMarketConversationMessageResponse>
+export const marketConversationTurnCurrentResponseSchema = z
+  .object({
+    submissionId: z.number().int().positive(),
+    status: z.enum(["RESERVED", "COMPLETED", "FAILED"]),
+    expiresAt: z.string().datetime({ offset: true }),
+    userMessage: marketChatMessageResponseSchema,
+    assistantMessage: marketChatMessageResponseSchema.optional(),
+    progress: z.array(marketConversationTurnProgressStepResponseSchema),
+    eventsUrl: z.string().min(1),
+  })
+  .superRefine((turn, context) => {
+    if (
+      turn.userMessage.role !== "USER" ||
+      typeof turn.userMessage.content !== "string" ||
+      !turn.userMessage.content.trim()
+    ) {
+      context.addIssue({
+        code: "custom",
+        path: ["userMessage"],
+        message: "Current turns must include the original user question.",
+      })
+    }
+
+    if (turn.status === "RESERVED" && turn.assistantMessage) {
+      context.addIssue({
+        code: "custom",
+        path: ["assistantMessage"],
+        message: "Reserved turns cannot include a saved assistant result.",
+      })
+    }
+
+    if (turn.status !== "RESERVED" && !turn.assistantMessage) {
+      context.addIssue({
+        code: "custom",
+        path: ["assistantMessage"],
+        message: "Terminal turns must include the saved assistant result.",
+      })
+    }
+
+    if (turn.assistantMessage) {
+      if (
+        turn.assistantMessage.role !== "ASSISTANT" ||
+        (turn.status === "COMPLETED" &&
+          turn.assistantMessage.status !== "COMPLETED") ||
+        (turn.status === "FAILED" && turn.assistantMessage.status !== "FAILED")
+      ) {
+        context.addIssue({
+          code: "custom",
+          path: ["assistantMessage"],
+          message: "The saved assistant result must match the turn status.",
+        })
+      }
+    }
+  }) satisfies z.ZodType<MarketConversationTurnCurrentResponse>
 
 export const pageMarketConversationSummaryResponseSchema = z.object({
   content: z.array(marketConversationSummaryResponseSchema),
@@ -321,22 +466,76 @@ export function deriveMarketConversationTitle(
 export function normalizeMarketConversationMessages(
   messages: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  return [...messages].sort((left, right) => left.id - right.id)
+  const ordered = [...messages]
+  if (
+    ordered.some(
+      (message) =>
+        !message.createdDate || Number.isNaN(Date.parse(message.createdDate))
+    )
+  ) {
+    return ordered
+  }
+
+  return ordered.sort((left, right) => {
+    const leftDate = left.createdDate!
+    const rightDate = right.createdDate!
+    const timeDifference = Date.parse(leftDate) - Date.parse(rightDate)
+    if (timeDifference !== 0) return timeDifference
+
+    // Date.parse truncates sub-millisecond precision from the backend.
+    const leftFraction =
+      leftDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const rightFraction =
+      rightDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const fractionLength = Math.max(leftFraction.length, rightFraction.length)
+    const fractionDifference = leftFraction
+      .padEnd(fractionLength, "0")
+      .localeCompare(rightFraction.padEnd(fractionLength, "0"))
+    return fractionDifference || left.id - right.id
+  })
 }
 
 export function reconcileMarketConversationMessages(
   current: readonly MarketChatMessageResponse[],
   incoming: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  const messagesById = new Map(
-    current.map((message) => [message.id, message] as const)
-  )
+  const messages = [...new Map(current.map((item) => [item.id, item])).values()]
+  let previousIndex = -1
 
-  for (const message of incoming) {
-    messagesById.set(message.id, message)
+  for (let index = 0; index < incoming.length; index += 1) {
+    const message = incoming[index]
+    let position = messages.findIndex((item) => item.id === message.id)
+    if (position < 0) {
+      const nextIds = new Set(incoming.slice(index + 1).map((item) => item.id))
+      const nextPosition = messages.findIndex(
+        (item, itemIndex) => itemIndex > previousIndex && nextIds.has(item.id)
+      )
+      const previous = incoming[index - 1]
+      const isAnswerToPrevious =
+        previous?.role === "USER" &&
+        message.role === "ASSISTANT" &&
+        messages[previousIndex]?.id === previous.id
+      position = isAnswerToPrevious
+        ? previousIndex + 1
+        : nextPosition < 0
+          ? messages.length
+          : nextPosition
+      messages.splice(position, 0, message)
+    } else {
+      messages[position] = {
+        ...message,
+        createdDate: message.createdDate ?? messages[position].createdDate,
+      }
+      if (position <= previousIndex) {
+        const [existing] = messages.splice(position, 1)
+        position = previousIndex
+        messages.splice(position, 0, existing)
+      }
+    }
+    previousIndex = position
   }
 
-  return normalizeMarketConversationMessages([...messagesById.values()])
+  return normalizeMarketConversationMessages(messages)
 }
 
 export function getMarketQueryArtifactTypeLabels(

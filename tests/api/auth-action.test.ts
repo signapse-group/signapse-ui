@@ -26,6 +26,7 @@ vi.mock("@/app/lib/i18n/server", () => ({
 import { auth } from "@clerk/nextjs/server"
 import {
   fetchAuthenticated,
+  fetchAuthenticatedWithStatus,
   getBackendAuthHeaders,
   getClerkToken,
 } from "@/app/api/auth/action"
@@ -78,6 +79,41 @@ describe("authenticated transport", () => {
       propagateContext: false,
     })
     expect(consoleError).not.toHaveBeenCalled()
+  })
+
+  it("preserves successful HTTP status when a caller needs the response outcome", async () => {
+    const created = { id: 12, status: "ACTIVE" }
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(created), { status: 201 })
+    )
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(created), { status: 200 })
+    )
+
+    await expect(
+      fetchAuthenticatedWithStatus("/telegram/bot-connections", {
+        method: "POST",
+      })
+    ).resolves.toEqual({ data: created, status: 201 })
+    await expect(
+      fetchAuthenticatedWithStatus("/telegram/bot-connections", {
+        method: "POST",
+      })
+    ).resolves.toEqual({ data: created, status: 200 })
+  })
+
+  it("preserves an explicit blank language header when requesting the system default", async () => {
+    fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true })))
+
+    await fetchAuthenticated("/languages", {
+      headers: { "Accept-Language": "" },
+    })
+
+    const [, options] = fetchMock.mock.calls[0] as [string, RequestInit]
+    expect(options.headers).toMatchObject({
+      "Accept-Language": "",
+      Authorization: "Bearer token-123",
+    })
   })
 
   it("handles empty success responses and missing configuration", async () => {

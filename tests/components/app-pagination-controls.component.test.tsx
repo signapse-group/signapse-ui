@@ -20,7 +20,10 @@ vi.mock("next/navigation", () => ({
 
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
-import { AppPaginationControls } from "@/components/app-pagination-controls"
+import {
+  AppPaginationControls,
+  PaginationNavigation,
+} from "@/components/app-pagination-controls"
 import { DOTS, getPaginationRange } from "@/components/app-pagination-utils"
 
 const page = {
@@ -208,12 +211,27 @@ describe("AppPaginationControls", () => {
 })
 
 describe("pagination number windows", () => {
+  it.each([8, 134, 262])(
+    "includes page 5 when page 4 is current out of %i pages",
+    (totalPageCount) => {
+      expect(getPaginationRange({ currentPage: 4, totalPageCount })).toEqual([
+        1,
+        2,
+        3,
+        4,
+        5,
+        DOTS,
+        totalPageCount,
+      ])
+    }
+  )
+
   it("keeps the 134-page boundary windows within seven positions", () => {
     expect(getPaginationRange({ currentPage: 1, totalPageCount: 134 })).toEqual(
       [1, 2, 3, 4, DOTS, 134]
     )
     expect(getPaginationRange({ currentPage: 4, totalPageCount: 134 })).toEqual(
-      [1, 2, 3, 4, DOTS, 134]
+      [1, 2, 3, 4, 5, DOTS, 134]
     )
     expect(getPaginationRange({ currentPage: 5, totalPageCount: 134 })).toEqual(
       [1, DOTS, 4, 5, 6, DOTS, 134]
@@ -233,5 +251,74 @@ describe("pagination number windows", () => {
     expect(getPaginationRange({ currentPage: 4, totalPageCount: 7 })).toEqual([
       1, 2, 3, 4, 5, 6, 7,
     ])
+  })
+
+  it("keeps the first, current and last pages within seven positions", () => {
+    for (const totalPageCount of [8, 9, 10, 134, 262]) {
+      for (let currentPage = 1; currentPage <= totalPageCount; currentPage++) {
+        const pages = getPaginationRange({ currentPage, totalPageCount })
+        expect(pages.length).toBeLessThanOrEqual(7)
+        expect(pages).toContain(1)
+        expect(pages).toContain(currentPage)
+        expect(pages).toContain(totalPageCount)
+      }
+    }
+  })
+
+  it("shows all page numbers when there are at most seven pages", () => {
+    for (let totalPageCount = 0; totalPageCount <= 7; totalPageCount++) {
+      const allPages = Array.from(
+        { length: totalPageCount },
+        (_, index) => index + 1
+      )
+      for (
+        let currentPage = 1;
+        currentPage <= Math.max(1, totalPageCount);
+        currentPage++
+      ) {
+        expect(getPaginationRange({ currentPage, totalPageCount })).toEqual(
+          allPages
+        )
+      }
+    }
+  })
+})
+
+describe("PaginationNavigation", () => {
+  afterEach(cleanup)
+
+  it("requests page 5 from page 4 and marks it current after receiving page 5", async () => {
+    const user = userEvent.setup()
+    const onPageChange = vi.fn()
+    const navigation = (currentPage: number) => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PaginationNavigation
+          currentPage={currentPage}
+          totalPageCount={262}
+          isPending={false}
+          onPageChange={onPageChange}
+        />
+      </LocalizationProvider>
+    )
+    const { container, rerender } = render(navigation(4))
+
+    expect(
+      screen.getByRole("button", { name: "Đi tới trang 4" })
+    ).toHaveAttribute("aria-current", "page")
+    await user.click(screen.getByRole("button", { name: "Đi tới trang 5" }))
+    expect(onPageChange).toHaveBeenCalledExactlyOnceWith(5)
+
+    const ellipsis = container.querySelector(
+      '[data-slot="pagination-ellipsis"]'
+    )
+    expect(ellipsis).toHaveAttribute("aria-hidden", "true")
+    expect(
+      ellipsis?.closest("li")?.querySelector("button, a, [tabindex]")
+    ).toBeNull()
+
+    rerender(navigation(5))
+    expect(
+      screen.getByRole("button", { name: "Đi tới trang 5" })
+    ).toHaveAttribute("aria-current", "page")
   })
 })

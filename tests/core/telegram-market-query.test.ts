@@ -125,6 +125,65 @@ describe("market-query contract", () => {
         ({ content }) => content
       )
     ).toEqual(["first", "updated"])
+
+    const question = {
+      ...message(20, "question"),
+      createdDate: "2026-07-29T10:00:00Z",
+    }
+    const marker = {
+      ...message(10, "marker"),
+      createdDate: "2026-07-29T10:01:00Z",
+    }
+    const next = { ...message(30, "next"), createdDate: "2026-07-29T10:02:00Z" }
+    expect(
+      normalizeMarketConversationMessages([question, marker, next])
+    ).toEqual([question, marker, next])
+    expect(
+      reconcileMarketConversationMessages([question, next], [marker])
+    ).toEqual([question, marker, next])
+
+    const withoutDates = [question, marker, next].map((item) => ({
+      ...item,
+      createdDate: undefined,
+    }))
+    expect(normalizeMarketConversationMessages(withoutDates)).toEqual(
+      withoutDates
+    )
+    expect(
+      reconcileMarketConversationMessages(
+        [withoutDates[0], withoutDates[2]],
+        withoutDates
+      )
+    ).toEqual(withoutDates)
+    const undatedAnswer = {
+      ...withoutDates[1],
+      role: "ASSISTANT" as const,
+    }
+    expect(
+      reconcileMarketConversationMessages(
+        [withoutDates[0], withoutDates[2]],
+        [withoutDates[0], undatedAnswer]
+      )
+    ).toEqual([withoutDates[0], undatedAnswer, withoutDates[2]])
+    expect(
+      reconcileMarketConversationMessages(
+        [question],
+        [{ ...question, content: "updated", createdDate: undefined }]
+      )[0]
+    ).toMatchObject({ content: "updated", createdDate: question.createdDate })
+
+    const earlierFraction = {
+      ...message(40, "earlier"),
+      createdDate: "2026-07-29T10:00:00.000001Z",
+    }
+    const laterFraction = {
+      ...message(5, "later"),
+      createdDate: "2026-07-29T17:00:00.000002+07:00",
+    }
+    expect(
+      normalizeMarketConversationMessages([laterFraction, earlierFraction])
+    ).toEqual([earlierFraction, laterFraction])
+
     expect(deriveMarketConversationTitle("  too   many   spaces ", 20)).toBe(
       "too many spaces"
     )
@@ -133,12 +192,14 @@ describe("market-query contract", () => {
     expect(
       marketConversationMessagePageResponseSchema.safeParse({
         content: [first],
+        stoppedTurns: [],
         hasMore: true,
       }).success
     ).toBe(false)
     expect(
       marketConversationMessagePageResponseSchema.safeParse({
         content: [first],
+        stoppedTurns: [],
         hasMore: true,
         nextBeforeMessageId: 1,
       }).success

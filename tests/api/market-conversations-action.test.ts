@@ -10,6 +10,7 @@ const { testDictionary } = vi.hoisted(() => ({
       idempotencyKeyInvalid: "Conversation submission identity is invalid",
       createError: "Conversation creation failed",
       submitError: "Message submission failed",
+      stopError: "Could not stop the conversation turn.",
     },
   },
 }))
@@ -29,9 +30,17 @@ vi.mock("@/app/lib/i18n/server", () => ({
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   createMarketConversation,
+  getCurrentMarketConversationTurn,
+  getMarketConversationMessages,
+  stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
-import { marketConversationSummaryResponseSchema } from "@/app/lib/market-query/definitions"
+import {
+  marketConversationTurnCurrentResponseSchema,
+  marketConversationSummaryResponseSchema,
+  marketConversationTurnAcceptedResponseSchema,
+  submitMarketConversationMessageResponseSchema,
+} from "@/app/lib/market-query/definitions"
 
 const response = {
   userMessage: {
@@ -52,13 +61,36 @@ const response = {
   },
 }
 
-describe("market conversation submit action", () => {
+const acceptedResponse = {
+  submissionId: 108,
+  userMessage: response.userMessage,
+  expiresAt: "2026-09-24T00:03:00Z",
+  eventsUrl: "/market-conversations/42/turns/108/events",
+}
+
+const stoppedTurnResponse = {
+  submissionId: 108,
+  status: "FAILED" as const,
+  expiresAt: "2026-09-24T00:03:00Z",
+  userMessage: response.userMessage,
+  assistantMessage: {
+    id: 3,
+    role: "ASSISTANT" as const,
+    status: "FAILED" as const,
+    content: null,
+    failureReason: "message.market-conversation-turn-stopped",
+  },
+  progress: [],
+  eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+}
+
+describe("market conversation async submit action", () => {
   beforeEach(() => {
     vi.mocked(fetchAuthenticated).mockReset()
   })
 
   it("sends the idempotency key as a header while preserving the request body", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue(response)
+    vi.mocked(fetchAuthenticated).mockResolvedValue(acceptedResponse)
 
     await expect(
       submitMarketConversationMessage(
@@ -66,15 +98,38 @@ describe("market conversation submit action", () => {
         { message: "What moved gold today?" },
         "retry-key"
       )
-    ).resolves.toEqual({ success: true, data: response })
+    ).resolves.toEqual({ success: true, data: acceptedResponse })
 
     expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/market-conversations/42/messages",
+      "/market-conversations/42/messages/async",
       {
         method: "POST",
         body: JSON.stringify({ message: "What moved gold today?" }),
         headers: { "Idempotency-Key": "retry-key" },
       }
+    )
+  })
+
+  it("preserves the optional API analysis instant", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(acceptedResponse)
+
+    await submitMarketConversationMessage(
+      42,
+      {
+        message: "What moved gold today?",
+        asOfTime: "2026-11-27T12:00:00+02:00",
+      },
+      "retry-key"
+    )
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/messages/async",
+      expect.objectContaining({
+        body: JSON.stringify({
+          message: "What moved gold today?",
+          asOfTime: "2026-11-27T12:00:00+02:00",
+        }),
+      })
     )
   })
 
@@ -123,85 +178,63 @@ describe("market conversation submit action", () => {
         failureReason: null,
       },
     }
-    vi.mocked(fetchAuthenticated).mockResolvedValue(responseWithoutTimestamps)
-
-    await expect(
-      submitMarketConversationMessage(
-        42,
-        { message: "What moved gold today?" },
-        "retry-key"
+    expect(
+      submitMarketConversationMessageResponseSchema.safeParse(
+        responseWithoutTimestamps
       )
-    ).resolves.toEqual({ success: true, data: responseWithoutTimestamps })
+    ).toEqual({ success: true, data: responseWithoutTimestamps })
   })
 
   it.each([null, ""])(
     "rejects a COMPLETED assistant response with %s content",
-    async (content) => {
-      vi.mocked(fetchAuthenticated).mockResolvedValue({
-        ...response,
-        assistantMessage: {
-          ...response.assistantMessage,
-          content,
-        },
-      })
-
-      await expect(
-        submitMarketConversationMessage(
-          42,
-          { message: "What moved gold today?" },
-          "retry-key"
-        )
-      ).resolves.toEqual({
-        success: false,
-        error: "Conversation response is invalid",
-      })
+    (content) => {
+      expect(
+        submitMarketConversationMessageResponseSchema.safeParse({
+          ...response,
+          assistantMessage: {
+            ...response.assistantMessage,
+            content,
+          },
+        })
+      ).toMatchObject({ success: false })
     }
   )
 
   it("rejects a FAILED assistant response that also contains content", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue({
-      ...response,
-      assistantMessage: {
-        ...response.assistantMessage,
-        status: "FAILED",
-        content: "This must not appear as a completed answer.",
-        failureReason: "Fixture assistant failure",
-      },
-    })
-
-    await expect(
-      submitMarketConversationMessage(
-        42,
-        { message: "What moved gold today?" },
-        "retry-key"
-      )
-    ).resolves.toEqual({
-      success: false,
-      error: "Conversation response is invalid",
-    })
+    expect(
+      submitMarketConversationMessageResponseSchema.safeParse({
+        ...response,
+        assistantMessage: {
+          ...response.assistantMessage,
+          status: "FAILED",
+          content: "This must not appear as a completed answer.",
+          failureReason: "Fixture assistant failure",
+        },
+      })
+    ).toMatchObject({ success: false })
   })
 
   it("rejects a FAILED assistant response without a failure reason", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue({
-      ...response,
-      assistantMessage: {
-        ...response.assistantMessage,
-        status: "FAILED",
-        content: null,
-        failureReason: null,
-      },
-    })
+    expect(
+      submitMarketConversationMessageResponseSchema.safeParse({
+        ...response,
+        assistantMessage: {
+          ...response.assistantMessage,
+          status: "FAILED",
+          content: null,
+          failureReason: null,
+        },
+      })
+    ).toMatchObject({ success: false })
+  })
 
-    await expect(
-      submitMarketConversationMessage(
-        42,
-        { message: "What moved gold today?" },
-        "retry-key"
-      )
-    ).resolves.toEqual({
-      success: false,
-      error: "Conversation response is invalid",
-    })
+  it("requires the persisted user message and stream receipt", async () => {
+    expect(
+      marketConversationTurnAcceptedResponseSchema.safeParse({
+        ...acceptedResponse,
+        eventsUrl: undefined,
+      })
+    ).toMatchObject({ success: false })
   })
 
   it("returns a backend quota error without creating a response", async () => {
@@ -241,5 +274,99 @@ describe("market conversation submit action", () => {
     })
 
     expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+})
+
+describe("market conversation turn stop and current actions", () => {
+  beforeEach(() => {
+    vi.mocked(fetchAuthenticated).mockReset()
+  })
+
+  it("posts a bodyless stop command using only the conversation ID", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(stoppedTurnResponse)
+
+    await expect(stopMarketConversationTurn(42)).resolves.toEqual({
+      success: true,
+      data: stoppedTurnResponse,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/turns/stop",
+      { method: "POST" }
+    )
+  })
+
+  it("reads a current turn snapshot and returns null when none exists", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce(stoppedTurnResponse)
+
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toEqual(
+      stoppedTurnResponse
+    )
+    expect(fetchAuthenticated).toHaveBeenLastCalledWith(
+      "/market-conversations/42/turns/current"
+    )
+
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(new Error("Not found"), { status: 404 })
+    )
+    await expect(getCurrentMarketConversationTurn(42)).resolves.toBeNull()
+  })
+
+  it("validates that terminal turn snapshots include their saved assistant result", () => {
+    expect(
+      marketConversationTurnCurrentResponseSchema.safeParse({
+        ...stoppedTurnResponse,
+        assistantMessage: undefined,
+      })
+    ).toMatchObject({ success: false })
+  })
+
+  it("reads stopped-turn history with nullable timestamps and preserves producer order", async () => {
+    const page = {
+      content: [stoppedTurnResponse.assistantMessage],
+      stoppedTurns: [
+        {
+          submissionId: 108,
+          userMessageId: 1,
+          assistantMessageId: 3,
+          progress: [
+            {
+              stepId: "first",
+              sequenceNumber: 5,
+              stepType: "TOOL",
+              status: "FAILED",
+              publicMessage: "Checking prices",
+              createdDate: "2026-11-30T22:50:15Z",
+              lastModifiedDate: null,
+            },
+            {
+              stepId: "second",
+              sequenceNumber: 4,
+              stepType: "TOOL",
+              status: "COMPLETED",
+              publicMessage: "Checked events",
+              createdDate: "2026-11-30T22:50:16Z",
+              lastModifiedDate: "2026-11-30T22:50:17Z",
+            },
+          ],
+        },
+      ],
+      hasMore: true,
+      nextBeforeMessageId: 3,
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValue(page)
+
+    await expect(getMarketConversationMessages(42, 10)).resolves.toEqual(page)
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/messages?size=30&beforeMessageId=10"
+    )
+
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...page,
+      stoppedTurns: undefined,
+    })
+    await expect(getMarketConversationMessages(42)).rejects.toThrow(
+      "Conversation response is invalid"
+    )
   })
 })
