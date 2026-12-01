@@ -896,6 +896,8 @@ export const en: Dictionary = {
     publisherOptionsRetry: "Try again",
     filtersLabel: "Filters",
     clearFilters: "Clear filters",
+    fromDate: "From",
+    toDate: "To",
     startDateLabel: "Start date",
     endDateLabel: "End date",
     clearStartDate: "Clear start date",
