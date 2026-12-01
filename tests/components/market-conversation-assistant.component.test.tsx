@@ -150,6 +150,8 @@ async function openAndSubmit(message: string) {
 }
 
 describe("MarketConversationAssistant submission contract", () => {
+  let mobileViewport = false
+
   beforeAll(() => {
     Object.defineProperty(window, "PointerEvent", {
       configurable: true,
@@ -160,7 +162,9 @@ describe("MarketConversationAssistant submission contract", () => {
       value: vi.fn(
         (media: string) =>
           ({
-            matches: media.includes("prefers-reduced-motion"),
+            matches:
+              media.includes("prefers-reduced-motion") ||
+              (mobileViewport && media === "(max-width: 767px)"),
             media,
             onchange: null,
             addListener: vi.fn(),
@@ -194,6 +198,7 @@ describe("MarketConversationAssistant submission contract", () => {
 
   afterEach(() => {
     cleanup()
+    mobileViewport = false
     window.localStorage.removeItem("signapse.assistant-launcher-side")
     vi.unstubAllGlobals()
   })
@@ -220,6 +225,36 @@ describe("MarketConversationAssistant submission contract", () => {
       screen.getByRole("button", { name: viDictionary.demoConversation.close })
     )
     await waitFor(() => expect(launcher).toHaveFocus())
+  })
+
+  it("shows only the three mobile header actions and focuses the one-line composer on New", async () => {
+    mobileViewport = true
+    renderAssistant("en")
+    const labels = enDictionary.demoConversation
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.aiAssistant.launcher })
+    )
+    const dialog = screen.getByRole("dialog", { name: labels.title })
+    const header = within(
+      dialog.querySelector<HTMLElement>('[data-slot="popover-header"]')!
+    )
+    expect(header.getAllByRole("button")).toHaveLength(3)
+    expect(
+      header.getByRole("button", {
+        name: labels.historyTitle + ": " + labels.title,
+      })
+    ).toBeEnabled()
+    await user.click(
+      header.getByRole("button", { name: labels.newConversation })
+    )
+    const composer = within(dialog).getByRole("textbox", {
+      name: labels.persistedComposerLabel,
+    })
+    expect(composer).toHaveFocus()
+    expect(composer).toHaveAttribute("rows", "1")
+    await user.click(header.getByRole("button", { name: labels.close }))
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("hides the empty watchlist suggestion and keeps other suggestions visible while typing", async () => {
