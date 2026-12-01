@@ -909,6 +909,52 @@ describe("MarketConversationAssistant submission contract", () => {
   })
 
   it.each([
+    ["vi", "Tin nhắn", "Gửi", "Dừng", "Bạn đã dừng lượt này"],
+    ["en", "Message", "Send", "Stop", "You stopped this turn."],
+  ] as const)(
+    "keeps %s Send and Stop in the same inline mobile position",
+    async (locale, composerLabel, sendLabel, stopLabel, stoppedLabel) => {
+      mobileViewport = true
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+      stopMarketConversationTurn.mockResolvedValue({
+        success: true,
+        data: stoppedTurn,
+      })
+
+      renderAssistant(locale)
+      const user = userEvent.setup()
+      await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+      const composer = screen.getByRole("textbox", { name: composerLabel })
+      const send = screen.getByRole("button", { name: sendLabel })
+      const addon = send.parentElement
+      expect(addon).toHaveAttribute("data-align", "inline-end")
+      expect(addon?.previousElementSibling).toBe(composer)
+
+      await user.type(composer, "What moved gold today?")
+      await user.click(send)
+      const stop = await screen.findByRole("button", { name: stopLabel })
+      expect(stop.parentElement).toBe(addon)
+      expect(stop).toHaveAttribute("type", "button")
+      expect(stop).toBeEnabled()
+      expect(composer).toBeDisabled()
+      expect(composer).toHaveValue("")
+
+      await user.pointer({ keys: "[TouchA>]", target: stop })
+      await user.pointer({ keys: "[/TouchA]", target: stop })
+      expect(await screen.findByText(stoppedLabel)).toBeVisible()
+      expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
+      expect(composer).toBeEnabled()
+      expect(
+        screen.getByRole("button", { name: sendLabel }).parentElement
+      ).toBe(addon)
+    }
+  )
+
+  it.each([
     ["vi", "history-first", "stream"],
     ["en", "stream-first", "history"],
   ] as const)(
