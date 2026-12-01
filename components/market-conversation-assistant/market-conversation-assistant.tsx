@@ -10,6 +10,7 @@ import {
   ChevronDownIcon,
   CopyIcon,
   ClockIcon,
+  HistoryIcon,
   MaximizeIcon,
   MinimizeIcon,
   PenLineIcon,
@@ -292,7 +293,7 @@ export function MarketConversationAssistant({
   const renderableMessages = getRenderableConversationMessages(displayMessages)
   const currentTitle = selectedConversation?.title ?? labels.title
   const isRequestPending = isCreating || isSubmitting
-  const isFullMode = isExpanded && !isMobile
+  const isFullMode = isExpanded || isMobile
   const isRevealing = responseReveal !== null
   const isTurnActive = activeTurnMessageId !== null
   const isBusy = isRequestPending || isRevealing || isTurnActive
@@ -307,6 +308,28 @@ export function MarketConversationAssistant({
       : [labels.suggestions.watchlist]),
     labels.suggestions.calendar,
   ]
+  const sizeMobilePopup = React.useCallback(
+    (popup: HTMLDivElement | null) => {
+      const viewport = window.visualViewport
+      if (!isMobile || !popup || !viewport) return
+      // The on-screen keyboard can resize the visual viewport alone.
+      const syncViewport = () => {
+        if (viewport.scale !== 1) return
+        popup.style.setProperty("--chat-height", viewport.height + "px")
+        popup.style.setProperty("--chat-top", viewport.offsetTop + "px")
+      }
+      syncViewport()
+      viewport.addEventListener("resize", syncViewport)
+      viewport.addEventListener("scroll", syncViewport)
+      return () => {
+        viewport.removeEventListener("resize", syncViewport)
+        viewport.removeEventListener("scroll", syncViewport)
+        popup.style.removeProperty("--chat-height")
+        popup.style.removeProperty("--chat-top")
+      }
+    },
+    [isMobile]
+  )
   const composerError = createError ?? submissionError
   const pendingLabel = isCreating
     ? labels.creatingConversation
@@ -1129,6 +1152,30 @@ export function MarketConversationAssistant({
     }
   }
 
+  const suggestionButtons = showSuggestions ? (
+    <div
+      role="group"
+      aria-label={labels.suggestions.label}
+      className="mb-1 flex flex-col items-start gap-1 p-1"
+    >
+      {suggestions.map((question) => (
+        <Button
+          key={question}
+          type="button"
+          variant="outline"
+          size="sm"
+          className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal [@media(pointer:coarse)]:min-h-11"
+          onClick={(event) => {
+            if (event.detail === 0) composerFooterRef.current?.focus()
+            void submitMessage(question)
+          }}
+        >
+          {question}
+        </Button>
+      ))}
+    </div>
+  ) : null
+
   function toggleConversationSize() {
     setHistoryOpen(false)
     setIsExpanded((current) => !current)
@@ -1136,25 +1183,30 @@ export function MarketConversationAssistant({
 
   return (
     <Popover
-      modal={false}
+      modal={isMobile}
       open={open}
       onOpenChange={setAssistantOpen}
       onOpenChangeComplete={(nextOpen) => {
-        if (nextOpen) composerRef.current?.focus()
+        if (nextOpen && !isMobile) composerRef.current?.focus()
       }}
     >
       <AssistantLauncher label={dictionary.aiAssistant.launcher} open={open} />
       <PopoverContentInOverlay
+        ref={sizeMobilePopup}
         side="top"
         align="end"
         sideOffset={12}
         collisionPadding={16}
         positionMethod="fixed"
         positionerClassName={
-          isFullMode ? styles.fullModePositioner : styles.compactModePositioner
+          isMobile
+            ? styles.mobilePositioner
+            : isFullMode
+              ? styles.fullModePositioner
+              : styles.compactModePositioner
         }
         positionerStyle={
-          isFullMode
+          isFullMode && !isMobile
             ? ({
                 "--assistant-sidebar-width": isSidebarOpen
                   ? SIDEBAR_WIDTH
@@ -1164,13 +1216,10 @@ export function MarketConversationAssistant({
         }
         aria-label={currentTitle}
         className={cn(
-          isFullMode ? styles.fullModePopup : undefined,
+          isFullMode && styles.fullModePopup,
+          isMobile && styles.mobilePopup,
           "max-h-[var(--available-height)] w-full gap-0 overflow-hidden rounded-2xl pb-0",
-          isFullMode
-            ? "h-full max-h-none w-full max-w-full"
-            : isExpanded
-              ? "max-w-[min(64rem,var(--available-width))]"
-              : "max-w-full"
+          isFullMode ? "h-full max-h-none w-full max-w-full" : "max-w-full"
         )}
       >
         <MessageScrollerProvider autoScroll>
@@ -1179,25 +1228,19 @@ export function MarketConversationAssistant({
               "relative flex min-h-0 flex-col",
               isFullMode
                 ? "h-full"
-                : isExpanded
-                  ? "h-[min(48rem,calc(var(--available-height)-1.25rem))]"
-                  : "h-[min(36rem,calc(var(--available-height)-1.25rem))]"
+                : "h-[min(36rem,calc(var(--available-height)-1.25rem))]"
             )}
           >
             <div
               className={cn(
                 "mx-auto flex min-h-0 w-full flex-1",
-                isFullMode
-                  ? "max-w-none"
-                  : isExpanded
-                    ? "max-w-5xl"
-                    : "max-w-xl"
+                isFullMode ? "max-w-none" : "max-w-xl"
               )}
             >
               <div className="flex h-full min-h-0 w-full flex-col">
                 <PopoverHeader className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-0">
-                  <PopoverTitle className="min-w-0">
-                    {workspaceId != null ? (
+                  <div className="flex min-w-0 items-center">
+                    {workspaceId != null || isMobile ? (
                       <Popover
                         open={historyOpen}
                         onOpenChange={setHistoryPopoverOpen}
@@ -1207,16 +1250,31 @@ export function MarketConversationAssistant({
                             <Button
                               type="button"
                               variant="ghost"
-                              className="max-w-full justify-start"
+                              size={isMobile ? "icon" : "default"}
+                              className={
+                                isMobile
+                                  ? "size-11"
+                                  : "max-w-full justify-start"
+                              }
                               aria-label={`${labels.historyTitle}: ${currentTitle}`}
-                              disabled={isMessagesLoading || isBusy}
+                              disabled={
+                                workspaceId == null ||
+                                isMessagesLoading ||
+                                isBusy
+                              }
                             />
                           }
                         >
-                          <span className="min-w-0 truncate">
-                            {currentTitle}
-                          </span>
-                          <ChevronDownIcon data-icon="inline-end" />
+                          {isMobile ? (
+                            <HistoryIcon />
+                          ) : (
+                            <>
+                              <span className="min-w-0 truncate">
+                                {currentTitle}
+                              </span>
+                              <ChevronDownIcon data-icon="inline-end" />
+                            </>
+                          )}
                         </PopoverTrigger>
                         <PopoverContentInOverlay
                           align="start"
@@ -1325,41 +1383,55 @@ export function MarketConversationAssistant({
                           </Command>
                         </PopoverContentInOverlay>
                       </Popover>
-                    ) : (
-                      <span className="block truncate">{currentTitle}</span>
-                    )}
-                  </PopoverTitle>
+                    ) : null}
+                    <PopoverTitle
+                      className={cn(
+                        "min-w-0 flex-1 truncate",
+                        isMobile && "px-1 text-center",
+                        !isMobile && workspaceId != null && "sr-only"
+                      )}
+                    >
+                      {currentTitle}
+                    </PopoverTitle>
+                  </div>
                   <div className="flex items-center gap-1">
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
+                      className="max-md:size-11"
                       aria-label={labels.newConversation}
-                      onClick={startNewConversation}
+                      onClick={() => {
+                        startNewConversation()
+                        if (isMobile) composerRef.current?.focus()
+                      }}
                       disabled={
                         workspaceId == null || isMessagesLoading || isBusy
                       }
                     >
                       <PenLineIcon />
                     </Button>
+                    {!isMobile && (
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label={
+                          isExpanded
+                            ? labels.collapseConversation
+                            : labels.expandConversation
+                        }
+                        aria-pressed={isExpanded}
+                        onClick={toggleConversationSize}
+                      >
+                        {isExpanded ? <MinimizeIcon /> : <MaximizeIcon />}
+                      </Button>
+                    )}
                     <Button
                       type="button"
                       variant="ghost"
                       size="icon"
-                      aria-label={
-                        isExpanded
-                          ? labels.collapseConversation
-                          : labels.expandConversation
-                      }
-                      aria-pressed={isExpanded}
-                      onClick={toggleConversationSize}
-                    >
-                      {isExpanded ? <MinimizeIcon /> : <MaximizeIcon />}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
+                      className="max-md:size-11"
                       aria-label={labels.close}
                       onClick={() => setAssistantOpen(false)}
                     >
@@ -1367,7 +1439,7 @@ export function MarketConversationAssistant({
                     </Button>
                   </div>
                 </PopoverHeader>
-                <Separator className="mt-2.5" />
+                <Separator className="mt-2.5 max-md:mt-1" />
                 <div className="relative min-h-0 flex-1 overflow-hidden">
                   {workspaceId == null ? (
                     <Empty className="h-full">
@@ -1412,8 +1484,8 @@ export function MarketConversationAssistant({
                       </EmptyHeader>
                     </Empty>
                   ) : renderableMessages.length === 0 && !isRequestPending ? (
-                    <Empty className="h-full">
-                      <EmptyHeader>
+                    <Empty className="h-full max-md:justify-start max-md:overflow-y-auto max-md:overscroll-contain max-md:px-3">
+                      <EmptyHeader className="max-md:mt-auto">
                         <EmptyMedia aria-hidden="true">
                           <Logo />
                         </EmptyMedia>
@@ -1425,6 +1497,11 @@ export function MarketConversationAssistant({
                           {labels.emptyDescription}
                         </EmptyDescription>
                       </EmptyHeader>
+                      {isMobile && (
+                        <div className="mb-auto max-w-full">
+                          {suggestionButtons}
+                        </div>
+                      )}
                     </Empty>
                   ) : (
                     <MessageScroller>
@@ -1547,30 +1624,7 @@ export function MarketConversationAssistant({
                       {composerError}
                     </div>
                   ) : null}
-                  {showSuggestions ? (
-                    <div
-                      role="group"
-                      aria-label={labels.suggestions.label}
-                      className="mb-1 flex flex-col items-start gap-1 p-1"
-                    >
-                      {suggestions.map((question) => (
-                        <Button
-                          key={question}
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="h-auto min-h-7 max-w-full py-1 text-left whitespace-normal [@media(pointer:coarse)]:min-h-11"
-                          onClick={(event) => {
-                            if (event.detail === 0)
-                              composerFooterRef.current?.focus()
-                            void submitMessage(question)
-                          }}
-                        >
-                          {question}
-                        </Button>
-                      ))}
-                    </div>
-                  ) : null}
+                  {!isMobile && suggestionButtons}
                   <form
                     aria-label={labels.persistedComposerLabel}
                     aria-busy={isBusy}
@@ -1589,7 +1643,8 @@ export function MarketConversationAssistant({
                       <InputGroupTextarea
                         ref={composerRef}
                         value={draft}
-                        rows={2}
+                        rows={isMobile ? 1 : 2}
+                        className="max-md:max-h-[min(8rem,25dvh)] max-md:min-h-10"
                         placeholder={labels.persistedComposerPlaceholder}
                         aria-label={labels.persistedComposerLabel}
                         aria-invalid={Boolean(composerError)}
@@ -1611,7 +1666,10 @@ export function MarketConversationAssistant({
                           }
                         }}
                       />
-                      <InputGroupAddon align="block-end" className="pt-1">
+                      <InputGroupAddon
+                        align={isMobile ? "inline-end" : "block-end"}
+                        className="pt-1"
+                      >
                         {isTurnActive ? (
                           <InputGroupButton
                             type="button"
