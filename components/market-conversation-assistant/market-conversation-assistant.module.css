@@ -107,7 +107,7 @@
 }
 
 /* The modal scroll lock reserves a scrollbar gutter even when the page is covered. */
-html:has(.mobilePopup) {
+html:has(.mobilePopup[data-open]) {
   overflow: hidden !important;
   scrollbar-gutter: auto !important;
 }
