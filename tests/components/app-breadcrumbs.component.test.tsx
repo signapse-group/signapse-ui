@@ -13,6 +13,7 @@ import { AppBreadcrumb } from "@/components/app-breadcrumbs"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { PermissionProvider } from "@/components/permission-provider"
 
 afterEach(cleanup)
 
@@ -79,6 +80,64 @@ describe("role route breadcrumbs", () => {
       expect(
         screen.getByText(dictionary.navigation.overview).closest("li")
       ).not.toHaveClass("hidden")
+    }
+  )
+})
+
+describe("system prompt breadcrumbs", () => {
+  it.each([
+    { locale: "en" as const, dictionary: en, canEdit: true, action: "Edit" },
+    {
+      locale: "en" as const,
+      dictionary: en,
+      canEdit: false,
+      action: "Details",
+    },
+    {
+      locale: "vi" as const,
+      dictionary: viDictionary,
+      canEdit: true,
+      action: "Chỉnh sửa",
+    },
+    {
+      locale: "vi" as const,
+      dictionary: viDictionary,
+      canEdit: false,
+      action: "Chi tiết",
+    },
+  ])(
+    "shows the feature and $action on mobile for $locale",
+    ({ locale, dictionary, canEdit, action }) => {
+      mocks.pathname = `/${locale}/system-prompts/SIGNAL_ENGINE_ASSESSMENT`
+      render(
+        <LocalizationProvider locale={locale} dictionary={dictionary}>
+          <PermissionProvider
+            permissions={
+              canEdit
+                ? ["system-prompt:read", "system-prompt:update"]
+                : ["system-prompt:read"]
+            }
+          >
+            <AppBreadcrumb />
+          </PermissionProvider>
+        </LocalizationProvider>
+      )
+
+      expect(screen.getByText(action)).toHaveAttribute("aria-current", "page")
+      const featureLink = screen.getByText(
+        dictionary.navigation.systemPrompts,
+        {
+          selector: "a",
+        }
+      )
+      expect(featureLink).toHaveAttribute("href", `/${locale}/system-prompts`)
+      expect(featureLink).toHaveClass("md:hidden")
+      expect(screen.getByText(action).closest("li")).toHaveClass("md:hidden")
+      expect(
+        screen.getByText(dictionary.navigation.systemPrompts, {
+          selector: "span[aria-current=page]",
+        })
+      ).toHaveClass("hidden", "md:block")
     }
   )
 })

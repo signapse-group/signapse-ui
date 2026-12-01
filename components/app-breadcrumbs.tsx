@@ -7,6 +7,8 @@ import { usePathname } from "next/navigation"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { stripLocaleFromPathname } from "@/app/lib/i18n/routing"
+import { canUpdateSystemPrompts } from "@/app/lib/system-prompts/permissions"
+import { usePermissions } from "@/components/permission-provider"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -80,6 +82,7 @@ function formatSegment(
 export function AppBreadcrumb() {
   const pathname = usePathname()
   const { dictionary } = useLocalization()
+  const permissions = usePermissions()
   const segments = stripLocaleFromPathname(pathname).split("/").filter(Boolean)
   const isRoleCreateRoute =
     segments.length === 2 && segments[0] === "roles" && segments[1] === "create"
@@ -130,7 +133,7 @@ export function AppBreadcrumb() {
             className={
               segments.length === 0 || isDashboardRoute
                 ? undefined
-                : "hidden md:block"
+                : "peer/overview hidden focus-within:block md:block"
             }
           >
             {segments.length === 0 || isDashboardRoute ? (
@@ -158,11 +161,27 @@ export function AppBreadcrumb() {
             <React.Fragment key={href}>
               {showSeparator ? (
                 <BreadcrumbSeparator
-                  className={index > 0 ? undefined : "hidden md:block"}
+                  className={
+                    index > 0
+                      ? undefined
+                      : "hidden peer-focus-within/overview:block md:block"
+                  }
                 />
               ) : null}
-              <BreadcrumbItem className="min-w-0">
-                {isLast ? (
+              <BreadcrumbItem className="group/prompt min-w-0">
+                {isSystemPromptDetailRoute ? (
+                  <>
+                    <BreadcrumbLink
+                      className="truncate md:hidden md:focus:block"
+                      render={<Link href={href} />}
+                    >
+                      {title}
+                    </BreadcrumbLink>
+                    <BreadcrumbPage className="hidden max-w-[36rem] truncate md:block md:group-focus-within/prompt:hidden">
+                      {title}
+                    </BreadcrumbPage>
+                  </>
+                ) : isLast ? (
                   <BreadcrumbPage className="max-w-[45vw] truncate md:max-w-[36rem]">
                     {title}
                   </BreadcrumbPage>
@@ -175,6 +194,18 @@ export function AppBreadcrumb() {
                   </BreadcrumbLink>
                 )}
               </BreadcrumbItem>
+              {isSystemPromptDetailRoute ? (
+                <>
+                  <BreadcrumbSeparator className="md:hidden" />
+                  <BreadcrumbItem className="min-w-0 md:hidden">
+                    <BreadcrumbPage className="max-w-[45vw] truncate">
+                      {canUpdateSystemPrompts(permissions)
+                        ? dictionary.common.edit
+                        : dictionary.common.detail}
+                    </BreadcrumbPage>
+                  </BreadcrumbItem>
+                </>
+              ) : null}
             </React.Fragment>
           )
         })}
