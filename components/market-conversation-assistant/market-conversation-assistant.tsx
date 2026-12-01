@@ -968,7 +968,6 @@ export function MarketConversationAssistant({
 
     const userMessageId = snapshot.userMessage.id
     const previousActiveTurnId = activeTurnMessageIdRef.current
-    const existingTurn = turnProgressByMessageId[userMessageId]
     const mergeProgress = (
       steps: CompleteMarketConversationTurnProgressStep[]
     ) =>
@@ -1043,10 +1042,16 @@ export function MarketConversationAssistant({
       }
       const latest = next[userMessageId]
       const mergedSteps = mergeProgress(latest?.steps ?? [])
+      const stillInterrupted =
+        snapshot.status === "RESERVED" &&
+        previousActiveTurnId === userMessageId &&
+        latest?.status === "interrupted"
       next[userMessageId] = {
         ...turn,
         steps: mergedSteps,
         lastSequence: getLastSequence(mergedSteps),
+        status: stillInterrupted ? "interrupted" : turn.status,
+        error: stillInterrupted ? latest.error : undefined,
         summaryReveal: latest?.summaryReveal,
         stopRequested: latest?.stopRequested,
       }
@@ -1064,10 +1069,8 @@ export function MarketConversationAssistant({
     if (snapshot.status !== "RESERVED") {
       turnStreamAttemptRef.current += 1
       setResponseReveal(null)
-    } else if (
-      previousActiveTurnId !== userMessageId ||
-      existingTurn?.status !== "streaming"
-    ) {
+    } else if (previousActiveTurnId !== userMessageId) {
+      // The existing active turn keeps its stream or reconnect control.
       turnStreamAttemptRef.current += 1
       void followAcceptedTurn(turn, lastSequence)
     }
