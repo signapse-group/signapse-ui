@@ -24,7 +24,7 @@ export function AppHeader({
       />
       <Separator
         orientation="vertical"
-        className="col-start-2 row-start-1 data-[orientation=vertical]:h-4 md:order-2 md:mr-2 md:data-[orientation=vertical]:h-8"
+        className="col-start-2 row-start-1 data-[orientation=vertical]:h-4 md:order-2 md:mr-2 md:data-[orientation=vertical]:h-8 max-md:data-vertical:self-center"
       />
       <div
         data-breadcrumb-desktop
