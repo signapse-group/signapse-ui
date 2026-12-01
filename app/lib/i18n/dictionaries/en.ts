@@ -2511,7 +2511,7 @@ export const en: Dictionary = {
       SIGNAL_ENGINE: {
         label: "Signal Engine",
         description:
-          "Route Signal Engine buy and sell alerts to a Telegram group.",
+          "Route Signal Engine buy and sell alerts to a Telegram destination.",
       },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Scheduled market analysis",
@@ -2769,7 +2769,7 @@ export const en: Dictionary = {
       retry: "Retry",
       noDestination: "No destination assigned",
       noEligibleSignalDestination:
-        "No active Telegram group is available for Signal Engine.",
+        "No active Telegram destination is available for Signal Engine.",
       destinationReadOnly: "Destination list access is required to change it.",
       unavailableDestination: "Unavailable",
       clearDestination: "Clear destination for {route}",
@@ -2821,7 +2821,7 @@ export const en: Dictionary = {
       updatePermissionDenied:
         "You do not have permission to update this Telegram route.",
       signalEngineEligibilityError:
-        "Could not update routing. Check the Telegram group and its bot: the group must be verified and both must be active. Then try again.",
+        "Could not update routing. Check the Telegram destination and its bot: the destination must be verified and both must be active. Then try again.",
       updateError: "Could not update Telegram routing.",
     },
     schedule: {

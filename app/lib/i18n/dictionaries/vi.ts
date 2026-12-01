@@ -2491,7 +2491,8 @@ export const vi = {
       },
       SIGNAL_ENGINE: {
         label: "Signal Engine",
-        description: "Định tuyến tín hiệu mua/bán đến nhóm Telegram đã chọn.",
+        description:
+          "Định tuyến tín hiệu mua/bán đến điểm nhận Telegram đã chọn.",
       },
       SCHEDULED_MARKET_ANALYSIS: {
         label: "Phân tích thị trường định kỳ",
@@ -2746,7 +2747,7 @@ export const vi = {
       retry: "Thử lại",
       noDestination: "Chưa gán điểm nhận",
       noEligibleSignalDestination:
-        "Chưa có nhóm Telegram đang hoạt động, đủ điều kiện cho Signal Engine.",
+        "Chưa có điểm nhận Telegram đang hoạt động cho Signal Engine.",
       destinationReadOnly: "Cần quyền xem danh sách điểm nhận để thay đổi.",
       unavailableDestination: "Không khả dụng",
       clearDestination: "Xóa điểm nhận cho {route}",
@@ -2798,7 +2799,7 @@ export const vi = {
       updatePermissionDenied:
         "Bạn không có quyền cập nhật định tuyến Telegram này.",
       signalEngineEligibilityError:
-        "Không thể cập nhật định tuyến. Hãy kiểm tra nhóm Telegram và bot liên kết: nhóm phải được xác minh và cả hai còn hoạt động, rồi thử lại.",
+        "Không thể cập nhật định tuyến. Hãy kiểm tra điểm nhận Telegram và bot liên kết: điểm nhận phải được xác minh và cả hai còn hoạt động, rồi thử lại.",
       updateError: "Không thể cập nhật định tuyến Telegram.",
     },
     schedule: {
