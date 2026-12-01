@@ -960,6 +960,96 @@ describe("MarketConversationAssistant submission contract", () => {
     }
   )
 
+  it.each([
+    [true, true],
+    [false, true],
+    [true, false],
+  ])(
+    "keeps understanding open=%s and tools open=%s after closing during Stop",
+    async (understandingOpen, toolsOpen) => {
+      const progress = [
+        {
+          stepId: "understanding",
+          sequenceNumber: 1,
+          stepType: "UNDERSTANDING" as const,
+          status: "IN_PROGRESS" as const,
+          publicMessage: "Checking the question",
+        },
+        {
+          stepId: "tool-1",
+          sequenceNumber: 2,
+          stepType: "TOOL" as const,
+          status: "IN_PROGRESS" as const,
+          publicMessage: "Checking market events",
+        },
+      ]
+      let resolveStop!: (result: {
+        success: true
+        data: Omit<typeof stoppedTurn, "progress"> & {
+          progress: typeof progress
+        }
+      }) => void
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn.mockImplementation((options) => {
+        progress.forEach((step) => options.onProgress(step))
+        return new Promise(() => {})
+      })
+      stopMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => {
+          resolveStop = resolve
+        })
+      )
+
+      renderAssistant()
+      const { user } = await openAndSubmit("What moved gold today?")
+      const understanding = await screen.findByRole("button", {
+        name: viDictionary.demoConversation.understandingRequest,
+      })
+      const task = screen.getByRole("button", {
+        name: viDictionary.demoConversation.taskProgress,
+      })
+      if (!understandingOpen) await user.click(understanding)
+      if (!toolsOpen) await user.click(task)
+      await user.click(screen.getByRole("button", { name: "Dừng" }))
+      await user.click(
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.close,
+        })
+      )
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: "Ask Signapse" })
+        ).toHaveFocus()
+      )
+      expect(
+        screen.queryByRole("button", {
+          name: viDictionary.demoConversation.taskProgress,
+        })
+      ).toBeNull()
+      await act(async () =>
+        resolveStop({ success: true, data: { ...stoppedTurn, progress } })
+      )
+      await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+
+      expect(
+        await screen.findByRole("button", {
+          name: viDictionary.demoConversation.understandingStopped,
+        })
+      ).toHaveAttribute("aria-expanded", String(understandingOpen))
+      expect(
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.taskProgress,
+        })
+      ).toHaveAttribute("aria-expanded", String(toolsOpen))
+      expect(
+        screen.getByText(viDictionary.demoConversation.turnStopped)
+      ).toBeVisible()
+    }
+  )
+
   it("verifies an unacknowledged stop before adding the marker", async () => {
     submitMarketConversationMessage.mockResolvedValue({
       success: true,
@@ -1759,6 +1849,416 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
   })
 
+  it("follows a newly verified turn after a later local turn finishes", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Question B",
+      },
+    }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Answer B",
+      },
+    }
+    const otherTurn = {
+      ...stoppedTurn,
+      submissionId: 110,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 701,
+        content: "Question C",
+      },
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let resolveNext!: (result: typeof nextResult) => void
+    let rejectStop!: (error: Error) => void
+    let resolveOther!: (result: typeof successfulTurn) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOther = resolve
+        })
+      )
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectStop = reject
+      })
+    )
+    getCurrentMarketConversationTurn.mockResolvedValue(otherTurn)
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Question B")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => resolveNext(nextResult))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await act(async () => rejectStop(new Error("Network error")))
+
+    expect(
+      await screen.findByText("Question C", { selector: "p" })
+    ).toBeVisible()
+    expect(composer).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+    expect(streamMarketConversationTurn.mock.calls[2][0]).toMatchObject({
+      conversationId: 42,
+      submissionId: 110,
+    })
+    await act(async () =>
+      resolveOther({
+        userMessage: otherTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          id: 702,
+          content: "Answer C",
+        },
+      })
+    )
+    expect(await screen.findByText("Answer C")).toBeVisible()
+    expect(composer).toBeEnabled()
+  })
+
+  it("does not restore a later turn that finished while its running snapshot was in flight", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Question B",
+      },
+    }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Answer B",
+      },
+    }
+    const staleSnapshot = {
+      ...stoppedTurn,
+      ...nextTurn,
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let resolveNext!: (result: typeof nextResult) => void
+    let rejectStop!: (error: Error) => void
+    let resolveSnapshot!: (result: typeof staleSnapshot) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve
+        })
+      )
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectStop = reject
+      })
+    )
+    getCurrentMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSnapshot = resolve
+      })
+    )
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Question B")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => rejectStop(new Error("Network error")))
+    await waitFor(() =>
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalledWith(42)
+    )
+    await act(async () => resolveNext(nextResult))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await act(async () => resolveSnapshot(staleSnapshot))
+
+    expect(screen.getByText("Answer B")).toBeVisible()
+    expect(composer).toBeEnabled()
+    expect(screen.queryByRole("button", { name: "Dừng" })).toBeNull()
+    expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+  })
+
+  it("tracks a newly verified turn when the previous local stream has not reported its result yet", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Question B",
+      },
+    }
+    const nextAnswer = {
+      ...successfulTurn.assistantMessage,
+      id: 602,
+      content: "Answer B",
+    }
+    const otherTurn = {
+      ...stoppedTurn,
+      submissionId: 110,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 701,
+        content: "Question C",
+      },
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let rejectStop!: (error: Error) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectStop = reject
+      })
+    )
+    getCurrentMarketConversationTurn.mockResolvedValue(otherTurn)
+    getMarketConversationMessages.mockResolvedValue({
+      content: [nextTurn.userMessage, nextAnswer, otherTurn.userMessage],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Question B")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => rejectStop(new Error("Network error")))
+
+    expect(await screen.findByText("Answer B")).toBeVisible()
+    expect(screen.getByText("Question C", { selector: "p" })).toBeVisible()
+    expect(composer).toBeDisabled()
+    expect(streamMarketConversationTurn.mock.calls[2][0]).toMatchObject({
+      submissionId: 110,
+    })
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+  })
+
+  it("rechecks an unknown running snapshot when a local submission races its read", async () => {
+    const nextTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Question B",
+      },
+    }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Answer B",
+      },
+    }
+    const otherTurn = {
+      ...stoppedTurn,
+      submissionId: 110,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 701,
+        content: "Question C",
+      },
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let resolveNext!: (result: typeof nextResult) => void
+    let resolveSnapshot!: (result: typeof otherTurn) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockResolvedValueOnce({ success: true, data: nextTurn })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNext = resolve
+        })
+      )
+      .mockReturnValueOnce(new Promise(() => {}))
+    stopMarketConversationTurn.mockRejectedValue(new Error("Network error"))
+    getCurrentMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveSnapshot = resolve
+        })
+      )
+      .mockResolvedValueOnce(otherTurn)
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await waitFor(() =>
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalledTimes(1)
+    )
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Question B")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => resolveNext(nextResult))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await act(async () => resolveSnapshot(otherTurn))
+
+    expect(
+      await screen.findByText("Question C", { selector: "p" })
+    ).toBeVisible()
+    expect(getCurrentMarketConversationTurn).toHaveBeenCalledTimes(2)
+    expect(composer).toBeDisabled()
+    expect(streamMarketConversationTurn.mock.calls[2][0]).toMatchObject({
+      submissionId: 110,
+    })
+  })
+
+  it("rechecks after a pending submission is rejected while another tab is running", async () => {
+    const otherTurn = {
+      ...stoppedTurn,
+      submissionId: 110,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 701,
+        content: "Question C",
+      },
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveFirst!: (result: typeof successfulTurn) => void
+    let rejectStop!: (error: Error) => void
+    let resolveNextSubmit!: (result: { success: false; error: string }) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveNextSubmit = resolve
+        })
+      )
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveFirst = resolve
+        })
+      )
+      .mockReturnValueOnce(new Promise(() => {}))
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((_resolve, reject) => {
+        rejectStop = reject
+      })
+    )
+    getCurrentMarketConversationTurn.mockResolvedValue(otherTurn)
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const { composer, user } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => resolveFirst(successfulTurn))
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Question B")
+    await user.click(screen.getByRole("button", { name: "Gửi" }))
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    await act(async () => rejectStop(new Error("Network error")))
+    await waitFor(() =>
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalledTimes(1)
+    )
+    await act(async () =>
+      resolveNextSubmit({ success: false, error: "Already running" })
+    )
+
+    expect(
+      await screen.findByText("Question C", { selector: "p" })
+    ).toBeVisible()
+    expect(composer).toBeDisabled()
+    expect(streamMarketConversationTurn.mock.calls[1][0]).toMatchObject({
+      submissionId: 110,
+    })
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+  })
+
   it.each(["vi", "en"] as const)(
     "localizes the stopped turn marker and tracking preview in %s",
     async (locale) => {
@@ -2373,8 +2873,12 @@ describe("MarketConversationAssistant submission contract", () => {
     const summary = screen.getByRole("button", {
       name: viDictionary.demoConversation.requestUnderstood,
     })
-    const first = screen.getByRole("status", { name: "Checking prices: Thất bại" })
-    const second = screen.getByRole("status", { name: "Checked events: Hoàn tất" })
+    const first = screen.getByRole("status", {
+      name: "Checking prices: Thất bại",
+    })
+    const second = screen.getByRole("status", {
+      name: "Checked events: Hoàn tất",
+    })
     const marker = screen.getByText(viDictionary.demoConversation.turnStopped)
     const questionB = screen.getByText("Question B", { selector: "p" })
     expect(summary).toHaveAttribute("aria-expanded", "true")
