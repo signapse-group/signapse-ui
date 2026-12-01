@@ -1147,13 +1147,6 @@ function FeatureRouteControls({
   ) : null
   const isPersistedRoute =
     isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute
-  const routeDestinations = isSignalEngineRoute
-    ? activeDestinations.filter(
-        (destination) =>
-          destination.chatType === "GROUP" ||
-          destination.chatType === "SUPERGROUP"
-      )
-    : activeDestinations
   const persistedDestinationId = route.setting?.destination?.id.toString() ?? ""
   const persistedLanguageIsoCode = route.setting?.outputLanguage?.isoCode ?? ""
   const [destinationId, setDestinationId] = useState(persistedDestinationId)
@@ -1321,19 +1314,14 @@ function FeatureRouteControls({
   }
   const routeSupportsLanguage = route.featureKey !== "SCHEDULED_MARKET_ANALYSIS"
   const savedDestination = route.setting?.destination ?? null
-  const savedSignalEngineDestinationIsGroup =
-    !isSignalEngineRoute ||
-    savedDestination?.chatType === "GROUP" ||
-    savedDestination?.chatType === "SUPERGROUP"
   const savedDestinationLabel = savedDestination
     ? `${getDestinationLabel(savedDestination, dictionary)}${
         (isEconomicCalendarRoute && savedDestination.status !== "ACTIVE") ||
         (isSignalEngineRoute &&
           (savedDestination.status !== "ACTIVE" ||
-            !savedSignalEngineDestinationIsGroup ||
             (canReadDestinations &&
               !destinationsLoadError &&
-              !routeDestinations.some(
+              !activeDestinations.some(
                 (destination) => destination.id === savedDestination.id
               ))))
           ? ` — ${t.routing.unavailableDestination}`
@@ -1345,19 +1333,18 @@ function FeatureRouteControls({
     : destinationId
   const hasSelectedActiveDestination = Boolean(
     selectedDestinationId &&
-    (canReadDestinations
-      ? routeDestinations.some(
+    (canReadDestinations && !(isSignalEngineRoute && destinationsLoadError)
+      ? activeDestinations.some(
           (destination) => destination.id.toString() === selectedDestinationId
         )
-      : savedDestination?.status === "ACTIVE" &&
-        savedSignalEngineDestinationIsGroup) &&
+      : savedDestination?.status === "ACTIVE") &&
     (!isPersistedRoute || savedDestination?.status === "ACTIVE")
   )
   const canUpdateRoute = canUpdate && Boolean(currentWorkspaceId)
   const destinationControlDisabled =
     !canUpdateRoute ||
     !canReadDestinations ||
-    routeDestinations.length === 0 ||
+    activeDestinations.length === 0 ||
     isPending
   const mayDisableUnavailableRoute =
     (isMarketNewsRoute || isSignalEngineRoute) &&
@@ -1400,13 +1387,13 @@ function FeatureRouteControls({
             disabled:
               savedDestination.status !== "ACTIVE" ||
               !canReadDestinations ||
-              !routeDestinations.some(
+              !activeDestinations.some(
                 (destination) => destination.id === savedDestination.id
               ),
           },
         ]
       : []),
-    ...routeDestinations
+    ...activeDestinations
       .filter(
         (destination) =>
           !isPersistedRoute ||
@@ -1602,7 +1589,7 @@ function FeatureRouteControls({
     destinationItems.find((item) => item.value === selectedDestinationId) ??
     null
   const canChooseDestination =
-    canReadDestinations && routeDestinations.length > 0
+    canReadDestinations && activeDestinations.length > 0
   const clearDestinationButton =
     (isMarketNewsRoute || isEconomicCalendarRoute || isSignalEngineRoute) &&
     savedDestination ? (
@@ -1652,7 +1639,7 @@ function FeatureRouteControls({
         </div>
         {clearDestinationButton}
       </div>
-    ) : !savedDestination && routeDestinations.length === 0 ? (
+    ) : !savedDestination && activeDestinations.length === 0 ? (
       <span
         ref={setDestinationFocusTarget}
         className="text-sm text-muted-foreground"

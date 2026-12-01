@@ -72,13 +72,13 @@ export const telegramBotConnectionsReadbackResponseSchema = z
 export interface TelegramDestinationResponse {
   id: number
   botConnectionId: number
-  botUsername?: string
+  botUsername?: string | null
   botDisplayLabel?: string
   chatId?: string
   chatType: TelegramChatType
   displayLabel?: string
   chatTitle?: string | null
-  username?: string
+  username?: string | null
   status: TelegramDestinationStatus
   createdDate?: string
   lastModifiedDate?: string
@@ -108,13 +108,13 @@ export interface TelegramMarketAnalysisScheduleResponse {
 const TelegramFeatureSettingDestinationResponseSchema = z.object({
   id: z.number().int(),
   botConnectionId: z.number().int(),
-  botUsername: z.string().optional(),
+  botUsername: z.string().nullish(),
   botDisplayLabel: z.string().optional(),
   chatId: z.string(),
   chatType: z.enum(["PRIVATE", "GROUP", "SUPERGROUP", "CHANNEL", "UNKNOWN"]),
   displayLabel: z.string(),
   chatTitle: z.string().nullish(),
-  username: z.string().optional(),
+  username: z.string().nullish(),
   status: z.enum(["ACTIVE", "DISABLED", "REMOVED"]),
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
