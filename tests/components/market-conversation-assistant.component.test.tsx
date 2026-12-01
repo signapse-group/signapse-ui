@@ -984,6 +984,267 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(stopMarketConversationTurn).toHaveBeenCalledWith(42)
   })
 
+  it("keeps newer streamed progress when an older running verification arrives", async () => {
+    const firstStep = {
+      stepId: "tool-1",
+      sequenceNumber: 1,
+      stepType: "TOOL" as const,
+      status: "IN_PROGRESS" as const,
+      publicMessage: "Checking the first source",
+    }
+    const runningSnapshot = {
+      ...stoppedTurn,
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+      progress: [firstStep],
+    }
+    let resolveSnapshot!: (result: typeof runningSnapshot) => void
+    let interruptStream!: (error: Error) => void
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((_resolve, reject) => {
+          interruptStream = reject
+        })
+      )
+      .mockReturnValueOnce(new Promise(() => {}))
+    stopMarketConversationTurn.mockRejectedValue(new Error("Network error"))
+    getCurrentMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSnapshot = resolve
+      })
+    )
+
+    renderAssistant()
+    const { user, composer } = await openAndSubmit("What moved gold today?")
+    const stream = streamMarketConversationTurn.mock.calls[0][0]
+    await act(async () => stream.onProgress(firstStep))
+    const task = await screen.findByRole("button", {
+      name: viDictionary.demoConversation.taskProgress,
+    })
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await waitFor(() =>
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalled()
+    )
+    await act(async () => {
+      stream.onProgress({
+        ...firstStep,
+        sequenceNumber: 2,
+        status: "COMPLETED",
+        publicMessage: "First source checked",
+      })
+      stream.onProgress({
+        stepId: "tool-2",
+        sequenceNumber: 3,
+        stepType: "TOOL",
+        status: "IN_PROGRESS",
+        publicMessage: "Checking the second source",
+      })
+    })
+    await user.click(task)
+    expect(task).toHaveAttribute("aria-expanded", "false")
+    await act(async () => resolveSnapshot(runningSnapshot))
+
+    expect(task).toHaveAttribute("aria-expanded", "false")
+    await user.click(task)
+    expect(screen.getByText("First source checked")).toBeVisible()
+    expect(screen.getByText("Checking the second source")).toBeVisible()
+    expect(
+      screen.getByRole("status", { name: /First source checked/ })
+    ).toHaveAccessibleName(
+      `First source checked: ${viDictionary.demoConversation.stepCompleted}`
+    )
+    expect(composer).toBeDisabled()
+    await act(async () => interruptStream(new Error("Connection dropped")))
+    await user.click(await screen.findByRole("button", { name: "Kết nối lại" }))
+    expect(streamMarketConversationTurn.mock.calls[1][0].afterSequence).toBe(3)
+  })
+
+  it.each(["stopped", "completed"] as const)(
+    "does not restore a running verification after the same turn is %s on the stream",
+    async (outcome) => {
+      const runningSnapshot = {
+        ...stoppedTurn,
+        status: "RESERVED" as const,
+        assistantMessage: undefined,
+      }
+      let resolveSnapshot!: (result: typeof runningSnapshot) => void
+      let resolveStream!: (
+        result: typeof stoppedTurn | typeof successfulTurn
+      ) => void
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn
+        .mockReturnValueOnce(
+          new Promise((resolve) => {
+            resolveStream = resolve
+          })
+        )
+        .mockReturnValueOnce(new Promise(() => {}))
+      stopMarketConversationTurn.mockRejectedValue(new Error("Network error"))
+      getCurrentMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => {
+          resolveSnapshot = resolve
+        })
+      )
+
+      renderAssistant()
+      const { user, composer } = await openAndSubmit("What moved gold today?")
+      await user.click(screen.getByRole("button", { name: "Dừng" }))
+      await waitFor(() =>
+        expect(getCurrentMarketConversationTurn).toHaveBeenCalled()
+      )
+      await act(async () =>
+        resolveStream(outcome === "stopped" ? stoppedTurn : successfulTurn)
+      )
+      const terminalText =
+        outcome === "stopped"
+          ? viDictionary.demoConversation.turnStopped
+          : "higher"
+      expect(await screen.findByText(terminalText)).toBeVisible()
+      expect(composer).toBeEnabled()
+      await act(async () => resolveSnapshot(runningSnapshot))
+
+      expect(screen.getByText(terminalText)).toBeVisible()
+      expect(composer).toBeEnabled()
+      expect(screen.queryByRole("button", { name: "Dừng" })).toBeNull()
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it("follows another tab's running turn after the original turn ends", async () => {
+    const otherTurn = {
+      ...stoppedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 601,
+        content: "Other question",
+      },
+      status: "RESERVED" as const,
+      assistantMessage: undefined,
+    }
+    let resolveSnapshot!: (result: typeof otherTurn) => void
+    let resolveStream!: (result: typeof successfulTurn) => void
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveStream = resolve
+        })
+      )
+      .mockReturnValueOnce(new Promise(() => {}))
+    stopMarketConversationTurn.mockRejectedValue(new Error("Network error"))
+    getCurrentMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveSnapshot = resolve
+      })
+    )
+
+    renderAssistant()
+    const { user, composer } = await openAndSubmit("What moved gold today?")
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await waitFor(() =>
+      expect(getCurrentMarketConversationTurn).toHaveBeenCalled()
+    )
+    await act(async () => resolveStream(successfulTurn))
+    expect(composer).toBeEnabled()
+    await act(async () => resolveSnapshot(otherTurn))
+
+    expect(
+      await screen.findByText("Other question", { selector: "p" })
+    ).toBeVisible()
+    expect(composer).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+    expect(streamMarketConversationTurn.mock.calls[1][0]).toMatchObject({
+      conversationId: 42,
+      submissionId: 109,
+    })
+  })
+
+  it("keeps the appearance order of streamed steps when a terminal snapshot uses later sequence order", async () => {
+    const firstStep = {
+      stepId: "tool-1",
+      sequenceNumber: 1,
+      stepType: "TOOL" as const,
+      status: "IN_PROGRESS" as const,
+      publicMessage: "First source",
+    }
+    const secondStep = {
+      stepId: "tool-2",
+      sequenceNumber: 2,
+      stepType: "TOOL" as const,
+      status: "IN_PROGRESS" as const,
+      publicMessage: "Second source",
+    }
+    const terminalSnapshot = {
+      ...stoppedTurn,
+      progress: [
+        { ...secondStep, sequenceNumber: 3, status: "COMPLETED" as const },
+        { ...firstStep, sequenceNumber: 4, status: "FAILED" as const },
+      ],
+    }
+    let resolveStop!: (result: {
+      success: true
+      data: typeof terminalSnapshot
+    }) => void
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockReturnValue(new Promise(() => {}))
+    stopMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStop = resolve
+      })
+    )
+
+    renderAssistant()
+    const { user } = await openAndSubmit("What moved gold today?")
+    const stream = streamMarketConversationTurn.mock.calls[0][0]
+    await user.click(screen.getByRole("button", { name: "Dừng" }))
+    await act(async () => {
+      stream.onProgress(firstStep)
+      stream.onProgress(secondStep)
+    })
+    const first = await screen.findByText("First source")
+    const second = screen.getByText("Second source")
+    expect(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    await act(async () =>
+      resolveStop({ success: true, data: terminalSnapshot })
+    )
+
+    const marker = await screen.findByText(
+      viDictionary.demoConversation.turnStopped
+    )
+    expect(
+      first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      second.compareDocumentPosition(marker) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      screen.getByRole("status", { name: /First source/ })
+    ).toHaveAccessibleName(
+      `First source: ${viDictionary.demoConversation.stepFailed}`
+    )
+    expect(
+      screen.getByRole("status", { name: /Second source/ })
+    ).toHaveAccessibleName(
+      `Second source: ${viDictionary.demoConversation.stepCompleted}`
+    )
+  })
+
   it("does not add a stop marker when the outcome cannot be verified", async () => {
     submitMarketConversationMessage.mockResolvedValue({
       success: true,

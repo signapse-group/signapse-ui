@@ -969,21 +969,29 @@ export function MarketConversationAssistant({
     const userMessageId = snapshot.userMessage.id
     const previousActiveTurnId = activeTurnMessageIdRef.current
     const existingTurn = turnProgressByMessageId[userMessageId]
-    const steps = snapshot.progress.reduce(
-      (current, value) =>
-        upsertMarketConversationTurnProgressStep(
-          current,
-          parseMarketConversationTurnProgressStep(value)
-        ),
-      existingTurn?.steps ?? []
-    )
-    const lastSequence = steps.reduce<number | undefined>(
-      (last, step) =>
-        last === undefined
-          ? step.sequenceNumber
-          : Math.max(last, step.sequenceNumber),
-      undefined
-    )
+    const mergeProgress = (
+      steps: CompleteMarketConversationTurnProgressStep[]
+    ) =>
+      snapshot.progress.reduce(
+        (current, value) =>
+          upsertMarketConversationTurnProgressStep(
+            current,
+            parseMarketConversationTurnProgressStep(value)
+          ),
+        steps
+      )
+    const steps = mergeProgress([])
+    const getLastSequence = (
+      progress: CompleteMarketConversationTurnProgressStep[]
+    ) =>
+      progress.reduce<number | undefined>(
+        (last, step) =>
+          last === undefined
+            ? step.sequenceNumber
+            : Math.max(last, step.sequenceNumber),
+        undefined
+      )
+    const lastSequence = getLastSequence(steps)
     const stopped =
       snapshot.status === "FAILED" &&
       snapshot.assistantMessage?.failureReason === STOPPED_TURN_FAILURE_REASON
@@ -1033,9 +1041,14 @@ export function MarketConversationAssistant({
           }
         }
       }
+      const latest = next[userMessageId]
+      const mergedSteps = mergeProgress(latest?.steps ?? [])
       next[userMessageId] = {
         ...turn,
-        stopRequested: next[userMessageId]?.stopRequested,
+        steps: mergedSteps,
+        lastSequence: getLastSequence(mergedSteps),
+        summaryReveal: latest?.summaryReveal,
+        stopRequested: latest?.stopRequested,
       }
       return next
     })
@@ -1167,6 +1180,14 @@ export function MarketConversationAssistant({
 
     function applyIfCurrent(snapshot: MarketConversationTurnCurrentResponse) {
       const activeId = activeTurnMessageIdRef.current
+      // A terminal stream result for this turn outranks an earlier running read.
+      if (
+        snapshot.status === "RESERVED" &&
+        activeId === null &&
+        snapshot.userMessage.id === turnId
+      ) {
+        return
+      }
       const preserveCurrentTurn =
         activeId !== turnId &&
         activeId !== snapshot.userMessage.id &&
