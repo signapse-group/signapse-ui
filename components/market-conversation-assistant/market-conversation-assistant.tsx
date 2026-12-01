@@ -2058,7 +2058,7 @@ export function MarketConversationAssistant({
                             aria-label={labels.stop}
                             onClick={() => void stopActiveTurn()}
                           >
-                            <SquareIcon data-icon="inline-start" />
+                            <SquareIcon />
                             <span className="sr-only">{labels.stop}</span>
                           </InputGroupButton>
                         ) : (
