@@ -2,7 +2,6 @@ import {
   submitMarketConversationMessageResponseSchema,
   type SubmitMarketConversationMessageResponse,
 } from "@/app/lib/market-query/definitions"
-import { parseMarketConversationTurnProgressStep } from "@/app/lib/market-query/turn-progress"
 
 export interface MarketConversationSseEvent {
   event: string
@@ -119,42 +118,6 @@ export async function streamMarketConversationTurn(
   options: StreamMarketConversationTurnOptions,
   streamError: string
 ): Promise<SubmitMarketConversationMessageResponse> {
-  let afterSequence = options.afterSequence
-  function onProgress(payload: unknown) {
-    options.onProgress(payload)
-    const step = parseMarketConversationTurnProgressStep(payload)
-    if (step) afterSequence = Math.max(afterSequence ?? -1, step.sequenceNumber)
-  }
-
-  // Renew only established connections before the proxy's five-minute ceiling.
-  // Actual transport failures and caller cancellation still reach the existing recovery UI.
-  while (true) {
-    const renewal = new AbortController()
-    const signal = options.signal
-      ? AbortSignal.any([options.signal, renewal.signal])
-      : renewal.signal
-    let timer: ReturnType<typeof setTimeout> | undefined
-    try {
-      return await readTurnConnection(
-        { ...options, afterSequence, onProgress, signal },
-        streamError,
-        () => {
-          timer = setTimeout(() => renewal.abort(), 4 * 60_000)
-        }
-      )
-    } catch (error) {
-      if (!renewal.signal.aborted || options.signal?.aborted) throw error
-    } finally {
-      clearTimeout(timer)
-    }
-  }
-}
-
-async function readTurnConnection(
-  options: StreamMarketConversationTurnOptions,
-  streamError: string,
-  onConnected: () => void
-): Promise<SubmitMarketConversationMessageResponse> {
   const fetcher = options.fetcher ?? fetch
   const search = new URLSearchParams()
 
@@ -180,7 +143,6 @@ async function readTurnConnection(
     throw new Error(streamError)
   }
 
-  onConnected()
   let result: SubmitMarketConversationMessageResponse | null = null
   await readMarketConversationSseStream(
     response.body,

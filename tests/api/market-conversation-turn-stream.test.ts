@@ -204,69 +204,6 @@ describe("market conversation turn event stream", () => {
     expect(onProgress).toHaveBeenCalledWith(progress)
   })
 
-  it("receives the same turn's result at minute nine across two proxy renewals", async () => {
-    vi.useFakeTimers()
-    try {
-      const encoder = new TextEncoder()
-      const onProgress = vi.fn()
-      const urls: string[] = []
-      const fetcher: typeof fetch = async (url, init) => {
-        urls.push(String(url))
-        const index = urls.length - 1
-        return new Response(
-          new ReadableStream({
-            start(controller) {
-              init?.signal?.addEventListener(
-                "abort",
-                () => controller.error(init.signal?.reason),
-                { once: true }
-              )
-              if (index < 2) {
-                const step = {
-                  stepId: "tool",
-                  stepType: "TOOL",
-                  sequenceNumber: index,
-                  status: index === 0 ? "IN_PROGRESS" : "COMPLETED",
-                }
-                controller.enqueue(
-                  encoder.encode(
-                    "event: progress\ndata: " + JSON.stringify(step) + "\n\n"
-                  )
-                )
-              } else {
-                setTimeout(() => {
-                  controller.enqueue(
-                    encoder.encode(
-                      "event: result\ndata: " +
-                        JSON.stringify(savedResult) +
-                        "\n\n"
-                    )
-                  )
-                  controller.close()
-                }, 60_000)
-              }
-            },
-          })
-        )
-      }
-      const result = streamMarketConversationTurn(
-        { conversationId: 42, submissionId: 108, onProgress, fetcher },
-        "Stream interrupted"
-      )
-      await vi.advanceTimersByTimeAsync(9 * 60_000)
-      await expect(result).resolves.toEqual(savedResult)
-      const path = "/api/market-conversations/42/turns/108/events"
-      expect(urls).toEqual([
-        path,
-        path + "?afterSequence=0",
-        path + "?afterSequence=1",
-      ])
-      expect(onProgress).toHaveBeenCalledTimes(2)
-    } finally {
-      vi.useRealTimers()
-    }
-  })
-
   it("sends progress payloads and rejects a stream without a saved result", async () => {
     const fetcher = vi
       .fn()

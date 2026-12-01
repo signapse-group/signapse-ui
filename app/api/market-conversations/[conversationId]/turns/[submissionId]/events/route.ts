@@ -5,9 +5,6 @@ import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import { injectTraceContextForBackend } from "@/app/lib/observability/server"
 
-// Each connection is renewed before the hosting limit while the same turn keeps running.
-export const maxDuration = 300
-
 function parsePositiveInteger(value: string) {
   if (!/^\d+$/.test(value)) return null
 
