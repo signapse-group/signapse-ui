@@ -938,6 +938,8 @@ describe("MarketConversationAssistant submission contract", () => {
       await user.click(send)
       const stop = await screen.findByRole("button", { name: stopLabel })
       expect(stop.parentElement).toBe(addon)
+      expect(stop.className).toBe(send.className)
+      expect(stop.querySelector("svg")).not.toHaveAttribute("data-icon")
       expect(stop).toHaveAttribute("type", "button")
       expect(stop).toBeEnabled()
       expect(composer).toBeDisabled()
