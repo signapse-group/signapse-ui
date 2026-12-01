@@ -151,6 +151,8 @@ async function openAndSubmit(message: string, locale: "en" | "vi" = "vi") {
 }
 
 describe("MarketConversationAssistant submission contract", () => {
+  let mobileViewport = false
+
   beforeAll(() => {
     Object.defineProperty(window, "PointerEvent", {
       configurable: true,
@@ -161,7 +163,9 @@ describe("MarketConversationAssistant submission contract", () => {
       value: vi.fn(
         (media: string) =>
           ({
-            matches: media.includes("prefers-reduced-motion"),
+            matches:
+              media.includes("prefers-reduced-motion") ||
+              (!mobileViewport && media === "(min-width: 768px)"),
             media,
             onchange: null,
             addListener: vi.fn(),
@@ -195,6 +199,7 @@ describe("MarketConversationAssistant submission contract", () => {
 
   afterEach(() => {
     cleanup()
+    mobileViewport = false
     window.localStorage.removeItem("signapse.assistant-launcher-side")
     vi.unstubAllGlobals()
   })
@@ -221,6 +226,36 @@ describe("MarketConversationAssistant submission contract", () => {
       screen.getByRole("button", { name: viDictionary.demoConversation.close })
     )
     await waitFor(() => expect(launcher).toHaveFocus())
+  })
+
+  it("shows only the three mobile header actions and focuses the one-line composer on New", async () => {
+    mobileViewport = true
+    renderAssistant("en")
+    const labels = enDictionary.demoConversation
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.aiAssistant.launcher })
+    )
+    const dialog = screen.getByRole("dialog", { name: labels.title })
+    const header = within(
+      dialog.querySelector<HTMLElement>('[data-slot="popover-header"]')!
+    )
+    expect(header.getAllByRole("button")).toHaveLength(3)
+    expect(
+      header.getByRole("button", {
+        name: labels.historyTitle + ": " + labels.title,
+      })
+    ).toBeEnabled()
+    await user.click(
+      header.getByRole("button", { name: labels.newConversation })
+    )
+    const composer = within(dialog).getByRole("textbox", {
+      name: labels.persistedComposerLabel,
+    })
+    expect(composer).toHaveFocus()
+    expect(composer).toHaveAttribute("rows", "1")
+    await user.click(header.getByRole("button", { name: labels.close }))
+    expect(screen.queryByRole("dialog")).toBeNull()
   })
 
   it("hides the empty watchlist suggestion and keeps other suggestions visible while typing", async () => {
@@ -1173,12 +1208,22 @@ describe("MarketConversationAssistant submission contract", () => {
   )
 
   it.each([
-    [true, true],
-    [false, true],
-    [true, false],
+    [true, true, false],
+    [false, true, false],
+    [true, false, false],
+    [true, false, true],
   ])(
-    "keeps understanding open=%s and tools open=%s after closing during Stop",
-    async (understandingOpen, toolsOpen) => {
+    "keeps understanding open=%s and tools open=%s after closing during Stop (mobile=%s)",
+    async (understandingOpen, toolsOpen, mobile) => {
+      const viewport = Object.assign(new EventTarget(), {
+        height: 700,
+        offsetTop: 0,
+        scale: 1,
+      })
+      if (mobile) {
+        mobileViewport = true
+        vi.stubGlobal("visualViewport", viewport)
+      }
       const progress = [
         {
           stepId: "understanding",
@@ -1217,6 +1262,11 @@ describe("MarketConversationAssistant submission contract", () => {
 
       renderAssistant()
       const { user } = await openAndSubmit("What moved gold today?")
+      if (mobile) {
+        expect(
+          screen.getByRole("dialog").style.getPropertyValue("--chat-height")
+        ).toBe("700px")
+      }
       const understanding = await screen.findByRole("button", {
         name: viDictionary.demoConversation.understandingRequest,
       })
@@ -1225,7 +1275,13 @@ describe("MarketConversationAssistant submission contract", () => {
       })
       if (!understandingOpen) await user.click(understanding)
       if (!toolsOpen) await user.click(task)
-      await user.click(screen.getByRole("button", { name: "Dừng" }))
+      const stop = screen.getByRole("button", { name: "Dừng" })
+      if (mobile) {
+        await user.pointer({ keys: "[TouchA>]", target: stop })
+        await user.pointer({ keys: "[/TouchA]", target: stop })
+      } else {
+        await user.click(stop)
+      }
       await user.click(
         screen.getByRole("button", {
           name: viDictionary.demoConversation.close,
@@ -1241,10 +1297,20 @@ describe("MarketConversationAssistant submission contract", () => {
           name: viDictionary.demoConversation.taskProgress,
         })
       ).toBeNull()
+      if (mobile) {
+        viewport.height = 500
+        viewport.offsetTop = 10
+        viewport.dispatchEvent(new Event("resize"))
+      }
       await act(async () =>
         resolveStop({ success: true, data: { ...stoppedTurn, progress } })
       )
       await user.click(screen.getByRole("button", { name: "Ask Signapse" }))
+      if (mobile) {
+        const dialog = screen.getByRole("dialog")
+        expect(dialog.style.getPropertyValue("--chat-height")).toBe("500px")
+        expect(dialog.style.getPropertyValue("--chat-top")).toBe("10px")
+      }
 
       expect(
         await screen.findByRole("button", {
@@ -1767,6 +1833,12 @@ describe("MarketConversationAssistant submission contract", () => {
       const tasks = screen.getByRole("button", {
         name: labels.taskProgress,
       })
+      const runningSecond = await screen.findByText("Second lookup")
+      const runningFirst = screen.getByText("First lookup")
+      expect(
+        runningSecond.compareDocumentPosition(runningFirst) &
+          Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
       await user.click(tasks)
       expect(tasks).toHaveAttribute("aria-expanded", "false")
       if (terminalSource === "stop response") {

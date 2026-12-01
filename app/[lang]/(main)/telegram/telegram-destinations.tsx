@@ -225,7 +225,7 @@ function DestinationItem({
     {
       id: destination.botConnectionId,
       displayLabel: destination.botDisplayLabel,
-      botUsername: destination.botUsername,
+      botUsername: destination.botUsername ?? undefined,
       status: "ACTIVE",
     },
     dictionary

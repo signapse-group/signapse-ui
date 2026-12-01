@@ -295,6 +295,284 @@ describe("Signal Engine routing", () => {
     routerRefresh.mockReset()
   })
 
+  it("selects, saves, enables and reopens the only private destination using its fallback label", async () => {
+    const user = userEvent.setup()
+    const privateChat = {
+      ...destination,
+      displayLabel: "",
+      chatTitle: null,
+      username: null,
+      botUsername: null,
+    }
+    const options = { destinations: [privateChat] }
+    const saved = {
+      ...signalEngineSetting,
+      destination: privateChat,
+      enabled: false,
+    }
+    const view = renderConfiguration(signalEngineData([], options))
+    const label = viDictionary.telegram.destination.fallbackLabel.replace(
+      "{id}",
+      String(privateChat.id)
+    )
+    vi.mocked(updateTelegramFeatureSetting)
+      .mockResolvedValueOnce({ success: true, data: saved })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...saved, enabled: true },
+      })
+
+    const row = screen.getByTestId("signal-engine-routing-card")
+    destinationInput(row).focus()
+    await user.keyboard("{ArrowDown}")
+    expect(await screen.findByRole("option", { name: label })).toBeVisible()
+    await user.keyboard("{Enter}")
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(1))
+    expect(updateTelegramFeatureSetting).toHaveBeenNthCalledWith(1, {
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: false,
+      destinationId: privateChat.id,
+    })
+
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={signalEngineData([saved], options)} />
+      </LocalizationProvider>
+    )
+    expect(destinationInput(row)).toHaveValue(label)
+    await user.click(within(row).getByRole("switch"))
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(2))
+    expect(updateTelegramFeatureSetting).toHaveBeenNthCalledWith(2, {
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: true,
+    })
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={signalEngineData([{ ...saved, enabled: true }], options)}
+        />
+      </LocalizationProvider>
+    )
+    expect(destinationInput(row)).toHaveValue(label)
+    expect(within(row).getByRole("switch")).toBeChecked()
+  })
+
+  it("lists active destinations of every chat type and omits inactive ones", async () => {
+    const user = userEvent.setup()
+    const destinations = (
+      ["PRIVATE", "GROUP", "SUPERGROUP", "CHANNEL", "UNKNOWN"] as const
+    ).map((chatType, index) => ({
+      ...destination,
+      id: index + 20,
+      chatType,
+      displayLabel: `Destination ${chatType}`,
+    }))
+    renderConfiguration(
+      signalEngineData([], {
+        destinations: [
+          ...destinations,
+          {
+            ...destination,
+            id: 99,
+            displayLabel: "Inactive",
+            status: "DISABLED",
+          },
+        ],
+      })
+    )
+    await user.click(
+      destinationInput(screen.getByTestId("signal-engine-routing-card"))
+    )
+    for (const item of destinations) {
+      expect(
+        await screen.findByRole("option", { name: item.displayLabel })
+      ).toBeEnabled()
+    }
+    expect(screen.queryByRole("option", { name: "Inactive" })).toBeNull()
+  })
+
+  it.each(["inactive", "invalid", "unreadable", "failed"] as const)(
+    "allows choosing an active destination when bot information is %s",
+    async (botState) => {
+      const user = userEvent.setup()
+      const base = signalEngineData()
+      const fixture: TelegramConfigurationData = {
+        ...base,
+        destinations: [destination],
+        botConnections:
+          botState === "inactive" || botState === "invalid"
+            ? [
+                {
+                  id: 1,
+                  status: botState === "inactive" ? "DISABLED" : "INVALID",
+                },
+              ]
+            : [],
+        botConnectionsLoadError: botState === "failed",
+        sectionAccess: {
+          ...base.sectionAccess,
+          botConnections: botState !== "unreadable",
+        },
+      }
+      const view = renderConfiguration(fixture)
+      vi.mocked(updateTelegramFeatureSetting).mockResolvedValue({
+        success: false,
+        error: "Rejected by server",
+      })
+      const row = screen.getByTestId("signal-engine-routing-card")
+      await user.click(destinationInput(row))
+      await user.click(
+        await screen.findByRole("option", { name: "Operations" })
+      )
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Rejected by server")
+      )
+      expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: false,
+        destinationId: destination.id,
+      })
+      expect(destinationInput(row)).toHaveValue("")
+      expect(within(row).getByRole("switch")).not.toBeChecked()
+
+      view.rerender(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <TelegramConfigurationPage
+            data={{
+              ...fixture,
+              signalEngineSettings: [
+                { ...signalEngineSetting, destination, enabled: false },
+              ],
+            }}
+          />
+        </LocalizationProvider>
+      )
+      await user.click(within(row).getByRole("switch"))
+      await waitFor(() =>
+        expect(updateTelegramFeatureSetting).toHaveBeenCalledTimes(2)
+      )
+      expect(updateTelegramFeatureSetting).toHaveBeenLastCalledWith({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+    }
+  )
+
+  it.each(["PRIVATE", "GROUP", "SUPERGROUP", "CHANNEL", "UNKNOWN"] as const)(
+    "recognizes a saved %s destination and allows an enable request",
+    async (chatType) => {
+      const user = userEvent.setup()
+      const savedDestination = { ...destination, chatType }
+      const saved = {
+        ...signalEngineSetting,
+        destination: savedDestination,
+        enabled: false,
+      }
+      renderConfiguration(
+        signalEngineData([saved], { destinations: [savedDestination] })
+      )
+      vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+        success: false,
+        error: "Rejected by server",
+      })
+      const row = screen.getByTestId("signal-engine-routing-card")
+      expect(destinationInput(row)).toHaveValue("Operations")
+      expect(row).not.toHaveTextContent(
+        viDictionary.telegram.routing.unavailableDestination
+      )
+      await user.click(within(row).getByRole("switch"))
+      await waitFor(() =>
+        expect(toast.error).toHaveBeenCalledWith("Rejected by server")
+      )
+      expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+      expect(within(row).getByRole("switch")).not.toBeChecked()
+      expect(destinationInput(row)).toHaveValue("Operations")
+    }
+  )
+
+  it.each([
+    ["vi", viDictionary, "điểm nhận"],
+    ["en", enDictionary, "destination"],
+  ] as const)(
+    "uses destination wording for an empty active list in %s",
+    (locale, dictionary, word) => {
+      render(
+        <LocalizationProvider locale={locale} dictionary={dictionary}>
+          <TelegramConfigurationPage
+            data={signalEngineData([], {
+              destinations: [{ ...destination, status: "DISABLED" }],
+            })}
+          />
+        </LocalizationProvider>
+      )
+      const row = screen.getByTestId("signal-engine-routing-card")
+      expect(row).toHaveTextContent(
+        dictionary.telegram.routing.noEligibleSignalDestination
+      )
+      expect(dictionary.telegram.routing.noEligibleSignalDestination).toContain(
+        word
+      )
+      expect(row).not.toHaveTextContent(
+        dictionary.telegram.destination.loadError
+      )
+    }
+  )
+
+  it("keeps the confirmed destination when the server rejects a different selection", async () => {
+    const user = userEvent.setup()
+    renderConfiguration(signalEngineData([signalEngineSetting]))
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: false,
+      error: "Rejected by server",
+    })
+    const row = screen.getByTestId("signal-engine-routing-card")
+    await user.click(destinationInput(row))
+    await user.clear(destinationInput(row))
+    await user.type(destinationInput(row), "Operations")
+    await user.click(await screen.findByRole("option", { name: "Operations" }))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Rejected by server")
+    )
+    expect(destinationInput(row)).toHaveValue("Signals group")
+    expect(within(row).getByRole("switch")).toBeChecked()
+    expect(row).toHaveTextContent("English (en)")
+  })
+
+  it("allows enabling a saved active destination when its list failed to load", async () => {
+    const user = userEvent.setup()
+    const saved = { ...signalEngineSetting, destination, enabled: false }
+    renderConfiguration(
+      signalEngineData([saved], {
+        destinations: [],
+        destinationsLoadError: true,
+      })
+    )
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: false,
+      error: "Rejected by server",
+    })
+    const row = screen.getByTestId("signal-engine-routing-card")
+    expect(row).toHaveTextContent(viDictionary.telegram.destination.loadError)
+    expect(within(row).getByRole("switch")).toBeEnabled()
+    await user.click(within(row).getByRole("switch"))
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Rejected by server")
+    )
+    expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+      featureKey: "SIGNAL_ENGINE",
+      workspaceId: 7,
+      enabled: true,
+    })
+  })
+
   it("reports an uncertain update without a stale routing summary", async () => {
     const user = userEvent.setup()
     renderConfiguration(
@@ -744,7 +1022,7 @@ describe("Signal Engine routing", () => {
     )
   })
 
-  it("filters destinations to active groups and previews static samples in the selected language", async () => {
+  it("searches destinations and previews static samples in the selected language", async () => {
     const user = userEvent.setup()
     renderConfiguration(signalEngineData([signalEngineSetting]))
 

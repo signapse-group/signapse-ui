@@ -49,7 +49,7 @@ const { testDictionary } = vi.hoisted(() => ({
       routing: {
         updateError: "Route update failed",
         updatePermissionDenied: "Route permission denied",
-        signalEngineEligibilityError: "Check the group and bot",
+        signalEngineEligibilityError: "Check the destination and bot",
         enableDestinationRequired: "Choose an active destination",
         destinationClearRequiresDisabled: "Pause before clearing",
       },
@@ -490,10 +490,10 @@ describe("Telegram scheduled asset analysis actions", () => {
   )
 
   it.each([
-    ["vi", viDictionary, "Hãy kiểm tra nhóm Telegram và bot liên kết"],
-    ["en", enDictionary, "Check the Telegram group and its bot"],
+    ["vi", viDictionary, "Hãy kiểm tra điểm nhận Telegram và bot liên kết"],
+    ["en", enDictionary, "Check the Telegram destination and its bot"],
   ] as const)(
-    "explains how to recover from an ineligible Signal Engine group or bot in %s",
+    "explains how to recover from an ineligible Signal Engine destination or bot in %s",
     async (locale, dictionary, guidance) => {
       vi.mocked(getRequestLocale).mockResolvedValueOnce(locale)
       vi.mocked(getDictionary).mockResolvedValueOnce(dictionary)
@@ -511,6 +511,53 @@ describe("Telegram scheduled asset analysis actions", () => {
       expect(revalidatePath).not.toHaveBeenCalled()
     }
   )
+
+  it("reads and accepts a private Signal Engine destination with nullable names", async () => {
+    const setting = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        botUsername: null,
+        chatId: "123",
+        chatType: "PRIVATE" as const,
+        displayLabel: "Personal chat",
+        chatTitle: null,
+        username: null,
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: null,
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce([setting])
+      .mockResolvedValueOnce(setting)
+    await expect(
+      getTelegramFeatureSettings({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+      })
+    ).resolves.toEqual([setting])
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+    ).resolves.toEqual({ success: true, data: setting })
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(2)
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
+      { ...setting, destination: { ...setting.destination, username: 42 } },
+    ])
+    await expect(
+      getTelegramFeatureSettings({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+      })
+    ).rejects.toThrow()
+  })
 
   it.each(["ECONOMIC_CALENDAR_ALERT", "MARKET_NEWS_ALERT"] as const)(
     "reads %s with a private chat that has no title",

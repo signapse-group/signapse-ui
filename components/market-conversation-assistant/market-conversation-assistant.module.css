@@ -105,3 +105,25 @@
   min-width: 0 !important;
   max-width: 100% !important;
 }
+
+/* The modal scroll lock reserves a scrollbar gutter even when the page is covered. */
+html:has(.mobilePopup) {
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+.mobilePositioner {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100dvw !important;
+  transform: none !important;
+}
+
+.mobilePopup {
+  height: var(--chat-height, 100dvh) !important;
+  margin-top: var(--chat-top, 0px);
+  border-radius: 0 !important;
+  padding: max(0.25rem, env(safe-area-inset-top))
+    max(0.625rem, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+    max(0.625rem, env(safe-area-inset-left)) !important;
+}
