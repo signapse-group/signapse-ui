@@ -213,6 +213,7 @@ interface ConversationTurnProgressState {
   error?: string
   stopRequested?: boolean
   historyVerificationFailed?: boolean
+  historyOrderUnverified?: boolean
 }
 
 type TurnProgressViewState = Pick<
@@ -224,6 +225,7 @@ type TurnProgressViewState = Pick<
   | "error"
   | "stopRequested"
   | "historyVerificationFailed"
+  | "historyOrderUnverified"
 > & { restored?: boolean }
 
 function mergeStoppedTurnHistory(
@@ -296,6 +298,8 @@ export function MarketConversationAssistant({
   >(null)
   const activeTurnMessageIdRef = React.useRef<number | null>(null)
   const terminalTurnMessageIdsRef = React.useRef(new Set<number>())
+  const snapshotOrderUnknownRef = React.useRef(new Set<number>())
+  const historyOrderAttemptsRef = React.useRef(new Map<number, number>())
   const [turnProgressByMessageId, setTurnProgressByMessageId] = React.useState<
     Record<number, ConversationTurnProgressState>
   >({})
@@ -518,6 +522,8 @@ export function MarketConversationAssistant({
       setActiveTurnMessageId(null)
       activeTurnMessageIdRef.current = null
       terminalTurnMessageIdsRef.current.clear()
+      snapshotOrderUnknownRef.current.clear()
+      historyOrderAttemptsRef.current.clear()
       setTurnProgressByMessageId({})
       setStoppedHistoryByMessageId({})
       turnStreamAttemptRef.current += 1
@@ -631,6 +637,8 @@ export function MarketConversationAssistant({
     setActiveTurnMessageId(null)
     activeTurnMessageIdRef.current = null
     terminalTurnMessageIdsRef.current.clear()
+    snapshotOrderUnknownRef.current.clear()
+    historyOrderAttemptsRef.current.clear()
     setTurnProgressByMessageId({})
     setStoppedHistoryByMessageId({})
     turnStreamAttemptRef.current += 1
@@ -782,6 +790,14 @@ export function MarketConversationAssistant({
       if (activeTurnMessageIdRef.current === turn.userMessage.id) {
         activeTurnMessageIdRef.current = null
         setActiveTurnMessageId(null)
+      }
+      if (stopped && snapshotOrderUnknownRef.current.has(turn.userMessage.id)) {
+        void refreshConversationMessages(
+          turn.conversationId,
+          requestId,
+          null,
+          turn.userMessage.id
+        )
       }
       return result
     } catch {
@@ -1017,6 +1033,12 @@ export function MarketConversationAssistant({
       terminalTurnMessageIdsRef.current.add(userMessageId)
     }
     const previousActiveTurnId = activeTurnMessageIdRef.current
+    if (
+      previousActiveTurnId !== userMessageId &&
+      snapshot.progress.length > 0
+    ) {
+      snapshotOrderUnknownRef.current.add(userMessageId)
+    }
     const mergeProgress = (
       steps: CompleteMarketConversationTurnProgressStep[]
     ) =>
@@ -1114,7 +1136,10 @@ export function MarketConversationAssistant({
       void refreshConversationMessages(
         conversationId,
         messagesRequestIdRef.current,
-        previousActiveTurnId
+        previousActiveTurnId,
+        stopped && snapshotOrderUnknownRef.current.has(userMessageId)
+          ? userMessageId
+          : undefined
       )
       return
     }
@@ -1135,11 +1160,17 @@ export function MarketConversationAssistant({
       void followAcceptedTurn(turn, lastSequence)
     }
 
-    if (previousActiveTurnId !== userMessageId) {
+    if (
+      previousActiveTurnId !== userMessageId ||
+      (stopped && snapshotOrderUnknownRef.current.has(userMessageId))
+    ) {
       void refreshConversationMessages(
         conversationId,
         messagesRequestIdRef.current,
-        previousActiveTurnId
+        previousActiveTurnId !== userMessageId ? previousActiveTurnId : null,
+        stopped && snapshotOrderUnknownRef.current.has(userMessageId)
+          ? userMessageId
+          : undefined
       )
     }
   }
@@ -1147,8 +1178,38 @@ export function MarketConversationAssistant({
   async function refreshConversationMessages(
     conversationId: number,
     requestId: number,
-    previousTurnId: number | null
+    previousTurnId: number | null,
+    stoppedOrderTurnId?: number
   ) {
+    const orderAttempt =
+      stoppedOrderTurnId === undefined
+        ? undefined
+        : (historyOrderAttemptsRef.current.get(stoppedOrderTurnId) ?? 0) + 1
+    if (stoppedOrderTurnId !== undefined && orderAttempt !== undefined) {
+      historyOrderAttemptsRef.current.set(stoppedOrderTurnId, orderAttempt)
+    }
+    function setOrderVerification(failed: boolean) {
+      if (
+        stoppedOrderTurnId === undefined ||
+        requestId !== messagesRequestIdRef.current ||
+        historyOrderAttemptsRef.current.get(stoppedOrderTurnId) !== orderAttempt
+      ) {
+        return
+      }
+      if (!failed) snapshotOrderUnknownRef.current.delete(stoppedOrderTurnId)
+      setTurnProgressByMessageId((current) => {
+        const turn = current[stoppedOrderTurnId]
+        return turn?.status === "stopped"
+          ? {
+              ...current,
+              [stoppedOrderTurnId]: {
+                ...turn,
+                historyOrderUnverified: failed,
+              },
+            }
+          : current
+      })
+    }
     try {
       let page = await getMarketConversationMessages(conversationId)
       if (requestId !== messagesRequestIdRef.current) return
@@ -1156,8 +1217,12 @@ export function MarketConversationAssistant({
       let stoppedTurns = page.stoppedTurns
       const seenCursors = new Set<number>()
       while (
-        previousTurnId != null &&
-        !getAssistantResponseForTurn(content, previousTurnId) &&
+        ((previousTurnId != null &&
+          !getAssistantResponseForTurn(content, previousTurnId)) ||
+          (stoppedOrderTurnId !== undefined &&
+            !stoppedTurns.some(
+              (turn) => turn.userMessageId === stoppedOrderTurnId
+            ))) &&
         page.hasMore &&
         page.nextBeforeMessageId != null &&
         !seenCursors.has(page.nextBeforeMessageId)
@@ -1217,9 +1282,17 @@ export function MarketConversationAssistant({
       setStoppedHistoryByMessageId((current) =>
         mergeStoppedTurnHistory(current, stoppedTurns)
       )
+      if (stoppedOrderTurnId !== undefined) {
+        setOrderVerification(
+          !stoppedTurns.some(
+            (turn) => turn.userMessageId === stoppedOrderTurnId
+          )
+        )
+      }
       setHasMoreMessages(page.hasMore)
       setNextBeforeMessageId(page.nextBeforeMessageId ?? null)
     } catch {
+      setOrderVerification(true)
       if (
         requestId !== messagesRequestIdRef.current ||
         previousTurnId == null
@@ -1752,7 +1825,12 @@ export function MarketConversationAssistant({
                                   void refreshConversationMessages(
                                     turn.conversationId,
                                     messagesRequestIdRef.current,
-                                    message.id
+                                    turn.status === "stopped"
+                                      ? null
+                                      : message.id,
+                                    turn.status === "stopped"
+                                      ? message.id
+                                      : undefined
                                   )
                                 }
                               }}
@@ -2426,6 +2504,17 @@ function TurnProgressView({
               {labels.streamRetry}
             </Button>
           ) : null}
+        </Marker>
+      ) : null}
+      {turn.status === "stopped" && turn.historyOrderUnverified ? (
+        <Marker role="alert" className="flex-wrap">
+          <MarkerIcon>
+            <TriangleAlertIcon />
+          </MarkerIcon>
+          <MarkerContent>{labels.stoppedOrderUnverified}</MarkerContent>
+          <Button type="button" size="sm" variant="outline" onClick={onVerify}>
+            {labels.verifyTurnAgain}
+          </Button>
         </Marker>
       ) : null}
       {turn.status === "failed" ? (

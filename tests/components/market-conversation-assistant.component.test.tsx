@@ -1608,6 +1608,193 @@ describe("MarketConversationAssistant submission contract", () => {
     })
   })
 
+  it.each([
+    ["stop response", "vi"],
+    ["stream result", "en"],
+  ] as const)(
+    "restores the backend's appearance order after a cross-tab turn stops via %s (%s)",
+    async (terminalSource, locale) => {
+      const labels = (locale === "vi" ? viDictionary : enDictionary)
+        .demoConversation
+      const first = {
+        stepId: "first-tool",
+        sequenceNumber: 5,
+        stepType: "TOOL" as const,
+        status: "COMPLETED" as const,
+        publicMessage: "First lookup",
+        createdDate: "2026-12-01T02:00:00Z",
+        lastModifiedDate: "2026-12-01T02:00:01Z",
+      }
+      const second = {
+        ...first,
+        stepId: "second-tool",
+        sequenceNumber: 4,
+        publicMessage: "Second lookup",
+      }
+      const otherRunningTurn = {
+        ...stoppedTurn,
+        submissionId: 109,
+        status: "RESERVED" as const,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 601,
+          content: "Other tab question",
+        },
+        assistantMessage: undefined,
+        progress: [second, first],
+      }
+      const otherStoppedTurn = {
+        ...otherRunningTurn,
+        status: "FAILED" as const,
+        assistantMessage: { ...stoppedTurn.assistantMessage, id: 602 },
+      }
+      const historyWhileRunning = {
+        content: [
+          acceptedTurn.userMessage,
+          successfulTurn.assistantMessage,
+          otherRunningTurn.userMessage,
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      }
+      const stoppedHistory = {
+        ...historyWhileRunning,
+        content: [
+          ...historyWhileRunning.content,
+          otherStoppedTurn.assistantMessage,
+        ],
+        stoppedTurns: [
+          {
+            submissionId: 109,
+            userMessageId: 601,
+            assistantMessageId: 602,
+            progress: [first, second],
+          },
+        ],
+      }
+      let resolveFirst!: (result: typeof successfulTurn) => void
+      let resolveOther!: (result: {
+        userMessage: typeof otherRunningTurn.userMessage
+        assistantMessage: typeof otherStoppedTurn.assistantMessage
+      }) => void
+      let resolveVerification!: (result: typeof otherRunningTurn) => void
+      let rejectEarlierRetry!: (error: Error) => void
+      let resolveLaterRetry!: (result: typeof stoppedHistory) => void
+      submitMarketConversationMessage.mockResolvedValue({
+        success: true,
+        data: acceptedTurn,
+      })
+      streamMarketConversationTurn
+        .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+        .mockReturnValueOnce(new Promise((resolve) => (resolveOther = resolve)))
+      stopMarketConversationTurn
+        .mockRejectedValueOnce(new Error("Stop response lost"))
+        .mockResolvedValueOnce({ success: true, data: otherStoppedTurn })
+      getCurrentMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => (resolveVerification = resolve))
+      )
+      getMarketConversationMessages.mockResolvedValueOnce(historyWhileRunning)
+      if (terminalSource === "stop response") {
+        getMarketConversationMessages
+          .mockRejectedValueOnce(new Error("History unavailable"))
+          .mockReturnValueOnce(
+            new Promise((_, reject) => (rejectEarlierRetry = reject))
+          )
+          .mockReturnValueOnce(
+            new Promise((resolve) => (resolveLaterRetry = resolve))
+          )
+      } else {
+        getMarketConversationMessages
+          .mockResolvedValueOnce({
+            content: [
+              {
+                ...acceptedTurn.userMessage,
+                id: 701,
+                content: "Newer question",
+              },
+              { ...successfulTurn.assistantMessage, id: 702 },
+            ],
+            stoppedTurns: [],
+            hasMore: true,
+            nextBeforeMessageId: 701,
+          })
+          .mockResolvedValueOnce(stoppedHistory)
+      }
+
+      renderAssistant(locale)
+      const { user, composer } = await openAndSubmit(
+        "What moved gold today?",
+        locale
+      )
+      await user.click(screen.getByRole("button", { name: labels.stop }))
+      await waitFor(() =>
+        expect(getCurrentMarketConversationTurn).toHaveBeenCalled()
+      )
+      await act(async () => resolveFirst(successfulTurn))
+      await act(async () => resolveVerification(otherRunningTurn))
+      await screen.findByText("Other tab question")
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(1)
+      )
+
+      const tasks = screen.getByRole("button", {
+        name: labels.taskProgress,
+      })
+      await user.click(tasks)
+      expect(tasks).toHaveAttribute("aria-expanded", "false")
+      if (terminalSource === "stop response") {
+        await user.click(screen.getByRole("button", { name: labels.stop }))
+      } else {
+        await act(async () =>
+          resolveOther({
+            userMessage: otherRunningTurn.userMessage,
+            assistantMessage: otherStoppedTurn.assistantMessage,
+          })
+        )
+      }
+
+      expect(await screen.findByText(labels.turnStopped)).toBeVisible()
+      expect(composer).toBeEnabled()
+      expect(tasks).toHaveAttribute("aria-expanded", "false")
+      if (terminalSource === "stop response") {
+        expect(
+          await screen.findByText(labels.stoppedOrderUnverified)
+        ).toBeVisible()
+        await user.click(
+          screen.getByRole("button", { name: labels.verifyTurnAgain })
+        )
+        await user.click(
+          screen.getByRole("button", { name: labels.verifyTurnAgain })
+        )
+        await act(async () => resolveLaterRetry(stoppedHistory))
+        await waitFor(() =>
+          expect(screen.queryByText(labels.stoppedOrderUnverified)).toBeNull()
+        )
+        await act(async () => rejectEarlierRetry(new Error("Late failure")))
+        expect(screen.queryByText(labels.stoppedOrderUnverified)).toBeNull()
+      } else {
+        await waitFor(() =>
+          expect(getMarketConversationMessages).toHaveBeenCalledWith(42, 701)
+        )
+      }
+      await user.click(tasks)
+      const firstRow = screen.getByText("First lookup")
+      const secondRow = screen.getByText("Second lookup")
+      await waitFor(() =>
+        expect(
+          firstRow.compareDocumentPosition(secondRow) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+      )
+      expect(
+        secondRow.compareDocumentPosition(
+          screen.getByText(labels.turnStopped)
+        ) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy()
+    }
+  )
+
   it("keeps the appearance order of streamed steps when a terminal snapshot uses later sequence order", async () => {
     const firstStep = {
       stepId: "tool-1",

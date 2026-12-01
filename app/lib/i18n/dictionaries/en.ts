@@ -1913,6 +1913,7 @@ export const en: Dictionary = {
     streamInterrupted: "Live progress was interrupted.",
     streamRetry: "Reconnect",
     turnVerificationUncertain: "This turn's result could not be verified.",
+    stoppedOrderUnverified: "Could not load the order of the stopped steps.",
     verifyTurnAgain: "Check turn again",
     turnExpired: "This turn expired before the assistant could complete it.",
     retryTurn: "Try again",

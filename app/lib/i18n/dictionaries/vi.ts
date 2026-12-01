@@ -1892,6 +1892,7 @@ export const vi = {
     streamInterrupted: "Luồng tiến độ trực tiếp bị gián đoạn.",
     streamRetry: "Kết nối lại",
     turnVerificationUncertain: "Chưa thể xác minh kết quả lượt này.",
+    stoppedOrderUnverified: "Chưa thể tải đúng thứ tự các bước đã dừng.",
     verifyTurnAgain: "Kiểm tra lại lượt",
     turnExpired: "Lượt này đã hết hạn trước khi trợ lý hoàn tất.",
     retryTurn: "Thử lại",
