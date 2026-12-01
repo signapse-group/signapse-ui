@@ -48,9 +48,37 @@ describe("role route breadcrumbs", () => {
       })
       expect(breadcrumb).toHaveTextContent(roleLabel)
       expect(breadcrumb).toHaveTextContent(createLabel)
+      expect(screen.getByText(roleLabel).closest("li")).not.toHaveClass(
+        "hidden"
+      )
+      expect(
+        screen.getByText(dictionary.navigation.overview).closest("li")
+      ).toHaveClass("hidden")
       expect(
         screen.queryByText(dictionary.common.create, { exact: true })
       ).not.toBeInTheDocument()
+    }
+  )
+
+  it.each([
+    { locale: "en" as const, dictionary: en, pathname: "/en/dashboard" },
+    {
+      locale: "vi" as const,
+      dictionary: viDictionary,
+      pathname: "/vi/dashboard",
+    },
+  ])(
+    "keeps the Overview identity available on mobile in $locale",
+    ({ locale, dictionary, pathname }) => {
+      mocks.pathname = pathname
+      render(
+        <LocalizationProvider locale={locale} dictionary={dictionary}>
+          <AppBreadcrumb />
+        </LocalizationProvider>
+      )
+      expect(
+        screen.getByText(dictionary.navigation.overview).closest("li")
+      ).not.toHaveClass("hidden")
     }
   )
 })

@@ -14,22 +14,15 @@ import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import { resolveActiveWorkspace } from "@/app/lib/workspaces/active"
 import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
-import { AppBreadcrumb } from "@/components/app-breadcrumbs"
+import { AppHeader } from "@/components/app-header"
 import { AppSidebar } from "@/components/app-sidebar"
-import { LanguageSelector } from "@/components/language-selector"
-import { ModeToggle } from "@/components/mode-toggle"
 import { PermissionProvider } from "@/components/permission-provider"
 import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet"
 import { ProtectedAiAssistant } from "@/components/protected-ai-assistant"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
-import {
-  SidebarInset,
-  SidebarProvider,
-  SidebarTrigger,
-} from "@/components/ui/sidebar"
+import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
-import { Separator } from "@/components/ui/separator"
 
 export default async function Layout({
   children,
@@ -95,58 +88,44 @@ export default async function Layout({
           isP0FixtureMode={p0FixtureMode}
         />
         <SidebarInset className="min-w-0">
-          <header className="flex min-h-12 shrink-0 items-center border-b px-2 py-2 transition-[width,height] ease-linear">
-            <div className="flex w-full flex-col gap-2 md:flex-row md:items-center md:justify-between">
-              <div className="flex min-w-0 items-center gap-2">
-                <SidebarTrigger
-                  aria-label={dictionary.navigation.toggleSidebar}
+          <AppHeader
+            toggleLabel={dictionary.navigation.toggleSidebar}
+            workspace={
+              canReadWorkspace ? (
+                <WorkspaceSwitcher
+                  workspaces={workspaces}
+                  currentWorkspace={currentWorkspace}
+                  canCreateWorkspace={hasPermission(
+                    permissions,
+                    "workspace:create"
+                  )}
+                  canRenameWorkspace={hasPermission(
+                    permissions,
+                    "workspace:update"
+                  )}
+                  canSetCurrentWorkspace={hasPermission(
+                    permissions,
+                    "workspace:set-current"
+                  )}
+                  canReadAsset={hasPermission(permissions, "asset:read")}
+                  canReadWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:read"
+                  )}
+                  canCreateWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:create"
+                  )}
+                  canDeleteWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:delete"
+                  )}
+                  className="w-full min-w-0 md:w-auto"
                 />
-                <Separator
-                  orientation="vertical"
-                  className="mr-2 data-[orientation=vertical]:h-8"
-                />
-                <AppBreadcrumb />
-              </div>
-
-              <div className="flex min-w-0 flex-wrap items-center gap-1 sm:gap-2 md:justify-end">
-                {canReadWorkspace ? (
-                  <WorkspaceSwitcher
-                    workspaces={workspaces}
-                    currentWorkspace={currentWorkspace}
-                    canCreateWorkspace={hasPermission(
-                      permissions,
-                      "workspace:create"
-                    )}
-                    canRenameWorkspace={hasPermission(
-                      permissions,
-                      "workspace:update"
-                    )}
-                    canSetCurrentWorkspace={hasPermission(
-                      permissions,
-                      "workspace:set-current"
-                    )}
-                    canReadAsset={hasPermission(permissions, "asset:read")}
-                    canReadWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:read"
-                    )}
-                    canCreateWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:create"
-                    )}
-                    canDeleteWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:delete"
-                    )}
-                    className="min-w-0 flex-1 md:flex-none"
-                  />
-                ) : null}
-                {canReadNotes ? <PersonalNotesQuickSheet /> : null}
-                <LanguageSelector />
-                <ModeToggle />
-              </div>
-            </div>
-          </header>
+              ) : null
+            }
+            notes={canReadNotes ? <PersonalNotesQuickSheet /> : null}
+          />
           <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
             <SystemPromptDraftProvider>
               <AiProviderConfigDraftProvider>

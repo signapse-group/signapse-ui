@@ -4,6 +4,7 @@ import * as React from "react"
 import {
   BriefcaseBusinessIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronsUpDownIcon,
   ListPlusIcon,
   PencilIcon,
@@ -42,6 +43,7 @@ import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/component
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { useIsMobile } from "@/hooks/use-mobile"
 
 import { WorkspaceWatchlistEditor } from "./workspace-watchlist-editor"
 
@@ -73,6 +75,7 @@ export function WorkspaceSwitcher({
   className,
 }: WorkspaceSwitcherProps) {
   const router = useRouter()
+  const isMobile = useIsMobile()
   const { dictionary, formatMessage } = useLocalization()
   const [isPending, startTransition] = React.useTransition()
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
@@ -196,22 +199,25 @@ export function WorkspaceSwitcher({
           id={WORKSPACE_SWITCHER_TRIGGER_ID}
         >
           <span className="flex min-w-0 items-center gap-2">
-            <span className="flex size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+            <span className="hidden size-6 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground md:flex">
               <BriefcaseBusinessIcon className="size-4" />
             </span>
-            <span className="max-w-44 truncate text-sm font-medium md:max-w-52">
+            <span className="min-w-0 truncate text-sm font-medium md:max-w-52">
               {currentWorkspace?.name ?? dictionary.workspace.noneSelected}
             </span>
           </span>
           {isPending ? (
             <Spinner className="size-4" />
           ) : (
-            <ChevronsUpDownIcon className="size-4 text-muted-foreground" />
+            <>
+              <ChevronDownIcon className="size-4 text-muted-foreground md:hidden" />
+              <ChevronsUpDownIcon className="hidden size-4 text-muted-foreground md:block" />
+            </>
           )}
         </DropdownMenuTrigger>
         <DropdownMenuContent
-          className="w-72"
-          align="end"
+          className="w-72 max-w-[calc(100vw-1rem)]"
+          align={isMobile ? "start" : "end"}
           aria-labelledby={WORKSPACE_SWITCHER_TRIGGER_ID}
         >
           <DropdownMenuGroup>
@@ -229,13 +235,17 @@ export function WorkspaceSwitcher({
                       isPending || !canSetCurrentWorkspace || isSelected
                     }
                     onClick={() => void handleSwitchWorkspace(workspace)}
-                    className="gap-2 p-2"
+                    className={cn(
+                      "gap-2 p-2",
+                      isSelected &&
+                        "max-md:bg-accent max-md:data-disabled:opacity-100"
+                    )}
                   >
-                    <div className="flex size-8 items-center justify-center rounded-md border bg-muted/40">
+                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40">
                       <BriefcaseBusinessIcon className="size-4 text-muted-foreground" />
                     </div>
                     <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="truncate font-medium">
+                      <span className="font-medium break-words whitespace-normal md:truncate">
                         {workspace.name}
                       </span>
                       <span className="truncate text-xs text-muted-foreground">

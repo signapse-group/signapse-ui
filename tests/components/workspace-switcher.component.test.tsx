@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -55,12 +56,14 @@ const secondaryWorkspace: WorkspaceResponse = {
   lastModifiedDate: "2026-07-29T00:00:00Z",
 }
 
-function renderWorkspaceSwitcher() {
+function renderWorkspaceSwitcher(
+  workspaces = [currentWorkspace, secondaryWorkspace]
+) {
   return render(
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <WorkspaceSwitcher
-        workspaces={[currentWorkspace, secondaryWorkspace]}
-        currentWorkspace={currentWorkspace}
+        workspaces={workspaces}
+        currentWorkspace={workspaces[0]}
         canCreateWorkspace
         canRenameWorkspace
         canSetCurrentWorkspace
@@ -76,10 +79,16 @@ function renderWorkspaceSwitcher() {
 describe("WorkspaceSwitcher Base UI menu contract", () => {
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
   })
 
   beforeEach(() => {
     routerRefresh.mockReset()
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
   })
 
   it("opens grouped workspace menu content without a Base UI context error", async () => {
@@ -100,6 +109,55 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
         name: viDictionary.workspace.createAction,
       })
     ).toBeVisible()
+  })
+
+  it("exposes complete names for workspaces with the same long prefix", async () => {
+    const user = userEvent.setup()
+    const names = [
+      "US Market Watch — North America Trading",
+      "US Market Watch — North America Research",
+    ]
+    renderWorkspaceSwitcher([
+      { ...currentWorkspace, name: names[0] },
+      { ...secondaryWorkspace, name: names[1] },
+    ])
+
+    await user.click(screen.getByRole("button", { name: names[0] }))
+    const menu = await screen.findByRole("menu")
+    for (const name of names) {
+      expect(within(menu).getByText(name)).toHaveClass("whitespace-normal")
+    }
+  })
+
+  it("retains a workspace draft when the viewport crosses the mobile breakpoint", async () => {
+    let notify = () => {}
+    const mediaQuery = {
+      matches: true,
+      addEventListener: (_event: string, listener: () => void) => {
+        notify = listener
+      },
+      removeEventListener: vi.fn(),
+    }
+    vi.stubGlobal("matchMedia", () => mediaQuery)
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    const input = await screen.findByLabelText(viDictionary.workspace.nameLabel)
+    await user.type(input, "Draft workspace")
+
+    act(() => {
+      mediaQuery.matches = false
+      notify()
+    })
+
+    expect(input).toHaveValue("Draft workspace")
+    expect(input).toHaveFocus()
+    expect(screen.getByRole("dialog")).toBeVisible()
   })
 
   it("notifies chart workbenches before refreshing after a workspace switch", async () => {

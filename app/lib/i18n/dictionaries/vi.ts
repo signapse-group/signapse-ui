@@ -4,6 +4,7 @@ export const vi = {
     selectorShortLabel: "Ngôn ngữ",
     currentLanguage: "Ngôn ngữ hiện tại",
     vietnamese: "Tiếng Việt",
+    vietnameseName: "Tiếng Việt",
     english: "English",
   },
   common: {
@@ -41,6 +42,7 @@ export const vi = {
     updatedAt: "Cập nhật",
   },
   navigation: {
+    more: "Thêm",
     analysis: "Phân tích",
     data: "Dữ liệu",
     administration: "Quản trị",
@@ -270,6 +272,7 @@ export const vi = {
     loading: "Đang tải yêu cầu liên hệ",
   },
   theme: {
+    appearance: "Giao diện",
     toggle: "Chọn giao diện",
     light: "Sáng",
     dark: "Tối",

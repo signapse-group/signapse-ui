@@ -82,9 +82,7 @@ export function AppBreadcrumb() {
   const { dictionary } = useLocalization()
   const segments = stripLocaleFromPathname(pathname).split("/").filter(Boolean)
   const isRoleCreateRoute =
-    segments.length === 2 &&
-    segments[0] === "roles" &&
-    segments[1] === "create"
+    segments.length === 2 && segments[0] === "roles" && segments[1] === "create"
   const overviewLabel = dictionary.navigation.overview
   const isDashboardRoute = segments.length === 1 && segments[0] === "dashboard"
   const isEmailDeliveryRoute =
@@ -128,7 +126,13 @@ export function AppBreadcrumb() {
           </>
         ) : null}
         {showOverviewCrumb ? (
-          <BreadcrumbItem className="hidden md:block">
+          <BreadcrumbItem
+            className={
+              segments.length === 0 || isDashboardRoute
+                ? undefined
+                : "hidden md:block"
+            }
+          >
             {segments.length === 0 || isDashboardRoute ? (
               <BreadcrumbPage>{overviewLabel}</BreadcrumbPage>
             ) : (
@@ -142,10 +146,6 @@ export function AppBreadcrumb() {
         {visibleSegments.map((segment, index) => {
           const href = `/${visibleSegments.slice(0, index + 1).join("/")}`
           const isLast = index === visibleSegments.length - 1
-          const showAiProviderParentOnMobile =
-            isAiProviderConfigDetailRoute && index === 0
-          const showAiProviderSeparatorOnMobile =
-            isAiProviderConfigDetailRoute && index === 1
           const title =
             isSystemPromptViewRoute && segment === "view"
               ? dictionary.aiTaskConfigurations.promptViewTitle
@@ -158,26 +158,19 @@ export function AppBreadcrumb() {
             <React.Fragment key={href}>
               {showSeparator ? (
                 <BreadcrumbSeparator
-                  className={
-                    showAiProviderSeparatorOnMobile
-                      ? undefined
-                      : "hidden md:block"
-                  }
+                  className={index > 0 ? undefined : "hidden md:block"}
                 />
               ) : null}
-              <BreadcrumbItem
-                className={
-                  !isLast && !showAiProviderParentOnMobile
-                    ? "hidden md:block"
-                    : "min-w-0"
-                }
-              >
+              <BreadcrumbItem className="min-w-0">
                 {isLast ? (
                   <BreadcrumbPage className="max-w-[45vw] truncate md:max-w-[36rem]">
                     {title}
                   </BreadcrumbPage>
                 ) : (
-                  <BreadcrumbLink render={<Link href={href} />}>
+                  <BreadcrumbLink
+                    className="truncate"
+                    render={<Link href={href} />}
+                  >
                     {title}
                   </BreadcrumbLink>
                 )}
