@@ -315,6 +315,11 @@ export function MarketConversationAssistant({
     turnId: number
   } | null>(null)
   const turnStreamAttemptRef = React.useRef(0)
+  const activeStreamRef = React.useRef<{
+    requestId: number
+    turnId: number
+    attemptId: number
+  } | null>(null)
   const [responseReveal, setResponseReveal] =
     React.useState<ResponseRevealState | null>(null)
   const [hasMoreMessages, setHasMoreMessages] = React.useState(false)
@@ -656,7 +661,18 @@ export function MarketConversationAssistant({
     revealNewSummary = false
   ) {
     const requestId = messagesRequestIdRef.current
+    if (
+      activeTurnMessageIdRef.current !== turn.userMessage.id ||
+      terminalTurnMessageIdsRef.current.has(turn.userMessage.id) ||
+      (activeStreamRef.current?.requestId === requestId &&
+        activeStreamRef.current.turnId === turn.userMessage.id &&
+        activeStreamRef.current.attemptId === turnStreamAttemptRef.current)
+    ) {
+      return null
+    }
     const attemptId = ++turnStreamAttemptRef.current
+    const activeStream = { requestId, turnId: turn.userMessage.id, attemptId }
+    activeStreamRef.current = activeStream
     setTurnProgressByMessageId((current) => ({
       ...current,
       [turn.userMessage.id]: {
@@ -759,6 +775,7 @@ export function MarketConversationAssistant({
               !stopped &&
               Date.now() >= new Date(latest.expiresAt).getTime(),
             error: undefined,
+            historyVerificationFailed: undefined,
           },
         }
       })
@@ -790,6 +807,10 @@ export function MarketConversationAssistant({
         }
       })
       return null
+    } finally {
+      if (activeStreamRef.current === activeStream) {
+        activeStreamRef.current = null
+      }
     }
   }
 
@@ -1080,9 +1101,10 @@ export function MarketConversationAssistant({
         lastSequence: getLastSequence(mergedSteps),
         status: stillInterrupted ? "interrupted" : turn.status,
         error: stillInterrupted ? latest.error : undefined,
-        historyVerificationFailed: stillInterrupted
-          ? latest.historyVerificationFailed
-          : undefined,
+        historyVerificationFailed:
+          snapshot.status === "RESERVED"
+            ? latest?.historyVerificationFailed
+            : undefined,
         summaryReveal: latest?.summaryReveal,
         stopRequested: latest?.stopRequested,
       }
@@ -1183,6 +1205,7 @@ export function MarketConversationAssistant({
                 expired:
                   failed && !stopped && hasTurnExpired(previousTurn.expiresAt),
                 error: undefined,
+                historyVerificationFailed: undefined,
               },
             }
           })
@@ -1216,8 +1239,6 @@ export function MarketConversationAssistant({
           ...current,
           [previousTurnId]: {
             ...turn,
-            status: "interrupted",
-            error: labels.turnVerificationUncertain,
             historyVerificationFailed: true,
           },
         }
@@ -1711,25 +1732,28 @@ export function MarketConversationAssistant({
                                   : (turnProgressByMessageId[message.id] ??
                                     stoppedHistoryByMessageId[message.id])
                               }
-                              onReconnectTurn={() => {
+                              onReconnectTurn={
+                                activeTurnMessageId === message.id
+                                  ? () => {
+                                      const turn =
+                                        turnProgressByMessageId[message.id]
+                                      if (turn?.status === "interrupted") {
+                                        void followAcceptedTurn(
+                                          turn,
+                                          turn.lastSequence
+                                        )
+                                      }
+                                    }
+                                  : undefined
+                              }
+                              onVerifyTurn={() => {
                                 const turn = turnProgressByMessageId[message.id]
-                                if (turn?.status === "interrupted") {
-                                  if (
-                                    !turn.historyVerificationFailed &&
-                                    activeTurnMessageIdRef.current ===
-                                      message.id
-                                  ) {
-                                    void followAcceptedTurn(
-                                      turn,
-                                      turn.lastSequence
-                                    )
-                                  } else {
-                                    void refreshConversationMessages(
-                                      turn.conversationId,
-                                      messagesRequestIdRef.current,
-                                      message.id
-                                    )
-                                  }
+                                if (turn) {
+                                  void refreshConversationMessages(
+                                    turn.conversationId,
+                                    messagesRequestIdRef.current,
+                                    message.id
+                                  )
                                 }
                               }}
                               onRetryTurn={() => {
@@ -2132,6 +2156,7 @@ function DemoMessage({
   message,
   turnProgress,
   onReconnectTurn,
+  onVerifyTurn,
   onRetryTurn,
   spacingClassName,
 }: {
@@ -2140,6 +2165,7 @@ function DemoMessage({
   message: MarketChatMessageResponse
   turnProgress?: TurnProgressViewState
   onReconnectTurn?: () => void
+  onVerifyTurn?: () => void
   onRetryTurn?: () => void
   spacingClassName: "mt-0" | "mt-1" | "mt-4"
 }) {
@@ -2299,6 +2325,7 @@ function DemoMessage({
           labels={labels}
           turn={turnProgress}
           onReconnect={onReconnectTurn}
+          onVerify={onVerifyTurn}
           onRetry={onRetryTurn}
         />
       ) : null}
@@ -2310,11 +2337,13 @@ function TurnProgressView({
   labels,
   turn,
   onReconnect,
+  onVerify,
   onRetry,
 }: {
   labels: DemoConversationLabels
   turn: TurnProgressViewState
   onReconnect?: () => void
+  onVerify?: () => void
   onRetry?: () => void
 }) {
   const understandingSteps = turn.steps.filter(
@@ -2363,24 +2392,40 @@ function TurnProgressView({
       (turn.status === "interrupted" && !understandingSteps.length) ? (
         <UnderstandingProgress labels={labels} turnStatus={turn.status} />
       ) : null}
-      {turn.status === "interrupted" ? (
+      {turn.status === "interrupted" ||
+      (turn.status === "streaming" && turn.historyVerificationFailed) ? (
         <Marker role="alert" className="flex-wrap">
           <MarkerIcon>
             <TriangleAlertIcon />
           </MarkerIcon>
           <MarkerContent>
-            {turn.error || labels.streamInterrupted}
-          </MarkerContent>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            onClick={onReconnect}
-          >
             {turn.historyVerificationFailed
-              ? labels.verifyTurnAgain
-              : labels.streamRetry}
-          </Button>
+              ? labels.turnVerificationUncertain
+              : turn.error || labels.streamInterrupted}
+            {turn.historyVerificationFailed && turn.status === "interrupted"
+              ? ` ${turn.error || labels.streamInterrupted}`
+              : null}
+          </MarkerContent>
+          {turn.historyVerificationFailed || !onReconnect ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onVerify}
+            >
+              {labels.verifyTurnAgain}
+            </Button>
+          ) : null}
+          {turn.status === "interrupted" && onReconnect ? (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onReconnect}
+            >
+              {labels.streamRetry}
+            </Button>
+          ) : null}
         </Marker>
       ) : null}
       {turn.status === "failed" ? (

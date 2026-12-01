@@ -874,6 +874,217 @@ describe("MarketConversationAssistant submission contract", () => {
   })
 
   it.each([
+    ["vi", "history-first", "stream"],
+    ["en", "stream-first", "history"],
+  ] as const)(
+    "recovers a %s turn when %s fails and %s confirms the result",
+    async (locale, failureOrder, terminalSource) => {
+      const labels = (locale === "vi" ? viDictionary : enDictionary)
+        .demoConversation
+      const firstResult = {
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          createdDate: "2026-11-30T10:00:00Z",
+        },
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          createdDate: "2026-11-30T10:01:00Z",
+        },
+      }
+      const localTurn = {
+        ...acceptedTurn,
+        submissionId: 109,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 601,
+          content: "Question B",
+          createdDate: "2026-11-30T10:05:00Z",
+        },
+      }
+      const localResult = {
+        userMessage: localTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          id: 602,
+          content: "Saved answer B",
+          createdDate: "2026-11-30T10:06:00Z",
+        },
+      }
+      const otherTurn = {
+        ...stoppedTurn,
+        submissionId: 110,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 701,
+          content: "Question C",
+          createdDate: "2026-11-30T10:02:00Z",
+        },
+        assistantMessage: {
+          ...stoppedTurn.assistantMessage,
+          id: 702,
+          createdDate: "2026-11-30T10:03:00Z",
+        },
+      }
+      const history = {
+        content: [
+          firstResult.userMessage,
+          firstResult.assistantMessage,
+          otherTurn.userMessage,
+          otherTurn.assistantMessage,
+          localTurn.userMessage,
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      }
+      let resolveFirst!: (result: typeof firstResult) => void
+      let rejectLocal!: (error: Error) => void
+      let resolveReconnected!: (result: typeof localResult) => void
+      let resolveStop!: (result: {
+        success: true
+        data: typeof otherTurn
+      }) => void
+      let rejectHistory!: (error: Error) => void
+      let settleLateHistory!: (value: typeof history) => void
+      let rejectLateHistory!: (error: Error) => void
+      submitMarketConversationMessage
+        .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+        .mockResolvedValueOnce({ success: true, data: localTurn })
+      streamMarketConversationTurn
+        .mockReturnValueOnce(new Promise((resolve) => (resolveFirst = resolve)))
+        .mockReturnValueOnce(new Promise((_, reject) => (rejectLocal = reject)))
+        .mockReturnValueOnce(
+          new Promise((resolve) => (resolveReconnected = resolve))
+        )
+      stopMarketConversationTurn.mockReturnValue(
+        new Promise((resolve) => (resolveStop = resolve))
+      )
+      getMarketConversationMessages
+        .mockReturnValueOnce(
+          new Promise((_, reject) => (rejectHistory = reject))
+        )
+        .mockResolvedValueOnce(history)
+        .mockReturnValueOnce(
+          new Promise((resolve, reject) => {
+            settleLateHistory = resolve
+            rejectLateHistory = reject
+          })
+        )
+
+      renderAssistant(locale)
+      const { composer, user } = await openAndSubmit(
+        "What moved gold today?",
+        locale
+      )
+      await user.click(screen.getByRole("button", { name: labels.stop }))
+      await act(async () => resolveFirst(firstResult))
+      await waitFor(() => expect(composer).toBeEnabled())
+      await user.type(composer, "Question B")
+      await user.click(screen.getByRole("button", { name: labels.send }))
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+      )
+      await act(async () =>
+        streamMarketConversationTurn.mock.calls[1][0].onProgress({
+          stepId: "tool-b",
+          sequenceNumber: 4,
+          stepType: "TOOL",
+          status: "IN_PROGRESS",
+          publicMessage: "Checking B",
+        })
+      )
+      await act(async () => resolveStop({ success: true, data: otherTurn }))
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(1)
+      )
+
+      if (failureOrder === "history-first") {
+        await act(async () => rejectHistory(new Error("History unavailable")))
+        expect(
+          await screen.findByRole("button", { name: labels.verifyTurnAgain })
+        ).toBeEnabled()
+        expect(
+          screen.queryByRole("button", { name: labels.streamRetry })
+        ).toBeNull()
+        await act(async () => rejectLocal(new Error("Stream disconnected")))
+      } else {
+        await act(async () => rejectLocal(new Error("Stream disconnected")))
+        expect(
+          await screen.findByRole("button", { name: labels.streamRetry })
+        ).toBeEnabled()
+        await act(async () => rejectHistory(new Error("History unavailable")))
+      }
+
+      expect(composer).toBeDisabled()
+      expect(
+        screen.getByText(
+          `${labels.turnVerificationUncertain} ${labels.streamInterrupted}`
+        )
+      ).toBeVisible()
+      await user.click(
+        await screen.findByRole("button", { name: labels.verifyTurnAgain })
+      )
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(2)
+      )
+      expect(
+        screen.getByRole("button", { name: labels.verifyTurnAgain })
+      ).toBeEnabled()
+      const reconnect = screen.getByRole("button", { name: labels.streamRetry })
+      act(() => {
+        fireEvent.click(reconnect)
+        fireEvent.click(reconnect)
+      })
+      expect(streamMarketConversationTurn).toHaveBeenCalledTimes(3)
+      expect(streamMarketConversationTurn.mock.calls[2][0]).toMatchObject({
+        conversationId: 42,
+        submissionId: 109,
+        afterSequence: 4,
+      })
+      await user.click(
+        screen.getByRole("button", { name: labels.verifyTurnAgain })
+      )
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledTimes(3)
+      )
+
+      if (terminalSource === "stream") {
+        await act(async () => resolveReconnected(localResult))
+        expect(await screen.findByText("Saved answer B")).toBeVisible()
+        await act(async () =>
+          rejectLateHistory(new Error("History unavailable"))
+        )
+      } else {
+        await act(async () =>
+          settleLateHistory({
+            ...history,
+            content: [...history.content, localResult.assistantMessage],
+          })
+        )
+        expect(await screen.findByText("Saved answer B")).toBeVisible()
+        await act(async () =>
+          resolveReconnected({
+            ...localResult,
+            assistantMessage: {
+              ...localResult.assistantMessage,
+              content: "Late answer B",
+            },
+          })
+        )
+        expect(screen.queryByText("Late answer B")).toBeNull()
+      }
+      expect(composer).toBeEnabled()
+      expect(
+        screen.queryByRole("button", { name: labels.streamRetry })
+      ).toBeNull()
+      expect(
+        screen.queryByRole("button", { name: labels.verifyTurnAgain })
+      ).toBeNull()
+      expect(stopMarketConversationTurn).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
     [true, true],
     [false, true],
     [true, false],
