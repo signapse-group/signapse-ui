@@ -93,8 +93,16 @@ export interface MarketConversationDetailResponse extends MarketConversationSumm
 
 export interface MarketConversationMessagePageResponse {
   content: MarketChatMessageResponse[]
+  stoppedTurns: MarketConversationStoppedTurnResponse[]
   hasMore: boolean
-  nextBeforeMessageId?: number | null
+  nextBeforeMessageId: number | null
+}
+
+export interface MarketConversationStoppedTurnResponse {
+  submissionId: number
+  userMessageId: number
+  assistantMessageId: number
+  progress: MarketConversationTurnProgressStepResponse[]
 }
 
 export interface SubmitMarketConversationMessageRequest {
@@ -138,7 +146,7 @@ export interface MarketConversationTurnProgressStepResponse {
   status?: MarketConversationTurnProgressStatus
   publicMessage?: string
   createdDate?: string
-  lastModifiedDate?: string
+  lastModifiedDate?: string | null
 }
 
 export function getMarketQueryRequestSchema(dictionary: Dictionary) {
@@ -301,22 +309,6 @@ export const marketConversationDetailResponseSchema =
     messages: z.array(marketChatMessageResponseSchema),
   }) satisfies z.ZodType<MarketConversationDetailResponse>
 
-export const marketConversationMessagePageResponseSchema = z
-  .object({
-    content: z.array(marketChatMessageResponseSchema),
-    hasMore: z.boolean(),
-    nextBeforeMessageId: nullableNumberSchema.optional(),
-  })
-  .superRefine((page, context) => {
-    if (page.hasMore && page.nextBeforeMessageId == null) {
-      context.addIssue({
-        code: "custom",
-        path: ["nextBeforeMessageId"],
-        message: "A next cursor is required when more messages are available.",
-      })
-    }
-  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
-
 export const submitMarketConversationMessageResponseSchema = z.object({
   userMessage: marketChatMessageResponseSchema,
   assistantMessage: marketChatMessageResponseSchema,
@@ -346,8 +338,43 @@ export const marketConversationTurnProgressStepResponseSchema = z.object({
   status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]).optional(),
   publicMessage: z.string().optional(),
   createdDate: z.string().optional(),
-  lastModifiedDate: z.string().optional(),
+  lastModifiedDate: z.string().nullish(),
 }) satisfies z.ZodType<MarketConversationTurnProgressStepResponse>
+
+const stoppedTurnProgressStepSchema =
+  marketConversationTurnProgressStepResponseSchema.extend({
+    stepId: z.string(),
+    sequenceNumber: z.number().int(),
+    stepType: z.enum(["UNDERSTANDING", "TOOL"]),
+    status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]),
+    publicMessage: z.string(),
+    createdDate: z.string(),
+    lastModifiedDate: z.string().nullable(),
+  })
+
+export const marketConversationMessagePageResponseSchema = z
+  .object({
+    content: z.array(marketChatMessageResponseSchema),
+    stoppedTurns: z.array(
+      z.object({
+        submissionId: z.number().int(),
+        userMessageId: z.number().int(),
+        assistantMessageId: z.number().int(),
+        progress: z.array(stoppedTurnProgressStepSchema),
+      })
+    ),
+    hasMore: z.boolean(),
+    nextBeforeMessageId: nullableNumberSchema,
+  })
+  .superRefine((page, context) => {
+    if (page.hasMore && page.nextBeforeMessageId == null) {
+      context.addIssue({
+        code: "custom",
+        path: ["nextBeforeMessageId"],
+        message: "A next cursor is required when more messages are available.",
+      })
+    }
+  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
 
 export const marketConversationTurnCurrentResponseSchema = z
   .object({
@@ -439,22 +466,76 @@ export function deriveMarketConversationTitle(
 export function normalizeMarketConversationMessages(
   messages: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  return [...messages].sort((left, right) => left.id - right.id)
+  const ordered = [...messages]
+  if (
+    ordered.some(
+      (message) =>
+        !message.createdDate || Number.isNaN(Date.parse(message.createdDate))
+    )
+  ) {
+    return ordered
+  }
+
+  return ordered.sort((left, right) => {
+    const leftDate = left.createdDate!
+    const rightDate = right.createdDate!
+    const timeDifference = Date.parse(leftDate) - Date.parse(rightDate)
+    if (timeDifference !== 0) return timeDifference
+
+    // Date.parse truncates sub-millisecond precision from the backend.
+    const leftFraction =
+      leftDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const rightFraction =
+      rightDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const fractionLength = Math.max(leftFraction.length, rightFraction.length)
+    const fractionDifference = leftFraction
+      .padEnd(fractionLength, "0")
+      .localeCompare(rightFraction.padEnd(fractionLength, "0"))
+    return fractionDifference || left.id - right.id
+  })
 }
 
 export function reconcileMarketConversationMessages(
   current: readonly MarketChatMessageResponse[],
   incoming: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  const messagesById = new Map(
-    current.map((message) => [message.id, message] as const)
-  )
+  const messages = [...new Map(current.map((item) => [item.id, item])).values()]
+  let previousIndex = -1
 
-  for (const message of incoming) {
-    messagesById.set(message.id, message)
+  for (let index = 0; index < incoming.length; index += 1) {
+    const message = incoming[index]
+    let position = messages.findIndex((item) => item.id === message.id)
+    if (position < 0) {
+      const nextIds = new Set(incoming.slice(index + 1).map((item) => item.id))
+      const nextPosition = messages.findIndex(
+        (item, itemIndex) => itemIndex > previousIndex && nextIds.has(item.id)
+      )
+      const previous = incoming[index - 1]
+      const isAnswerToPrevious =
+        previous?.role === "USER" &&
+        message.role === "ASSISTANT" &&
+        messages[previousIndex]?.id === previous.id
+      position = isAnswerToPrevious
+        ? previousIndex + 1
+        : nextPosition < 0
+          ? messages.length
+          : nextPosition
+      messages.splice(position, 0, message)
+    } else {
+      messages[position] = {
+        ...message,
+        createdDate: message.createdDate ?? messages[position].createdDate,
+      }
+      if (position <= previousIndex) {
+        const [existing] = messages.splice(position, 1)
+        position = previousIndex
+        messages.splice(position, 0, existing)
+      }
+    }
+    previousIndex = position
   }
 
-  return normalizeMarketConversationMessages([...messagesById.values()])
+  return normalizeMarketConversationMessages(messages)
 }
 
 export function getMarketQueryArtifactTypeLabels(

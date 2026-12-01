@@ -1,7 +1,11 @@
 "use client"
 
 import * as React from "react"
-import { CircleAlertIcon, CircleCheckIcon, LoaderCircleIcon } from "lucide-react"
+import {
+  CircleAlertIcon,
+  CircleCheckIcon,
+  LoaderCircleIcon,
+} from "lucide-react"
 
 import type { CompleteMarketConversationTurnProgressStep } from "@/app/lib/market-query/turn-progress"
 import {
@@ -16,18 +20,35 @@ import {
 
 import type { DemoConversationLabels } from "./history-state"
 
+export function useStopPreservedDefault(
+  open: boolean,
+  stopRequested?: boolean
+) {
+  const [previous, setPrevious] = React.useState(open)
+  if (!stopRequested && previous !== open) setPrevious(open)
+  return stopRequested ? previous : open
+}
+
 export function TaskProgressGroup({
   steps,
   terminal,
   interrupted,
+  stopRequested,
+  restored,
   labels,
 }: {
   steps: CompleteMarketConversationTurnProgressStep[]
   interrupted: boolean
   terminal: boolean
+  stopRequested?: boolean
+  restored?: boolean
   labels: DemoConversationLabels
 }) {
   const [open, setOpen] = React.useState<boolean>()
+  const defaultOpen = useStopPreservedDefault(
+    Boolean(restored) || !terminal,
+    stopRequested
+  )
   const states = {
     COMPLETED: {
       trace: undefined,
@@ -53,7 +74,7 @@ export function TaskProgressGroup({
         ? states.INCOMPLETE
         : states[step.status],
   }))
-  const expanded = open ?? !terminal
+  const expanded = open ?? defaultOpen
   const running =
     !interrupted && rows.some(({ state }) => state.trace === "running")
   const completed = steps.every((step) => step.status === "COMPLETED")

@@ -31,6 +31,7 @@ import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   createMarketConversation,
   getCurrentMarketConversationTurn,
+  getMarketConversationMessages,
   stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
@@ -318,5 +319,54 @@ describe("market conversation turn stop and current actions", () => {
         assistantMessage: undefined,
       })
     ).toMatchObject({ success: false })
+  })
+
+  it("reads stopped-turn history with nullable timestamps and preserves producer order", async () => {
+    const page = {
+      content: [stoppedTurnResponse.assistantMessage],
+      stoppedTurns: [
+        {
+          submissionId: 108,
+          userMessageId: 1,
+          assistantMessageId: 3,
+          progress: [
+            {
+              stepId: "first",
+              sequenceNumber: 5,
+              stepType: "TOOL",
+              status: "FAILED",
+              publicMessage: "Checking prices",
+              createdDate: "2026-11-30T22:50:15Z",
+              lastModifiedDate: null,
+            },
+            {
+              stepId: "second",
+              sequenceNumber: 4,
+              stepType: "TOOL",
+              status: "COMPLETED",
+              publicMessage: "Checked events",
+              createdDate: "2026-11-30T22:50:16Z",
+              lastModifiedDate: "2026-11-30T22:50:17Z",
+            },
+          ],
+        },
+      ],
+      hasMore: true,
+      nextBeforeMessageId: 3,
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValue(page)
+
+    await expect(getMarketConversationMessages(42, 10)).resolves.toEqual(page)
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/messages?size=30&beforeMessageId=10"
+    )
+
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...page,
+      stoppedTurns: undefined,
+    })
+    await expect(getMarketConversationMessages(42)).rejects.toThrow(
+      "Conversation response is invalid"
+    )
   })
 })
