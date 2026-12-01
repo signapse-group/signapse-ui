@@ -1078,7 +1078,14 @@ export function MarketConversationAssistant({
       }
       return next
     })
-    if (preserveCurrentTurn) return
+    if (preserveCurrentTurn) {
+      void refreshConversationMessages(
+        conversationId,
+        messagesRequestIdRef.current,
+        previousActiveTurnId
+      )
+      return
+    }
 
     activeTurnMessageIdRef.current =
       snapshot.status === "RESERVED" ? userMessageId : null
@@ -1138,6 +1145,12 @@ export function MarketConversationAssistant({
         )
         if (assistantMessage) {
           terminalTurnMessageIdsRef.current.add(previousTurnId)
+          if (activeTurnMessageIdRef.current === previousTurnId) {
+            activeTurnMessageIdRef.current = null
+            setActiveTurnMessageId(null)
+            turnStreamAttemptRef.current += 1
+            setSubmissionError(null)
+          }
           const failed = assistantMessage.status === "FAILED"
           const stopped =
             failed &&

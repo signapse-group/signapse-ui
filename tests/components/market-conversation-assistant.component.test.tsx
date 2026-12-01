@@ -1743,13 +1743,25 @@ describe("MarketConversationAssistant submission contract", () => {
         content: "New local question",
       },
     }
+    const nextResult = {
+      userMessage: nextTurn.userMessage,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        id: 702,
+        content: "New local answer",
+      },
+    }
     let resolveFirst!: (result: typeof successfulTurn) => void
+    let resolveNext!: (result: typeof nextResult) => void
     let resolveStop!: (result: {
       success: true
       data: typeof otherTabTurn
     }) => void
     const firstStream = new Promise<typeof successfulTurn>((resolve) => {
       resolveFirst = resolve
+    })
+    const nextStream = new Promise<typeof nextResult>((resolve) => {
+      resolveNext = resolve
     })
     const stop = new Promise<{ success: true; data: typeof otherTabTurn }>(
       (resolve) => {
@@ -1761,8 +1773,20 @@ describe("MarketConversationAssistant submission contract", () => {
       .mockResolvedValueOnce({ success: true, data: nextTurn })
     streamMarketConversationTurn
       .mockReturnValueOnce(firstStream)
-      .mockReturnValueOnce(new Promise(() => {}))
+      .mockReturnValueOnce(nextStream)
     stopMarketConversationTurn.mockReturnValue(stop)
+    getMarketConversationMessages.mockResolvedValue({
+      content: [
+        acceptedTurn.userMessage,
+        successfulTurn.assistantMessage,
+        otherTabTurn.userMessage,
+        otherTabTurn.assistantMessage,
+        nextTurn.userMessage,
+      ],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
 
     renderAssistant()
     const { composer, user } = await openAndSubmit("What moved gold today?")
@@ -1775,6 +1799,9 @@ describe("MarketConversationAssistant submission contract", () => {
       expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
     )
     await act(async () => resolveStop({ success: true, data: otherTabTurn }))
+    await waitFor(() =>
+      expect(getMarketConversationMessages).toHaveBeenCalledWith(42)
+    )
 
     expect(await screen.findByText("Other tab question")).toBeVisible()
     expect(
@@ -1783,7 +1810,167 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(screen.getByText("New local question")).toBeVisible()
     expect(composer).toBeDisabled()
     expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+    await act(async () => resolveNext(nextResult))
+    expect(await screen.findByText("New local answer")).toBeVisible()
+    expect(composer).toBeEnabled()
   })
+
+  it.each(["before", "after"] as const)(
+    "reconciles a completed local turn when history arrives %s the next submission",
+    async (historyTiming) => {
+      const localTurn = {
+        ...acceptedTurn,
+        submissionId: 109,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 601,
+          content: "Question B",
+        },
+      }
+      const localAnswer = {
+        ...successfulTurn.assistantMessage,
+        id: 602,
+        content: "Saved answer B",
+      }
+      const otherTabTurn = {
+        ...stoppedTurn,
+        submissionId: 110,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 701,
+          content: "Question C",
+        },
+        assistantMessage: { ...stoppedTurn.assistantMessage, id: 702 },
+      }
+      const nextTurn = {
+        ...acceptedTurn,
+        submissionId: 111,
+        userMessage: {
+          ...acceptedTurn.userMessage,
+          id: 801,
+          content: "Question D",
+        },
+      }
+      const nextResult = {
+        userMessage: nextTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          id: 802,
+          content: "Answer D",
+        },
+      }
+      const history = {
+        content: [
+          acceptedTurn.userMessage,
+          successfulTurn.assistantMessage,
+          localTurn.userMessage,
+          localAnswer,
+          otherTabTurn.userMessage,
+          otherTabTurn.assistantMessage,
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      }
+      let resolveFirst!: (result: typeof successfulTurn) => void
+      let resolveStop!: (result: {
+        success: true
+        data: typeof otherTabTurn
+      }) => void
+      let resolveLocal!: (result: {
+        userMessage: typeof localTurn.userMessage
+        assistantMessage: typeof localAnswer
+      }) => void
+      let resolveNext!: (result: typeof nextResult) => void
+      let resolveHistory!: (result: typeof history) => void
+      const firstStream = new Promise<typeof successfulTurn>((resolve) => {
+        resolveFirst = resolve
+      })
+      const localStream = new Promise<{
+        userMessage: typeof localTurn.userMessage
+        assistantMessage: typeof localAnswer
+      }>((resolve) => {
+        resolveLocal = resolve
+      })
+      const nextStream = new Promise<typeof nextResult>((resolve) => {
+        resolveNext = resolve
+      })
+      const stop = new Promise<{ success: true; data: typeof otherTabTurn }>(
+        (resolve) => {
+          resolveStop = resolve
+        }
+      )
+      submitMarketConversationMessage
+        .mockResolvedValueOnce({ success: true, data: acceptedTurn })
+        .mockResolvedValueOnce({ success: true, data: localTurn })
+        .mockResolvedValueOnce({ success: true, data: nextTurn })
+      streamMarketConversationTurn
+        .mockReturnValueOnce(firstStream)
+        .mockReturnValueOnce(localStream)
+        .mockReturnValueOnce(nextStream)
+      stopMarketConversationTurn.mockReturnValue(stop)
+      getMarketConversationMessages.mockReturnValue(
+        new Promise((resolve) => {
+          resolveHistory = resolve
+        })
+      )
+
+      renderAssistant()
+      const { composer, user } = await openAndSubmit("What moved gold today?")
+      await user.click(screen.getByRole("button", { name: "Dừng" }))
+      await act(async () => resolveFirst(successfulTurn))
+      await waitFor(() => expect(composer).toBeEnabled())
+      await user.type(composer, "Question B")
+      await user.click(screen.getByRole("button", { name: "Gửi" }))
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+      )
+      await act(async () => resolveStop({ success: true, data: otherTabTurn }))
+      await waitFor(() =>
+        expect(getMarketConversationMessages).toHaveBeenCalledWith(42)
+      )
+      if (historyTiming === "before") {
+        await act(async () => resolveHistory(history))
+      } else {
+        await act(async () =>
+          resolveLocal({
+            userMessage: localTurn.userMessage,
+            assistantMessage: localAnswer,
+          })
+        )
+      }
+      expect(await screen.findByText("Saved answer B")).toBeVisible()
+      expect(screen.getByText("Question C")).toBeVisible()
+      expect(
+        screen.getByText(viDictionary.demoConversation.turnStopped)
+      ).toBeVisible()
+      expect(composer).toBeEnabled()
+      await user.type(composer, "Question D")
+      await user.click(screen.getByRole("button", { name: "Gửi" }))
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(3)
+      )
+      if (historyTiming === "before") {
+        await act(async () =>
+          resolveLocal({
+            userMessage: localTurn.userMessage,
+            assistantMessage: {
+              ...localAnswer,
+              content: "Late stream answer B",
+            },
+          })
+        )
+      } else {
+        await act(async () => resolveHistory(history))
+      }
+      expect(composer).toBeDisabled()
+      expect(screen.getByRole("button", { name: "Dừng" })).toBeEnabled()
+      expect(screen.queryByText("Late stream answer B")).toBeNull()
+      await act(async () => resolveNext(nextResult))
+      expect(await screen.findByText("Answer D")).toBeVisible()
+      expect(composer).toBeEnabled()
+    }
+  )
 
   it("does not restore a stale running snapshot after a newer local turn finishes", async () => {
     const nextTurn = {
