@@ -17,6 +17,8 @@ const {
   getAnnotations,
   getCalendarEvents,
   getSignalEngine,
+  getSignalEngineTarget,
+  sendSignalEngineScenario,
 } = vi.hoisted(() => ({
   routeSearchParams: {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
@@ -26,6 +28,8 @@ const {
   getAnnotations: vi.fn(),
   getCalendarEvents: vi.fn(),
   getSignalEngine: vi.fn(),
+  getSignalEngineTarget: vi.fn(),
+  sendSignalEngineScenario: vi.fn(),
 }))
 const router = { replace: routerReplace }
 
@@ -59,6 +63,11 @@ vi.mock("@/app/api/market-charts/action", () => ({
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
   requestSignalEngineAssessment: getSignalEngine,
+}))
+
+vi.mock("@/app/api/signal-engine/action", () => ({
+  getSignalEngineTarget,
+  sendSignalEngineScenario,
 }))
 
 vi.mock("@/app/[lang]/(main)/local-entity-quick-detail-drawer", async () => {
@@ -395,6 +404,11 @@ describe("Market chart quote-driven candle flow", () => {
     getAnnotations.mockReset().mockResolvedValue({ success: true, data: [] })
     getCalendarEvents.mockReset().mockResolvedValue({ success: true, data: [] })
     getSignalEngine.mockReset().mockResolvedValue(signalEngineResponse())
+    getSignalEngineTarget.mockReset().mockResolvedValue({
+      destination: { id: 12, name: "Alerts" },
+      outputLanguage: "en",
+    })
+    sendSignalEngineScenario.mockReset()
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
@@ -456,6 +470,59 @@ describe("Market chart quote-driven candle flow", () => {
         expect.any(AbortSignal)
       )
     )
+  })
+
+  it("keeps an in-flight send locked across the actual Engine switch", async () => {
+    const pending = createDeferred<{
+      outcome: "SENT"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    await screen.findByTestId("chart-rest-candles")
+    const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    fireEvent.click(toggle)
+    expect(
+      screen.queryByRole("button", { name: /^Gửi kịch bản Buy/ })
+    ).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    const remountedBuy = await screen.findByRole("button", {
+      name: /^Gửi kịch bản Buy/,
+    })
+    expect(remountedBuy).toBeDisabled()
+    fireEvent.click(remountedBuy)
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      pending.resolve({
+        outcome: "SENT",
+        destination: { id: 12, name: "Alerts" },
+        scoredAt: "2026-12-01T12:00:00Z",
+      })
+    )
+    await waitFor(() => expect(remountedBuy).toBeEnabled())
   })
 
   it("opens a new Signal Engine request on asset and timeframe changes and ignores the previous response", async () => {

@@ -33,6 +33,7 @@ import {
   type SignalDraftSnapshot,
 } from "./signal-engine-edit"
 import { SignalEngineEditDialog } from "./signal-engine-edit-dialog"
+import { useSignalEngineSend } from "./signal-engine-send-context"
 import { SignalTargetInfo, type TargetState } from "./signal-engine-target"
 
 const POLL_INTERVAL_MS = 60_000
@@ -68,7 +69,7 @@ function Scenario({
       <div className="flex items-start gap-1">
         <Button
           type="button"
-          variant={isBuy ? "positive" : "destructive"}
+          variant={isBuy ? "positive" : "negative"}
           className="h-auto min-w-0 flex-1 justify-start px-2 py-2"
           aria-label={`${isBuy ? labels.sendBuy : labels.sendSell}, ${scenario.score}/100`}
           disabled={!canSend || pending}
@@ -170,9 +171,8 @@ export function SignalEnginePanel({
   )
   const [targetRetry, setTargetRetry] = useState(0)
   const [draft, setDraft] = useState<SignalDraftSnapshot | null>(null)
-  const [pending, setPending] = useState(false)
   const [feedback, setFeedback] = useState<string | null>(null)
-  const sending = useRef(false)
+  const { pending, begin, finish, setSuccess } = useSignalEngineSend()
   const triggerRef = useRef<HTMLButtonElement | null>(null)
   const [result, setResult] = useState<SignalEnginePollResponse>({
     status: "ANALYZING",
@@ -210,15 +210,8 @@ export function SignalEnginePanel({
     direction: "BUY" | "SELL",
     edited?: SignalDraftSnapshot
   ) {
-    if (
-      sending.current ||
-      !workspaceId ||
-      !target?.destination ||
-      targetState !== "ready"
-    )
-      return
-    sending.current = true
-    setPending(true)
+    if (!workspaceId || !target?.destination || targetState !== "ready") return
+    if (!begin()) return
     setFeedback(null)
     try {
       const response = await sendSignalEngineScenario(
@@ -236,6 +229,7 @@ export function SignalEnginePanel({
           name: response.destination?.name ?? target.destination.name,
         })
         toast.success(message)
+        setSuccess(message)
         if (edited) setDraft(null)
       } else if (
         response.outcome === "DESTINATION_CHANGED" ||
@@ -264,8 +258,7 @@ export function SignalEnginePanel({
       setFeedback(labels.sendUnknown)
       toast.warning(labels.sendUnknown)
     } finally {
-      sending.current = false
-      setPending(false)
+      finish()
     }
   }
 

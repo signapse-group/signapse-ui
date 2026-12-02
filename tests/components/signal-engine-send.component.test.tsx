@@ -8,6 +8,7 @@ import {
   within,
 } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { useState } from "react"
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
   requestSignalEngineAssessment: vi.fn(),
@@ -21,6 +22,10 @@ vi.mock("sonner", () => ({
 }))
 
 import { SignalEnginePanel } from "@/app/[lang]/(main)/market-charts/signal-engine-panel"
+import {
+  SignalEngineSendProvider,
+  SignalEngineSendStatus,
+} from "@/app/[lang]/(main)/market-charts/signal-engine-send-context"
 import { requestSignalEngineAssessment } from "@/app/[lang]/(main)/market-charts/signal-engine-client"
 import {
   getSignalEngineTarget,
@@ -29,6 +34,7 @@ import {
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as vietnamese } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { OverlayPortalContainerProvider } from "@/components/ui/overlay-portal-container"
 import { toast } from "sonner"
 import { signalEngineResponse } from "../fixtures/signal-engine"
 
@@ -61,7 +67,7 @@ function panel(locale: "en" | "vi" = "en") {
   )
 }
 async function openPanel(locale: "en" | "vi" = "en") {
-  render(panel(locale))
+  render(<SignalEngineSendProvider>{panel(locale)}</SignalEngineSendProvider>)
   await act(async () => {})
 }
 
@@ -115,6 +121,99 @@ describe("Signal Engine Telegram sending", () => {
     )
     expect(toast.success).toHaveBeenCalledWith("Sent to Alerts.")
   })
+
+  it("does not send again when the panel is turned off and back on while a send is pending", async () => {
+    const pending = deferred<typeof sent>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    function Workbench() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setVisible((value) => !value)}>Engine</button>
+          {visible ? panel() : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () => pending.resolve(sent))
+  })
+
+  it.each([false, true])(
+    "renders both dialogs in the appropriate portal when fullscreen=%s",
+    async (fullscreen) => {
+      const surface = document.createElement("section")
+      document.body.append(surface)
+      render(
+        <OverlayPortalContainerProvider value={fullscreen ? surface : null}>
+          <SignalEngineSendProvider>{panel()}</SignalEngineSendProvider>
+        </OverlayPortalContainerProvider>,
+        { container: surface }
+      )
+      await act(async () => {})
+      fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+      const dialog = screen.getByRole("dialog", { name: "Edit Buy signal" })
+      expect(surface.contains(dialog)).toBe(fullscreen)
+      fireEvent.change(within(dialog).getByLabelText("SL"), {
+        target: { value: "91" },
+      })
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+      const confirmation = screen.getByRole("alertdialog")
+      expect(surface.contains(confirmation)).toBe(fullscreen)
+      fireEvent.click(
+        within(confirmation).getByRole("button", { name: "Keep editing" })
+      )
+      expect(within(dialog).getByLabelText("SL")).toHaveValue("91")
+      fireEvent.click(within(dialog).getByRole("button", { name: "Cancel" }))
+      fireEvent.click(
+        within(screen.getByRole("alertdialog")).getByRole("button", {
+          name: "Discard changes",
+        })
+      )
+      await act(async () => {})
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(
+        screen.getByRole("button", { name: "Edit Buy signal" })
+      ).toHaveFocus()
+    }
+  )
+
+  it.each(["quick", "form"])(
+    "shows the successful %s send and destination inside fullscreen",
+    async (mode) => {
+      const surface = document.createElement("section")
+      document.body.append(surface)
+      render(
+        <OverlayPortalContainerProvider value={surface}>
+          <SignalEngineSendProvider>
+            <SignalEngineSendStatus />
+            {panel()}
+          </SignalEngineSendProvider>
+        </OverlayPortalContainerProvider>,
+        { container: surface }
+      )
+      await act(async () => {})
+      if (mode === "quick") {
+        fireEvent.click(
+          screen.getByRole("button", { name: /^Send Buy scenario/ })
+        )
+      } else {
+        fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+        fireEvent.click(
+          screen.getByRole("button", { name: "Send to Telegram" })
+        )
+      }
+      await act(async () => {})
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+      expect(within(surface).getByText("Sent to Alerts.")).toBeInTheDocument()
+    }
+  )
 
   it("keeps the edited A snapshot while the chart updates to B and sends only the changed SL", async () => {
     const b = signalEngineResponse()

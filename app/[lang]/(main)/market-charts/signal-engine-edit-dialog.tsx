@@ -35,6 +35,7 @@ import {
   FieldLabel,
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
+import { useOverlayPortalContainer } from "@/components/ui/overlay-portal-container"
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
@@ -76,6 +77,7 @@ export function SignalEngineEditDialog({
   const [errors, setErrors] = useState<Errors>({})
   const [discard, setDiscard] = useState<"close" | "latest" | null>(null)
   const closeRef = useRef<HTMLButtonElement>(null)
+  const portalContainer = useOverlayPortalContainer()
   if (!draft) return null
 
   const scenario =
@@ -171,6 +173,7 @@ export function SignalEngineEditDialog({
       >
         <DialogContent
           showCloseButton={false}
+          portalContainer={portalContainer}
           initialFocus={closeRef}
           finalFocus={() => triggerRef.current ?? false}
           className="grid max-h-[min(90vh,48rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-lg"
@@ -352,7 +355,7 @@ export function SignalEngineEditDialog({
           if (!open) setDiscard(null)
         }}
       >
-        <AlertDialogContent size="sm">
+        <AlertDialogContent size="sm" portalContainer={portalContainer}>
           <AlertDialogHeader>
             <AlertDialogTitle>{t.discardTitle}</AlertDialogTitle>
             <AlertDialogDescription>

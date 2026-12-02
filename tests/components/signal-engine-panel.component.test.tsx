@@ -8,6 +8,7 @@ vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
 }))
 
 import { SignalEnginePanel } from "@/app/[lang]/(main)/market-charts/signal-engine-panel"
+import { SignalEngineSendProvider } from "@/app/[lang]/(main)/market-charts/signal-engine-send-context"
 import { requestSignalEngineAssessment } from "@/app/[lang]/(main)/market-charts/signal-engine-client"
 import { en as englishDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as dictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -29,12 +30,14 @@ function deferred<T>() {
 function panel(assetId = 101, timeframe: MarketChartTimeframe = "1m") {
   return (
     <LocalizationProvider locale="vi" dictionary={dictionary}>
-      <SignalEnginePanel
-        key={`${assetId}:${timeframe}`}
-        assetId={assetId}
-        symbol={assetId === 101 ? "BTC/USDT" : "XAUUSD"}
-        timeframe={timeframe}
-      />
+      <SignalEngineSendProvider>
+        <SignalEnginePanel
+          key={`${assetId}:${timeframe}`}
+          assetId={assetId}
+          symbol={assetId === 101 ? "BTC/USDT" : "XAUUSD"}
+          timeframe={timeframe}
+        />
+      </SignalEngineSendProvider>
     </LocalizationProvider>
   )
 }
@@ -253,7 +256,9 @@ describe("Signal Engine panel", () => {
       .mockResolvedValueOnce(signalEngineResponse())
     render(
       <LocalizationProvider locale="en" dictionary={englishDictionary}>
-        <SignalEnginePanel assetId={101} symbol="BTC/USDT" timeframe="1m" />
+        <SignalEngineSendProvider>
+          <SignalEnginePanel assetId={101} symbol="BTC/USDT" timeframe="1m" />
+        </SignalEngineSendProvider>
       </LocalizationProvider>
     )
     await act(async () => {})

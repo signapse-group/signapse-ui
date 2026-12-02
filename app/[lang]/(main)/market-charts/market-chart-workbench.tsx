@@ -231,6 +231,10 @@ import {
 } from "./market-chart-initial-load-observability"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
 import { SignalEnginePanel } from "./signal-engine-panel"
+import {
+  SignalEngineSendProvider,
+  SignalEngineSendStatus,
+} from "./signal-engine-send-context"
 
 type WorkbenchPhase = "idle" | "loading" | "success" | "error"
 
@@ -1860,6 +1864,7 @@ function ChartSurface({
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
+        {isFullscreen ? <SignalEngineSendStatus /> : null}
         <div
           data-fullscreen={isFullscreen}
           className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
@@ -2207,6 +2212,14 @@ function ChartSurface({
         />
       </OverlayPortalContainerProvider>
     </section>
+  )
+}
+
+function ChartSurfaceWithSignalSend(props: Parameters<typeof ChartSurface>[0]) {
+  return (
+    <SignalEngineSendProvider>
+      <ChartSurface {...props} />
+    </SignalEngineSendProvider>
   )
 }
 
@@ -4880,7 +4893,7 @@ export function MarketChartWorkbench({
         </div>
       ) : null}
 
-      <ChartSurface
+      <ChartSurfaceWithSignalSend
         annotationLayerEnabled={annotationLayerEnabled}
         annotationLoadError={annotationLoadError}
         annotationLoading={annotationLoading}
