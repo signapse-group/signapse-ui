@@ -2014,7 +2014,8 @@ export const en: Dictionary = {
       analyzing: "Analyzing",
       updating: "Updating",
       insufficientData: "Insufficient data for analysis",
-      error: "Could not load Signal Engine scenarios.",
+      error:
+        "Could not load Signal Engine scenarios. The panel retries every 60 seconds while open; turn Signal Engine off and on to retry now.",
       entryZone: "Entry zone",
       watchZone: "Watch zone",
       condition: "Entry condition",

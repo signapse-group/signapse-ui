@@ -9,6 +9,7 @@ vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
 
 import { SignalEnginePanel } from "@/app/[lang]/(main)/market-charts/signal-engine-panel"
 import { requestSignalEngineAssessment } from "@/app/[lang]/(main)/market-charts/signal-engine-client"
+import { en as englishDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as dictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { MarketChartTimeframe } from "@/app/lib/market-charts/definitions"
@@ -159,9 +160,9 @@ describe("Signal Engine panel", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    expect(
-      screen.getByText(dictionary.marketCharts.signalEngine.error)
-    ).toBeInTheDocument()
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Không thể tải kịch bản Signal Engine. Bảng sẽ tự thử lại mỗi 60 giây khi còn mở; tắt rồi bật Signal Engine để thử ngay."
+    )
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
@@ -238,6 +239,32 @@ describe("Signal Engine panel", () => {
     expect(
       screen.queryByText(dictionary.marketCharts.signalEngine.error)
     ).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
+      "0/100"
+    )
+    expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
+      "65/100"
+    )
+  })
+
+  it("explains recovery in English after a timeout and retries while open", async () => {
+    vi.mocked(requestSignalEngineAssessment)
+      .mockRejectedValueOnce(new Error("timeout"))
+      .mockResolvedValueOnce(signalEngineResponse())
+    render(
+      <LocalizationProvider locale="en" dictionary={englishDictionary}>
+        <SignalEnginePanel assetId={101} symbol="BTC/USDT" timeframe="1m" />
+      </LocalizationProvider>
+    )
+    await act(async () => {})
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Could not load Signal Engine scenarios. The panel retries every 60 seconds while open; turn Signal Engine off and on to retry now."
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(2)
+    expect(screen.getByRole("status")).toBeEmptyDOMElement()
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )

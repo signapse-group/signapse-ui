@@ -400,7 +400,7 @@ describe("Market chart quote-driven candle flow", () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
   })
 
-  it("only offers Signal Engine to permitted users and stops when switched off", async () => {
+  it("only offers Signal Engine to permitted users and restarts when switched back on", async () => {
     getCandles.mockResolvedValue({
       success: true,
       data: createCandleResponse(101, "1m"),
@@ -448,6 +448,14 @@ describe("Market chart quote-driven candle flow", () => {
     expect(
       screen.queryByRole("region", { name: "Buy" })
     ).not.toBeInTheDocument()
+    getSignalEngine.mockClear()
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        { assetId: 101, timeframe: "1m", opening: true },
+        expect.any(AbortSignal)
+      )
+    )
   })
 
   it("opens a new Signal Engine request on asset and timeframe changes and ignores the previous response", async () => {

@@ -1993,7 +1993,8 @@ export const vi = {
       analyzing: "Đang phân tích",
       updating: "Đang cập nhật",
       insufficientData: "Thiếu dữ liệu để phân tích",
-      error: "Không thể tải kịch bản Signal Engine.",
+      error:
+        "Không thể tải kịch bản Signal Engine. Bảng sẽ tự thử lại mỗi 60 giây khi còn mở; tắt rồi bật Signal Engine để thử ngay.",
       entryZone: "Entry zone",
       watchZone: "Watch zone",
       condition: "Điều kiện vào",
