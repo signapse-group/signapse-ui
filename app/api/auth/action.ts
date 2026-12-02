@@ -107,7 +107,9 @@ async function apiFetchWithStatus<T>(
           cache: "no-store",
           ...options,
           headers: finalHeaders,
-          signal: options.signal ?? abortController.signal,
+          signal: options.signal
+            ? AbortSignal.any([options.signal, abortController.signal])
+            : abortController.signal,
           opentelemetry: {
             ignore: true,
             propagateContext: false,

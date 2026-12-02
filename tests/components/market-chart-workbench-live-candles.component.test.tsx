@@ -16,6 +16,7 @@ const {
   getCandles,
   getAnnotations,
   getCalendarEvents,
+  getSignalEngine,
 } = vi.hoisted(() => ({
   routeSearchParams: {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
@@ -24,6 +25,7 @@ const {
   getCandles: vi.fn(),
   getAnnotations: vi.fn(),
   getCalendarEvents: vi.fn(),
+  getSignalEngine: vi.fn(),
 }))
 const router = { replace: routerReplace }
 
@@ -53,6 +55,10 @@ vi.mock(
 vi.mock("@/app/api/market-charts/action", () => ({
   getMarketChartAnnotations: getAnnotations,
   getMarketChartEconomicCalendarEvents: getCalendarEvents,
+}))
+
+vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
+  requestSignalEngineAssessment: getSignalEngine,
 }))
 
 vi.mock("@/app/[lang]/(main)/local-entity-quick-detail-drawer", async () => {
@@ -200,6 +206,8 @@ import { createInitialMarketChartCandleLoad } from "@/app/[lang]/(main)/market-c
 import { createMarketChartInitialLoadObserver } from "@/app/[lang]/(main)/market-charts/market-chart-initial-load-observability"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { PermissionProvider } from "@/components/permission-provider"
+import { signalEngineResponse } from "../fixtures/signal-engine"
 import type {
   MarketChartAnnotationResponse,
   MarketChartCandleItemResponse,
@@ -386,9 +394,133 @@ describe("Market chart quote-driven candle flow", () => {
     getCandles.mockReset()
     getAnnotations.mockReset().mockResolvedValue({ success: true, data: [] })
     getCalendarEvents.mockReset().mockResolvedValue({ success: true, data: [] })
+    getSignalEngine.mockReset().mockResolvedValue(signalEngineResponse())
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+  })
+
+  it("only offers Signal Engine to permitted users and restarts when switched back on", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    const view = render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={[]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    expect(
+      screen.queryByRole("switch", { name: "Signal Engine" })
+    ).not.toBeInTheDocument()
+    expect(getSignalEngine).not.toHaveBeenCalled()
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 101,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(
+      await screen.findByRole("region", { name: "Buy" })
+    ).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(
+      screen.queryByRole("region", { name: "Buy" })
+    ).not.toBeInTheDocument()
+    getSignalEngine.mockClear()
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        { assetId: 101, timeframe: "1m", opening: true },
+        expect.any(AbortSignal)
+      )
+    )
+  })
+
+  it("opens a new Signal Engine request on asset and timeframe changes and ignores the previous response", async () => {
+    const old = createDeferred<ReturnType<typeof signalEngineResponse>>()
+    getSignalEngine.mockImplementation(({ assetId, timeframe }) =>
+      assetId === 101
+        ? old.promise
+        : Promise.resolve(signalEngineResponse(assetId, timeframe))
+    )
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    const chart = () => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const view = render(chart())
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 101,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    routeSearchParams.current = new URLSearchParams("assetId=102&timeframe=1m")
+    view.rerender(chart())
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 102,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(await screen.findByText(/XAUUSD.*1m/)).toBeInTheDocument()
+    await act(async () => {
+      old.resolve(signalEngineResponse())
+    })
+    expect(screen.queryByText(/BTC\/USDT.*Chấm lúc/)).not.toBeInTheDocument()
+    routeSearchParams.current = new URLSearchParams("assetId=102&timeframe=5m")
+    view.rerender(chart())
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 102,
+          timeframe: "5m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(await screen.findByText(/XAUUSD.*5m/)).toBeInTheDocument()
   })
 
   it.each(["1m", "1w", "1mo"] as const)(
@@ -767,7 +899,15 @@ describe("Market chart quote-driven candle flow", () => {
       viDictionary.marketCharts.annotations.loadingEvents
     const calendarLoading = viDictionary.marketCharts.calendar.loadingEvents
     expect(await screen.findByText(annotationLoading)).toBeVisible()
-    expect(screen.getByText(calendarLoading)).toBeVisible()
+    expect(
+      screen
+        .getAllByText(calendarLoading)
+        .some(
+          (element) =>
+            element.getAttribute("role") === "status" &&
+            !element.classList.contains("sr-only")
+        )
+    ).toBe(true)
     expect(
       screen.queryByText(viDictionary.marketCharts.annotations.noEvents)
     ).not.toBeInTheDocument()
@@ -798,7 +938,15 @@ describe("Market chart quote-driven candle flow", () => {
 
     await waitFor(() => expect(getCandles).toHaveBeenCalledTimes(2))
     expect(screen.getByText(annotationLoading)).toBeVisible()
-    expect(screen.getByText(calendarLoading)).toBeVisible()
+    expect(
+      screen
+        .getAllByText(calendarLoading)
+        .some(
+          (element) =>
+            element.getAttribute("role") === "status" &&
+            !element.classList.contains("sr-only")
+        )
+    ).toBe(true)
     expect(screen.queryByText(/1 mốc sự kiện/)).not.toBeInTheDocument()
     expect(screen.queryByText(/1 sự kiện lịch kinh tế/)).not.toBeInTheDocument()
     expect(

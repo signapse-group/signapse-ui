@@ -2005,6 +2005,25 @@ export const en: Dictionary = {
     },
   },
   marketCharts: {
+    signalEngine: {
+      title: "Signapse Signal Engine",
+      toggle: "Signal Engine",
+      buy: "Buy",
+      sell: "Sell",
+      scoredAt: "Scored at",
+      analyzing: "Analyzing",
+      updating: "Updating",
+      insufficientData: "Insufficient data for analysis",
+      error:
+        "Could not load Signal Engine scenarios. The panel retries every 60 seconds while open; turn Signal Engine off and on to retry now.",
+      entryZone: "Entry zone",
+      watchZone: "Watch zone",
+      condition: "Entry condition",
+      confirmation: "Confirmation",
+      buyLimit: "Maximum Buy price",
+      sellLimit: "Minimum Sell price",
+      skip: "Skip when",
+    },
     readDenied:
       "You need market chart access and workspace watchlist read permission to open this area.",
     watchlistLoadError: "Could not load the workspace watchlist assets.",

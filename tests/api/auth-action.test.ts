@@ -201,6 +201,29 @@ describe("authenticated transport", () => {
     )
   })
 
+  it.each(["caller", "timeout"] as const)(
+    "preserves %s cancellation when the caller supplies a signal",
+    async (cause) => {
+      vi.spyOn(console, "error").mockImplementation(() => {})
+      vi.useFakeTimers()
+      const controller = new AbortController()
+      fetchMock.mockImplementation(
+        (_input: RequestInfo | URL, options?: RequestInit) =>
+          new Promise<Response>((_resolve, reject) => {
+            options?.signal?.addEventListener("abort", () =>
+              reject(new DOMException("Aborted", "AbortError"))
+            )
+          })
+      )
+      const pending = fetchAuthenticated("/slow", { signal: controller.signal })
+      const rejection = expect(pending).rejects.toThrow("Aborted")
+      await vi.advanceTimersByTimeAsync(0)
+      if (cause === "caller") controller.abort()
+      else await vi.advanceTimersByTimeAsync(60_000)
+      await rejection
+    }
+  )
+
   it("classifies cancellation, network, and JSON parse failures", async () => {
     const consoleError = vi.spyOn(console, "error").mockImplementation(() => {})
 
