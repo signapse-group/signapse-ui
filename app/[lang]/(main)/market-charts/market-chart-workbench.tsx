@@ -1466,6 +1466,7 @@ function ChartSurface({
   timeframeLabels,
   watchlistAssets,
   watchlistError,
+  workspaceId,
   hasWatchlistAssets,
   onAnnotationClose,
   onAnnotationLayerChange,
@@ -1521,6 +1522,7 @@ function ChartSurface({
   timeframeLabels: Record<MarketChartTimeframe, string>
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
+  workspaceId?: number | null
   hasWatchlistAssets: boolean
   onAnnotationClose: () => void
   onAnnotationLayerChange: (checked: boolean) => void
@@ -1864,10 +1866,11 @@ function ChartSurface({
         >
           {canUseSignalEngine && signalEngineEnabled && selectedAsset ? (
             <SignalEnginePanel
-              key={`${selectedAsset.assetId}:${selection.timeframe}`}
+              key={`${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`}
               assetId={selectedAsset.assetId}
               symbol={selectedAsset.assetSymbol}
               timeframe={selection.timeframe}
+              workspaceId={workspaceId}
             />
           ) : null}
           {/* Canvas: always mounted when there's a selected asset */}
@@ -4920,6 +4923,7 @@ export function MarketChartWorkbench({
         timeframeLabels={timeframeLabels}
         watchlistAssets={watchlistAssets}
         watchlistError={watchlistError}
+        workspaceId={workspaceId}
         hasWatchlistAssets={hasWatchlistAssets}
         onAnnotationClose={handleAnnotationClose}
         onAnnotationEventOpen={handleAnnotationEventOpen}

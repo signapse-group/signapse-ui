@@ -102,6 +102,29 @@ describe("authenticated transport", () => {
     ).resolves.toEqual({ data: created, status: 200 })
   })
 
+  it("returns explicitly accepted error bodies without changing ordinary error handling", async () => {
+    const body = {
+      outcome: "DESTINATION_CHANGED",
+      destination: { id: 13, name: "Room" },
+    }
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify(body), { status: 409 })
+    )
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: "Conflict" }), { status: 409 })
+    )
+    await expect(
+      fetchAuthenticatedWithStatus(
+        "/signal-engine/telegram-sends",
+        { method: "POST" },
+        [409]
+      )
+    ).resolves.toEqual({ status: 409, data: body })
+    await expect(
+      fetchAuthenticatedWithStatus("/other", { method: "POST" })
+    ).rejects.toMatchObject({ status: 409 })
+  })
+
   it("preserves an explicit blank language header when requesting the system default", async () => {
     fetchMock.mockResolvedValue(new Response(JSON.stringify({ ok: true })))
 
