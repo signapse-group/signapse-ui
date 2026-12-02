@@ -107,18 +107,37 @@ describe("Signal Engine panel", () => {
     const legacy = signalEngineResponse()
     const current = signalEngineResponse()
     current.assessment!.pair.summary = "Sell is stronger because of resistance."
+    const replacement = signalEngineResponse()
+    replacement.assessment!.id = 2
+    replacement.assessment!.pair.summary = "Buy is stronger because of the EMA."
     vi.mocked(requestSignalEngineAssessment)
       .mockResolvedValueOnce(legacy)
-      .mockResolvedValueOnce({ ...current, status: "UPDATING" })
-    render(panel())
+      .mockResolvedValueOnce(current)
+      .mockResolvedValueOnce({
+        ...legacy,
+        assessment: null,
+        status: "UPDATING",
+      })
+      .mockResolvedValueOnce(replacement)
+      .mockResolvedValueOnce(signalEngineResponse(102, "1h"))
+    const view = render(panel())
     await act(async () => {})
     const name = dictionary.marketCharts.signalEngine.scoreExplanation
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
     await act(async () => vi.advanceTimersByTimeAsync(60_000))
     fireEvent.click(screen.getByRole("button", { name }))
-    expect(screen.getByRole("dialog", { name })).toHaveTextContent(
-      current.assessment!.pair.summary
-    )
+    const popup = screen.getByRole("dialog", { name })
+    expect(popup).toHaveTextContent(current.assessment!.pair.summary)
+
+    await act(async () => vi.advanceTimersByTimeAsync(60_000))
+    expect(popup).toHaveTextContent(current.assessment!.pair.summary)
+
+    await act(async () => vi.advanceTimersByTimeAsync(60_000))
+    expect(popup).toHaveTextContent(replacement.assessment!.pair.summary)
+
+    view.rerender(panel(102, "1h"))
+    await act(async () => {})
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
   })
 
   it("polls immediately and every 60 seconds, keeps the completed pair through pending, missing and error states, then replaces it", async () => {
