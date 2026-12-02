@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { Pencil, TrendingDown, TrendingUp } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import { ChevronDown, Pencil, TrendingDown, TrendingUp } from "lucide-react"
 import { toast } from "sonner"
 
 import { sendSignalEngineScenario } from "@/app/api/signal-engine/action"
@@ -13,6 +13,7 @@ import type {
   SignalEngineAssessment,
 } from "@/app/lib/signal-engine/definitions"
 import { Logo } from "@/components/logo"
+import { Button } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -20,8 +21,8 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
-import { Button } from "@/components/ui/button"
 import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
 import { requestSignalEngineAssessment } from "./signal-engine-client"
 import {
   createSignalDraft,
@@ -190,6 +191,8 @@ export function SignalEnginePanel({
   const sellEditRef = useRef<HTMLButtonElement | null>(null)
   const lastDraftDirection = useRef<"BUY" | "SELL" | null>(null)
   const notificationScope = useRef<{ active: boolean } | null>(null)
+  const detailsId = useId()
+  const [expanded, setExpanded] = useState(Boolean(draft))
   const [result, setResult] = useState<SignalEnginePollResponse>({
     status: "ANALYZING",
     assessment: null,
@@ -352,87 +355,127 @@ export function SignalEnginePanel({
   return (
     <Card
       size="sm"
-      className="absolute inset-x-2 top-2 z-30 max-h-[calc(100%-1rem)] overflow-y-auto shadow-lg min-[768px]:left-auto min-[768px]:w-[min(26rem,calc(100%-1rem))]"
+      className="max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:top-2 md:right-2 md:z-30 md:max-h-[calc(100%-1rem)] md:w-[min(26rem,calc(100%-1rem))] md:overflow-y-auto md:shadow-lg"
       aria-label={labels.title}
       role="region"
       tabIndex={0}
     >
-      <CardHeader>
-        <div className="flex items-center gap-2">
-          <Logo width={32} height={32} />
-          <div className="min-w-0">
-            <CardTitle>{labels.title}</CardTitle>
-            <CardDescription className="text-xs">
+      <CardHeader className="max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-2 max-md:px-3">
+        <div className="flex min-w-0 items-center gap-2 max-md:flex-1">
+          <Logo width={32} height={32} className="shrink-0 max-md:size-5" />
+          <div className="min-w-0 max-md:py-1.5">
+            <CardTitle>
+              <span className="md:hidden">{labels.toggle}</span>
+              <span className="max-md:hidden">{labels.title}</span>
+            </CardTitle>
+            <CardDescription
+              className={cn("text-xs", !expanded && "max-md:hidden")}
+            >
               {assessment
                 ? `${assessment.pair.snapshotIdentity.symbol} · ${assessment.timeframe} · ${labels.scoredAt} ${formatDateTime(assessment.scoredAt)}`
                 : `${symbol} · ${timeframe}`}
             </CardDescription>
           </div>
         </div>
-      </CardHeader>
-      <CardContent className="flex flex-col gap-2">
-        <div role="status" className="text-xs text-muted-foreground">
+        <div
+          role="status"
+          className="min-w-0 text-xs text-muted-foreground empty:sr-only md:mt-2"
+        >
           {status}
           {result.missingInputs.length
             ? `: ${result.missingInputs.join(", ")}`
             : null}
         </div>
-        {assessment ? (
-          <>
-            <div className="grid grid-cols-2 gap-0.5" aria-hidden="true">
-              <div className="flex h-1 justify-end bg-muted">
-                <div
-                  className="bg-positive-action"
-                  style={{ width: `${assessment.pair.buy.score}%` }}
-                />
-              </div>
-              <div className="flex h-1 justify-start bg-muted">
-                <div
-                  className="bg-destructive"
-                  style={{ width: `${assessment.pair.sell.score}%` }}
-                />
-              </div>
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              {(["BUY", "SELL"] as const).map((direction) => (
-                <Scenario
-                  key={direction}
-                  scenario={
-                    direction === "BUY"
-                      ? assessment.pair.buy
-                      : assessment.pair.sell
-                  }
-                  direction={direction === "BUY" ? "buy" : "sell"}
-                  pending={pending}
-                  editRef={direction === "BUY" ? buyEditRef : sellEditRef}
-                  canSend={
-                    targetState === "ready" && Boolean(target?.destination)
-                  }
-                  onSend={() => void send(assessment, direction)}
-                  onEdit={() => {
-                    if (workspaceId) setFeedback(workspaceId, null)
-                    setDraft(
-                      createSignalDraft(assessment, direction, (value) =>
-                        formatNumber(value, { maximumFractionDigits: 20 })
-                      )
-                    )
-                  }}
-                />
-              ))}
-            </div>
-            <SignalTargetInfo
-              target={target}
-              state={targetState}
-              onRetry={retryTarget}
-            />
-            {!isFullscreen && !draft && (feedback || success) ? (
-              <p role={feedback ? "alert" : "status"} className="text-xs">
-                {feedback || success}
-              </p>
-            ) : null}
-          </>
+        {!status && assessment ? (
+          <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums md:hidden">
+            {labels.buy} {assessment.pair.buy.score} · {labels.sell}{" "}
+            {assessment.pair.sell.score}
+          </span>
         ) : null}
-      </CardContent>
+        {assessment ? (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="size-11 shrink-0 md:hidden"
+            aria-label={labels.details}
+            aria-expanded={expanded}
+            aria-controls={detailsId}
+            onClick={() => setExpanded((open) => !open)}
+          >
+            <ChevronDown
+              data-icon="inline-start"
+              className={cn(expanded && "rotate-180")}
+              aria-hidden="true"
+            />
+          </Button>
+        ) : null}
+      </CardHeader>
+      {assessment ? (
+        <CardContent
+          id={detailsId}
+          tabIndex={expanded ? 0 : undefined}
+          role="group"
+          aria-label={labels.details}
+          className={cn(
+            "flex flex-col gap-2 max-md:max-h-[28dvh] max-md:overflow-y-auto max-md:border-t max-md:py-2",
+            !expanded && "max-md:hidden"
+          )}
+        >
+          <div className="grid grid-cols-2 gap-0.5" aria-hidden="true">
+            <div className="flex h-1 justify-end bg-muted">
+              <div
+                className="bg-positive-action"
+                style={{ width: `${assessment.pair.buy.score}%` }}
+              />
+            </div>
+            <div className="flex h-1 justify-start bg-muted">
+              <div
+                className="bg-destructive"
+                style={{ width: `${assessment.pair.sell.score}%` }}
+              />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {(["BUY", "SELL"] as const).map((direction) => (
+              <Scenario
+                key={direction}
+                scenario={
+                  direction === "BUY"
+                    ? assessment.pair.buy
+                    : assessment.pair.sell
+                }
+                direction={direction === "BUY" ? "buy" : "sell"}
+                pending={pending}
+                editRef={direction === "BUY" ? buyEditRef : sellEditRef}
+                canSend={
+                  targetState === "ready" && Boolean(target?.destination)
+                }
+                onSend={() => void send(assessment, direction)}
+                onEdit={() => {
+                  if (workspaceId) setFeedback(workspaceId, null)
+                  setExpanded(true)
+                  setDraft(
+                    createSignalDraft(assessment, direction, (value) =>
+                      formatNumber(value, { maximumFractionDigits: 20 })
+                    )
+                  )
+                }}
+              />
+            ))}
+          </div>
+          <SignalTargetInfo
+            target={target}
+            state={targetState}
+            onRetry={retryTarget}
+          />
+        </CardContent>
+      ) : null}
+      {!isFullscreen && !draft && (feedback || success) ? (
+        <p role={feedback ? "alert" : "status"} className="px-3 pb-2 text-xs">
+          {feedback || success}
+        </p>
+      ) : null}
       <SignalEngineEditDialog
         draft={draft}
         setDraft={setDraft}

@@ -150,6 +150,29 @@ describe("Signal Engine Telegram sending", () => {
     await act(async () => pending.resolve(sent))
   })
 
+  it("keeps a delayed result visible when mobile details are collapsed", async () => {
+    const pending = deferred<{
+      outcome: "UNKNOWN"
+      destination: typeof target.destination
+      scoredAt: string
+    }>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    await openPanel()
+    const details = screen.getByRole("button", {
+      name: "Signal Engine details",
+    })
+    fireEvent.click(details)
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    fireEvent.click(details)
+    expect(details).toHaveAttribute("aria-expanded", "false")
+    await act(async () => pending.resolve({ ...sent, outcome: "UNKNOWN" }))
+    const alert = screen.getByRole("alert")
+    expect(alert).toHaveTextContent(/result is unconfirmed/)
+    expect(
+      document.getElementById(details.getAttribute("aria-controls")!)
+    ).not.toContainElement(alert)
+  })
+
   it.each([
     [
       "DESTINATION_CHANGED",
@@ -276,6 +299,12 @@ describe("Signal Engine Telegram sending", () => {
     render(<Workbench />)
     await act(async () => {})
     fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+    expect(
+      screen.getByRole("button", {
+        name: "Signal Engine details",
+        hidden: true,
+      })
+    ).toHaveAttribute("aria-expanded", "true")
     const dialog = within(
       screen.getByRole("dialog", { name: "Edit Buy signal" })
     )
@@ -286,6 +315,12 @@ describe("Signal Engine Telegram sending", () => {
     )
     fireEvent.click(screen.getByRole("button", { name: "Engine" }))
     await act(async () => pending.resolve({ ...sent, outcome: "FAILED" }))
+    expect(
+      screen.getByRole("button", {
+        name: "Signal Engine details",
+        hidden: true,
+      })
+    ).toHaveAttribute("aria-expanded", "true")
     const restored = within(
       screen.getByRole("dialog", { name: "Edit Buy signal" })
     )
