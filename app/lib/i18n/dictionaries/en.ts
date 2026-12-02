@@ -2008,6 +2008,7 @@ export const en: Dictionary = {
     signalEngine: {
       title: "Signapse Signal Engine",
       toggle: "Signal Engine",
+      details: "Signal Engine details",
       buy: "Buy",
       sell: "Sell",
       scoredAt: "Scored at",
@@ -2262,6 +2263,7 @@ export const en: Dictionary = {
       nextEvent: "Next event",
       noNextEvent:
         "No matching event in the synced calendar data for the next 7 days.",
+      noNextEventCompact: "No matching events in the next 7 days",
       remainingLabel: "Remaining",
       openMany: "Open {count} calendar events",
       openOne: "Open calendar event {title}",

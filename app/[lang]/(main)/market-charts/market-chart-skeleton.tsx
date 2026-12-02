@@ -81,11 +81,11 @@ function MarketChartPlotSkeleton() {
 
 function MarketChartStatusRailSkeleton() {
   return (
-    <div className="border-t bg-muted/10 px-3 py-1.5">
-      <div className="flex min-h-7 items-center gap-2">
-        <Skeleton className="h-3 w-32 rounded-full" />
+    <div className="border-t bg-muted/10 px-3 max-md:pr-16 max-md:pl-14 md:py-1.5">
+      <div className="flex min-h-11 items-center gap-2 md:min-h-7">
+        <Skeleton className="h-3 w-32 rounded-full max-md:mr-auto max-md:size-5" />
         <Skeleton className="h-7 w-20 rounded-lg" />
-        <Skeleton className="h-3 w-40 rounded-full" />
+        <Skeleton className="h-3 w-40 rounded-full max-md:w-16" />
       </div>
     </div>
   )
