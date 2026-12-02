@@ -17,10 +17,12 @@ import { signalEngineResponse } from "../fixtures/signal-engine"
 
 function deferred<T>() {
   let resolve!: (value: T) => void
-  const promise = new Promise<T>((done) => {
+  let reject!: (reason: Error) => void
+  const promise = new Promise<T>((done, fail) => {
     resolve = done
+    reject = fail
   })
-  return { promise, resolve }
+  return { promise, resolve, reject }
 }
 
 function panel(assetId = 101, timeframe: MarketChartTimeframe = "1m") {
@@ -207,6 +209,116 @@ describe("Signal Engine panel", () => {
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
+  })
+
+  it("reports a late timeout before the first assessment and recovers on the next poll", async () => {
+    const first = deferred<SignalEnginePollResponse>()
+    const next = deferred<SignalEnginePollResponse>()
+    vi.mocked(requestSignalEngineAssessment)
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(next.promise)
+    render(panel())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(2)
+    await act(async () => {
+      first.reject(new Error("timeout"))
+    })
+    expect(
+      screen.getByText(dictionary.marketCharts.signalEngine.error)
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole("region", { name: "Buy" })
+    ).not.toBeInTheDocument()
+
+    await act(async () => {
+      next.resolve(signalEngineResponse())
+    })
+    expect(
+      screen.queryByText(dictionary.marketCharts.signalEngine.error)
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
+      "0/100"
+    )
+    expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
+      "65/100"
+    )
+  })
+
+  it("keeps the completed pair after a late timeout and replaces it on recovery", async () => {
+    const slow = deferred<SignalEnginePollResponse>()
+    const next = deferred<SignalEnginePollResponse>()
+    const updated = signalEngineResponse()
+    updated.assessment!.pair.buy.score = 77
+    updated.assessment!.pair.sell.score = 33
+    vi.mocked(requestSignalEngineAssessment)
+      .mockResolvedValueOnce(signalEngineResponse())
+      .mockReturnValueOnce(slow.promise)
+      .mockReturnValueOnce(next.promise)
+    render(panel())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(120_000)
+    })
+    expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(3)
+    await act(async () => {
+      slow.reject(new Error("timeout"))
+    })
+    expect(
+      screen.getByText(dictionary.marketCharts.signalEngine.error)
+    ).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
+      "0/100"
+    )
+    expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
+      "65/100"
+    )
+    await act(async () => {
+      next.resolve(updated)
+    })
+    expect(
+      screen.queryByText(dictionary.marketCharts.signalEngine.error)
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
+      "77/100"
+    )
+    expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
+      "33/100"
+    )
+  })
+
+  it("ignores a late failure after a newer poll or chart context has completed", async () => {
+    const older = deferred<SignalEnginePollResponse>()
+    const oldContext = deferred<SignalEnginePollResponse>()
+    vi.mocked(requestSignalEngineAssessment)
+      .mockReturnValueOnce(older.promise)
+      .mockResolvedValueOnce(signalEngineResponse())
+      .mockReturnValueOnce(oldContext.promise)
+      .mockResolvedValueOnce(signalEngineResponse(102, "1h"))
+    const view = render(panel())
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+      older.reject(new Error("timeout"))
+    })
+    expect(
+      screen.queryByText(dictionary.marketCharts.signalEngine.error)
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
+      "0/100"
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+    })
+    const oldSignal = vi.mocked(requestSignalEngineAssessment).mock.calls[2][1]
+    view.rerender(panel(102, "1h"))
+    expect(oldSignal.aborted).toBe(true)
+    await act(async () => {
+      oldContext.reject(new Error("timeout"))
+    })
+    expect(screen.getByText(/XAUUSD.*1h/)).toBeInTheDocument()
+    expect(
+      screen.queryByText(dictionary.marketCharts.signalEngine.error)
+    ).not.toBeInTheDocument()
   })
 
   it("ignores responses from an old context and earlier overlapping polls", async () => {

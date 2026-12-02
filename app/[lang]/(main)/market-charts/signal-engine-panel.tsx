@@ -132,6 +132,7 @@ export function SignalEnginePanel({
   useEffect(() => {
     let active = true
     let latestRequest = 0
+    let latestSettledRequest = 0
     const requests = new Set<AbortController>()
 
     async function poll(opening: boolean) {
@@ -147,7 +148,8 @@ export function SignalEnginePanel({
           },
           controller.signal
         )
-        if (!active || request !== latestRequest) return
+        if (!active || request < latestSettledRequest) return
+        latestSettledRequest = request
         setResult((previous) => ({
           ...next,
           assessment:
@@ -159,7 +161,8 @@ export function SignalEnginePanel({
               : null),
         }))
       } catch {
-        if (!active || request !== latestRequest) return
+        if (!active || request < latestSettledRequest) return
+        latestSettledRequest = request
         setResult((previous) => ({
           ...previous,
           status: "ERROR",
