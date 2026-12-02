@@ -2012,6 +2012,7 @@ export const en: Dictionary = {
       buy: "Buy",
       sell: "Sell",
       scoredAt: "Scored at",
+      scoreExplanation: "Score explanation",
       analyzing: "Analyzing",
       updating: "Updating",
       insufficientData: "Insufficient data for analysis",
