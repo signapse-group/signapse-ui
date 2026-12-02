@@ -51,17 +51,22 @@ function deferred<T>() {
   })
   return { promise, resolve }
 }
-function panel(locale: "en" | "vi" = "en") {
+function panel(
+  locale: "en" | "vi" = "en",
+  isFullscreen = false,
+  workspaceId = 7
+) {
   return (
     <LocalizationProvider
       locale={locale}
       dictionary={locale === "en" ? en : vietnamese}
     >
       <SignalEnginePanel
-        workspaceId={7}
+        workspaceId={workspaceId}
         assetId={101}
         symbol="BTC/USDT"
         timeframe="1m"
+        isFullscreen={isFullscreen}
       />
     </LocalizationProvider>
   )
@@ -145,6 +150,329 @@ describe("Signal Engine Telegram sending", () => {
     await act(async () => pending.resolve(sent))
   })
 
+  it.each([
+    [
+      "DESTINATION_CHANGED",
+      { id: 13, name: "New alerts" },
+      /destination changed/,
+    ],
+    ["DESTINATION_UNAVAILABLE", null, /Configure Telegram/],
+    ["FAILED", target.destination, /Could not send/],
+    ["UNKNOWN", target.destination, /result is unconfirmed/],
+  ] as const)(
+    "keeps %s and the current destination after the panel remounts",
+    async (outcome, destination, message) => {
+      const pending = deferred<{
+        outcome: typeof outcome
+        destination: typeof destination
+        scoredAt: string
+      }>()
+      vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+      function Workbench() {
+        const [visible, setVisible] = useState(true)
+        return (
+          <SignalEngineSendProvider>
+            <button onClick={() => setVisible((value) => !value)}>
+              Engine
+            </button>
+            {visible ? panel() : null}
+          </SignalEngineSendProvider>
+        )
+      }
+      render(<Workbench />)
+      await act(async () => {})
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Send Buy scenario/ })
+      )
+      fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+      fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+      await act(async () => {})
+      await act(async () =>
+        pending.resolve({ outcome, destination, scoredAt: sent.scoredAt })
+      )
+
+      expect(screen.getByRole("alert")).toHaveTextContent(message)
+      if (outcome === "DESTINATION_CHANGED") {
+        expect(screen.getByText("Telegram · New alerts")).toBeInTheDocument()
+        fireEvent.click(
+          screen.getByRole("button", { name: /^Send Buy scenario/ })
+        )
+        expect(sendSignalEngineScenario).toHaveBeenLastCalledWith(
+          expect.objectContaining({ destinationId: 13 }),
+          "en"
+        )
+      } else if (outcome === "DESTINATION_UNAVAILABLE") {
+        expect(
+          screen.getByRole("button", { name: /^Send Buy scenario/ })
+        ).toBeDisabled()
+      }
+    }
+  )
+
+  it.each([
+    [
+      "DESTINATION_CHANGED",
+      { id: 13, name: "New alerts" },
+      /destination changed/,
+      /New alerts/,
+    ],
+    [
+      "DESTINATION_UNAVAILABLE",
+      null,
+      /Configure Telegram/,
+      /Configure Telegram/,
+    ],
+    ["FAILED", target.destination, /Could not send/, /Alerts/],
+    ["UNKNOWN", target.destination, /result is unconfirmed/, /Alerts/],
+  ] as const)(
+    "shows %s in fullscreen even when the panel is hidden",
+    async (outcome, destination, message, destinationText) => {
+      const pending = deferred<{
+        outcome: typeof outcome
+        destination: typeof destination
+        scoredAt: string
+      }>()
+      vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+      function Workbench() {
+        const [visible, setVisible] = useState(true)
+        return (
+          <SignalEngineSendProvider>
+            <SignalEngineSendStatus workspaceId={7} />
+            <button onClick={() => setVisible(false)}>Engine</button>
+            {visible ? panel() : null}
+          </SignalEngineSendProvider>
+        )
+      }
+      render(<Workbench />)
+      await act(async () => {})
+      fireEvent.click(
+        screen.getByRole("button", { name: /^Send Buy scenario/ })
+      )
+      fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+      await act(async () =>
+        pending.resolve({ outcome, destination, scoredAt: sent.scoredAt })
+      )
+      expect(screen.getByRole("alert")).toHaveTextContent(message)
+      expect(screen.getByRole("alert")).toHaveTextContent(destinationText)
+    }
+  )
+
+  it("retains the edited form through a remount and a failed send", async () => {
+    const pending = deferred<{
+      outcome: "FAILED"
+      destination: typeof target.destination
+      scoredAt: string
+    }>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    function Workbench() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setVisible((value) => !value)}>Engine</button>
+          {visible ? panel() : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Edit Buy signal" })
+    )
+    fireEvent.change(dialog.getByLabelText("SL"), { target: { value: "91" } })
+    fireEvent.click(dialog.getByRole("button", { name: "Send to Telegram" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Engine", hidden: true })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    await act(async () => pending.resolve({ ...sent, outcome: "FAILED" }))
+    const restored = within(
+      screen.getByRole("dialog", { name: "Edit Buy signal" })
+    )
+    expect(restored.getByLabelText("SL")).toHaveValue("91")
+    expect(restored.getByText(/Could not send/)).toBeInTheDocument()
+    fireEvent.click(restored.getByRole("button", { name: "Cancel" }))
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Discard changes",
+      })
+    )
+    await act(async () => {})
+    expect(
+      screen.getByRole("button", { name: "Edit Buy signal" })
+    ).toHaveFocus()
+  })
+
+  it("closes a restored form when Telegram confirms its send", async () => {
+    const pending = deferred<typeof sent>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    function Workbench() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setVisible((value) => !value)}>Engine</button>
+          {visible ? panel() : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: "Edit Sell signal" }))
+    fireEvent.click(screen.getByRole("button", { name: "Send to Telegram" }))
+    fireEvent.click(
+      screen.getByRole("button", { name: "Engine", hidden: true })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    expect(
+      screen.getByRole("dialog", { name: "Edit Sell signal" })
+    ).toBeInTheDocument()
+    await act(async () => pending.resolve(sent))
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    expect(screen.getByText("Sent to Alerts.")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: "Edit Sell signal" })
+    ).toHaveFocus()
+  })
+
+  it("keeps a pending send locked when leaving and returning to the chart", async () => {
+    const pending = deferred<typeof sent>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    function Shell() {
+      const [onChart, setOnChart] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setOnChart((value) => !value)}>
+            Navigate
+          </button>
+          {onChart ? (
+            <SignalEngineSendProvider>{panel()}</SignalEngineSendProvider>
+          ) : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Shell />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Navigate" }))
+    fireEvent.click(screen.getByRole("button", { name: "Navigate" }))
+    await act(async () => {})
+    const buy = screen.getByRole("button", { name: /^Send Buy scenario/ })
+    expect(screen.getByText("Telegram · Alerts")).toBeInTheDocument()
+    expect(buy).toBeDisabled()
+    fireEvent.click(buy)
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () => pending.resolve(sent))
+  })
+
+  it("keeps the in-flight result scoped to its workspace", async () => {
+    const pending = deferred<{
+      outcome: "DESTINATION_CHANGED"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    vi.mocked(getSignalEngineTarget).mockImplementation(async (workspaceId) =>
+      workspaceId === 7
+        ? target
+        : {
+            destination: { id: 20, name: "Other workspace" },
+            outputLanguage: "en",
+          }
+    )
+    function Workbench() {
+      const [workspaceId, setWorkspaceId] = useState(7)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setWorkspaceId(workspaceId === 7 ? 8 : 7)}>
+            Switch workspace
+          </button>
+          {panel("en", false, workspaceId)}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }))
+    await act(async () => {})
+    expect(screen.getByText("Telegram · Other workspace")).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", { name: /^Send Buy scenario/ })
+    ).toBeEnabled()
+    await act(async () =>
+      pending.resolve({
+        outcome: "DESTINATION_CHANGED",
+        destination: { id: 13, name: "New alerts" },
+        scoredAt: sent.scoredAt,
+      })
+    )
+    expect(toast.warning).not.toHaveBeenCalled()
+    expect(screen.queryByText(/destination changed/)).not.toBeInTheDocument()
+    expect(screen.getByText("Telegram · Other workspace")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: "Switch workspace" }))
+    expect(screen.getByRole("alert")).toHaveTextContent(/destination changed/)
+  })
+
+  it("does not replace a changed destination with an older target lookup", async () => {
+    const pendingSend = deferred<{
+      outcome: "DESTINATION_CHANGED"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    const oldTarget = deferred<typeof target>()
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pendingSend.promise)
+    vi.mocked(getSignalEngineTarget)
+      .mockResolvedValueOnce(target)
+      .mockReturnValueOnce(oldTarget.promise)
+    function Workbench() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setVisible((value) => !value)}>Engine</button>
+          {visible ? panel() : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    await act(async () =>
+      pendingSend.resolve({
+        outcome: "DESTINATION_CHANGED",
+        destination: { id: 13, name: "New alerts" },
+        scoredAt: sent.scoredAt,
+      })
+    )
+    await act(async () => oldTarget.resolve(target))
+    expect(screen.getByText("Telegram · New alerts")).toBeInTheDocument()
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    expect(sendSignalEngineScenario).toHaveBeenLastCalledWith(
+      expect.objectContaining({ destinationId: 13 }),
+      "en"
+    )
+  })
+
+  it("marks the selected condition with a visible icon in both modes", async () => {
+    await openPanel()
+    fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+    const dialog = within(
+      screen.getByRole("dialog", { name: "Edit Buy signal" })
+    )
+    const touch = dialog.getByRole("button", { name: "On touch" })
+    const wait = dialog.getByRole("button", {
+      name: "Wait for price confirmation",
+    })
+    expect(touch).toHaveAttribute("aria-pressed", "true")
+    expect(touch.querySelector("svg")).not.toBeNull()
+    expect(wait.querySelector("svg")).toBeNull()
+    fireEvent.click(wait)
+    expect(wait).toHaveAttribute("aria-pressed", "true")
+    expect(wait.querySelector("svg")).not.toBeNull()
+    expect(touch.querySelector("svg")).toBeNull()
+  })
+
   it.each([false, true])(
     "renders both dialogs in the appropriate portal when fullscreen=%s",
     async (fullscreen) => {
@@ -192,8 +520,8 @@ describe("Signal Engine Telegram sending", () => {
       render(
         <OverlayPortalContainerProvider value={surface}>
           <SignalEngineSendProvider>
-            <SignalEngineSendStatus />
-            {panel()}
+            <SignalEngineSendStatus workspaceId={7} />
+            {panel("en", true)}
           </SignalEngineSendProvider>
         </OverlayPortalContainerProvider>,
         { container: surface }

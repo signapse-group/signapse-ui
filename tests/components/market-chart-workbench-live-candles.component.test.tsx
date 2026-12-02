@@ -211,6 +211,8 @@ vi.mock(
 )
 
 import { MarketChartWorkbench } from "@/app/[lang]/(main)/market-charts/market-chart-workbench"
+import { MarketChartWorkbenchClient } from "@/app/[lang]/(main)/market-charts/market-chart-workbench-client"
+import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
 import { createInitialMarketChartCandleLoad } from "@/app/[lang]/(main)/market-charts/market-chart-candle-client"
 import { createMarketChartInitialLoadObserver } from "@/app/[lang]/(main)/market-charts/market-chart-initial-load-observability"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -523,6 +525,78 @@ describe("Market chart quote-driven candle flow", () => {
       })
     )
     await waitFor(() => expect(remountedBuy).toBeEnabled())
+  })
+
+  it("keeps the original workspace send locked after switching away and back", async () => {
+    const pending = createDeferred<{
+      outcome: "SENT"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+    const candles = createCandleResponse(101, "1m")
+    getCandles.mockResolvedValue({ success: true, data: candles })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ success: true, data: candles }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+      )
+    )
+    const client = (workspaceId: number) => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbenchClient
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={workspaceId}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const view = render(client(7))
+    await screen.findByTestId("chart-rest-candles")
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 8 },
+        })
+      )
+    )
+    view.rerender(client(8))
+    await screen.findByTestId("chart-rest-candles")
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 7 },
+        })
+      )
+    )
+    view.rerender(client(7))
+    await screen.findByTestId("chart-rest-candles")
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    const buy = await screen.findByRole("button", { name: /^Gửi kịch bản Buy/ })
+    await screen.findByText("Telegram · Alerts")
+    expect(buy).toBeDisabled()
+    fireEvent.click(buy)
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      pending.resolve({
+        outcome: "SENT",
+        destination: { id: 12, name: "Alerts" },
+        scoredAt: "2026-12-01T12:00:00Z",
+      })
+    )
   })
 
   it("opens a new Signal Engine request on asset and timeframe changes and ignores the previous response", async () => {

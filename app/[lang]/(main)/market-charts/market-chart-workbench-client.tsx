@@ -19,6 +19,7 @@ import {
 } from "./market-chart-candle-client"
 import type { MarketChartWorkbenchProps } from "./market-chart-workbench"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
+import { SignalEngineSendProvider } from "./signal-engine-send-context"
 
 const MarketChartWorkbench = dynamic(
   () =>
@@ -32,6 +33,14 @@ const MarketChartWorkbench = dynamic(
 )
 
 export function MarketChartWorkbenchClient(props: MarketChartWorkbenchProps) {
+  return (
+    <SignalEngineSendProvider>
+      <MarketChartWorkbenchClientContent {...props} />
+    </SignalEngineSendProvider>
+  )
+}
+
+function MarketChartWorkbenchClientContent(props: MarketChartWorkbenchProps) {
   const watchlistIdentity = props.watchlistAssets
     .map((asset) => `${asset.id}:${asset.assetId}`)
     .join(",")

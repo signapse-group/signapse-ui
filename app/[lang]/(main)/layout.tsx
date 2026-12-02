@@ -21,6 +21,7 @@ import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet
 import { ProtectedAiAssistant } from "@/components/protected-ai-assistant"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
+import { SignalEngineSendProvider } from "./market-charts/signal-engine-send-context"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 
@@ -129,7 +130,7 @@ export default async function Layout({
           <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
             <SystemPromptDraftProvider>
               <AiProviderConfigDraftProvider>
-                {children}
+                <SignalEngineSendProvider>{children}</SignalEngineSendProvider>
               </AiProviderConfigDraftProvider>
             </SystemPromptDraftProvider>
           </div>

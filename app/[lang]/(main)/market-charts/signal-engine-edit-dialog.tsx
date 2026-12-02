@@ -1,7 +1,7 @@
 "use client"
 
 import { useRef, useState, type FormEvent } from "react"
-import { X } from "lucide-react"
+import { Check, X } from "lucide-react"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
@@ -189,7 +189,7 @@ export function SignalEngineEditDialog({
               <span
                 className={
                   draft.direction === "BUY"
-                    ? "font-medium text-positive-action"
+                    ? "font-medium text-(color:--badge-success-fg)"
                     : "font-medium text-destructive"
                 }
               >
@@ -251,6 +251,9 @@ export function SignalEngineEditDialog({
                     value="ENTRY_ZONE"
                     disabled={pending}
                   >
+                    {draft.values.mode === "ENTRY_ZONE" ? (
+                      <Check aria-hidden="true" data-icon="inline-start" />
+                    ) : null}
                     {t.onTouch}
                   </ToggleGroupItem>
                   <ToggleGroupItem
@@ -258,6 +261,9 @@ export function SignalEngineEditDialog({
                     value="WATCH_ZONE"
                     disabled={pending}
                   >
+                    {draft.values.mode === "WATCH_ZONE" ? (
+                      <Check aria-hidden="true" data-icon="inline-start" />
+                    ) : null}
                     {t.waitConfirmation}
                   </ToggleGroupItem>
                 </ToggleGroup>

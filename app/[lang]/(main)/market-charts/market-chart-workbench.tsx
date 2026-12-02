@@ -1864,7 +1864,9 @@ function ChartSurface({
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
-        {isFullscreen ? <SignalEngineSendStatus /> : null}
+        {isFullscreen ? (
+          <SignalEngineSendStatus workspaceId={workspaceId} />
+        ) : null}
         <div
           data-fullscreen={isFullscreen}
           className="relative min-h-[20rem] min-w-0 flex-1 overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
@@ -1876,6 +1878,7 @@ function ChartSurface({
               symbol={selectedAsset.assetSymbol}
               timeframe={selection.timeframe}
               workspaceId={workspaceId}
+              isFullscreen={isFullscreen}
             />
           ) : null}
           {/* Canvas: always mounted when there's a selected asset */}
