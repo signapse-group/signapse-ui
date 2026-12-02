@@ -1991,6 +1991,7 @@ export const vi = {
       buy: "Buy",
       sell: "Sell",
       scoredAt: "Chấm lúc",
+      scoreExplanation: "Giải thích điểm",
       analyzing: "Đang phân tích",
       updating: "Đang cập nhật",
       insufficientData: "Thiếu dữ liệu để phân tích",

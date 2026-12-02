@@ -8,15 +8,6 @@ const scenario: SignalEngineScenario = {
   score: 0,
   emaPoints: 0,
   bollingerPoints: 0,
-  timeline: {
-    supportGrade: 0,
-    supportReference: null,
-    supportRationale: "none",
-    oppositionGrade: 0,
-    oppositionReference: null,
-    oppositionRationale: "none",
-    points: 0,
-  },
   basisZone: {
     source: "VALID_ZONE",
     zoneId: "z1",
@@ -34,7 +25,6 @@ const scenario: SignalEngineScenario = {
   stopLoss: 95,
   takeProfit: 115,
   rationale: "fixture",
-  evidenceRefs: [],
 }
 
 export function signalEngineResponse(

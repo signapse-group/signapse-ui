@@ -103,6 +103,24 @@ describe("Signal Engine panel", () => {
     expect(content).toHaveClass("max-md:hidden")
   })
 
+  it("shows a shared score explanation only for the displayed assessment", async () => {
+    const legacy = signalEngineResponse()
+    const current = signalEngineResponse()
+    current.assessment!.pair.summary = "Sell is stronger because of resistance."
+    vi.mocked(requestSignalEngineAssessment)
+      .mockResolvedValueOnce(legacy)
+      .mockResolvedValueOnce({ ...current, status: "UPDATING" })
+    render(panel())
+    await act(async () => {})
+    const name = dictionary.marketCharts.signalEngine.scoreExplanation
+    expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
+    await act(async () => vi.advanceTimersByTimeAsync(60_000))
+    fireEvent.click(screen.getByRole("button", { name }))
+    expect(screen.getByRole("dialog", { name })).toHaveTextContent(
+      current.assessment!.pair.summary
+    )
+  })
+
   it("polls immediately and every 60 seconds, keeps the completed pair through pending, missing and error states, then replaces it", async () => {
     const initial = deferred<SignalEnginePollResponse>()
     const ready = signalEngineResponse()
