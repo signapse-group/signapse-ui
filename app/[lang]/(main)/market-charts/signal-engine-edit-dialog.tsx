@@ -110,7 +110,8 @@ export function SignalEngineEditDialog({
   }
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!draft || pending || !target?.destination) return
+    if (!draft || pending || targetState !== "ready" || !target?.destination)
+      return
     const next: Errors = {}
     const keys: (keyof SignalDraft)[] = [
       "lowerPrice",
@@ -347,7 +348,9 @@ export function SignalEngineEditDialog({
             <Button
               form="signal-engine-edit-form"
               type="submit"
-              disabled={pending || !target?.destination}
+              disabled={
+                pending || targetState !== "ready" || !target?.destination
+              }
             >
               {pending ? <Spinner data-icon="inline-start" /> : null}
               {t.send}

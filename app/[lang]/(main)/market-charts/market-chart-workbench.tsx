@@ -1864,7 +1864,10 @@ function ChartSurface({
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
-        {isFullscreen ? (
+        {isFullscreen ||
+        !canUseSignalEngine ||
+        !signalEngineEnabled ||
+        !selectedAsset ? (
           <SignalEngineSendStatus workspaceId={workspaceId} />
         ) : null}
         <div

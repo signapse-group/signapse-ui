@@ -527,6 +527,67 @@ describe("Market chart quote-driven candle flow", () => {
     await waitFor(() => expect(remountedBuy).toBeEnabled())
   })
 
+  it.each([
+    ["SENT", "Đã gửi tới Alerts."],
+    ["FAILED", "Không gửi được tín hiệu. Hãy thử lại."],
+    [
+      "UNKNOWN",
+      "Chưa xác nhận được kết quả. Hãy kiểm tra Telegram trước khi gửi lại.",
+    ],
+  ] as const)(
+    "shows %s after the Engine is turned off",
+    async (outcome, message) => {
+      const pending = createDeferred<{
+        outcome: typeof outcome
+        destination: { id: number; name: string }
+        scoredAt: string
+      }>()
+      sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+      getCandles.mockResolvedValue({
+        success: true,
+        data: createCandleResponse(101, "1m"),
+      })
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <PermissionProvider permissions={["signal-engine:use"]}>
+            <MarketChartWorkbench
+              watchlistAssets={watchlistAssets}
+              watchlistError={null}
+              workspaceId={7}
+            />
+          </PermissionProvider>
+        </LocalizationProvider>
+      )
+      await screen.findByTestId("chart-rest-candles")
+      const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+      fireEvent.click(toggle)
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+        ).toBeEnabled()
+      )
+      fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+      fireEvent.click(toggle)
+      await act(async () =>
+        pending.resolve({
+          outcome,
+          destination: { id: 12, name: "Alerts" },
+          scoredAt: "2026-12-01T12:00:00Z",
+        })
+      )
+      const status = screen.getByText(message, { exact: false })
+      expect(status).toBeVisible()
+      expect(status).toHaveAttribute(
+        "role",
+        outcome === "SENT" ? "status" : "alert"
+      )
+      expect(
+        screen.queryByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).not.toBeInTheDocument()
+      expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    }
+  )
+
   it("keeps the original workspace send locked after switching away and back", async () => {
     const pending = createDeferred<{
       outcome: "SENT"

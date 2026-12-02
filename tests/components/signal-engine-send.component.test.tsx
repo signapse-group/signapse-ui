@@ -768,4 +768,59 @@ describe("Signal Engine Telegram sending", () => {
       dialog.getByRole("button", { name: "Send to Telegram" })
     ).toBeEnabled()
   })
+
+  it("disables a restored form while its old destination is loading or failed, then allows retry", async () => {
+    let rejectLookup!: (reason?: unknown) => void
+    const lookup = new Promise<typeof target>((_, reject) => {
+      rejectLookup = reject
+    })
+    vi.mocked(getSignalEngineTarget)
+      .mockResolvedValueOnce(target)
+      .mockReturnValueOnce(lookup)
+      .mockResolvedValueOnce(target)
+    function Workbench() {
+      const [visible, setVisible] = useState(true)
+      return (
+        <SignalEngineSendProvider>
+          <button onClick={() => setVisible((value) => !value)}>Engine</button>
+          {visible ? panel() : null}
+        </SignalEngineSendProvider>
+      )
+    }
+    render(<Workbench />)
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: "Edit Buy signal" }))
+    let dialog = within(screen.getByRole("dialog", { name: "Edit Buy signal" }))
+    fireEvent.change(dialog.getByLabelText("SL"), { target: { value: "91" } })
+    fireEvent.click(
+      screen.getByRole("button", { name: "Engine", hidden: true })
+    )
+    fireEvent.click(screen.getByRole("button", { name: "Engine" }))
+    dialog = within(screen.getByRole("dialog", { name: "Edit Buy signal" }))
+    expect(
+      dialog.getByText("Loading Telegram destination…")
+    ).toBeInTheDocument()
+    expect(
+      dialog.getByRole("button", { name: "Send to Telegram" })
+    ).toBeDisabled()
+    expect(dialog.getByLabelText("SL")).toHaveValue("91")
+    await act(async () => rejectLookup(new Error("offline")))
+    expect(
+      dialog.getByText(/Could not load the Telegram destination/)
+    ).toBeInTheDocument()
+    expect(
+      dialog.getByRole("button", { name: "Send to Telegram" })
+    ).toBeDisabled()
+    expect(dialog.getByLabelText("SL")).toHaveValue("91")
+    fireEvent.click(dialog.getByRole("button", { name: "Try again" }))
+    await act(async () => {})
+    expect(
+      dialog.getByRole("button", { name: "Send to Telegram" })
+    ).toBeEnabled()
+    fireEvent.click(dialog.getByRole("button", { name: "Send to Telegram" }))
+    expect(sendSignalEngineScenario).toHaveBeenCalledWith(
+      expect.objectContaining({ destinationId: 12, edit: { stopLoss: "91" } }),
+      "en"
+    )
+  })
 })
