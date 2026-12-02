@@ -1987,6 +1987,7 @@ export const vi = {
     signalEngine: {
       title: "Signapse Signal Engine",
       toggle: "Signal Engine",
+      details: "Chi tiết Signal Engine",
       buy: "Buy",
       sell: "Sell",
       scoredAt: "Chấm lúc",
@@ -2242,6 +2243,7 @@ export const vi = {
       nextEvent: "Sự kiện tiếp theo",
       noNextEvent:
         "Chưa có sự kiện phù hợp trong dữ liệu lịch đã đồng bộ trong 7 ngày tới.",
+      noNextEventCompact: "Chưa có sự kiện phù hợp trong 7 ngày tới",
       remainingLabel: "Còn lại",
       openMany: "Mở {count} sự kiện lịch kinh tế",
       openOne: "Mở sự kiện lịch kinh tế {title}",

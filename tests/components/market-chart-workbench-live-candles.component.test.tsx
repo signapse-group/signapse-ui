@@ -758,7 +758,7 @@ describe("Market chart quote-driven candle flow", () => {
       return calendarRequest.promise
     })
 
-    const view = render(
+    render(
       <LocalizationProvider locale="vi" dictionary={viDictionary}>
         <MarketChartWorkbench
           watchlistAssets={watchlistAssets}
@@ -767,14 +767,9 @@ describe("Market chart quote-driven candle flow", () => {
       </LocalizationProvider>
     )
 
-    const mobileStatusRegion = await waitFor(() => {
-      const statusRegion = Array.from(
-        view.container.querySelectorAll("span.sr-only")
-      ).find((status) => status.classList.contains("sm:hidden"))
-
-      expect(statusRegion).toBeInTheDocument()
-      return statusRegion
-    })
+    const mobileStatusRegion = await screen.findByTestId(
+      "market-chart-marker-status"
+    )
     expect(mobileStatusRegion).toHaveAttribute("role", "status")
     expect(mobileStatusRegion).toHaveAttribute("aria-live", "polite")
     expect(mobileStatusRegion).toHaveAttribute("aria-atomic", "true")
@@ -1000,7 +995,7 @@ describe("Market chart quote-driven candle flow", () => {
       "signapse:market-charts:calendar-layer:v1",
       "true"
     )
-    const view = render(
+    render(
       <LocalizationProvider locale="vi" dictionary={viDictionary}>
         <MarketChartWorkbench
           watchlistAssets={watchlistAssets}
@@ -1031,9 +1026,7 @@ describe("Market chart quote-driven candle flow", () => {
     const calendarRetry = await screen.findByRole("button", {
       name: `${calendarError} ${refreshLabel}`,
     })
-    const mobileStatusRegion = Array.from(
-      view.container.querySelectorAll("span.sr-only")
-    ).find((status) => status.classList.contains("sm:hidden"))
+    const mobileStatusRegion = screen.getByTestId("market-chart-marker-status")
     expect(mobileStatusRegion).toHaveAttribute("aria-hidden", "true")
     const candles = screen.getByTestId("chart-rest-candles")
     const originalCandles = candles.textContent

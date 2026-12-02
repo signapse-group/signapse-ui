@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, within } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
@@ -79,6 +86,21 @@ describe("Signal Engine panel", () => {
     expect(bars[1]).toHaveStyle({ width: "65%" })
     expect(bars[0].parentElement).toHaveClass("justify-end")
     expect(bars[1].parentElement).toHaveClass("justify-start")
+
+    const details = screen.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.details,
+    })
+    const content = document.getElementById(
+      details.getAttribute("aria-controls")!
+    )
+    expect(details).toHaveAttribute("aria-expanded", "false")
+    expect(content).toHaveClass("max-md:hidden")
+    fireEvent.click(details)
+    expect(details).toHaveAttribute("aria-expanded", "true")
+    expect(content).not.toHaveClass("max-md:hidden")
+    fireEvent.click(details)
+    expect(details).toHaveAttribute("aria-expanded", "false")
+    expect(content).toHaveClass("max-md:hidden")
   })
 
   it("polls immediately and every 60 seconds, keeps the completed pair through pending, missing and error states, then replaces it", async () => {
