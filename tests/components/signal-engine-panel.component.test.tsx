@@ -201,6 +201,23 @@ describe("Signal Engine panel", () => {
     ).toBeInTheDocument()
   })
 
+  it("opens the full score explanation when the info button is hovered", async () => {
+    const response = signalEngineResponse()
+    response.assessment!.pair.summary =
+      "Buy is stronger because of support. Sellers have not invalidated the zone."
+    vi.mocked(requestSignalEngineAssessment).mockResolvedValue(response)
+    render(panel())
+    await act(async () => {})
+    const trigger = screen.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.scoreExplanation,
+    })
+    fireEvent.mouseEnter(trigger)
+    await act(async () => vi.advanceTimersByTimeAsync(600))
+    expect(
+      screen.getByText(response.assessment!.pair.summary)
+    ).toBeInTheDocument()
+  })
+
   it("shows a shared score explanation only for the displayed assessment", async () => {
     const legacy = signalEngineResponse()
     const current = signalEngineResponse()
