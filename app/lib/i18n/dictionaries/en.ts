@@ -2176,6 +2176,8 @@ export const en: Dictionary = {
       conflictLocal: "Your version",
       conflictDeleted: "The drawing was deleted elsewhere.",
       anchorCount: "{count} anchors",
+      geometryDescription: "Anchor positions: {anchors}.",
+      anchorPosition: "Anchor {index}: {time}, price {price}",
       conflictKeepLocal: "Save my version",
       conflictUseLatest: "Use saved version",
       clearConflictTitle: "The drawing set changed",

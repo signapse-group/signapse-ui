@@ -29,6 +29,7 @@ export function MarketChartDrawingConflictPreview({
   labels: {
     anchorCount: string
     color: string
+    geometryDescription: string
     size: string
     tool: string
   }
@@ -62,8 +63,9 @@ export function MarketChartDrawingConflictPreview({
   return (
     <figure className="min-w-0 space-y-2">
       <svg
-        aria-hidden="true"
+        aria-label={labels.geometryDescription}
         className="h-16 w-full overflow-hidden rounded-md bg-muted/50"
+        role="img"
         viewBox="0 0 112 64"
       >
         <path

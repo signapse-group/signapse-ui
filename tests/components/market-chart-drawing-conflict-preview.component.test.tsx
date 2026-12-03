@@ -1,18 +1,24 @@
 // @vitest-environment jsdom
 
-import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { cleanup, render, screen } from "@testing-library/react"
+import { afterEach, describe, expect, it } from "vitest"
 
 import { MarketChartDrawingConflictPreview } from "@/app/[lang]/(main)/market-charts/market-chart-drawing-conflict-preview"
 import type { MarketChartDrawingData } from "@/app/lib/market-charts/definitions"
 
-function renderPreview(data: MarketChartDrawingData) {
+afterEach(cleanup)
+
+function renderPreview(
+  data: MarketChartDrawingData,
+  geometryDescription = "Anchor positions: every saved point."
+) {
   return render(
     <MarketChartDrawingConflictPreview
       data={data}
       labels={{
         anchorCount: `${data.points.length} anchors`,
         color: `Color: ${data.style.color}`,
+        geometryDescription,
         size: `Drawing size ${data.style.size}`,
         tool: data.tool,
       }}
@@ -21,6 +27,54 @@ function renderPreview(data: MarketChartDrawingData) {
 }
 
 describe("MarketChartDrawingConflictPreview", () => {
+  it("exposes localized anchor positions to assistive technology", () => {
+    const firstVersion: MarketChartDrawingData = {
+      tool: "trend-line",
+      points: [
+        { timestamp: 1_000, price: 10 },
+        { timestamp: 2_000, price: 20 },
+      ],
+      style: { color: "rose", size: 3 },
+    }
+    const secondVersion: MarketChartDrawingData = {
+      ...firstVersion,
+      points: [
+        { timestamp: 1_000, price: 12 },
+        { timestamp: 2_000, price: 22 },
+      ],
+    }
+    const firstDescription =
+      "Vị trí các điểm neo: Điểm neo 1: 01/01/1970 00:00:01, giá 10; Điểm neo 2: 01/01/1970 00:00:02, giá 20."
+    const secondDescription =
+      "Anchor positions: Anchor 1: 01/01/1970 00:00:01, price 12; Anchor 2: 01/01/1970 00:00:02, price 22."
+
+    const renderVersion = (
+      data: MarketChartDrawingData,
+      geometryDescription: string
+    ) => (
+      <MarketChartDrawingConflictPreview
+        data={data}
+        labels={{
+          anchorCount: `${data.points.length} anchors`,
+          color: `Color: ${data.style.color}`,
+          geometryDescription,
+          size: `Drawing size ${data.style.size}`,
+          tool: data.tool,
+        }}
+      />
+    )
+
+    render(
+      <div>
+        {renderVersion(firstVersion, firstDescription)}
+        {renderVersion(secondVersion, secondDescription)}
+      </div>
+    )
+
+    expect(screen.getByRole("img", { name: firstDescription })).toBeVisible()
+    expect(screen.getByRole("img", { name: secondDescription })).toBeVisible()
+  })
+
   it("shows readable tool and style details with the full trend-line geometry", () => {
     const data: MarketChartDrawingData = {
       tool: "trend-line",
@@ -44,6 +98,8 @@ describe("MarketChartDrawingConflictPreview", () => {
         labels={{
           anchorCount: "2 anchors",
           color: "Color: Rose",
+          geometryDescription:
+            "Anchor positions: Anchor 1: 01/01/1970 00:00:01, price 10; Anchor 2: 01/01/1970 00:00:02, price 20.",
           size: "Drawing size 3",
           tool: "Trend line",
         }}

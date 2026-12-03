@@ -222,6 +222,7 @@ import {
 } from "./market-chart-canvas"
 import { MarketChartDrawingToolbar } from "./market-chart-drawing-toolbar"
 import { MarketChartDrawingConflictPreview } from "./market-chart-drawing-conflict-preview"
+import { formatMarketChartPrice } from "./market-chart-theme"
 import {
   createMarketChartDrawingContextKey,
   MarketChartDrawingPersistenceQueue,
@@ -347,6 +348,12 @@ const MARKET_CHART_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
   minute: "2-digit",
 }
+const MARKET_CHART_DRAWING_POSITION_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions =
+  {
+    ...MARKET_CHART_DATE_TIME_OPTIONS,
+    second: "2-digit",
+    hourCycle: "h23",
+  }
 const MARKET_CHART_TIMEFRAME_SHORT_LABELS: Record<
   MarketChartTimeframe,
   string
@@ -1632,24 +1639,45 @@ function ChartSurface({
   const isDrawingConflictDialogOpen =
     !!drawingConflictKey && drawingConflictKey !== dismissedDrawingConflictKey
   const renderDrawingConflictPreview = (
-    data: MarketChartDrawingData,
+    drawing: MarketChartDrawingData,
     compareTo: MarketChartDrawingData | null
   ) => {
     const drawingLabels = dictionary.marketCharts.drawings
+    const anchors = drawing.points
+      .map((point, index) =>
+        formatMessage(drawingLabels.anchorPosition, {
+          index: localization.formatNumber(index + 1),
+          price: formatMarketChartPrice(
+            point.price,
+            data?.asset.pricePrecision,
+            localization.formatNumber
+          ),
+          time: localization.formatDateTime(
+            point.timestamp,
+            MARKET_CHART_DRAWING_POSITION_DATE_TIME_OPTIONS,
+            dictionary.marketCharts.format.notAvailable
+          ),
+        })
+      )
+      .join("; ")
 
     return (
       <MarketChartDrawingConflictPreview
         compareTo={compareTo}
-        data={data}
+        data={drawing}
         labels={{
           anchorCount: formatMessage(drawingLabels.anchorCount, {
-            count: data.points.length,
+            count: drawing.points.length,
           }),
-          color: `${drawingLabels.colorLabel}: ${drawingLabels.colors[data.style.color]}`,
+          color: `${drawingLabels.colorLabel}: ${drawingLabels.colors[drawing.style.color]}`,
+          geometryDescription: formatMessage(
+            drawingLabels.geometryDescription,
+            { anchors }
+          ),
           size: formatMessage(drawingLabels.selectedSize, {
-            size: data.style.size,
+            size: drawing.style.size,
           }),
-          tool: drawingLabels.tools[data.tool],
+          tool: drawingLabels.tools[drawing.tool],
         }}
       />
     )
