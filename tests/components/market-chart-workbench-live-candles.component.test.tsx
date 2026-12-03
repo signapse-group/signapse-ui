@@ -59,6 +59,34 @@ vi.mock(
 vi.mock("@/app/api/market-charts/action", () => ({
   getMarketChartAnnotations: getAnnotations,
   getMarketChartEconomicCalendarEvents: getCalendarEvents,
+  getMarketChartDrawingSet: vi.fn(async () => ({
+    success: true,
+    data: { revision: 0, drawings: [] },
+  })),
+  createMarketChartDrawing: vi.fn(async () => ({
+    success: true,
+    data: {
+      drawingId: "00000000-0000-4000-8000-000000000001",
+      version: 1,
+      revision: 1,
+    },
+  })),
+  updateMarketChartDrawing: vi.fn(async () => ({
+    success: true,
+    data: {
+      drawingId: "00000000-0000-4000-8000-000000000001",
+      version: 2,
+      revision: 2,
+    },
+  })),
+  deleteMarketChartDrawing: vi.fn(async () => ({
+    success: true,
+    data: { revision: 3 },
+  })),
+  clearMarketChartDrawings: vi.fn(async () => ({
+    success: true,
+    data: { revision: 4 },
+  })),
 }))
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
