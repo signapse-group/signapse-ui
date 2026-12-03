@@ -16,6 +16,9 @@ const {
   getCandles,
   getAnnotations,
   getCalendarEvents,
+  getSignalEngine,
+  getSignalEngineTarget,
+  sendSignalEngineScenario,
 } = vi.hoisted(() => ({
   routeSearchParams: {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
@@ -24,6 +27,9 @@ const {
   getCandles: vi.fn(),
   getAnnotations: vi.fn(),
   getCalendarEvents: vi.fn(),
+  getSignalEngine: vi.fn(),
+  getSignalEngineTarget: vi.fn(),
+  sendSignalEngineScenario: vi.fn(),
 }))
 const router = { replace: routerReplace }
 
@@ -53,6 +59,15 @@ vi.mock(
 vi.mock("@/app/api/market-charts/action", () => ({
   getMarketChartAnnotations: getAnnotations,
   getMarketChartEconomicCalendarEvents: getCalendarEvents,
+}))
+
+vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
+  requestSignalEngineAssessment: getSignalEngine,
+}))
+
+vi.mock("@/app/api/signal-engine/action", () => ({
+  getSignalEngineTarget,
+  sendSignalEngineScenario,
 }))
 
 vi.mock("@/app/[lang]/(main)/local-entity-quick-detail-drawer", async () => {
@@ -196,10 +211,14 @@ vi.mock(
 )
 
 import { MarketChartWorkbench } from "@/app/[lang]/(main)/market-charts/market-chart-workbench"
+import { MarketChartWorkbenchClient } from "@/app/[lang]/(main)/market-charts/market-chart-workbench-client"
+import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
 import { createInitialMarketChartCandleLoad } from "@/app/[lang]/(main)/market-charts/market-chart-candle-client"
 import { createMarketChartInitialLoadObserver } from "@/app/[lang]/(main)/market-charts/market-chart-initial-load-observability"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { PermissionProvider } from "@/components/permission-provider"
+import { signalEngineResponse } from "../fixtures/signal-engine"
 import type {
   MarketChartAnnotationResponse,
   MarketChartCandleItemResponse,
@@ -386,9 +405,327 @@ describe("Market chart quote-driven candle flow", () => {
     getCandles.mockReset()
     getAnnotations.mockReset().mockResolvedValue({ success: true, data: [] })
     getCalendarEvents.mockReset().mockResolvedValue({ success: true, data: [] })
+    getSignalEngine.mockReset().mockResolvedValue(signalEngineResponse())
+    getSignalEngineTarget.mockReset().mockResolvedValue({
+      destination: { id: 12, name: "Alerts" },
+      outputLanguage: "en",
+    })
+    sendSignalEngineScenario.mockReset()
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+  })
+
+  it("only offers Signal Engine to permitted users and restarts when switched back on", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    const view = render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={[]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    expect(
+      screen.queryByRole("switch", { name: "Signal Engine" })
+    ).not.toBeInTheDocument()
+    expect(getSignalEngine).not.toHaveBeenCalled()
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 101,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(
+      await screen.findByRole("region", { name: "Buy" })
+    ).toBeInTheDocument()
+    fireEvent.click(toggle)
+    expect(
+      screen.queryByRole("region", { name: "Buy" })
+    ).not.toBeInTheDocument()
+    getSignalEngine.mockClear()
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        { assetId: 101, timeframe: "1m", opening: true },
+        expect.any(AbortSignal)
+      )
+    )
+  })
+
+  it("keeps an in-flight send locked across the actual Engine switch", async () => {
+    const pending = createDeferred<{
+      outcome: "SENT"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    await screen.findByTestId("chart-rest-candles")
+    const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+    fireEvent.click(toggle)
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    fireEvent.click(toggle)
+    expect(
+      screen.queryByRole("button", { name: /^Gửi kịch bản Buy/ })
+    ).not.toBeInTheDocument()
+    fireEvent.click(toggle)
+    const remountedBuy = await screen.findByRole("button", {
+      name: /^Gửi kịch bản Buy/,
+    })
+    expect(remountedBuy).toBeDisabled()
+    fireEvent.click(remountedBuy)
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      pending.resolve({
+        outcome: "SENT",
+        destination: { id: 12, name: "Alerts" },
+        scoredAt: "2026-12-01T12:00:00Z",
+      })
+    )
+    await waitFor(() => expect(remountedBuy).toBeEnabled())
+  })
+
+  it.each([
+    ["SENT", "Đã gửi tới Alerts."],
+    ["FAILED", "Không gửi được tín hiệu. Hãy thử lại."],
+    [
+      "UNKNOWN",
+      "Chưa xác nhận được kết quả. Hãy kiểm tra Telegram trước khi gửi lại.",
+    ],
+  ] as const)(
+    "handles %s after the Engine is turned off",
+    async (outcome, message) => {
+      const pending = createDeferred<{
+        outcome: typeof outcome
+        destination: { id: number; name: string }
+        scoredAt: string
+      }>()
+      sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+      getCandles.mockResolvedValue({
+        success: true,
+        data: createCandleResponse(101, "1m"),
+      })
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <PermissionProvider permissions={["signal-engine:use"]}>
+            <MarketChartWorkbench
+              watchlistAssets={watchlistAssets}
+              watchlistError={null}
+              workspaceId={7}
+            />
+          </PermissionProvider>
+        </LocalizationProvider>
+      )
+      await screen.findByTestId("chart-rest-candles")
+      const toggle = screen.getByRole("switch", { name: "Signal Engine" })
+      fireEvent.click(toggle)
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+        ).toBeEnabled()
+      )
+      fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+      fireEvent.click(toggle)
+      await act(async () =>
+        pending.resolve({
+          outcome,
+          destination: { id: 12, name: "Alerts" },
+          scoredAt: "2026-12-01T12:00:00Z",
+        })
+      )
+      if (outcome === "SENT") {
+        expect(
+          screen.queryByText(message, { exact: false })
+        ).not.toBeInTheDocument()
+      } else {
+        const status = screen.getByText(message, { exact: false })
+        expect(status).toBeVisible()
+        expect(status).toHaveAttribute("role", "alert")
+      }
+      expect(
+        screen.queryByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).not.toBeInTheDocument()
+      expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it("keeps the original workspace send locked after switching away and back", async () => {
+    const pending = createDeferred<{
+      outcome: "SENT"
+      destination: { id: number; name: string }
+      scoredAt: string
+    }>()
+    sendSignalEngineScenario.mockReturnValueOnce(pending.promise)
+    const candles = createCandleResponse(101, "1m")
+    getCandles.mockResolvedValue({ success: true, data: candles })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(JSON.stringify({ success: true, data: candles }), {
+            status: 200,
+            headers: { "Content-Type": "application/json" },
+          })
+      )
+    )
+    const client = (workspaceId: number) => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbenchClient
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={workspaceId}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const view = render(client(7))
+    await screen.findByTestId("chart-rest-candles")
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", { name: /^Gửi kịch bản Buy/ })
+      ).toBeEnabled()
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Gửi kịch bản Buy/ }))
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 8 },
+        })
+      )
+    )
+    view.rerender(client(8))
+    await screen.findByTestId("chart-rest-candles")
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 7 },
+        })
+      )
+    )
+    view.rerender(client(7))
+    await screen.findByTestId("chart-rest-candles")
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    const buy = await screen.findByRole("button", { name: /^Gửi kịch bản Buy/ })
+    await screen.findByText("Telegram · Alerts")
+    expect(buy).toBeDisabled()
+    fireEvent.click(buy)
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () =>
+      pending.resolve({
+        outcome: "SENT",
+        destination: { id: 12, name: "Alerts" },
+        scoredAt: "2026-12-01T12:00:00Z",
+      })
+    )
+  })
+
+  it("opens a new Signal Engine request on asset and timeframe changes and ignores the previous response", async () => {
+    const old = createDeferred<ReturnType<typeof signalEngineResponse>>()
+    getSignalEngine.mockImplementation(({ assetId, timeframe }) =>
+      assetId === 101
+        ? old.promise
+        : Promise.resolve(signalEngineResponse(assetId, timeframe))
+    )
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    const chart = () => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={["signal-engine:use"]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+    const view = render(chart())
+    fireEvent.click(screen.getByRole("switch", { name: "Signal Engine" }))
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 101,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    routeSearchParams.current = new URLSearchParams("assetId=102&timeframe=1m")
+    view.rerender(chart())
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 102,
+          timeframe: "1m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(await screen.findByText(/XAUUSD.*1m/)).toBeInTheDocument()
+    await act(async () => {
+      old.resolve(signalEngineResponse())
+    })
+    expect(screen.queryByText(/BTC\/USDT.*Chấm lúc/)).not.toBeInTheDocument()
+    routeSearchParams.current = new URLSearchParams("assetId=102&timeframe=5m")
+    view.rerender(chart())
+    await waitFor(() =>
+      expect(getSignalEngine).toHaveBeenCalledWith(
+        {
+          assetId: 102,
+          timeframe: "5m",
+          opening: true,
+        },
+        expect.any(AbortSignal)
+      )
+    )
+    expect(await screen.findByText(/XAUUSD.*5m/)).toBeInTheDocument()
   })
 
   it.each(["1m", "1w", "1mo"] as const)(
@@ -626,7 +963,7 @@ describe("Market chart quote-driven candle flow", () => {
       return calendarRequest.promise
     })
 
-    const view = render(
+    render(
       <LocalizationProvider locale="vi" dictionary={viDictionary}>
         <MarketChartWorkbench
           watchlistAssets={watchlistAssets}
@@ -635,14 +972,9 @@ describe("Market chart quote-driven candle flow", () => {
       </LocalizationProvider>
     )
 
-    const mobileStatusRegion = await waitFor(() => {
-      const statusRegion = Array.from(
-        view.container.querySelectorAll("span.sr-only")
-      ).find((status) => status.classList.contains("sm:hidden"))
-
-      expect(statusRegion).toBeInTheDocument()
-      return statusRegion
-    })
+    const mobileStatusRegion = await screen.findByTestId(
+      "market-chart-marker-status"
+    )
     expect(mobileStatusRegion).toHaveAttribute("role", "status")
     expect(mobileStatusRegion).toHaveAttribute("aria-live", "polite")
     expect(mobileStatusRegion).toHaveAttribute("aria-atomic", "true")
@@ -767,7 +1099,15 @@ describe("Market chart quote-driven candle flow", () => {
       viDictionary.marketCharts.annotations.loadingEvents
     const calendarLoading = viDictionary.marketCharts.calendar.loadingEvents
     expect(await screen.findByText(annotationLoading)).toBeVisible()
-    expect(screen.getByText(calendarLoading)).toBeVisible()
+    expect(
+      screen
+        .getAllByText(calendarLoading)
+        .some(
+          (element) =>
+            element.getAttribute("role") === "status" &&
+            !element.classList.contains("sr-only")
+        )
+    ).toBe(true)
     expect(
       screen.queryByText(viDictionary.marketCharts.annotations.noEvents)
     ).not.toBeInTheDocument()
@@ -798,7 +1138,15 @@ describe("Market chart quote-driven candle flow", () => {
 
     await waitFor(() => expect(getCandles).toHaveBeenCalledTimes(2))
     expect(screen.getByText(annotationLoading)).toBeVisible()
-    expect(screen.getByText(calendarLoading)).toBeVisible()
+    expect(
+      screen
+        .getAllByText(calendarLoading)
+        .some(
+          (element) =>
+            element.getAttribute("role") === "status" &&
+            !element.classList.contains("sr-only")
+        )
+    ).toBe(true)
     expect(screen.queryByText(/1 mốc sự kiện/)).not.toBeInTheDocument()
     expect(screen.queryByText(/1 sự kiện lịch kinh tế/)).not.toBeInTheDocument()
     expect(
@@ -852,7 +1200,7 @@ describe("Market chart quote-driven candle flow", () => {
       "signapse:market-charts:calendar-layer:v1",
       "true"
     )
-    const view = render(
+    render(
       <LocalizationProvider locale="vi" dictionary={viDictionary}>
         <MarketChartWorkbench
           watchlistAssets={watchlistAssets}
@@ -883,9 +1231,7 @@ describe("Market chart quote-driven candle flow", () => {
     const calendarRetry = await screen.findByRole("button", {
       name: `${calendarError} ${refreshLabel}`,
     })
-    const mobileStatusRegion = Array.from(
-      view.container.querySelectorAll("span.sr-only")
-    ).find((status) => status.classList.contains("sm:hidden"))
+    const mobileStatusRegion = screen.getByTestId("market-chart-marker-status")
     expect(mobileStatusRegion).toHaveAttribute("aria-hidden", "true")
     const candles = screen.getByTestId("chart-rest-candles")
     const originalCandles = candles.textContent

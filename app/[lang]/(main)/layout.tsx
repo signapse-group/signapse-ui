@@ -11,7 +11,7 @@ import {
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { PERSONAL_NOTE_READ_PERMISSION } from "@/app/lib/personal-notes/permissions"
 import { hasPermission } from "@/app/lib/permissions"
-import { getCurrentPermissions } from "@/app/lib/permissions-server"
+import { getCurrentMe, getCurrentPermissions } from "@/app/lib/permissions-server"
 import { resolveActiveWorkspace } from "@/app/lib/workspaces/active"
 import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import { AppHeader } from "@/components/app-header"
@@ -21,6 +21,7 @@ import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet
 import { ProtectedAiAssistant } from "@/components/protected-ai-assistant"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
+import { SignalEngineSendProvider } from "./market-charts/signal-engine-send-context"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 
@@ -55,7 +56,18 @@ export default async function Layout({
   const sidebarState = cookieStore.get("sidebar_state")?.value
   const defaultOpen =
     sidebarState === undefined ? undefined : sidebarState === "true"
-  const permissions = await getCurrentPermissions()
+  const [permissions, profile] = await Promise.all([
+    getCurrentPermissions(),
+    getCurrentMe(),
+  ])
+  const profileName = [profile?.lastName?.trim(), profile?.firstName?.trim()]
+    .filter(Boolean)
+    .join(" ")
+  const sidebarUser = {
+    imageUrl: simpleUser?.imageUrl ?? "",
+    fullName: profileName || dictionary.auth.account,
+    username: simpleUser?.username ?? null,
+  }
   const canReadWorkspace = hasPermission(permissions, "workspace:read")
   const canReadNotes = hasPermission(permissions, PERSONAL_NOTE_READ_PERMISSION)
   let workspaces: WorkspaceResponse[] = []
@@ -82,7 +94,7 @@ export default async function Layout({
     <SidebarProvider defaultOpen={defaultOpen}>
       <PermissionProvider permissions={permissions}>
         <AppSidebar
-          user={simpleUser}
+          user={sidebarUser}
           isAuthenticated={isAuthenticated}
           permissions={permissions}
           isP0FixtureMode={p0FixtureMode}
@@ -129,7 +141,7 @@ export default async function Layout({
           <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
             <SystemPromptDraftProvider>
               <AiProviderConfigDraftProvider>
-                {children}
+                <SignalEngineSendProvider>{children}</SignalEngineSendProvider>
               </AiProviderConfigDraftProvider>
             </SystemPromptDraftProvider>
           </div>

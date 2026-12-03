@@ -23,11 +23,3 @@ export const LanguageCatalogResponseSchema = z.object({
 export type LanguageCatalogResponse = z.infer<
   typeof LanguageCatalogResponseSchema
 >
-
-export const UpdatePreferredLanguageRequestSchema = z.object({
-  isoCode: z.string().trim().min(1),
-})
-
-export type UpdatePreferredLanguageRequest = z.infer<
-  typeof UpdatePreferredLanguageRequestSchema
->

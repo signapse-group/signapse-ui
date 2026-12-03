@@ -8,7 +8,7 @@ import {
 } from "@/app/lib/dev-auth-mode"
 import { hasPermission } from "@/app/lib/permissions"
 
-const getCurrentMe = cache(async () => {
+export const getCurrentMe = cache(async () => {
   if (isDevAuthModeEnabled() && !isP0FixtureModeEnabled()) {
     return null
   }

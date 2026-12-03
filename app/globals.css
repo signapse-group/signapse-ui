@@ -17,6 +17,8 @@
   --primary-foreground: oklch(0.985 0 0);
   --positive-action: oklch(0.448 0.119 151.328);
   --positive-action-foreground: oklch(0.982 0.018 155.826);
+  --negative-action: oklch(0.52 0.19 27.325);
+  --negative-action-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.97 0 0);
   --secondary-foreground: oklch(0.205 0 0);
   --badge-info-bg: #e0f2fe;
@@ -71,6 +73,8 @@
   --primary-foreground: oklch(0.205 0 0);
   --positive-action: oklch(0.527 0.154 150.069);
   --positive-action-foreground: oklch(0.982 0.018 155.826);
+  --negative-action: oklch(0.57 0.19 27.325);
+  --negative-action-foreground: oklch(0.985 0 0);
   --secondary: oklch(0.269 0 0);
   --secondary-foreground: oklch(0.985 0 0);
   --badge-info-bg: #082f49;
@@ -124,6 +128,8 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-positive-action: var(--positive-action);
   --color-positive-action-foreground: var(--positive-action-foreground);
+  --color-negative-action: var(--negative-action);
+  --color-negative-action-foreground: var(--negative-action-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);

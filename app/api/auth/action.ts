@@ -57,7 +57,8 @@ async function getFixtureTestRunHeaders(): Promise<Record<string, string>> {
 async function apiFetchWithStatus<T>(
   urlPath: string,
   options: RequestInit = {},
-  timeoutMs = API_TIMEOUT_MS
+  timeoutMs = API_TIMEOUT_MS,
+  acceptedErrorStatuses: number[] = []
 ): Promise<AuthenticatedApiResponse<T>> {
   const method = (options.method ?? "GET").toUpperCase()
   const route = normalizeBackendRoute(urlPath)
@@ -107,7 +108,9 @@ async function apiFetchWithStatus<T>(
           cache: "no-store",
           ...options,
           headers: finalHeaders,
-          signal: options.signal ?? abortController.signal,
+          signal: options.signal
+            ? AbortSignal.any([options.signal, abortController.signal])
+            : abortController.signal,
           opentelemetry: {
             ignore: true,
             propagateContext: false,
@@ -116,7 +119,7 @@ async function apiFetchWithStatus<T>(
         const response = await fetch(fullUrl, finalOptions)
         operation.addAttributes({ "http.status_code": response.status })
 
-        if (!response.ok) {
+        if (!response.ok && !acceptedErrorStatuses.includes(response.status)) {
           const errorText = await response.text()
           let errorMessage = dictionary.errors.generic
           let errorCode: string | undefined
@@ -269,10 +272,16 @@ export async function fetchAuthenticated<T>(
 
 export async function fetchAuthenticatedWithStatus<T>(
   urlPath: string,
-  options: RequestInit = {}
+  options: RequestInit = {},
+  acceptedErrorStatuses: number[] = []
 ): Promise<AuthenticatedApiResponse<T>> {
   const finalOptions = await getAuthenticatedOptions(options)
-  return apiFetchWithStatus<T>(urlPath, finalOptions)
+  return apiFetchWithStatus<T>(
+    urlPath,
+    finalOptions,
+    API_TIMEOUT_MS,
+    acceptedErrorStatuses
+  )
 }
 
 function recordTransportFailure(
