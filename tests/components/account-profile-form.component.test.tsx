@@ -11,14 +11,54 @@ import {
 import userEvent, { type UserEvent } from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { routerRefresh, toastError, toastSuccess } = vi.hoisted(() => ({
+type PasswordCredentials = {
+  currentPassword: string
+  newPassword: string
+}
+
+type PasswordUpdateResult = "updated" | "not-authorized"
+
+type PasswordFetcher = (
+  credentials: PasswordCredentials
+) => Promise<PasswordUpdateResult>
+
+const {
+  routerRefresh,
+  toastError,
+  toastSuccess,
+  getMeMock,
+  clerkUpdatePassword,
+  useReverificationMock,
+} = vi.hoisted(() => ({
   routerRefresh: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
+  getMeMock: vi.fn(),
+  clerkUpdatePassword: vi.fn(),
+  useReverificationMock: vi.fn(),
 }))
 
 vi.mock("@/app/api/user/action", () => ({
+  getMe: getMeMock,
   updateMyProfile: vi.fn(),
+}))
+
+vi.mock("@clerk/nextjs", () => ({
+  useReverification: (fetcher: PasswordFetcher) =>
+    useReverificationMock(fetcher),
+  useUser: () => ({
+    isLoaded: true,
+    isSignedIn: true,
+    user: { updatePassword: clerkUpdatePassword },
+  }),
+}))
+
+vi.mock("@clerk/nextjs/errors", () => ({
+  isReverificationCancelledError: (error: unknown) =>
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    error.code === "reverification_cancelled",
 }))
 
 vi.mock("next/navigation", () => ({
@@ -32,7 +72,7 @@ vi.mock("sonner", () => ({
   },
 }))
 
-import { updateMyProfile } from "@/app/api/user/action"
+import { getMe, updateMyProfile } from "@/app/api/user/action"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
@@ -103,10 +143,479 @@ describe("AccountProfileForm", () => {
   })
 
   beforeEach(() => {
+    vi.mocked(getMe).mockReset()
+    vi.mocked(getMe).mockResolvedValue({ id: 1 } as never)
     vi.mocked(updateMyProfile).mockReset()
+    clerkUpdatePassword.mockReset()
+    clerkUpdatePassword.mockResolvedValue(undefined)
+    useReverificationMock.mockReset()
+    useReverificationMock.mockImplementation(
+      (fetcher: PasswordFetcher) => async (credentials: PasswordCredentials) =>
+        fetcher(credentials)
+    )
     routerRefresh.mockReset()
     toastError.mockReset()
     toastSuccess.mockReset()
+  })
+
+  it("opens the password dialog with the keyboard and keeps profile edits when canceled", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+
+    const firstName = screen.getByRole("textbox", { name: /First name/ })
+    await user.clear(firstName)
+    await user.type(firstName, "Ada Draft")
+
+    const trigger = screen.getByRole("button", { name: "Change password" })
+    trigger.focus()
+    await user.keyboard("{Enter}")
+
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toBeVisible()
+    expect(
+      within(dialog).getByRole("heading", { name: "Change password" })
+    ).toBeVisible()
+    expect(dialog.contains(document.activeElement)).toBe(true)
+
+    const passwordInputs = [
+      within(dialog).getByLabelText(/Current password/),
+      within(dialog).getByLabelText(/New password/),
+      within(dialog).getByLabelText(/Confirm new password/),
+    ]
+    for (const input of passwordInputs) {
+      expect(input).toHaveAttribute("type", "password")
+      expect(input).toBeRequired()
+    }
+
+    const cancel = within(dialog).getByRole("button", {
+      name: en.common.cancel,
+    })
+    cancel.focus()
+    await user.keyboard("{Enter}")
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    )
+
+    expect(trigger).toHaveFocus()
+    expect(firstName).toHaveValue("Ada Draft")
+    expect(getMe).not.toHaveBeenCalled()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+  })
+
+  it("requires all fields and announces associated field errors", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+
+    const currentPassword = within(dialog).getByLabelText(/Current password/)
+    const newPassword = within(dialog).getByLabelText(/New password/)
+    const confirmation = within(dialog).getByLabelText(/Confirm new password/)
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    expect(currentPassword).toHaveAttribute("aria-invalid", "true")
+    expect(newPassword).toHaveAttribute("aria-invalid", "true")
+    expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    expect(currentPassword).toHaveAttribute(
+      "aria-describedby",
+      "account-current-password-error"
+    )
+    expect(newPassword).toHaveAttribute(
+      "aria-describedby",
+      "account-new-password-error"
+    )
+    expect(confirmation).toHaveAttribute(
+      "aria-describedby",
+      "account-confirm-password-error"
+    )
+    expect(screen.getAllByRole("alert")).toHaveLength(3)
+    expect(currentPassword).toHaveFocus()
+    expect(getMe).not.toHaveBeenCalled()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+  })
+
+  it("requires an exact confirmation match before permission or Clerk calls", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    const currentPassword = within(dialog).getByLabelText(/Current password/)
+    const newPassword = within(dialog).getByLabelText(/New password/)
+    const confirmation = within(dialog).getByLabelText(/Confirm new password/)
+    const submit = within(dialog).getByRole("button", {
+      name: "Change password",
+    })
+
+    await user.type(currentPassword, "old-password")
+    await user.type(newPassword, " new-password ")
+    await user.click(submit)
+
+    expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Please confirm your new password."
+    )
+    expect(confirmation).toHaveFocus()
+    expect(getMe).not.toHaveBeenCalled()
+
+    await user.type(confirmation, "new-password")
+    await user.click(submit)
+    expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The passwords do not match."
+    )
+    expect(getMe).not.toHaveBeenCalled()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+
+    await user.clear(confirmation)
+    await user.type(confirmation, " new-password ")
+    await user.click(submit)
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Password changed successfully."
+      )
+    )
+    expect(getMe).toHaveBeenCalledTimes(1)
+    expect(clerkUpdatePassword).toHaveBeenCalledWith({
+      currentPassword: "old-password",
+      newPassword: " new-password ",
+      signOutOfOtherSessions: true,
+    })
+    expect(clerkUpdatePassword.mock.calls[0][0]).not.toHaveProperty(
+      "confirmPassword"
+    )
+    expect(routerRefresh).not.toHaveBeenCalled()
+  })
+
+  it("rejects a new password that exactly matches the current password", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "same-password"
+    )
+    await user.type(
+      within(dialog).getByLabelText(/New password/),
+      "same-password"
+    )
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "same-password"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    expect(within(dialog).getByLabelText(/New password/)).toHaveAttribute(
+      "aria-invalid",
+      "true"
+    )
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Choose a password different from your current one."
+    )
+    expect(getMe).not.toHaveBeenCalled()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+  })
+
+  it("fails closed when GET /me returns no active profile or cannot be checked", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    const firstName = screen.getByRole("textbox", { name: /First name/ })
+    await user.clear(firstName)
+    await user.type(firstName, "Profile draft")
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+
+    vi.mocked(getMe).mockResolvedValueOnce(null as never)
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "We could not verify that your account is active. Sign in again or contact support."
+    )
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+    expect(firstName).toHaveValue("Profile draft")
+
+    vi.mocked(getMe).mockRejectedValueOnce(
+      new Error("private backend response")
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "We could not verify that your account is active. Sign in again or contact support."
+    )
+    expect(
+      screen.queryByText("private backend response")
+    ).not.toBeInTheDocument()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+  })
+
+  it("runs the permission check again when Clerk retries after reverification", async () => {
+    const user = userEvent.setup()
+    const reverificationRequired = { code: "reverification_required" }
+    useReverificationMock.mockImplementation(
+      (fetcher: PasswordFetcher) =>
+        async (credentials: PasswordCredentials) => {
+          try {
+            return await fetcher(credentials)
+          } catch (error) {
+            if (error === reverificationRequired) {
+              return fetcher(credentials)
+            }
+            throw error
+          }
+        }
+    )
+    vi.mocked(getMe)
+      .mockResolvedValueOnce({ id: 1 } as never)
+      .mockResolvedValueOnce(null as never)
+    clerkUpdatePassword.mockRejectedValueOnce(reverificationRequired)
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "We could not verify that your account is active. Sign in again or contact support."
+    )
+    expect(getMe).toHaveBeenCalledTimes(2)
+    expect(clerkUpdatePassword).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it("reports success only after Clerk completes the retried password change", async () => {
+    const user = userEvent.setup()
+    const reverificationRequired = { code: "reverification_required" }
+    useReverificationMock.mockImplementation(
+      (fetcher: PasswordFetcher) =>
+        async (credentials: PasswordCredentials) => {
+          try {
+            return await fetcher(credentials)
+          } catch (error) {
+            if (error === reverificationRequired) {
+              return fetcher(credentials)
+            }
+            throw error
+          }
+        }
+    )
+    vi.mocked(getMe)
+      .mockResolvedValueOnce({ id: 1 } as never)
+      .mockResolvedValueOnce({ id: 1 } as never)
+    clerkUpdatePassword
+      .mockRejectedValueOnce(reverificationRequired)
+      .mockResolvedValueOnce(undefined)
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Password changed successfully."
+      )
+    )
+    expect(getMe).toHaveBeenCalledTimes(2)
+    expect(clerkUpdatePassword).toHaveBeenCalledTimes(2)
+    expect(clerkUpdatePassword).toHaveBeenLastCalledWith({
+      currentPassword: "current",
+      newPassword: "new",
+      signOutOfOtherSessions: true,
+    })
+  })
+
+  it("sends only the two Clerk passwords, keeps this session, and reports success after resolution", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    const firstName = screen.getByRole("textbox", { name: /First name/ })
+    await user.clear(firstName)
+    await user.type(firstName, "Profile draft")
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        "Password changed successfully."
+      )
+    )
+    expect(clerkUpdatePassword).toHaveBeenCalledWith({
+      currentPassword: "current",
+      newPassword: "new",
+      signOutOfOtherSessions: true,
+    })
+    expect(firstName).toHaveValue("Profile draft")
+    expect(routerRefresh).not.toHaveBeenCalled()
+    expect(updateMyProfile).not.toHaveBeenCalled()
+  })
+
+  it("shows safe localized feedback when reverification is canceled or Clerk fails", async () => {
+    const user = userEvent.setup()
+    renderProfile({}, "vi")
+    const firstName = screen.getByRole("textbox", { name: /Tên/ })
+    await user.clear(firstName)
+    await user.type(firstName, "Bản nháp")
+    await user.click(screen.getByRole("button", { name: "Đổi mật khẩu" }))
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByRole("button", {
+        name: "Đóng hộp thoại đổi mật khẩu",
+      })
+    ).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        "Bạn vẫn sẽ đăng nhập trong phiên này. Các phiên khác sẽ bị đăng xuất."
+      )
+    ).toBeVisible()
+    await user.type(
+      within(dialog).getByLabelText(/Mật khẩu hiện tại/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/Mật khẩu mới/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Xác nhận mật khẩu mới/),
+      "new"
+    )
+
+    clerkUpdatePassword.mockRejectedValueOnce({
+      code: "reverification_cancelled",
+    })
+    await user.click(
+      within(dialog).getByRole("button", { name: "Đổi mật khẩu" })
+    )
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Bạn đã hủy xác minh. Mật khẩu chưa được thay đổi."
+    )
+    expect(toastSuccess).not.toHaveBeenCalled()
+
+    clerkUpdatePassword.mockRejectedValueOnce(new Error("secret Clerk details"))
+    await user.click(
+      within(dialog).getByRole("button", { name: "Đổi mật khẩu" })
+    )
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Không thể đổi mật khẩu. Hãy kiểm tra mật khẩu hiện tại và yêu cầu về mật khẩu mới rồi thử lại."
+    )
+    expect(screen.queryByText("secret Clerk details")).not.toBeInTheDocument()
+    expect(toastSuccess).not.toHaveBeenCalled()
+    expect(firstName).toHaveValue("Bản nháp")
+
+    clerkUpdatePassword.mockResolvedValueOnce(undefined)
+    await user.click(
+      within(dialog).getByRole("button", { name: "Đổi mật khẩu" })
+    )
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith(
+        viDictionary.accountProfile.passwordChangeSuccess
+      )
+    )
+    expect(firstName).toHaveValue("Bản nháp")
+  })
+
+  it("does not automatically repeat a password change after an uncertain response", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+    clerkUpdatePassword.mockRejectedValueOnce(new Error("response lost"))
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Could not change your password. Check your current password and the password requirements, then try again."
+    )
+    expect(getMe).toHaveBeenCalledTimes(1)
+    expect(clerkUpdatePassword).toHaveBeenCalledTimes(1)
+    expect(toastSuccess).not.toHaveBeenCalled()
+  })
+
+  it("guards against duplicate submits while the permission check is pending", async () => {
+    const user = userEvent.setup()
+    let resolveProfile: ((value: unknown) => void) | undefined
+    vi.mocked(getMe).mockImplementation(
+      () => new Promise((resolve) => (resolveProfile = resolve)) as never
+    )
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    const dialog = await screen.findByRole("dialog")
+    await user.type(
+      within(dialog).getByLabelText(/Current password/),
+      "current"
+    )
+    await user.type(within(dialog).getByLabelText(/New password/), "new")
+    await user.type(
+      within(dialog).getByLabelText(/Confirm new password/),
+      "new"
+    )
+    const form = within(dialog)
+      .getByLabelText(/Confirm new password/)
+      .closest("form")!
+
+    fireEvent.submit(form)
+    fireEvent.submit(form)
+    await waitFor(() => expect(getMe).toHaveBeenCalledTimes(1))
+    resolveProfile?.({ id: 1 })
+
+    await waitFor(() => expect(clerkUpdatePassword).toHaveBeenCalledTimes(1))
   })
 
   it("renders a static identity row, read-only account data, and accessible required fields", async () => {
