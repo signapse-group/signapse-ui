@@ -18,12 +18,10 @@ import {
   type Chart,
   type DataLoaderGetBarsParams,
   type DataLoaderSubscribeBarParams,
-  type DeepPartial,
   type KLineData,
   type Overlay,
   type OverlayCreate,
   type Point,
-  type Styles,
 } from "klinecharts"
 import { useTheme } from "next-themes"
 
@@ -39,6 +37,8 @@ import type {
   MarketChartAnnotationResponse,
   MarketChartCandleItemResponse,
   MarketChartCandleRequest,
+  MarketChartDrawingData,
+  MarketChartDrawingResponse,
   MarketChartEconomicCalendarEventResponse,
   MarketChartLiveQuoteResponse,
   MarketChartTimeframe,
@@ -69,14 +69,18 @@ import {
   createMarketChartDrawingGroupId,
   createMarketChartDrawingMode,
   createMarketChartDrawingOverlay,
+  getMarketChartDrawingPersistenceMetadata,
   getMarketChartDrawingMetadataStyle,
   getMarketChartDrawingMetadataTool,
   getMarketChartDrawingToolFromOverlayName,
   mergeMarketChartDrawingMetadata,
   registerMarketChartDrawingOverlays,
+  restoreMarketChartDrawingOverlayData,
+  serializeMarketChartDrawingData,
   type MarketChartDrawingMetadata,
   type MarketChartDrawingTool,
 } from "./market-chart-drawing"
+import type { MarketChartDrawingPersistenceMetadata } from "./market-chart-drawing-persistence"
 import {
   DEFAULT_MARKET_CHART_DRAWING_STYLE,
   mergeMarketChartDrawingStyle,
@@ -91,22 +95,15 @@ import {
   getMarketChartLegendSize,
   getMarketChartThemePalette,
   resolveChartThemeMode,
-  type ChartThemeMode,
-  type MarketChartThemePalette,
 } from "./market-chart-theme"
 import {
   createKLinePeriod,
-  ensureKLineChartLocales,
   resolveKLineChartLocale,
-  KLINE_CHART_VI_LOCALE,
 } from "./market-chart-period"
 import { clearMarketChartCrosshair } from "./market-chart-inspection"
 import {
   createKLineData,
-  getFiniteVolume,
   getMarketChartWarmBandPriceRange,
-  hasUsableVolume,
-  isValidMarketChartCandle,
   mergeCandleItems,
   mergeLiveCandleItem,
   normalizeCandleItems,
@@ -158,7 +155,16 @@ export interface MarketChartCanvasHandle {
   clearDrawings: () => boolean
   captureScreenshot: () => string | null
   deleteSelectedDrawing: () => boolean
+  replaceDrawing: (
+    overlayId: string,
+    drawing: MarketChartDrawingResponse | null
+  ) => boolean
+  replaceDrawings: (drawings: MarketChartDrawingResponse[]) => boolean
   resize: () => void
+  setDrawingPersistenceMetadata: (
+    overlayId: string,
+    metadata: MarketChartDrawingPersistenceMetadata
+  ) => boolean
   setDrawingMagnet: (enabled: boolean) => boolean
   setDrawingsLocked: (locked: boolean) => boolean
   setDrawingsVisible: (visible: boolean) => boolean
@@ -175,6 +181,13 @@ export interface MarketChartDrawingSelection {
   style: MarketChartDrawingStyle
 }
 
+export interface MarketChartDrawingChange {
+  contextKey: string
+  overlayId: string
+  data: MarketChartDrawingData
+  metadata: MarketChartDrawingPersistenceMetadata | null
+}
+
 export interface MarketChartOutcomeHoverRange {
   anchorTime: string
   evaluationTime: string
@@ -182,6 +195,7 @@ export interface MarketChartOutcomeHoverRange {
 
 interface MarketChartCanvasProps {
   assetId: number
+  workspaceId: number | null
   candles: MarketChartCandleItemResponse[]
   dataVersion: number
   liveQuote: MarketChartLiveQuoteResponse | null
@@ -202,6 +216,9 @@ interface MarketChartCanvasProps {
   activeIndicators?: MarketChartIndicatorName[]
   className?: string
   drawingToolActive?: boolean
+  savedDrawings?: MarketChartDrawingResponse[]
+  savedDrawingsContextKey?: string | null
+  savedDrawingsVersion?: number
   onAnnotationSelect?: (groupId: string) => void
   onAnnotationClose?: () => void
   renderAnnotationPopup?: (group: MarketChartAnnotationGroup) => React.ReactNode
@@ -209,6 +226,8 @@ interface MarketChartCanvasProps {
     selection: MarketChartDrawingSelection | null
   ) => void
   onDrawingToolComplete?: () => void
+  onDrawingChange?: (change: MarketChartDrawingChange) => void
+  onDrawingRemoved?: (change: MarketChartDrawingChange) => void
   onLoadedDataChange?: (data: MarketChartLoadedData) => void
   onLoadOlderCandles: (
     request: MarketChartCandleRequest
@@ -757,6 +776,7 @@ export const MarketChartCanvas = forwardRef<
     warmAnnotationGroups = [],
     annotationLayerEnabled,
     assetId,
+    workspaceId,
     activeOutcomeHoverRange = null,
     activeIndicators = [],
     candles,
@@ -766,10 +786,15 @@ export const MarketChartCanvas = forwardRef<
     liveCandle = null,
     className,
     drawingToolActive = false,
+    savedDrawings = [],
+    savedDrawingsContextKey = null,
+    savedDrawingsVersion = 0,
     onAnnotationClose,
     onAnnotationSelect,
     onDrawingSelectionChange,
     onDrawingToolComplete,
+    onDrawingChange,
+    onDrawingRemoved,
     onLoadedDataChange,
     onLoadOlderCandles,
     renderAnnotationPopup,
@@ -788,6 +813,7 @@ export const MarketChartCanvas = forwardRef<
     intlLocale,
   } = useLocalization()
   const chartRegionId = useId()
+  const drawingContextKey = `${workspaceId ?? "none"}:${assetId}:${timeframe}`
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<Chart | null>(null)
   const keyboardInspectionIndexRef = useRef<number | null>(null)
@@ -944,7 +970,7 @@ export const MarketChartCanvas = forwardRef<
     useRef<MarketChartOutcomeHoverRange | null>(activeOutcomeHoverRange)
   const candlesRef = useRef(candles)
   const drawingGroupIdRef = useRef(
-    createMarketChartDrawingGroupId({ assetId, timeframe })
+    createMarketChartDrawingGroupId({ assetId, timeframe, workspaceId })
   )
   const drawingLockedRef = useRef(false)
   const drawingMagnetRef = useRef(false)
@@ -963,9 +989,15 @@ export const MarketChartCanvas = forwardRef<
   const retryHistoryRef = useRef<(() => Promise<void>) | "loading" | null>(null)
   const onDrawingSelectionChangeRef = useRef(onDrawingSelectionChange)
   const onDrawingToolCompleteRef = useRef(onDrawingToolComplete)
+  const onDrawingChangeRef = useRef(onDrawingChange)
+  const onDrawingRemovedRef = useRef(onDrawingRemoved)
   const onLoadedDataChangeRef = useRef(onLoadedDataChange)
   const onLoadOlderCandlesRef = useRef(onLoadOlderCandles)
-  const drawingCacheRef = useRef<Map<string, OverlayCreate[]>>(new Map())
+  const suppressDrawingPersistenceRef = useRef(false)
+  const savedDrawingsRef = useRef(savedDrawings)
+  const replaceDrawingsRef = useRef<
+    (drawings: MarketChartDrawingResponse[]) => boolean
+  >(() => false)
   const scheduleMarkerPositionUpdateRef = useRef<() => void>(() => {})
   const selectedDrawingIdRef = useRef<string | null>(null)
   const [historyFeedback, setHistoryFeedback] = useState<LazyHistoryFeedback>({
@@ -1163,6 +1195,18 @@ export const MarketChartCanvas = forwardRef<
   }, [onDrawingToolComplete])
 
   useEffect(() => {
+    onDrawingChangeRef.current = onDrawingChange
+  }, [onDrawingChange])
+
+  useEffect(() => {
+    onDrawingRemovedRef.current = onDrawingRemoved
+  }, [onDrawingRemoved])
+
+  useEffect(() => {
+    savedDrawingsRef.current = savedDrawings
+  }, [savedDrawings])
+
+  useEffect(() => {
     onLoadOlderCandlesRef.current = onLoadOlderCandles
   }, [onLoadOlderCandles])
 
@@ -1179,6 +1223,110 @@ export const MarketChartCanvas = forwardRef<
       (chart.getOverlays({ id })[0] as
         Overlay<MarketChartDrawingMetadata> | undefined) ?? null
     )
+  }
+
+  function createDrawingChange(
+    overlay: Overlay<MarketChartDrawingMetadata>
+  ): MarketChartDrawingChange | null {
+    const data = serializeMarketChartDrawingData({
+      extendData: overlay.extendData,
+      name: overlay.name,
+      points: overlay.points,
+    })
+
+    return data
+      ? {
+          contextKey: drawingContextKey,
+          overlayId: overlay.id,
+          data,
+          metadata: getMarketChartDrawingPersistenceMetadata(
+            overlay.extendData
+          ),
+        }
+      : null
+  }
+
+  function emitDrawingChange(overlay: Overlay<MarketChartDrawingMetadata>) {
+    const change = createDrawingChange(overlay)
+    if (change) onDrawingChangeRef.current?.(change)
+  }
+
+  function emitDrawingRemoved(overlay: Overlay<MarketChartDrawingMetadata>) {
+    const change = createDrawingChange(overlay)
+    if (change) onDrawingRemovedRef.current?.(change)
+  }
+
+  function createDrawingOverlayConfig({
+    drawing,
+    isDraft = false,
+    tool,
+    style,
+    points,
+  }: {
+    drawing?: MarketChartDrawingResponse
+    isDraft?: boolean
+    tool: MarketChartDrawingTool
+    style: MarketChartDrawingStyle
+    points?: OverlayCreate["points"]
+  }): OverlayCreate {
+    return createMarketChartDrawingOverlay({
+      groupId: drawingGroupIdRef.current,
+      drawingId: drawing?.id,
+      version: drawing?.version,
+      isLocked: isDraft ? false : drawingLockedRef.current,
+      isMagnetEnabled: drawingMagnetRef.current,
+      isVisible: drawingVisibleRef.current,
+      onDeselected(event) {
+        if (selectedDrawingIdRef.current === event.overlay.id) {
+          clearDrawingSelection()
+        }
+      },
+      onDrawEnd(event) {
+        activeDrawingDraftIdRef.current = null
+        activeDrawingToolRef.current = null
+        if (drawingLockedRef.current) {
+          event.chart.overrideOverlay({
+            id: event.overlay.id,
+            lock: true,
+          })
+        }
+        emitDrawingSelection(event.overlay.id)
+        emitDrawingChange(event.overlay as Overlay<MarketChartDrawingMetadata>)
+        onDrawingToolCompleteRef.current?.()
+      },
+      onPressedMoveEnd(event) {
+        if (activeDrawingDraftIdRef.current !== event.overlay.id) {
+          emitDrawingChange(
+            event.overlay as Overlay<MarketChartDrawingMetadata>
+          )
+        }
+      },
+      onRemoved(event) {
+        const wasDraft = activeDrawingDraftIdRef.current === event.overlay.id
+        if (wasDraft) {
+          activeDrawingDraftIdRef.current = null
+          activeDrawingToolRef.current = null
+        }
+
+        if (selectedDrawingIdRef.current === event.overlay.id) {
+          clearDrawingSelection()
+        }
+
+        if (!wasDraft && !suppressDrawingPersistenceRef.current) {
+          emitDrawingRemoved(
+            event.overlay as Overlay<MarketChartDrawingMetadata>
+          )
+        }
+      },
+      onSelected(event) {
+        emitDrawingSelection(event.overlay.id)
+      },
+      paneId: CANDLE_PANE_ID,
+      style,
+      points,
+      styles: createDrawingOverlayStyles(chartThemePalette, style),
+      tool,
+    })
   }
 
   function emitDrawingSelection(id: string | null) {
@@ -1235,46 +1383,9 @@ export const MarketChartCanvas = forwardRef<
     }
 
     const overlayId = chart.createOverlay(
-      createMarketChartDrawingOverlay({
-        groupId: drawingGroupIdRef.current,
-        isLocked: false,
-        isMagnetEnabled: drawingMagnetRef.current,
-        isVisible: drawingVisibleRef.current,
-        onDeselected(event) {
-          if (selectedDrawingIdRef.current === event.overlay.id) {
-            clearDrawingSelection()
-          }
-        },
-        onDrawEnd(event) {
-          activeDrawingDraftIdRef.current = null
-          activeDrawingToolRef.current = null
-          if (drawingLockedRef.current) {
-            event.chart.overrideOverlay({
-              id: event.overlay.id,
-              lock: true,
-            })
-          }
-          emitDrawingSelection(event.overlay.id)
-          onDrawingToolCompleteRef.current?.()
-        },
-        onRemoved(event) {
-          if (activeDrawingDraftIdRef.current === event.overlay.id) {
-            activeDrawingDraftIdRef.current = null
-          }
-
-          if (selectedDrawingIdRef.current === event.overlay.id) {
-            clearDrawingSelection()
-          }
-        },
-        onSelected(event) {
-          emitDrawingSelection(event.overlay.id)
-        },
-        paneId: CANDLE_PANE_ID,
+      createDrawingOverlayConfig({
+        isDraft: true,
         style: DEFAULT_MARKET_CHART_DRAWING_STYLE,
-        styles: createDrawingOverlayStyles(
-          chartThemePalette,
-          DEFAULT_MARKET_CHART_DRAWING_STYLE
-        ),
         tool,
       })
     )
@@ -1395,6 +1506,7 @@ export const MarketChartCanvas = forwardRef<
 
     if (updated) {
       emitDrawingSelection(overlay.id)
+      emitDrawingChange(getOverlayById(overlay.id) ?? overlay)
     }
 
     return updated
@@ -1409,9 +1521,93 @@ export const MarketChartCanvas = forwardRef<
 
     cancelActiveDrawingDraft()
     clearDrawingSelection()
+    suppressDrawingPersistenceRef.current = true
     chart.removeOverlay({ groupId: drawingGroupIdRef.current })
+    suppressDrawingPersistenceRef.current = false
     return true
   }
+
+  function setDrawingPersistenceMetadata(
+    overlayId: string,
+    metadata: MarketChartDrawingPersistenceMetadata
+  ) {
+    const chart = chartRef.current
+    const overlay = getOverlayById(overlayId)
+    const tool = overlay ? getDrawingToolForOverlay(overlay) : null
+
+    if (!chart || !overlay || !tool) return false
+
+    return chart.overrideOverlay({
+      id: overlayId,
+      extendData: mergeMarketChartDrawingMetadata(overlay.extendData, {
+        drawingId: metadata.drawingId,
+        style: getMarketChartDrawingMetadataStyle(overlay.extendData),
+        tool,
+        version: metadata.version,
+      }),
+    })
+  }
+
+  function replaceDrawing(
+    overlayId: string,
+    drawing: MarketChartDrawingResponse | null
+  ) {
+    const chart = chartRef.current
+
+    if (!chart) return false
+
+    if (!drawing) {
+      suppressDrawingPersistenceRef.current = true
+      chart.removeOverlay({ id: overlayId })
+      suppressDrawingPersistenceRef.current = false
+      return true
+    }
+
+    const overlay = getOverlayById(overlayId)
+    if (!overlay) return false
+
+    const restored = restoreMarketChartDrawingOverlayData(drawing)
+    const updated = chart.overrideOverlay({
+      id: overlayId,
+      name: restored.name,
+      points: restored.points,
+      extendData: restored.extendData,
+      styles: createDrawingOverlayStyles(chartThemePalette, restored.style),
+      lock: drawingLockedRef.current,
+      mode: createMarketChartDrawingMode(drawingMagnetRef.current),
+      visible: drawingVisibleRef.current,
+    })
+
+    if (updated) emitDrawingSelection(overlayId)
+    return updated
+  }
+
+  function replaceDrawings(drawings: MarketChartDrawingResponse[]) {
+    const chart = chartRef.current
+    if (!chart) return false
+
+    cancelActiveDrawingDraft()
+    clearDrawingSelection()
+    suppressDrawingPersistenceRef.current = true
+    chart.removeOverlay({ groupId: drawingGroupIdRef.current })
+    drawings.forEach((drawing) => {
+      const restored = restoreMarketChartDrawingOverlayData(drawing)
+      chart.createOverlay(
+        createDrawingOverlayConfig({
+          drawing,
+          tool: drawing.data.tool,
+          style: restored.style,
+          points: restored.points,
+        })
+      )
+    })
+    suppressDrawingPersistenceRef.current = false
+    return true
+  }
+
+  useEffect(() => {
+    replaceDrawingsRef.current = replaceDrawings
+  })
 
   useImperativeHandle(ref, () => ({
     clearDrawings,
@@ -1419,6 +1615,8 @@ export const MarketChartCanvas = forwardRef<
       return chartRef.current?.getConvertPictureUrl(true, "png") ?? null
     },
     deleteSelectedDrawing,
+    replaceDrawing,
+    replaceDrawings,
     resize() {
       chartRef.current?.resize()
     },
@@ -1426,6 +1624,7 @@ export const MarketChartCanvas = forwardRef<
     setDrawingsLocked: setDrawingGroupLock,
     setDrawingsVisible: setDrawingGroupVisibility,
     setDrawingTool: setActiveDrawingTool,
+    setDrawingPersistenceMetadata,
     setIndicators(indicators) {
       const chart = chartRef.current
 
@@ -1929,39 +2128,21 @@ export const MarketChartCanvas = forwardRef<
       return
     }
 
-    // Save & clear overlays from previous data source
     const oldKey = drawingGroupIdRef.current
-    const oldOverlays = chart.getOverlays({ groupId: oldKey })
-    if (oldOverlays.length > 0) {
-      drawingCacheRef.current.set(
-        oldKey,
-        oldOverlays.map(
-          ({
-            extendData,
-            lock,
-            mode,
-            modeSensitivity,
-            name,
-            paneId,
-            points,
-            styles,
-            visible,
-            zLevel,
-          }) => ({
-            extendData,
-            lock,
-            mode,
-            modeSensitivity,
-            name,
-            paneId,
-            points,
-            styles,
-            visible,
-            zLevel,
-          })
-        )
-      )
+    const newKey = createMarketChartDrawingGroupId({
+      assetId,
+      timeframe,
+      workspaceId,
+    })
+
+    if (oldKey !== newKey) {
+      // Clear the previous context without persisting its removals.
+      const hadDraft = !!activeDrawingToolRef.current
+      suppressDrawingPersistenceRef.current = true
       chart.removeOverlay({ groupId: oldKey })
+      suppressDrawingPersistenceRef.current = false
+      drawingGroupIdRef.current = newKey
+      if (hadDraft) onDrawingToolCompleteRef.current?.()
     }
 
     // Sync data refs and increment load ID (invalidates stale history requests)
@@ -1977,35 +2158,6 @@ export const MarketChartCanvas = forwardRef<
       : []
     loadedCalendarEventsRef.current = calendarEventsRef.current
     loadedCandlesRef.current = normalizeCandleItems(candlesRef.current)
-
-    // Update drawing group ID for new data source
-    const newKey = createMarketChartDrawingGroupId({ assetId, timeframe })
-    drawingGroupIdRef.current = newKey
-
-    // Restore overlays for new data source from cache
-    const savedOverlays = drawingCacheRef.current.get(newKey)
-    if (savedOverlays) {
-      savedOverlays.forEach((overlay) => {
-        const tool = getMarketChartDrawingMetadataTool(
-          overlay.extendData,
-          getMarketChartDrawingToolFromOverlayName(overlay.name ?? "")
-        )
-        const style = getMarketChartDrawingMetadataStyle(overlay.extendData)
-
-        chart.createOverlay({
-          ...overlay,
-          extendData: tool
-            ? mergeMarketChartDrawingMetadata(overlay.extendData, {
-                style,
-                tool,
-              })
-            : overlay.extendData,
-          groupId: newKey,
-          styles: createDrawingOverlayStyles(chartThemePalette, style),
-        })
-      })
-      drawingCacheRef.current.delete(newKey)
-    }
 
     async function loadBars({
       callback,
@@ -2158,7 +2310,24 @@ export const MarketChartCanvas = forwardRef<
         liveCandleSubscriberLoadIdRef.current = null
       },
     })
-  }, [assetId, dataVersion, dictionary.marketCharts.responseInvalid, timeframe])
+  }, [
+    assetId,
+    dataVersion,
+    dictionary.marketCharts.responseInvalid,
+    timeframe,
+    workspaceId,
+  ])
+
+  useEffect(() => {
+    if (
+      savedDrawingsVersion === 0 ||
+      savedDrawingsContextKey !== drawingContextKey
+    ) {
+      return
+    }
+
+    replaceDrawingsRef.current(savedDrawingsRef.current)
+  }, [drawingContextKey, savedDrawingsContextKey, savedDrawingsVersion])
 
   useEffect(() => {
     const chart = chartRef.current

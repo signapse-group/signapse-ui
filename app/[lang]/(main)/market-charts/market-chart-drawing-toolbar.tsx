@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentType, SVGProps } from "react"
+import { useState, type ComponentType, type SVGProps } from "react"
 import {
   ArrowUpRight,
   Boxes,
@@ -42,7 +42,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { AlertDialogContentInOverlay } from "@/components/ui/alert-dialog-content-in-overlay"
 import { Button } from "@/components/ui/button"
@@ -56,6 +55,7 @@ import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/component
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import type { MarketChartDrawingClearResult } from "./market-chart-drawing-persistence"
 
 import {
   MARKET_CHART_DRAWING_PALETTES,
@@ -126,8 +126,14 @@ function getDrawingStateToggleValues(
 
 interface MarketChartDrawingToolbarProps {
   disabled: boolean
+  clearAllDisabled?: boolean
+  clearAllBusy?: boolean
+  clearAllError?: string | null
+  clearConflict?: boolean
+  clearNeedsReload?: boolean
   state: MarketChartDrawingState
-  onClearAll: () => void
+  onClearAll: () => Promise<MarketChartDrawingClearResult>
+  onRetryClearReload: () => Promise<unknown>
   onDeleteSelected: () => void
   onStateChange: (state: Partial<MarketChartDrawingState>) => void
   onToolChange: (tool: MarketChartDrawingTool | null) => void
@@ -135,14 +141,57 @@ interface MarketChartDrawingToolbarProps {
 
 export function MarketChartDrawingToolbar({
   disabled,
+  clearAllDisabled = false,
+  clearAllBusy = false,
+  clearAllError = null,
+  clearConflict = false,
+  clearNeedsReload = false,
   state,
   onClearAll,
+  onRetryClearReload,
   onDeleteSelected,
   onStateChange,
   onToolChange,
 }: MarketChartDrawingToolbarProps) {
   const { dictionary } = useLocalization()
   const labels = dictionary.marketCharts.drawings
+  const [clearAllOpen, setClearAllOpen] = useState(false)
+  const [isClearing, setIsClearing] = useState(false)
+  const [clearFeedback, setClearFeedback] = useState<string | null>(null)
+
+  async function handleClearAll() {
+    if (isClearing || clearAllBusy) return
+
+    setIsClearing(true)
+    setClearFeedback(null)
+    try {
+      const result = await onClearAll()
+      if (result.status === "saved") {
+        setClearAllOpen(false)
+        return
+      }
+      if (result.status === "conflict") return
+      setClearFeedback(result.error || labels.clearError)
+    } catch {
+      setClearFeedback(labels.clearError)
+    } finally {
+      setIsClearing(false)
+    }
+  }
+
+  async function handleRetryClearReload() {
+    if (isClearing) return
+
+    setIsClearing(true)
+    setClearFeedback(null)
+    try {
+      await onRetryClearReload()
+    } catch {
+      setClearFeedback(labels.loadError)
+    } finally {
+      setIsClearing(false)
+    }
+  }
 
   return (
     <div
@@ -262,30 +311,68 @@ export function MarketChartDrawingToolbar({
         <Eraser />
       </Button>
 
-      <AlertDialog>
-        <AlertDialogTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              aria-label={labels.clearAll}
-            />
-          }
+      <AlertDialog
+        open={clearAllOpen}
+        onOpenChange={(open) => {
+          if (!isClearing && !clearAllBusy) setClearAllOpen(open)
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={disabled || clearAllDisabled}
+          aria-label={labels.clearAll}
+          onClick={() => {
+            setClearFeedback(null)
+            setClearAllOpen(true)
+          }}
         >
           <Trash2 />
-        </AlertDialogTrigger>
-        <AlertDialogContentInOverlay>
+        </Button>
+        <AlertDialogContentInOverlay className="max-w-lg">
           <AlertDialogHeader>
-            <AlertDialogTitle>{labels.clearAllTitle}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {clearConflict ? labels.clearConflictTitle : labels.clearAllTitle}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {labels.clearAllDescription}
+              {clearConflict
+                ? labels.clearConflictDescription
+                : labels.clearAllDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {clearFeedback || clearAllError ? (
+            <div role="alert" className="text-sm text-destructive">
+              {clearFeedback || clearAllError}
+            </div>
+          ) : null}
+          {clearNeedsReload ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isClearing || clearAllBusy}
+              onClick={() => void handleRetryClearReload()}
+            >
+              {labels.retry}
+            </Button>
+          ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onClearAll}>
+            <AlertDialogCancel disabled={isClearing || clearAllBusy}>
+              {labels.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={
+                isClearing ||
+                clearAllBusy ||
+                clearAllDisabled ||
+                clearNeedsReload
+              }
+              onClick={(event) => {
+                event.preventDefault()
+                void handleClearAll()
+              }}
+            >
               {labels.clearAllConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>

@@ -6,6 +6,7 @@ import {
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
   useTransition,
 } from "react"
 import {
@@ -30,8 +31,13 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
 import {
+  clearMarketChartDrawings,
+  createMarketChartDrawing,
   getMarketChartAnnotations,
+  getMarketChartDrawingSet,
   getMarketChartEconomicCalendarEvents,
+  deleteMarketChartDrawing,
+  updateMarketChartDrawing,
 } from "@/app/api/market-charts/action"
 import type { ActionResult } from "@/app/lib/definitions"
 import {
@@ -40,7 +46,15 @@ import {
   type EconomicCalendarImpactLevel,
 } from "@/app/lib/economic-calendar/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
+import {
+  WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+  type WorkspaceWatchlistAssetRemovalRequest,
+} from "@/app/lib/watchlists/events"
+import {
+  CURRENT_WORKSPACE_CHANGED_EVENT,
+  WORKSPACE_CHANGE_REQUESTED_EVENT,
+  type WorkspaceChangeRequest,
+} from "@/app/lib/workspaces/events"
 import {
   DEFAULT_MARKET_CHART_TIMEFRAME,
   MARKET_CHART_TIMEFRAMES,
@@ -49,6 +63,7 @@ import {
   type MarketChartAnnotationReactionResponse,
   type MarketChartAnnotationResponse,
   type MarketChartCandleItemResponse,
+  type MarketChartDrawingData,
   MarketChartCandleRequest,
   MarketChartCandleResponse,
   MarketChartEconomicCalendarEventRequest,
@@ -73,6 +88,16 @@ import {
   useHasPermission,
 } from "@/components/permission-provider"
 import { SIGNAL_ENGINE_USE_PERMISSION } from "@/app/lib/signal-engine/permissions"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { AlertDialogContentInOverlay } from "@/components/ui/alert-dialog-content-in-overlay"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -200,6 +225,12 @@ import {
   type MarketChartOutcomeHoverRange,
 } from "./market-chart-canvas"
 import { MarketChartDrawingToolbar } from "./market-chart-drawing-toolbar"
+import { MarketChartDrawingConflictPreview } from "./market-chart-drawing-conflict-preview"
+import { formatMarketChartPrice } from "./market-chart-theme"
+import {
+  createMarketChartDrawingContextKey,
+  MarketChartDrawingPersistenceQueue,
+} from "./market-chart-drawing-persistence"
 import {
   DEFAULT_MARKET_CHART_DRAWING_PALETTE_TOOLS,
   getMarketChartDrawingToolPalette,
@@ -321,6 +352,12 @@ const MARKET_CHART_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   hour: "2-digit",
   minute: "2-digit",
 }
+const MARKET_CHART_DRAWING_POSITION_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions =
+  {
+    ...MARKET_CHART_DATE_TIME_OPTIONS,
+    second: "2-digit",
+    hourCycle: "h23",
+  }
 const MARKET_CHART_TIMEFRAME_SHORT_LABELS: Record<
   MarketChartTimeframe,
   string
@@ -1555,9 +1592,270 @@ function ChartSurface({
 }) {
   const localization = useLocalization()
   const { dictionary, formatMessage } = localization
+  const router = useRouter()
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
+  const drawingContext = useMemo(
+    () => ({
+      workspaceId: workspaceId ?? 0,
+      assetId: selectedAsset?.assetId ?? 0,
+      timeframe: selection.timeframe,
+    }),
+    [selectedAsset?.assetId, selection.timeframe, workspaceId]
+  )
+  const drawingQueue = useMemo(
+    () =>
+      new MarketChartDrawingPersistenceQueue(drawingContext, {
+        load: getMarketChartDrawingSet,
+        create: createMarketChartDrawing,
+        update: updateMarketChartDrawing,
+        delete: deleteMarketChartDrawing,
+        clear: clearMarketChartDrawings,
+      }),
+    [drawingContext]
+  )
+  const drawingSnapshot = useSyncExternalStore(
+    drawingQueue.subscribe,
+    drawingQueue.getSnapshot,
+    drawingQueue.getSnapshot
+  )
+  const drawingContextKey =
+    workspaceId && selectedAsset
+      ? createMarketChartDrawingContextKey({
+          workspaceId,
+          assetId: selectedAsset.assetId,
+          timeframe: selection.timeframe,
+        })
+      : null
+  const canLoadDrawingSet = !!workspaceId && !!selectedAsset
+  const [isDrawingLeaveDialogOpen, setIsDrawingLeaveDialogOpen] =
+    useState(false)
+  const [pendingDrawingLeave, setPendingDrawingLeave] = useState<
+    (() => void) | null
+  >(null)
+  const skipDrawingPopNavigationRef = useRef(false)
+  const [dismissedDrawingConflictKey, setDismissedDrawingConflictKey] =
+    useState<string | null>(null)
+  const drawingConflictKey = drawingSnapshot.conflict
+    ? `${drawingSnapshot.conflict.overlayId}:${drawingSnapshot.conflict.latestDrawing?.version ?? (drawingSnapshot.conflict.latestLoaded ? "deleted" : "loading")}:${JSON.stringify(drawingSnapshot.conflict.localData)}`
+    : null
+  const isDrawingConflictDialogOpen =
+    !!drawingConflictKey && drawingConflictKey !== dismissedDrawingConflictKey
+  const renderDrawingConflictPreview = (
+    drawing: MarketChartDrawingData,
+    compareTo: MarketChartDrawingData | null
+  ) => {
+    const drawingLabels = dictionary.marketCharts.drawings
+    const anchors = drawing.points
+      .map((point, index) =>
+        formatMessage(drawingLabels.anchorPosition, {
+          index: localization.formatNumber(index + 1),
+          price: formatMarketChartPrice(
+            point.price,
+            data?.asset.pricePrecision,
+            localization.formatNumber
+          ),
+          time: localization.formatDateTime(
+            point.timestamp,
+            MARKET_CHART_DRAWING_POSITION_DATE_TIME_OPTIONS,
+            dictionary.marketCharts.format.notAvailable
+          ),
+        })
+      )
+      .join("; ")
+
+    return (
+      <MarketChartDrawingConflictPreview
+        compareTo={compareTo}
+        data={drawing}
+        labels={{
+          anchorCount: formatMessage(drawingLabels.anchorCount, {
+            count: drawing.points.length,
+          }),
+          color: `${drawingLabels.colorLabel}: ${drawingLabels.colors[drawing.style.color]}`,
+          geometryDescription: formatMessage(
+            drawingLabels.geometryDescription,
+            { anchors }
+          ),
+          size: formatMessage(drawingLabels.selectedSize, {
+            size: drawing.style.size,
+          }),
+          tool: drawingLabels.tools[drawing.tool],
+        }}
+      />
+    )
+  }
+
+  const requestDrawingLeave = useCallback(
+    (proceed: () => void) => {
+      if (!drawingSnapshot.hasUnsavedChanges) {
+        proceed()
+        return
+      }
+
+      if (drawingConflictKey) {
+        setDismissedDrawingConflictKey(drawingConflictKey)
+      }
+      setPendingDrawingLeave(() => proceed)
+      setIsDrawingLeaveDialogOpen(true)
+    },
+    [drawingConflictKey, drawingSnapshot.hasUnsavedChanges]
+  )
+
+  const selectedAssetId = selectedAsset?.assetId
+
+  useEffect(() => {
+    drawingQueue.setCallbacks({
+      onMetadataChange(overlayId, metadata) {
+        chartCanvasRef.current?.setDrawingPersistenceMetadata(
+          overlayId,
+          metadata
+        )
+      },
+      onReplaceDrawing(overlayId, drawing) {
+        chartCanvasRef.current?.replaceDrawing(overlayId, drawing)
+      },
+    })
+  }, [drawingQueue])
+
+  useEffect(() => {
+    if (!canLoadDrawingSet) return
+
+    void drawingQueue.load()
+    return () => drawingQueue.dispose()
+  }, [canLoadDrawingSet, drawingQueue])
+
+  useEffect(() => {
+    const chartHref = window.location.href
+    const chartHistoryState = window.history.state
+
+    function handleWorkspaceChangeRequest(event: Event) {
+      if (!drawingSnapshot.hasUnsavedChanges) return
+
+      const requestEvent = event as CustomEvent<WorkspaceChangeRequest>
+      event.preventDefault()
+      requestDrawingLeave(requestEvent.detail.proceed)
+    }
+
+    function handleWatchlistAssetRemovalRequest(event: Event) {
+      if (!drawingSnapshot.hasUnsavedChanges || selectedAssetId === undefined) {
+        return
+      }
+
+      const requestEvent =
+        event as CustomEvent<WorkspaceWatchlistAssetRemovalRequest>
+      if (
+        requestEvent.detail.workspaceId !== workspaceId ||
+        !requestEvent.detail.assetIds.includes(selectedAssetId)
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      requestDrawingLeave(requestEvent.detail.proceed)
+    }
+
+    function handleInternalNavigation(event: MouseEvent) {
+      if (
+        !drawingSnapshot.hasUnsavedChanges ||
+        event.defaultPrevented ||
+        event.button !== 0 ||
+        event.metaKey ||
+        event.ctrlKey ||
+        event.shiftKey ||
+        event.altKey
+      ) {
+        return
+      }
+
+      const target = event.target
+      const link =
+        target instanceof Element
+          ? target.closest<HTMLAnchorElement>("a[href]")
+          : null
+      if (!link || link.target === "_blank" || link.hasAttribute("download")) {
+        return
+      }
+
+      const destination = new URL(link.href, window.location.href)
+      if (
+        destination.origin !== window.location.origin ||
+        destination.href === window.location.href
+      ) {
+        return
+      }
+
+      event.preventDefault()
+      requestDrawingLeave(() => {
+        router.push(
+          `${destination.pathname}${destination.search}${destination.hash}`
+        )
+      })
+    }
+
+    function handleBeforeUnload(event: BeforeUnloadEvent) {
+      if (!drawingSnapshot.hasUnsavedChanges) return
+      event.preventDefault()
+      event.returnValue = ""
+    }
+
+    function handlePopState(event: PopStateEvent) {
+      if (skipDrawingPopNavigationRef.current) {
+        skipDrawingPopNavigationRef.current = false
+        return
+      }
+      if (!drawingSnapshot.hasUnsavedChanges) return
+
+      event.stopImmediatePropagation()
+      window.history.pushState(chartHistoryState, "", chartHref)
+      requestDrawingLeave(() => {
+        skipDrawingPopNavigationRef.current = true
+        window.history.back()
+      })
+    }
+
+    window.addEventListener("click", handleInternalNavigation, true)
+    window.addEventListener("popstate", handlePopState, true)
+    window.addEventListener(
+      WORKSPACE_CHANGE_REQUESTED_EVENT,
+      handleWorkspaceChangeRequest
+    )
+    window.addEventListener(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      handleWatchlistAssetRemovalRequest
+    )
+    window.addEventListener("beforeunload", handleBeforeUnload)
+
+    return () => {
+      window.removeEventListener("click", handleInternalNavigation, true)
+      window.removeEventListener("popstate", handlePopState, true)
+      window.removeEventListener(
+        WORKSPACE_CHANGE_REQUESTED_EVENT,
+        handleWorkspaceChangeRequest
+      )
+      window.removeEventListener(
+        WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+        handleWatchlistAssetRemovalRequest
+      )
+      window.removeEventListener("beforeunload", handleBeforeUnload)
+    }
+  }, [
+    drawingSnapshot.hasUnsavedChanges,
+    requestDrawingLeave,
+    router,
+    selectedAssetId,
+    workspaceId,
+  ])
+
+  function confirmDrawingLeave() {
+    if (drawingSnapshot.isSaving) return
+
+    const proceed = pendingDrawingLeave
+    setPendingDrawingLeave(null)
+    setIsDrawingLeaveDialogOpen(false)
+    proceed?.()
+  }
   const [activeOutcomeHoverRange, setActiveOutcomeHoverRange] =
     useState<MarketChartOutcomeHoverRange | null>(null)
   const nextEvent =
@@ -1779,12 +2077,6 @@ function ChartSurface({
     }
   }
 
-  function handleClearDrawings() {
-    if (!chartCanvasRef.current?.clearDrawings()) {
-      toast.error(dictionary.marketCharts.drawings.clearUnavailable)
-    }
-  }
-
   function handleScreenshot() {
     const screenshotUrl = chartCanvasRef.current?.captureScreenshot()
 
@@ -1854,15 +2146,27 @@ function ChartSurface({
           onCalendarLayerChange={onCalendarLayerChange}
           onCalendarImpactChange={onCalendarImpactChange}
           onAssetChange={(value) => {
-            resetVolumeIndicator()
-            onAssetChange(value)
+            if (String(selectedAsset?.assetId ?? "") === value) {
+              onAssetChange(value)
+              return
+            }
+            requestDrawingLeave(() => {
+              resetVolumeIndicator()
+              onAssetChange(value)
+            })
           }}
           onFullscreenToggle={handleFullscreenToggle}
           onIndicatorChange={handleIndicatorChange}
           onScreenshot={handleScreenshot}
           onTimeframeChange={(value) => {
-            resetVolumeIndicator()
-            onTimeframeChange(value)
+            if (selection.timeframe === value) {
+              onTimeframeChange(value)
+              return
+            }
+            requestDrawingLeave(() => {
+              resetVolumeIndicator()
+              onTimeframeChange(value)
+            })
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
@@ -1901,9 +2205,26 @@ function ChartSurface({
                 <div className="flex h-full min-h-0 min-w-0">
                   {phase === "success" && data && hasCandles ? (
                     <MarketChartDrawingToolbar
-                      disabled={isBusy}
+                      disabled={
+                        isBusy ||
+                        !drawingContextKey ||
+                        drawingSnapshot.loadState !== "ready"
+                      }
+                      clearAllDisabled={
+                        !drawingContextKey ||
+                        drawingSnapshot.hasUnsavedChanges ||
+                        !!drawingSnapshot.conflict
+                      }
+                      clearAllBusy={
+                        drawingSnapshot.isSaving ||
+                        drawingSnapshot.loadState === "loading"
+                      }
+                      clearAllError={drawingSnapshot.clearError}
+                      clearConflict={drawingSnapshot.clearNeedsReconfirmation}
+                      clearNeedsReload={drawingSnapshot.clearNeedsReload}
                       state={drawingState}
-                      onClearAll={handleClearDrawings}
+                      onClearAll={() => drawingQueue.clearAll()}
+                      onRetryClearReload={() => drawingQueue.retryClearReload()}
                       onDeleteSelected={handleDeleteSelectedDrawing}
                       onStateChange={handleDrawingStateChange}
                       onToolChange={handleDrawingToolChange}
@@ -1927,6 +2248,7 @@ function ChartSurface({
                           activeIndicators={availableActiveIndicators}
                           annotations={data?.annotations ?? []}
                           assetId={selectedAsset.assetId}
+                          workspaceId={workspaceId ?? null}
                           candles={data?.candles ?? []}
                           dataVersion={dataVersion}
                           liveCandle={liveCandle}
@@ -1934,6 +2256,17 @@ function ChartSurface({
                           liveQuoteIsLive={liveQuoteIsLive}
                           className="h-full min-h-0"
                           drawingToolActive={!!drawingState.activeTool}
+                          savedDrawings={
+                            drawingContextKey === drawingSnapshot.contextKey
+                              ? drawingSnapshot.drawings
+                              : []
+                          }
+                          savedDrawingsContextKey={drawingContextKey}
+                          savedDrawingsVersion={
+                            drawingContextKey === drawingSnapshot.contextKey
+                              ? drawingSnapshot.hydrationVersion
+                              : 0
+                          }
                           annotationLayerEnabled={annotationLayerEnabled}
                           activeOutcomeHoverRange={activeOutcomeHoverRange}
                           pricePrecision={data?.asset.pricePrecision}
@@ -1963,9 +2296,110 @@ function ChartSurface({
                               activeTool: null,
                             }))
                           }
+                          onDrawingChange={(change) => {
+                            if (
+                              change.contextKey !== drawingSnapshot.contextKey
+                            ) {
+                              return
+                            }
+                            drawingQueue.save(
+                              change.overlayId,
+                              change.data,
+                              change.metadata
+                            )
+                          }}
+                          onDrawingRemoved={(change) => {
+                            if (
+                              change.contextKey !== drawingSnapshot.contextKey
+                            ) {
+                              return
+                            }
+                            drawingQueue.remove(
+                              change.overlayId,
+                              change.data,
+                              change.metadata
+                            )
+                          }}
                           onLoadedDataChange={onLoadedDataChange}
                           onLoadOlderCandles={onLoadOlderCandles}
                         />
+                        {drawingContextKey &&
+                        drawingSnapshot.loadState === "loading" ? (
+                          <div className="pointer-events-none absolute top-2 right-2 z-30">
+                            <Badge role="status">
+                              {dictionary.marketCharts.drawings.loading}
+                            </Badge>
+                          </div>
+                        ) : null}
+                        {drawingContextKey &&
+                        drawingSnapshot.loadState === "error" ? (
+                          <div
+                            role="alert"
+                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
+                          >
+                            <span>
+                              {drawingSnapshot.loadError ||
+                                dictionary.marketCharts.drawings.loadError}
+                            </span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void drawingQueue.load()}
+                            >
+                              <RefreshCw data-icon="inline-start" />
+                              {dictionary.marketCharts.drawings.retry}
+                            </Button>
+                          </div>
+                        ) : null}
+                        {drawingSnapshot.saveError ? (
+                          <div
+                            role="alert"
+                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
+                          >
+                            <span className="font-medium">
+                              {dictionary.marketCharts.drawings.notSaved}
+                            </span>
+                            <span>{drawingSnapshot.saveError}</span>
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void drawingQueue.retry()}
+                            >
+                              <RefreshCw data-icon="inline-start" />
+                              {dictionary.marketCharts.drawings.retry}
+                            </Button>
+                          </div>
+                        ) : drawingSnapshot.isSaving ? (
+                          <div className="absolute top-2 right-2 z-30">
+                            <Badge role="status">
+                              {dictionary.marketCharts.drawings.saving}
+                            </Badge>
+                          </div>
+                        ) : drawingSnapshot.loadState === "ready" &&
+                          drawingSnapshot.hydrationVersion > 0 &&
+                          !drawingSnapshot.hasUnsavedChanges ? (
+                          <div className="absolute top-2 right-2 z-30">
+                            <Badge role="status">
+                              {dictionary.marketCharts.drawings.saved}
+                            </Badge>
+                          </div>
+                        ) : null}
+                        {drawingSnapshot.conflict ? (
+                          <div className="absolute top-2 right-2 z-30">
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                setDismissedDrawingConflictKey(null)
+                              }
+                            >
+                              {dictionary.marketCharts.drawings.conflictTitle}
+                            </Button>
+                          </div>
+                        ) : null}
                         {selectedDrawing && !drawingState.activeTool ? (
                           <MarketChartSelectedDrawingToolbar
                             selection={selectedDrawing}
@@ -2229,6 +2663,153 @@ function ChartSurface({
           owner="market-charts"
           watchlistAssetIds={watchlistAssets.map((asset) => asset.assetId)}
         />
+        <AlertDialog
+          open={isDrawingConflictDialogOpen}
+          onOpenChange={(open) => {
+            if (!open && drawingConflictKey) {
+              setDismissedDrawingConflictKey(drawingConflictKey)
+            } else if (open) {
+              setDismissedDrawingConflictKey(null)
+            }
+          }}
+        >
+          <AlertDialogContentInOverlay className="data-[size=default]:max-w-[calc(100vw-2rem)] data-[size=default]:sm:max-w-3xl">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {dictionary.marketCharts.drawings.conflictTitle}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {dictionary.marketCharts.drawings.conflictDescription}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            {drawingSnapshot.conflict?.loadError ? (
+              <div role="alert" className="text-sm text-destructive">
+                {drawingSnapshot.conflict.loadError}
+              </div>
+            ) : null}
+            {drawingSnapshot.conflict ? (
+              <div className="grid min-w-0 gap-3 md:grid-cols-2">
+                <section className="min-w-0 rounded-lg border p-3">
+                  <h3 className="mb-2 text-sm font-semibold">
+                    {dictionary.marketCharts.drawings.conflictLatest}
+                  </h3>
+                  {drawingSnapshot.conflict.latestDrawing ? (
+                    renderDrawingConflictPreview(
+                      drawingSnapshot.conflict.latestDrawing.data,
+                      drawingSnapshot.conflict.localData
+                    )
+                  ) : drawingSnapshot.conflict.latestLoaded ? (
+                    <p className="text-sm text-muted-foreground">
+                      {dictionary.marketCharts.drawings.conflictDeleted}
+                    </p>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() =>
+                        void drawingQueue.retryConflictLoad(
+                          drawingSnapshot.conflict!.overlayId
+                        )
+                      }
+                    >
+                      {dictionary.marketCharts.drawings.retry}
+                    </Button>
+                  )}
+                </section>
+                <section className="min-w-0 rounded-lg border p-3">
+                  <h3 className="mb-2 text-sm font-semibold">
+                    {dictionary.marketCharts.drawings.conflictLocal}
+                  </h3>
+                  {drawingSnapshot.conflict.localData ? (
+                    renderDrawingConflictPreview(
+                      drawingSnapshot.conflict.localData,
+                      drawingSnapshot.conflict.latestDrawing?.data ?? null
+                    )
+                  ) : (
+                    <p className="text-sm text-muted-foreground">
+                      {dictionary.marketCharts.drawings.conflictDeleted}
+                    </p>
+                  )}
+                </section>
+              </div>
+            ) : null}
+            <AlertDialogFooter>
+              <AlertDialogCancel>
+                {dictionary.marketCharts.drawings.cancel}
+              </AlertDialogCancel>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={!drawingSnapshot.conflict?.latestLoaded}
+                onClick={() => {
+                  const conflict = drawingSnapshot.conflict
+                  if (!conflict) return
+                  void drawingQueue.resolveConflict(
+                    conflict.overlayId,
+                    "use-latest"
+                  )
+                  setDismissedDrawingConflictKey(drawingConflictKey)
+                }}
+              >
+                {dictionary.marketCharts.drawings.conflictUseLatest}
+              </Button>
+              <Button
+                type="button"
+                disabled={
+                  !drawingSnapshot.conflict?.latestLoaded ||
+                  drawingSnapshot.isSaving
+                }
+                onClick={() => {
+                  const conflict = drawingSnapshot.conflict
+                  if (!conflict) return
+                  void drawingQueue.resolveConflict(
+                    conflict.overlayId,
+                    "keep-local"
+                  )
+                  setDismissedDrawingConflictKey(drawingConflictKey)
+                }}
+              >
+                {dictionary.marketCharts.drawings.conflictKeepLocal}
+              </Button>
+            </AlertDialogFooter>
+          </AlertDialogContentInOverlay>
+        </AlertDialog>
+        <AlertDialog
+          open={isDrawingLeaveDialogOpen}
+          onOpenChange={(open) => {
+            setIsDrawingLeaveDialogOpen(open)
+            if (!open) {
+              setPendingDrawingLeave(null)
+              setDismissedDrawingConflictKey(null)
+            }
+          }}
+        >
+          <AlertDialogContentInOverlay className="max-w-lg">
+            <AlertDialogHeader>
+              <AlertDialogTitle>
+                {dictionary.marketCharts.drawings.unsavedTitle}
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                {dictionary.marketCharts.drawings.unsavedDescription}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={drawingSnapshot.isSaving}>
+                {dictionary.marketCharts.drawings.stay}
+              </AlertDialogCancel>
+              <AlertDialogAction
+                variant="destructive"
+                disabled={drawingSnapshot.isSaving}
+                onClick={(event) => {
+                  event.preventDefault()
+                  confirmDrawingLeave()
+                }}
+              >
+                {dictionary.marketCharts.drawings.leaveAndDiscard}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContentInOverlay>
+        </AlertDialog>
       </OverlayPortalContainerProvider>
     </section>
   )

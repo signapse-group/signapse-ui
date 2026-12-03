@@ -19,7 +19,11 @@ import {
   updateWorkspace,
 } from "@/app/api/workspaces/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
+import {
+  CURRENT_WORKSPACE_CHANGED_EVENT,
+  WORKSPACE_CHANGE_REQUESTED_EVENT,
+  type WorkspaceChangeRequest,
+} from "@/app/lib/workspaces/events"
 import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import { Button } from "@/components/ui/button"
 import {
@@ -96,24 +100,42 @@ export function WorkspaceSwitcher({
       return
     }
 
-    startTransition(async () => {
-      const result = await setCurrentWorkspace(workspace.id)
+    let switchStarted = false
+    const proceed = () => {
+      if (switchStarted) return
+      switchStarted = true
 
-      if (!result.success) {
-        toast.error(result.error)
-        return
-      }
+      startTransition(async () => {
+        const result = await setCurrentWorkspace(workspace.id)
 
-      window.dispatchEvent(
-        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
-          detail: { workspaceId: workspace.id },
-        })
-      )
-      toast.success(
-        formatMessage(dictionary.workspace.switched, { name: workspace.name })
-      )
-      router.refresh()
-    })
+        if (!result.success) {
+          toast.error(result.error)
+          return
+        }
+
+        window.dispatchEvent(
+          new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+            detail: { workspaceId: workspace.id },
+          })
+        )
+        toast.success(
+          formatMessage(dictionary.workspace.switched, {
+            name: workspace.name,
+          })
+        )
+        router.refresh()
+      })
+    }
+    const request = new CustomEvent<WorkspaceChangeRequest>(
+      WORKSPACE_CHANGE_REQUESTED_EVENT,
+      { cancelable: true, detail: { workspaceId: workspace.id, proceed } }
+    )
+
+    window.dispatchEvent(request)
+
+    if (!request.defaultPrevented) {
+      proceed()
+    }
   }
 
   function openRenameDialog() {
