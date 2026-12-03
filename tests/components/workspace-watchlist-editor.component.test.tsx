@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -51,6 +52,10 @@ import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import type { Page } from "@/app/lib/definitions"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
+import {
+  WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+  type WorkspaceWatchlistAssetRemovalRequest,
+} from "@/app/lib/watchlists/events"
 import { WorkspaceWatchlistEditor } from "@/components/workspace-watchlist-editor"
 
 const workspace: WorkspaceResponse = {
@@ -365,9 +370,7 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
         assetIds: [replacement.id],
       })
     )
-    expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledWith(
-      replaced.id
-    )
+    expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledWith(replaced.id)
     expect(
       removeAssetFromWorkspaceWatchlist.mock.invocationCallOrder[0]
     ).toBeLessThan(addAssetsToWorkspaceWatchlist.mock.invocationCallOrder[0])
@@ -375,6 +378,61 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
     expect(toastSuccess).toHaveBeenCalledWith(
       viDictionary.watchlist.updated.replace("{name}", workspace.name)
     )
+  })
+
+  it("waits for chart leave approval before removing an asset and runs the mutation once", async () => {
+    const selected = asset(1, "Bitcoin", "BTC/USDT")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([selected], 0, 1)
+    )
+
+    const requestRef: {
+      current: CustomEvent<WorkspaceWatchlistAssetRemovalRequest> | null
+    } = { current: null }
+    window.addEventListener(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      (event) => {
+        event.preventDefault()
+        requestRef.current =
+          event as CustomEvent<WorkspaceWatchlistAssetRemovalRequest>
+      },
+      { once: true }
+    )
+
+    const user = userEvent.setup()
+    const onOpenChange = vi.fn()
+    renderEditor(onOpenChange)
+    await screen.findByText(selected.symbol)
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          selected.symbol
+        ),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    )
+
+    expect(removeAssetFromWorkspaceWatchlist).not.toHaveBeenCalled()
+    const request = requestRef.current
+    if (!request) throw new Error("Chart leave request was not dispatched")
+    expect(request.detail).toMatchObject({
+      workspaceId: workspace.id,
+      assetIds: [selected.id],
+    })
+
+    act(() => {
+      request.detail.proceed()
+      request.detail.proceed()
+    })
+    await waitFor(() =>
+      expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledOnce()
+    )
+    expect(routerRefresh).toHaveBeenCalledOnce()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
   it("reloads the actual watchlist after a backend quota rejection", async () => {

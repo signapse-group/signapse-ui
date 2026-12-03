@@ -15,9 +15,12 @@ import type { MarketChartDrawingChange } from "@/app/[lang]/(main)/market-charts
 const {
   routeSearchParams,
   routerReplace,
+  routerPush,
+  routerRefresh,
   getCandles,
   getAnnotations,
   getCalendarEvents,
+  getDrawingSet,
   getSignalEngine,
   getSignalEngineTarget,
   sendSignalEngineScenario,
@@ -28,9 +31,12 @@ const {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
   },
   routerReplace: vi.fn(),
+  routerPush: vi.fn(),
+  routerRefresh: vi.fn(),
   getCandles: vi.fn(),
   getAnnotations: vi.fn(),
   getCalendarEvents: vi.fn(),
+  getDrawingSet: vi.fn(),
   getSignalEngine: vi.fn(),
   getSignalEngineTarget: vi.fn(),
   sendSignalEngineScenario: vi.fn(),
@@ -42,7 +48,11 @@ const {
     },
   },
 }))
-const router = { replace: routerReplace }
+const router = {
+  replace: routerReplace,
+  push: routerPush,
+  refresh: routerRefresh,
+}
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/vi/market-charts",
@@ -70,10 +80,7 @@ vi.mock(
 vi.mock("@/app/api/market-charts/action", () => ({
   getMarketChartAnnotations: getAnnotations,
   getMarketChartEconomicCalendarEvents: getCalendarEvents,
-  getMarketChartDrawingSet: vi.fn(async () => ({
-    success: true,
-    data: { revision: 0, drawings: [] },
-  })),
+  getMarketChartDrawingSet: getDrawingSet,
   createMarketChartDrawing: createDrawing,
   updateMarketChartDrawing: vi.fn(async () => ({
     success: true,
@@ -259,7 +266,11 @@ vi.mock(
 
 import { MarketChartWorkbench } from "@/app/[lang]/(main)/market-charts/market-chart-workbench"
 import { MarketChartWorkbenchClient } from "@/app/[lang]/(main)/market-charts/market-chart-workbench-client"
-import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
+import {
+  CURRENT_WORKSPACE_CHANGED_EVENT,
+  WORKSPACE_CHANGE_REQUESTED_EVENT,
+} from "@/app/lib/workspaces/events"
+import { WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT } from "@/app/lib/watchlists/events"
 import { createInitialMarketChartCandleLoad } from "@/app/[lang]/(main)/market-charts/market-chart-candle-client"
 import { createMarketChartInitialLoadObserver } from "@/app/[lang]/(main)/market-charts/market-chart-initial-load-observability"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -392,6 +403,43 @@ function createCandleResponse(
   }
 }
 
+async function makeChartDrawingUnsaved() {
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.clearAll,
+      })
+    ).toBeEnabled()
+  )
+
+  createDrawing.mockResolvedValue({
+    success: false,
+    error: viDictionary.marketCharts.drawings.saveError,
+  })
+
+  const chart = chartDrawingFixture.current
+  if (!chart) throw new Error("Chart drawing callback is unavailable")
+
+  await act(async () => {
+    chart.onDrawingChange({
+      contextKey: chart.contextKey,
+      overlayId: "unsaved-drawing",
+      data: {
+        tool: "trend-line",
+        points: [
+          { timestamp: 1_700_000_000_000, price: 100 },
+          { timestamp: 1_700_000_060_000, price: 101 },
+        ],
+        style: { color: "blue", size: 1 },
+      },
+      metadata: null,
+    })
+  })
+
+  await waitFor(() => expect(createDrawing).toHaveBeenCalledOnce())
+  await screen.findByText(viDictionary.marketCharts.drawings.notSaved)
+}
+
 function createNextEvent(
   id: number | undefined,
   title: string,
@@ -440,6 +488,8 @@ function createHotAnnotation(
 describe("Market chart quote-driven candle flow", () => {
   afterEach(() => {
     cleanup()
+    document.querySelector("#market-chart-leave-test-link")?.remove()
+    window.history.replaceState(null, "", "/")
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     FakeEventSource.current = null
@@ -448,10 +498,17 @@ describe("Market chart quote-driven candle flow", () => {
 
   beforeEach(() => {
     routeSearchParams.current = new URLSearchParams("assetId=101&timeframe=1m")
+    window.history.replaceState(null, "", "/")
     routerReplace.mockReset()
+    routerPush.mockReset()
+    routerRefresh.mockReset()
     getCandles.mockReset()
     getAnnotations.mockReset().mockResolvedValue({ success: true, data: [] })
     getCalendarEvents.mockReset().mockResolvedValue({ success: true, data: [] })
+    getDrawingSet.mockReset().mockResolvedValue({
+      success: true,
+      data: { revision: 0, drawings: [] },
+    })
     getSignalEngine.mockReset().mockResolvedValue(signalEngineResponse())
     getSignalEngineTarget.mockReset().mockResolvedValue({
       destination: { id: 12, name: "Alerts" },
@@ -567,6 +624,303 @@ describe("Market chart quote-driven candle flow", () => {
       )
     }
   )
+
+  it("guards removal of the active watchlist asset while drawings are dirty", async () => {
+    const user = userEvent.setup()
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+
+    const stay = vi.fn()
+    const stayRequest = new CustomEvent(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      {
+        cancelable: true,
+        detail: { workspaceId: 7, assetIds: [101], proceed: stay },
+      }
+    )
+    act(() => expect(window.dispatchEvent(stayRequest)).toBe(false))
+    expect(stayRequest.defaultPrevented).toBe(true)
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.stay,
+      })
+    )
+    expect(stay).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(viDictionary.marketCharts.drawings.notSaved)
+    ).toBeVisible()
+    expect(screen.getByTestId("chart-rest-candles")).toBeInTheDocument()
+
+    const leave = vi.fn()
+    const leaveRequest = new CustomEvent(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      {
+        cancelable: true,
+        detail: { workspaceId: 7, assetIds: [101], proceed: leave },
+      }
+    )
+    act(() => expect(window.dispatchEvent(leaveRequest)).toBe(false))
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.leaveAndDiscard,
+      })
+    )
+    expect(leave).toHaveBeenCalledOnce()
+  })
+
+  it("does not block removal of a different watchlist asset", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+
+    const proceed = vi.fn()
+    const request = new CustomEvent(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      {
+        cancelable: true,
+        detail: { workspaceId: 7, assetIds: [102], proceed },
+      }
+    )
+    act(() => expect(window.dispatchEvent(request)).toBe(true))
+    expect(request.defaultPrevented).toBe(false)
+    expect(proceed).not.toHaveBeenCalled()
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+  })
+
+  it("confirms before switching workspaces with unsaved drawings", async () => {
+    const user = userEvent.setup()
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+    const stay = vi.fn()
+    const stayRequest = new CustomEvent(WORKSPACE_CHANGE_REQUESTED_EVENT, {
+      cancelable: true,
+      detail: { workspaceId: 8, proceed: stay },
+    })
+
+    act(() => expect(window.dispatchEvent(stayRequest)).toBe(false))
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.stay,
+      })
+    )
+    expect(stay).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(viDictionary.marketCharts.drawings.notSaved)
+    ).toBeVisible()
+
+    const leave = vi.fn()
+    const leaveRequest = new CustomEvent(WORKSPACE_CHANGE_REQUESTED_EVENT, {
+      cancelable: true,
+      detail: { workspaceId: 8, proceed: leave },
+    })
+    act(() => expect(window.dispatchEvent(leaveRequest)).toBe(false))
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.leaveAndDiscard,
+      })
+    )
+    expect(leave).toHaveBeenCalledOnce()
+  })
+
+  it("guards internal route clicks and proceeds only after leaving", async () => {
+    const user = userEvent.setup()
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+
+    const link = document.createElement("a")
+    link.id = "market-chart-leave-test-link"
+    link.href = "/vi/overview"
+    link.textContent = "Overview"
+    document.body.append(link)
+
+    await user.click(link)
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.stay,
+      })
+    )
+    expect(routerPush).not.toHaveBeenCalled()
+    expect(
+      screen.getByText(viDictionary.marketCharts.drawings.notSaved)
+    ).toBeVisible()
+
+    await user.click(link)
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.leaveAndDiscard,
+      })
+    )
+    expect(routerPush).toHaveBeenCalledOnce()
+    expect(routerPush).toHaveBeenCalledWith("/vi/overview")
+    link.remove()
+  })
+
+  it("guards browser Back and returns to the prior route only after confirmation", async () => {
+    const user = userEvent.setup()
+    window.history.replaceState(
+      null,
+      "",
+      "/vi/market-charts?assetId=101&timeframe=1m"
+    )
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+
+    window.history.pushState(null, "", "/vi/overview")
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")))
+    await screen.findByRole("alertdialog")
+    expect(window.location.pathname).toBe("/vi/market-charts")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.stay,
+      })
+    )
+    expect(
+      screen.getByText(viDictionary.marketCharts.drawings.notSaved)
+    ).toBeVisible()
+    expect(window.location.pathname).toBe("/vi/market-charts")
+
+    window.history.pushState(null, "", "/vi/overview")
+    act(() => window.dispatchEvent(new PopStateEvent("popstate")))
+    await screen.findByRole("alertdialog")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.leaveAndDiscard,
+      })
+    )
+    await waitFor(() => expect(window.location.pathname).toBe("/vi/overview"))
+  })
+
+  it("retains failed drawing changes when the watchlist refresh adds another asset", async () => {
+    const assetsWithAnotherItem = [
+      ...watchlistAssets,
+      {
+        id: 3,
+        assetId: 103,
+        assetName: "Ethereum",
+        assetSymbol: "ETH/USDT",
+        assetType: "CRYPTO",
+        createdDate: "2026-01-03T00:00:00.000Z",
+      },
+    ] satisfies WorkspaceWatchlistAssetListItemResponse[]
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: createCandleResponse(101, "1m"),
+            }),
+            {
+              status: 200,
+              headers: { "Content-Type": "application/json" },
+            }
+          )
+      )
+    )
+    const client = (assets: WorkspaceWatchlistAssetListItemResponse[]) => (
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbenchClient
+          watchlistAssets={assets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+    const view = render(client(watchlistAssets))
+    await screen.findByTestId("chart-rest-candles")
+    await makeChartDrawingUnsaved()
+    const drawingLoadsBeforeRefresh = getDrawingSet.mock.calls.length
+
+    view.rerender(client(assetsWithAnotherItem))
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(drawingLoadsBeforeRefresh)
+    )
+    expect(
+      screen.getByText(viDictionary.marketCharts.drawings.notSaved)
+    ).toBeVisible()
+  })
 
   it("only offers Signal Engine to permitted users and restarts when switched back on", async () => {
     getCandles.mockResolvedValue({

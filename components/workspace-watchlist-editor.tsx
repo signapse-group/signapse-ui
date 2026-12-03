@@ -12,6 +12,10 @@ import {
 } from "@/app/api/watchlists/action"
 import { AssetListResponse } from "@/app/lib/assets/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import {
+  WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+  type WorkspaceWatchlistAssetRemovalRequest,
+} from "@/app/lib/watchlists/events"
 import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import {
   AlertDialog,
@@ -290,31 +294,17 @@ export function WorkspaceWatchlistEditor({
     }
 
     setSaveError(null)
-    startTransition(async () => {
-      let failureMessage: string | null = null
+    let saveStarted = false
+    const proceed = () => {
+      if (saveStarted) return
+      saveStarted = true
 
-      for (const asset of assetsToRemove) {
-        try {
-          const result = await removeAssetFromWorkspaceWatchlist(asset.id)
-          if (!result.success) {
-            failureMessage = result.error
-            break
-          }
-        } catch (error: unknown) {
-          failureMessage = getErrorMessage(
-            error,
-            dictionary.watchlist.removeError
-          )
-          break
-        }
-      }
+      startTransition(async () => {
+        let failureMessage: string | null = null
 
-      if (!failureMessage) {
-        for (const assets of chunkAssets(assetsToAdd)) {
+        for (const asset of assetsToRemove) {
           try {
-            const result = await addAssetsToWorkspaceWatchlist({
-              assetIds: assets.map((asset) => asset.id),
-            })
+            const result = await removeAssetFromWorkspaceWatchlist(asset.id)
             if (!result.success) {
               failureMessage = result.error
               break
@@ -322,28 +312,66 @@ export function WorkspaceWatchlistEditor({
           } catch (error: unknown) {
             failureMessage = getErrorMessage(
               error,
-              dictionary.watchlist.addError
+              dictionary.watchlist.removeError
             )
             break
           }
         }
-      }
 
-      if (failureMessage) {
-        await loadWorkspaceWatchlistState()
-        setSaveError(failureMessage)
-        toast.error(failureMessage)
+        if (!failureMessage) {
+          for (const assets of chunkAssets(assetsToAdd)) {
+            try {
+              const result = await addAssetsToWorkspaceWatchlist({
+                assetIds: assets.map((asset) => asset.id),
+              })
+              if (!result.success) {
+                failureMessage = result.error
+                break
+              }
+            } catch (error: unknown) {
+              failureMessage = getErrorMessage(
+                error,
+                dictionary.watchlist.addError
+              )
+              break
+            }
+          }
+        }
+
+        if (failureMessage) {
+          await loadWorkspaceWatchlistState()
+          setSaveError(failureMessage)
+          toast.error(failureMessage)
+          router.refresh()
+          return
+        }
+
+        setSaveError(null)
+        toast.success(
+          formatMessage(dictionary.watchlist.updated, { name: workspace.name })
+        )
+        onOpenChange(false)
         router.refresh()
-        return
-      }
+      })
+    }
 
-      setSaveError(null)
-      toast.success(
-        formatMessage(dictionary.watchlist.updated, { name: workspace.name })
+    if (assetsToRemove.length > 0) {
+      const request = new CustomEvent<WorkspaceWatchlistAssetRemovalRequest>(
+        WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+        {
+          cancelable: true,
+          detail: {
+            workspaceId: workspace.id,
+            assetIds: assetsToRemove.map((asset) => asset.id),
+            proceed,
+          },
+        }
       )
-      onOpenChange(false)
-      router.refresh()
-    })
+      window.dispatchEvent(request)
+      if (request.defaultPrevented) return
+    }
+
+    proceed()
   }
 
   const isMissingWorkspace = !workspace

@@ -47,6 +47,10 @@ import {
 } from "@/app/lib/economic-calendar/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
+  WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+  type WorkspaceWatchlistAssetRemovalRequest,
+} from "@/app/lib/watchlists/events"
+import {
   CURRENT_WORKSPACE_CHANGED_EVENT,
   WORKSPACE_CHANGE_REQUESTED_EVENT,
   type WorkspaceChangeRequest,
@@ -1699,6 +1703,8 @@ function ChartSurface({
     [drawingConflictKey, drawingSnapshot.hasUnsavedChanges]
   )
 
+  const selectedAssetId = selectedAsset?.assetId
+
   useEffect(() => {
     drawingQueue.setCallbacks({
       onMetadataChange(overlayId, metadata) {
@@ -1728,6 +1734,24 @@ function ChartSurface({
       if (!drawingSnapshot.hasUnsavedChanges) return
 
       const requestEvent = event as CustomEvent<WorkspaceChangeRequest>
+      event.preventDefault()
+      requestDrawingLeave(requestEvent.detail.proceed)
+    }
+
+    function handleWatchlistAssetRemovalRequest(event: Event) {
+      if (!drawingSnapshot.hasUnsavedChanges || selectedAssetId === undefined) {
+        return
+      }
+
+      const requestEvent =
+        event as CustomEvent<WorkspaceWatchlistAssetRemovalRequest>
+      if (
+        requestEvent.detail.workspaceId !== workspaceId ||
+        !requestEvent.detail.assetIds.includes(selectedAssetId)
+      ) {
+        return
+      }
+
       event.preventDefault()
       requestDrawingLeave(requestEvent.detail.proceed)
     }
@@ -1797,6 +1821,10 @@ function ChartSurface({
       WORKSPACE_CHANGE_REQUESTED_EVENT,
       handleWorkspaceChangeRequest
     )
+    window.addEventListener(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      handleWatchlistAssetRemovalRequest
+    )
     window.addEventListener("beforeunload", handleBeforeUnload)
 
     return () => {
@@ -1806,9 +1834,19 @@ function ChartSurface({
         WORKSPACE_CHANGE_REQUESTED_EVENT,
         handleWorkspaceChangeRequest
       )
+      window.removeEventListener(
+        WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+        handleWatchlistAssetRemovalRequest
+      )
       window.removeEventListener("beforeunload", handleBeforeUnload)
     }
-  }, [drawingSnapshot.hasUnsavedChanges, requestDrawingLeave, router])
+  }, [
+    drawingSnapshot.hasUnsavedChanges,
+    requestDrawingLeave,
+    router,
+    selectedAssetId,
+    workspaceId,
+  ])
 
   function confirmDrawingLeave() {
     if (drawingSnapshot.isSaving) return
