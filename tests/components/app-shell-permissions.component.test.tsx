@@ -20,6 +20,7 @@ vi.mock("@/app/lib/dev-auth-mode", () => ({
 }))
 vi.mock("@/app/lib/permissions-server", () => ({
   getCurrentPermissions: async () => state.permissions,
+  getCurrentMe: async () => null,
 }))
 vi.mock("@/app/lib/i18n/server", async () => {
   const { en } = await import("@/app/lib/i18n/dictionaries/en")
