@@ -8,7 +8,9 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import type { MarketChartDrawingChange } from "@/app/[lang]/(main)/market-charts/market-chart-canvas"
 
 const {
   routeSearchParams,
@@ -19,6 +21,8 @@ const {
   getSignalEngine,
   getSignalEngineTarget,
   sendSignalEngineScenario,
+  createDrawing,
+  chartDrawingFixture,
 } = vi.hoisted(() => ({
   routeSearchParams: {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
@@ -30,6 +34,13 @@ const {
   getSignalEngine: vi.fn(),
   getSignalEngineTarget: vi.fn(),
   sendSignalEngineScenario: vi.fn(),
+  createDrawing: vi.fn(),
+  chartDrawingFixture: {
+    current: null as null | {
+      contextKey: string
+      onDrawingChange: (change: MarketChartDrawingChange) => void
+    },
+  },
 }))
 const router = { replace: routerReplace }
 
@@ -63,14 +74,7 @@ vi.mock("@/app/api/market-charts/action", () => ({
     success: true,
     data: { revision: 0, drawings: [] },
   })),
-  createMarketChartDrawing: vi.fn(async () => ({
-    success: true,
-    data: {
-      drawingId: "00000000-0000-4000-8000-000000000001",
-      version: 1,
-      revision: 1,
-    },
-  })),
+  createMarketChartDrawing: createDrawing,
   updateMarketChartDrawing: vi.fn(async () => ({
     success: true,
     data: {
@@ -164,6 +168,9 @@ vi.mock(
         liveCandle,
         liveQuote,
         liveQuoteIsLive,
+        activeIndicators,
+        savedDrawingsContextKey,
+        onDrawingChange,
         onLoadOlderCandles,
         onLoadedDataChange,
       }: {
@@ -173,11 +180,18 @@ vi.mock(
         liveCandle: MarketChartCandleItemResponse | null
         liveQuote: { assetId: number; price: number } | null
         liveQuoteIsLive: boolean
+        activeIndicators: string[]
+        savedDrawingsContextKey: string | null
+        onDrawingChange: (change: MarketChartDrawingChange) => void
         onLoadOlderCandles: (
           request: MarketChartCandleRequest
         ) => Promise<{ success: boolean; data?: MarketChartLoadedData }>
         onLoadedDataChange: (data: MarketChartLoadedData) => void
       }) => {
+        chartDrawingFixture.current = savedDrawingsContextKey
+          ? { contextKey: savedDrawingsContextKey, onDrawingChange }
+          : null
+
         return React.createElement(
           React.Fragment,
           null,
@@ -185,6 +199,11 @@ vi.mock(
             "output",
             { "data-testid": "chart-rest-candles" },
             JSON.stringify(candles)
+          ),
+          React.createElement(
+            "output",
+            { "data-testid": "chart-active-indicators" },
+            activeIndicators.join(",")
           ),
           React.createElement(
             "output",
@@ -439,10 +458,115 @@ describe("Market chart quote-driven candle flow", () => {
       outputLanguage: "en",
     })
     sendSignalEngineScenario.mockReset()
+    createDrawing.mockReset().mockResolvedValue({
+      success: true,
+      data: {
+        drawingId: "00000000-0000-4000-8000-000000000001",
+        version: 1,
+        revision: 1,
+      },
+    })
+    chartDrawingFixture.current = null
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
   })
+
+  it.each(["asset", "timeframe"] as const)(
+    "keeps the current chart indicators when staying after a dirty %s change",
+    async (changeKind) => {
+      const user = userEvent.setup()
+      getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+        success: true,
+        data: createCandleResponse(assetId, timeframe),
+      }))
+      createDrawing.mockResolvedValue({
+        success: false,
+        error: viDictionary.marketCharts.drawings.saveError,
+      })
+
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </LocalizationProvider>
+      )
+
+      await screen.findByTestId("chart-rest-candles")
+      await waitFor(() =>
+        expect(
+          screen.getByRole("button", {
+            name: viDictionary.marketCharts.drawings.clearAll,
+          })
+        ).toBeEnabled()
+      )
+
+      const indicatorsTrigger = screen.getByRole("button", {
+        name: viDictionary.marketCharts.controls.indicatorLabel,
+      })
+      await user.click(indicatorsTrigger)
+      const volumeSwitch = await screen.findByRole("switch", {
+        name: "Volume",
+      })
+      await user.click(volumeSwitch)
+      expect(volumeSwitch).toHaveAttribute("aria-checked", "true")
+      await user.click(indicatorsTrigger)
+
+      const chart = chartDrawingFixture.current
+      if (!chart) throw new Error("Chart drawing callback is unavailable")
+      await act(async () => {
+        chart.onDrawingChange({
+          contextKey: chart.contextKey,
+          overlayId: "unsaved-drawing",
+          data: {
+            tool: "trend-line",
+            points: [
+              { timestamp: 1_700_000_000_000, price: 100 },
+              { timestamp: 1_700_000_060_000, price: 101 },
+            ],
+            style: { color: "blue", size: 1 },
+          },
+          metadata: null,
+        })
+      })
+      await waitFor(() => expect(createDrawing).toHaveBeenCalledOnce())
+
+      if (changeKind === "asset") {
+        await user.click(
+          screen.getByRole("combobox", {
+            name: viDictionary.marketCharts.controls.assetLabel,
+          })
+        )
+        await user.click(
+          await screen.findByRole("option", { name: "XAUUSD - Gold" })
+        )
+      } else {
+        await user.click(
+          screen.getByRole("combobox", {
+            name: viDictionary.marketCharts.controls.timeframeLabel,
+          })
+        )
+        await user.click(
+          await screen.findByRole("option", {
+            name: viDictionary.marketCharts.timeframes["5m"],
+          })
+        )
+      }
+
+      fireEvent.click(
+        await screen.findByRole("button", {
+          name: viDictionary.marketCharts.drawings.stay,
+        })
+      )
+
+      expect(screen.getByTestId("chart-active-indicators")).toHaveTextContent(
+        "VOL"
+      )
+    }
+  )
 
   it("only offers Signal Engine to permitted users and restarts when switched back on", async () => {
     getCandles.mockResolvedValue({

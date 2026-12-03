@@ -59,6 +59,7 @@ import {
   type MarketChartAnnotationReactionResponse,
   type MarketChartAnnotationResponse,
   type MarketChartCandleItemResponse,
+  type MarketChartDrawingData,
   MarketChartCandleRequest,
   MarketChartCandleResponse,
   MarketChartEconomicCalendarEventRequest,
@@ -220,6 +221,7 @@ import {
   type MarketChartOutcomeHoverRange,
 } from "./market-chart-canvas"
 import { MarketChartDrawingToolbar } from "./market-chart-drawing-toolbar"
+import { MarketChartDrawingConflictPreview } from "./market-chart-drawing-conflict-preview"
 import {
   createMarketChartDrawingContextKey,
   MarketChartDrawingPersistenceQueue,
@@ -1629,6 +1631,29 @@ function ChartSurface({
     : null
   const isDrawingConflictDialogOpen =
     !!drawingConflictKey && drawingConflictKey !== dismissedDrawingConflictKey
+  const renderDrawingConflictPreview = (
+    data: MarketChartDrawingData,
+    compareTo: MarketChartDrawingData | null
+  ) => {
+    const drawingLabels = dictionary.marketCharts.drawings
+
+    return (
+      <MarketChartDrawingConflictPreview
+        compareTo={compareTo}
+        data={data}
+        labels={{
+          anchorCount: formatMessage(drawingLabels.anchorCount, {
+            count: data.points.length,
+          }),
+          color: `${drawingLabels.colorLabel}: ${drawingLabels.colors[data.style.color]}`,
+          size: formatMessage(drawingLabels.selectedSize, {
+            size: data.style.size,
+          }),
+          tool: drawingLabels.tools[data.tool],
+        }}
+      />
+    )
+  }
 
   const requestDrawingLeave = useCallback(
     (proceed: () => void) => {
@@ -2055,23 +2080,27 @@ function ChartSurface({
           onCalendarLayerChange={onCalendarLayerChange}
           onCalendarImpactChange={onCalendarImpactChange}
           onAssetChange={(value) => {
-            resetVolumeIndicator()
             if (String(selectedAsset?.assetId ?? "") === value) {
               onAssetChange(value)
               return
             }
-            requestDrawingLeave(() => onAssetChange(value))
+            requestDrawingLeave(() => {
+              resetVolumeIndicator()
+              onAssetChange(value)
+            })
           }}
           onFullscreenToggle={handleFullscreenToggle}
           onIndicatorChange={handleIndicatorChange}
           onScreenshot={handleScreenshot}
           onTimeframeChange={(value) => {
-            resetVolumeIndicator()
             if (selection.timeframe === value) {
               onTimeframeChange(value)
               return
             }
-            requestDrawingLeave(() => onTimeframeChange(value))
+            requestDrawingLeave(() => {
+              resetVolumeIndicator()
+              onTimeframeChange(value)
+            })
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
@@ -2599,13 +2628,10 @@ function ChartSurface({
                     {dictionary.marketCharts.drawings.conflictLatest}
                   </h3>
                   {drawingSnapshot.conflict.latestDrawing ? (
-                    <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs break-all whitespace-pre-wrap">
-                      {JSON.stringify(
-                        drawingSnapshot.conflict.latestDrawing.data,
-                        null,
-                        2
-                      )}
-                    </pre>
+                    renderDrawingConflictPreview(
+                      drawingSnapshot.conflict.latestDrawing.data,
+                      drawingSnapshot.conflict.localData
+                    )
                   ) : drawingSnapshot.conflict.latestLoaded ? (
                     <p className="text-sm text-muted-foreground">
                       {dictionary.marketCharts.drawings.conflictDeleted}
@@ -2629,13 +2655,10 @@ function ChartSurface({
                     {dictionary.marketCharts.drawings.conflictLocal}
                   </h3>
                   {drawingSnapshot.conflict.localData ? (
-                    <pre className="max-h-48 overflow-auto rounded bg-muted p-2 text-xs break-all whitespace-pre-wrap">
-                      {JSON.stringify(
-                        drawingSnapshot.conflict.localData,
-                        null,
-                        2
-                      )}
-                    </pre>
+                    renderDrawingConflictPreview(
+                      drawingSnapshot.conflict.localData,
+                      drawingSnapshot.conflict.latestDrawing?.data ?? null
+                    )
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {dictionary.marketCharts.drawings.conflictDeleted}

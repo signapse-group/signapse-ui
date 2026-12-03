@@ -2153,6 +2153,7 @@ export const vi = {
       conflictLatest: "Bản mới nhất đã lưu",
       conflictLocal: "Bản của bạn",
       conflictDeleted: "Nét vẽ đã bị xóa ở nơi khác.",
+      anchorCount: "{count} điểm neo",
       conflictKeepLocal: "Lưu bản của tôi",
       conflictUseLatest: "Dùng bản đã lưu",
       clearConflictTitle: "Danh sách nét vẽ đã thay đổi",
