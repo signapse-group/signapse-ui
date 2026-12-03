@@ -213,7 +213,6 @@ export function SignalEnginePanel({
     loadTarget,
     setTarget,
     setFeedback,
-    setSuccess,
     setDraft: saveDraft,
   } = useSignalEngineSend()
   const { pending, target, targetState, feedback } = signalEngineSendState(
@@ -288,7 +287,6 @@ export function SignalEnginePanel({
           name: response.destination?.name ?? target.destination.name,
         })
         if (scope?.active) toast.success(message)
-        setSuccess(workspaceId, message)
         if (edited) setDraft(null)
       } else if (
         response.outcome === "DESTINATION_CHANGED" ||

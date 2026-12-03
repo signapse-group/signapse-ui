@@ -12,7 +12,6 @@ type WorkspaceSendState = {
   target: SignalEngineTarget | null
   targetState: TargetState
   feedback: string | null
-  success: string | null
 }
 
 const initialState: WorkspaceSendState = {
@@ -20,7 +19,6 @@ const initialState: WorkspaceSendState = {
   target: null,
   targetState: "loading",
   feedback: null,
-  success: null,
 }
 
 type SendContext = {
@@ -31,7 +29,6 @@ type SendContext = {
   loadTarget: (workspaceId: number) => void
   setTarget: (workspaceId: number, target: SignalEngineTarget) => void
   setFeedback: (workspaceId: number, feedback: string | null) => void
-  setSuccess: (workspaceId: number, success: string) => void
   setDraft: (key: string, draft: SignalDraftSnapshot | null) => void
 }
 
@@ -67,7 +64,7 @@ function SendStateProvider({ children }: React.PropsWithChildren) {
     (workspaceId: number) => {
       if (sending.current.has(workspaceId)) return false
       sending.current.add(workspaceId)
-      update(workspaceId, { pending: true, feedback: null, success: null })
+      update(workspaceId, { pending: true, feedback: null })
       return true
     },
     [update]
@@ -111,12 +108,6 @@ function SendStateProvider({ children }: React.PropsWithChildren) {
     },
     [update]
   )
-  const setSuccess = useCallback(
-    (workspaceId: number, success: string) => {
-      update(workspaceId, { success })
-    },
-    [update]
-  )
   const setDraft = useCallback(
     (key: string, draft: SignalDraftSnapshot | null) => {
       setDrafts((previous) => {
@@ -139,7 +130,6 @@ function SendStateProvider({ children }: React.PropsWithChildren) {
         loadTarget,
         setTarget,
         setFeedback,
-        setSuccess,
         setDraft,
       }}
     >
@@ -161,10 +151,10 @@ export function SignalEngineSendStatus({
 }) {
   const { states } = useSignalEngineSend()
   const state = workspaceId ? states[workspaceId] : null
-  const message = state?.feedback ?? state?.success
+  const message = state?.feedback
   return message ? (
     <p
-      role={state?.feedback ? "alert" : "status"}
+      role="alert"
       className="border-b bg-card px-3 py-2 text-sm"
     >
       {message}
