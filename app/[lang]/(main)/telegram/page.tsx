@@ -210,7 +210,6 @@ async function TelegramConfigurationContent({
   const defaultOutputLanguagePromise = languagesPromise.then(
     async (catalog) => {
       if (!sectionAccess.signalEngineRouting || catalog.error) return null
-      if (catalog.data.preferredLanguage) return catalog.data.preferredLanguage
 
       const systemDefault = await loadSection(getSystemDefaultLanguage, null)
       return systemDefault.data

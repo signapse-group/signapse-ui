@@ -311,23 +311,6 @@ export const vi = {
     errorDescription: "Vui lòng thử lại để tải thông tin tài khoản.",
     loadingLabel: "Đang tải hồ sơ tài khoản",
   },
-  accountTelegramLanguage: {
-    sectionTitle: "Ngôn ngữ mặc định Telegram",
-    languageLabel: "Ngôn ngữ mặc định Telegram",
-    optionVietnamese: "Tiếng Việt",
-    languageDescription:
-      "Dùng khi cảnh báo Telegram hoặc lịch của bạn được đặt là Mặc định. Ngôn ngữ giao diện vẫn giữ nguyên.",
-    savedLanguage: "Ngôn ngữ đã lưu: {language}",
-    chooseLanguage: "Chọn ngôn ngữ",
-    systemDefault:
-      "Bạn chưa đặt ngôn ngữ. Telegram đang dùng ngôn ngữ mặc định của hệ thống.",
-    saveLanguage: "Lưu ngôn ngữ",
-    saving: "Đang lưu ngôn ngữ",
-    saveSuccess: "Đã cập nhật ngôn ngữ mặc định Telegram.",
-    saveError: "Không thể lưu ngôn ngữ mặc định Telegram. Hãy thử lại.",
-    loadError: "Không thể tải danh sách ngôn ngữ được hỗ trợ.",
-    retry: "Thử lại",
-  },
   usageLimits: {
     title: "Giới hạn sử dụng",
     usedLimit: "Đã dùng / giới hạn",
@@ -2815,9 +2798,9 @@ export const vi = {
       switchAria: "Bật hoặc tắt định tuyến {route}",
       languageAria: "Chọn ngôn ngữ đầu ra cho {route}",
       defaultLanguage:
-        "Theo ngôn ngữ ưu tiên của chủ sở hữu (hoặc mặc định hệ thống)",
+        "Theo mặc định hệ thống",
       languageDescription:
-        "Chọn một ngôn ngữ được workspace hỗ trợ hoặc dùng ngôn ngữ ưu tiên của chủ sở hữu.",
+        "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
       languageCatalogError:
         "Không thể tải danh sách ngôn ngữ; các thay đổi định tuyến vẫn giữ ngôn ngữ hiện tại.",
       languageUnavailable: "Ngôn ngữ hiện không còn trong danh mục hỗ trợ",
