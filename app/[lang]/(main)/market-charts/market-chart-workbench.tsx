@@ -257,6 +257,7 @@ import {
   deriveMarketChartDisplayedCandleInterval,
 } from "./market-chart-history-helpers"
 import { openMarketChartLiveStream } from "./market-chart-live-stream"
+import { openMarketChartDrawingLiveStream } from "./market-chart-drawing-live-stream"
 import {
   createMarketChartInitialLoadObserver,
   type MarketChartInitialLoadObserver,
@@ -1725,6 +1726,36 @@ function ChartSurface({
     void drawingQueue.load()
     return () => drawingQueue.dispose()
   }, [canLoadDrawingSet, drawingQueue])
+
+  useEffect(() => {
+    if (phase !== "success" || selectedAssetId === undefined || !workspaceId) {
+      return
+    }
+
+    let active = true
+    const stream = openMarketChartDrawingLiveStream({
+      assetId: selectedAssetId,
+      timeframe: selection.timeframe,
+      workspaceId,
+      onDrawingCreated(event) {
+        if (!active) return
+        drawingQueue.acceptCreatedDrawing(event)
+      },
+      onInvalidEvent() {
+        if (!active) return
+        void drawingQueue.load({ hydrate: false, silent: true })
+      },
+      onOpen(reconnected) {
+        if (!active || !reconnected) return
+        void drawingQueue.load({ hydrate: false, silent: true })
+      },
+    })
+
+    return () => {
+      active = false
+      stream.close()
+    }
+  }, [drawingQueue, phase, selectedAssetId, selection.timeframe, workspaceId])
 
   useEffect(() => {
     const chartHref = window.location.href

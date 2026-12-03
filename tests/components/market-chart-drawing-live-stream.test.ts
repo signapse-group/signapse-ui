@@ -1,0 +1,116 @@
+// @vitest-environment jsdom
+
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+
+import { openMarketChartDrawingLiveStream } from "@/app/[lang]/(main)/market-charts/market-chart-drawing-live-stream"
+
+type Listener = (event: Event) => void
+
+class FakeEventSource {
+  static current: FakeEventSource | null = null
+  readonly listeners = new Map<string, Listener[]>()
+  readonly url: string
+  close = vi.fn()
+
+  constructor(url: string | URL) {
+    this.url = String(url)
+    FakeEventSource.current = this
+  }
+
+  addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
+    const callback =
+      typeof listener === "function"
+        ? listener
+        : (event: Event) => listener.handleEvent(event)
+    this.listeners.set(type, [...(this.listeners.get(type) ?? []), callback])
+  }
+
+  emit(type: string, value?: unknown) {
+    const event =
+      value === undefined
+        ? new Event(type)
+        : new MessageEvent(type, { data: JSON.stringify(value) })
+    this.listeners.get(type)?.forEach((listener) => listener(event))
+  }
+}
+
+const drawingCreated = {
+  workspaceId: 7,
+  assetId: 11,
+  timeframe: "1h",
+  revision: 1,
+  drawing: {
+    id: "00000000-0000-4000-8000-000000000011",
+    version: 1,
+    data: {
+      tool: "trend-line",
+      points: [
+        { timestamp: 1_700_000_000_000, price: 100 },
+        { timestamp: 1_700_000_060_000, price: 105 },
+      ],
+      style: { color: "blue", size: 2 },
+    },
+  },
+} as const
+
+beforeEach(() => {
+  vi.stubGlobal("EventSource", FakeEventSource)
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+  FakeEventSource.current = null
+})
+
+describe("Market Chart drawing live stream", () => {
+  it("subscribes to one chart and identifies reconnects after the first open", () => {
+    const onOpen = vi.fn()
+    const stream = openMarketChartDrawingLiveStream({
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      onDrawingCreated: vi.fn(),
+      onInvalidEvent: vi.fn(),
+      onOpen,
+    })
+    const source = FakeEventSource.current!
+
+    expect(new URL(source.url).pathname).toBe(
+      "/api/market-charts/drawings/live"
+    )
+    expect(new URL(source.url).searchParams.get("workspaceId")).toBe("7")
+    expect(new URL(source.url).searchParams.get("assetId")).toBe("11")
+    expect(new URL(source.url).searchParams.get("timeframe")).toBe("1h")
+
+    source.emit("open")
+    source.emit("error")
+    source.emit("open")
+
+    expect(onOpen).toHaveBeenNthCalledWith(1, false)
+    expect(onOpen).toHaveBeenNthCalledWith(2, true)
+    stream.close()
+    expect(source.close).toHaveBeenCalledOnce()
+  })
+
+  it("validates drawing-created payloads against the published event contract", () => {
+    const onDrawingCreated = vi.fn()
+    const onInvalidEvent = vi.fn()
+    openMarketChartDrawingLiveStream({
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      onDrawingCreated,
+      onInvalidEvent,
+      onOpen: vi.fn(),
+    })
+    const source = FakeEventSource.current!
+
+    source.emit("drawing-created", drawingCreated)
+    source.emit("drawing-created", { ...drawingCreated, revision: 0 })
+    source.emit("drawing-created", "not-json")
+
+    expect(onDrawingCreated).toHaveBeenCalledOnce()
+    expect(onDrawingCreated).toHaveBeenCalledWith(drawingCreated)
+    expect(onInvalidEvent).toHaveBeenCalledTimes(2)
+  })
+})

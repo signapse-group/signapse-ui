@@ -112,6 +112,11 @@ export interface MarketChartDrawingContextRequest {
   timeframe: MarketChartTimeframe
 }
 
+export interface MarketChartDrawingCreatedEventResponse extends MarketChartDrawingContextRequest {
+  revision: number
+  drawing: MarketChartDrawingResponse
+}
+
 export interface MarketChartDrawingCreateRequest extends MarketChartDrawingContextRequest {
   requestId: string
   data: MarketChartDrawingData
@@ -744,6 +749,14 @@ export const marketChartDrawingSetResponseSchema = z.object({
   revision: z.number().int().nonnegative(),
   drawings: z.array(marketChartDrawingResponseSchema),
 }) satisfies z.ZodType<MarketChartDrawingSetResponse>
+
+export const marketChartDrawingCreatedEventResponseSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.enum(MARKET_CHART_TIMEFRAMES),
+  revision: z.number().int().positive(),
+  drawing: marketChartDrawingResponseSchema,
+}) satisfies z.ZodType<MarketChartDrawingCreatedEventResponse>
 
 export const marketChartDrawingMutationResponseSchema = z.object({
   drawingId: z.string().uuid(),
