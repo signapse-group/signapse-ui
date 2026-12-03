@@ -1,13 +1,22 @@
 "use client"
 
-import { useEffect, useId, useState } from "react"
-import { ChevronDown, Info, TrendingDown, TrendingUp } from "lucide-react"
+import { useEffect, useId, useRef, useState } from "react"
+import {
+  ChevronDown,
+  Info,
+  Pencil,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react"
+import { toast } from "sonner"
 
+import { sendSignalEngineScenario } from "@/app/api/signal-engine/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { MarketChartTimeframe } from "@/app/lib/market-charts/definitions"
 import type {
   SignalEnginePollResponse,
   SignalEngineScenario,
+  SignalEngineAssessment,
 } from "@/app/lib/signal-engine/definitions"
 import { Logo } from "@/components/logo"
 import { Button } from "@/components/ui/button"
@@ -18,6 +27,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Popover,
   PopoverContent,
@@ -27,15 +37,36 @@ import {
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { requestSignalEngineAssessment } from "./signal-engine-client"
+import {
+  createSignalDraft,
+  signalDraftEdit,
+  type SignalDraftSnapshot,
+} from "./signal-engine-edit"
+import { SignalEngineEditDialog } from "./signal-engine-edit-dialog"
+import {
+  signalEngineSendState,
+  useSignalEngineSend,
+} from "./signal-engine-send-context"
+import { SignalTargetInfo } from "./signal-engine-target"
 
 const POLL_INTERVAL_MS = 60_000
 
 function Scenario({
   scenario,
   direction,
+  pending,
+  canSend,
+  onSend,
+  onEdit,
+  editRef,
 }: {
   scenario: SignalEngineScenario
   direction: "buy" | "sell"
+  pending: boolean
+  canSend: boolean
+  onSend: () => void
+  onEdit: () => void
+  editRef: React.RefObject<HTMLButtonElement | null>
 }) {
   const { dictionary, formatNumber } = useLocalization()
   const labels = dictionary.marketCharts.signalEngine
@@ -50,20 +81,37 @@ function Scenario({
       className="min-w-0 rounded-lg border bg-muted/30 p-2"
       aria-label={isBuy ? labels.buy : labels.sell}
     >
-      <div
-        className={cn(
-          "flex items-center gap-1 rounded-md px-2 py-2 text-sm font-semibold",
-          isBuy
-            ? "bg-positive-action text-positive-action-foreground"
-            : "bg-destructive text-destructive-foreground dark:bg-destructive/60"
-        )}
-      >
-        <Icon aria-hidden="true" className="size-4 shrink-0" />
-        <span className="text-lg">{isBuy ? "B" : "S"}</span>
-        <span className="tabular-nums">
-          {scenario.score}
-          <span className="text-xs font-normal">/100</span>
-        </span>
+      <div className="flex items-start gap-1">
+        <Button
+          type="button"
+          variant={isBuy ? "positive" : "negative"}
+          className="h-auto min-w-0 flex-1 justify-start px-2 py-2 disabled:opacity-100"
+          aria-label={`${isBuy ? labels.sendBuy : labels.sendSell}, ${scenario.score}/100`}
+          disabled={!canSend || pending}
+          onClick={onSend}
+        >
+          {pending ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Icon aria-hidden="true" data-icon="inline-start" />
+          )}
+          <span className="text-lg">{isBuy ? "B" : "S"}</span>
+          <span className="tabular-nums">
+            {scenario.score}
+            <span className="text-xs font-normal">/100</span>
+          </span>
+        </Button>
+        <Button
+          ref={editRef}
+          type="button"
+          variant="outline"
+          size="icon"
+          aria-label={isBuy ? labels.editBuy : labels.editSell}
+          disabled={pending}
+          onClick={onEdit}
+        >
+          <Pencil aria-hidden="true" />
+        </Button>
       </div>
       <dl className="mt-2 flex flex-col gap-2 text-xs break-words">
         <div>
@@ -123,21 +171,133 @@ export function SignalEnginePanel({
   assetId,
   symbol,
   timeframe,
+  workspaceId,
+  isFullscreen = false,
 }: {
   assetId: number
   symbol: string
   timeframe: MarketChartTimeframe
+  workspaceId?: number | null
+  isFullscreen?: boolean
 }) {
-  const { dictionary, formatDateTime } = useLocalization()
+  const { dictionary, formatDateTime, formatNumber, formatMessage, locale } =
+    useLocalization()
   const labels = dictionary.marketCharts.signalEngine
+  const {
+    states,
+    drafts,
+    begin,
+    finish,
+    loadTarget,
+    setTarget,
+    setFeedback,
+    setSuccess,
+    setDraft: saveDraft,
+  } = useSignalEngineSend()
+  const { pending, target, targetState, feedback, success } =
+    signalEngineSendState(states, workspaceId)
+  const draftKey = `${workspaceId}:${assetId}:${timeframe}`
+  const draft = drafts[draftKey] ?? null
+  const setDraft = (value: SignalDraftSnapshot | null) =>
+    saveDraft(draftKey, value)
+  const buyEditRef = useRef<HTMLButtonElement | null>(null)
+  const sellEditRef = useRef<HTMLButtonElement | null>(null)
+  const lastDraftDirection = useRef<"BUY" | "SELL" | null>(null)
+  const notificationScope = useRef<{ active: boolean } | null>(null)
   const detailsId = useId()
-  const [expanded, setExpanded] = useState(false)
+  const [expanded, setExpanded] = useState(Boolean(draft))
   const [result, setResult] = useState<SignalEnginePollResponse>({
     status: "ANALYZING",
     assessment: null,
     missingInputs: [],
     errorCode: null,
   })
+
+  useEffect(() => {
+    const scope = { active: true }
+    notificationScope.current = scope
+    return () => {
+      scope.active = false
+    }
+  }, [workspaceId])
+
+  useEffect(() => {
+    if (workspaceId) loadTarget(workspaceId)
+  }, [workspaceId, loadTarget])
+
+  useEffect(() => {
+    if (draft) {
+      lastDraftDirection.current = draft.direction
+    } else if (!pending && lastDraftDirection.current) {
+      const trigger =
+        lastDraftDirection.current === "BUY" ? buyEditRef : sellEditRef
+      trigger.current?.focus()
+      lastDraftDirection.current = null
+    }
+  }, [draft, pending])
+
+  function retryTarget() {
+    if (workspaceId) loadTarget(workspaceId)
+  }
+
+  async function send(
+    assessment: SignalEngineAssessment,
+    direction: "BUY" | "SELL",
+    edited?: SignalDraftSnapshot
+  ) {
+    if (!workspaceId || !target?.destination || targetState !== "ready") return
+    if (!begin(workspaceId)) return
+    const scope = notificationScope.current
+    try {
+      const response = await sendSignalEngineScenario(
+        {
+          workspaceId,
+          assessmentId: assessment.id,
+          destinationId: target.destination.id,
+          direction,
+          ...(edited ? { edit: signalDraftEdit(edited) } : {}),
+        },
+        locale
+      )
+      if (response.outcome === "SENT") {
+        const message = formatMessage(labels.sent, {
+          name: response.destination?.name ?? target.destination.name,
+        })
+        if (scope?.active) toast.success(message)
+        setSuccess(workspaceId, message)
+        if (edited) setDraft(null)
+      } else if (
+        response.outcome === "DESTINATION_CHANGED" ||
+        response.outcome === "DESTINATION_UNAVAILABLE"
+      ) {
+        setTarget(workspaceId, {
+          destination: response.destination,
+          outputLanguage: target.outputLanguage,
+        })
+        const message =
+          response.outcome === "DESTINATION_CHANGED"
+            ? labels.targetChanged
+            : labels.destinationUnavailable
+        setFeedback(workspaceId, message)
+        if (scope?.active) toast.warning(message)
+      } else {
+        const message =
+          response.outcome === "UNKNOWN"
+            ? labels.sendUnknown
+            : labels.sendFailed
+        setFeedback(workspaceId, message)
+        if (scope?.active) {
+          if (response.outcome === "UNKNOWN") toast.warning(message)
+          else toast.error(message)
+        }
+      }
+    } catch {
+      setFeedback(workspaceId, labels.sendUnknown)
+      if (scope?.active) toast.warning(labels.sendUnknown)
+    } finally {
+      finish(workspaceId)
+    }
+  }
 
   useEffect(() => {
     let active = true
@@ -321,11 +481,59 @@ export function SignalEnginePanel({
             </div>
           </div>
           <div className="grid grid-cols-2 gap-2">
-            <Scenario scenario={assessment.pair.buy} direction="buy" />
-            <Scenario scenario={assessment.pair.sell} direction="sell" />
+            {(["BUY", "SELL"] as const).map((direction) => (
+              <Scenario
+                key={direction}
+                scenario={
+                  direction === "BUY"
+                    ? assessment.pair.buy
+                    : assessment.pair.sell
+                }
+                direction={direction === "BUY" ? "buy" : "sell"}
+                pending={pending}
+                editRef={direction === "BUY" ? buyEditRef : sellEditRef}
+                canSend={
+                  targetState === "ready" && Boolean(target?.destination)
+                }
+                onSend={() => void send(assessment, direction)}
+                onEdit={() => {
+                  if (workspaceId) setFeedback(workspaceId, null)
+                  setExpanded(true)
+                  setDraft(
+                    createSignalDraft(assessment, direction, (value) =>
+                      formatNumber(value, { maximumFractionDigits: 20 })
+                    )
+                  )
+                }}
+              />
+            ))}
           </div>
+          <SignalTargetInfo
+            target={target}
+            state={targetState}
+            onRetry={retryTarget}
+          />
         </CardContent>
       ) : null}
+      {!isFullscreen && !draft && (feedback || success) ? (
+        <p role={feedback ? "alert" : "status"} className="px-3 pb-2 text-xs">
+          {feedback || success}
+        </p>
+      ) : null}
+      <SignalEngineEditDialog
+        draft={draft}
+        setDraft={setDraft}
+        latest={assessment}
+        target={target}
+        targetState={targetState}
+        onRetryTarget={retryTarget}
+        pending={pending}
+        feedback={feedback}
+        onSend={(current) =>
+          void send(current.assessment, current.direction, current)
+        }
+        triggerRef={draft?.direction === "SELL" ? sellEditRef : buyEditRef}
+      />
     </Card>
   )
 }

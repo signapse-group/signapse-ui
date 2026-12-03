@@ -15,6 +15,7 @@ vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
 }))
 
 import { SignalEnginePanel } from "@/app/[lang]/(main)/market-charts/signal-engine-panel"
+import { SignalEngineSendProvider } from "@/app/[lang]/(main)/market-charts/signal-engine-send-context"
 import { requestSignalEngineAssessment } from "@/app/[lang]/(main)/market-charts/signal-engine-client"
 import { en as englishDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as dictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -36,12 +37,14 @@ function deferred<T>() {
 function panel(assetId = 101, timeframe: MarketChartTimeframe = "1m") {
   return (
     <LocalizationProvider locale="vi" dictionary={dictionary}>
-      <SignalEnginePanel
-        key={`${assetId}:${timeframe}`}
-        assetId={assetId}
-        symbol={assetId === 101 ? "BTC/USDT" : "XAUUSD"}
-        timeframe={timeframe}
-      />
+      <SignalEngineSendProvider>
+        <SignalEnginePanel
+          key={`${assetId}:${timeframe}`}
+          assetId={assetId}
+          symbol={assetId === 101 ? "BTC/USDT" : "XAUUSD"}
+          timeframe={timeframe}
+        />
+      </SignalEngineSendProvider>
     </LocalizationProvider>
   )
 }
@@ -219,7 +222,7 @@ describe("Signal Engine panel", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(
       "Không thể tải kịch bản Signal Engine. Bảng sẽ tự thử lại mỗi 60 giây khi còn mở; tắt rồi bật Signal Engine để thử ngay."
     )
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
@@ -312,18 +315,20 @@ describe("Signal Engine panel", () => {
       .mockResolvedValueOnce(signalEngineResponse())
     render(
       <LocalizationProvider locale="en" dictionary={englishDictionary}>
-        <SignalEnginePanel assetId={101} symbol="BTC/USDT" timeframe="1m" />
+        <SignalEngineSendProvider>
+          <SignalEnginePanel assetId={101} symbol="BTC/USDT" timeframe="1m" />
+        </SignalEngineSendProvider>
       </LocalizationProvider>
     )
     await act(async () => {})
-    expect(screen.getByRole("status")).toHaveTextContent(
+    expect(screen.getAllByRole("status")[0]).toHaveTextContent(
       "Could not load Signal Engine scenarios. The panel retries every 60 seconds while open; turn Signal Engine off and on to retry now."
     )
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
     expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(2)
-    expect(screen.getByRole("status")).toBeEmptyDOMElement()
+    expect(screen.getAllByRole("status")[0]).toBeEmptyDOMElement()
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
