@@ -171,11 +171,11 @@ describe("Signal Engine panel", () => {
         name: dictionary.marketCharts.signalEngine.buyConditions,
       })
     )
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: dictionary.marketCharts.signalEngine.scoreExplanation,
-      })
-    )
+    const explanationButton = screen.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.scoreExplanation,
+    })
+    fireEvent.focus(explanationButton)
+    await act(async () => vi.advanceTimersByTimeAsync(600))
     const localized = screen.getByText(pair.vietnamese.summary)
     expect(localized).not.toHaveClass("overflow-y-auto")
 
@@ -185,11 +185,12 @@ describe("Signal Engine panel", () => {
       "65/100"
     )
     expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(1)
-    fireEvent.click(
+    fireEvent.focus(
       screen.getByRole("button", {
         name: englishDictionary.marketCharts.signalEngine.scoreExplanation,
       })
     )
+    await act(async () => vi.advanceTimersByTimeAsync(600))
     fireEvent.click(
       screen.getByRole("button", {
         name: englishDictionary.marketCharts.signalEngine.buyConditions,
@@ -222,8 +223,11 @@ describe("Signal Engine panel", () => {
     const name = dictionary.marketCharts.signalEngine.scoreExplanation
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
     await act(async () => vi.advanceTimersByTimeAsync(60_000))
-    fireEvent.click(screen.getByRole("button", { name }))
-    const popup = screen.getByRole("dialog", { name })
+    fireEvent.focus(screen.getByRole("button", { name }))
+    await act(async () => vi.advanceTimersByTimeAsync(600))
+    const popup = screen.getByText(
+      current.assessment!.pair.summary
+    ).parentElement!
     expect(popup).toHaveTextContent(current.assessment!.pair.summary)
 
     await act(async () => vi.advanceTimersByTimeAsync(60_000))
