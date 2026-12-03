@@ -34,9 +34,16 @@ function deferred<T>() {
   return { promise, resolve, reject }
 }
 
-function panel(assetId = 101, timeframe: MarketChartTimeframe = "1m") {
+function panel(
+  assetId = 101,
+  timeframe: MarketChartTimeframe = "1m",
+  locale: "en" | "vi" = "vi"
+) {
   return (
-    <LocalizationProvider locale="vi" dictionary={dictionary}>
+    <LocalizationProvider
+      locale={locale}
+      dictionary={locale === "vi" ? dictionary : englishDictionary}
+    >
       <SignalEngineSendProvider>
         <SignalEnginePanel
           key={`${assetId}:${timeframe}`}
@@ -71,17 +78,45 @@ describe("Signal Engine panel", () => {
       "0/100"
     )
     expect(buy.getByText("Entry zone")).toBeInTheDocument()
-    expect(buy.getByText("Enter at support")).toBeInTheDocument()
+    expect(buy.getByText("TP")).toBeVisible()
+    expect(buy.queryByText("Enter at support")).not.toBeInTheDocument()
+    const buyConditions = buy.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.buyConditions,
+    })
+    expect(buyConditions).toHaveTextContent("Điều kiện vào")
+    expect(buyConditions).toHaveClass("w-full")
+    expect(buyConditions.previousElementSibling).toContainElement(
+      buy.getByText("TP")
+    )
+    fireEvent.click(buyConditions)
+    expect(buyConditions).toHaveAttribute("aria-expanded", "true")
+    expect(screen.getByText("Enter at support")).toBeInTheDocument()
+    fireEvent.click(buyConditions)
     expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
       "65/100"
     )
     expect(sell.getByText("Watch zone")).toBeInTheDocument()
-    expect(sell.getByText("Candle closes below resistance")).toBeInTheDocument()
-    expect(sell.getByText("Giá Sell tối thiểu")).toBeInTheDocument()
-    expect(sell.getByText("Price falls below 110")).toBeInTheDocument()
+    const sellConditions = sell.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.sellConditions,
+    })
+    expect(sellConditions).toHaveAttribute("aria-expanded", "false")
+    expect(
+      sell.queryByText("Candle closes below resistance")
+    ).not.toBeInTheDocument()
+    fireEvent.click(sellConditions)
+    expect(sellConditions).toHaveAttribute("aria-expanded", "true")
+    expect(
+      screen.getByText("Candle closes below resistance")
+    ).toBeInTheDocument()
+    expect(screen.getByText("Giá Sell tối thiểu")).toBeInTheDocument()
+    expect(screen.getByText("Price falls below 110")).toBeInTheDocument()
     expect(sell.getByText("SL")).toBeInTheDocument()
     expect(sell.getByText("TP")).toBeInTheDocument()
-    expect(screen.getByText(/BTC\/USDT.*1m.*Chấm lúc/)).toBeInTheDocument()
+    const metadata = view.container.querySelector(
+      "[data-slot=card-description]"
+    )
+    expect(metadata).toHaveTextContent(/BTC\/USDT.*1m.*Chấm lúc \d/)
+    expect(metadata).not.toHaveTextContent("Chấm lúc lúc")
     const bars = view.container.querySelectorAll(
       '[aria-hidden="true"] > div > div'
     )
@@ -104,6 +139,65 @@ describe("Signal Engine panel", () => {
     fireEvent.click(details)
     expect(details).toHaveAttribute("aria-expanded", "false")
     expect(content).toHaveClass("max-md:hidden")
+  })
+
+  it("switches the conditions and full summary to the route locale for the same assessment", async () => {
+    const response = signalEngineResponse()
+    const pair = response.assessment!.pair
+    pair.summary = "Sell is stronger because of resistance."
+    const buy = {
+      rationale: "Giá đang gần hỗ trợ.",
+      basisRationale: "Giá đã phản ứng tại hỗ trợ.",
+      entryRationale: "Vào lệnh tại hỗ trợ.",
+      confirmation: null,
+      skipCondition: "Bỏ qua khi hỗ trợ bị phá.",
+    }
+    pair.vietnamese = {
+      summary: "Bán mạnh hơn vì giá gặp kháng cự.",
+      buy,
+      sell: { ...buy, confirmation: "Chờ nến đóng dưới kháng cự." },
+    }
+    vi.mocked(requestSignalEngineAssessment).mockResolvedValue(response)
+    const view = render(panel())
+    await act(async () => {})
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.buyConditions,
+      })
+    )
+    expect(screen.getByText(buy.entryRationale)).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.buyConditions,
+      })
+    )
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.scoreExplanation,
+      })
+    )
+    const localized = screen.getByText(pair.vietnamese.summary)
+    expect(localized).not.toHaveClass("overflow-y-auto")
+
+    view.rerender(panel(101, "1m", "en"))
+    expect(screen.getByText(pair.summary)).toBeInTheDocument()
+    expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
+      "65/100"
+    )
+    expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(1)
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: englishDictionary.marketCharts.signalEngine.scoreExplanation,
+      })
+    )
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: englishDictionary.marketCharts.signalEngine.buyConditions,
+      })
+    )
+    expect(
+      screen.getByText(pair.buy.entryCondition.rationale)
+    ).toBeInTheDocument()
   })
 
   it("shows a shared score explanation only for the displayed assessment", async () => {
@@ -215,16 +309,30 @@ describe("Signal Engine panel", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    expect(screen.getByText(/Thiếu dữ liệu.*TICK_SIZE/)).toBeInTheDocument()
+    const previousAssessment = screen.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.lastAssessment,
+    })
+    expect(previousAssessment).toBeVisible()
+    expect(
+      screen.queryByText(/Thiếu dữ liệu.*TICK_SIZE/)
+    ).not.toBeInTheDocument()
+    fireEvent.click(previousAssessment)
+    expect(
+      screen.getByRole("dialog", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    ).toHaveTextContent(/Thiếu dữ liệu.*TICK_SIZE/)
     expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
       "65/100"
     )
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
-    expect(screen.getAllByRole("status")[0]).toHaveTextContent(
-      "Không thể tải kịch bản Signal Engine. Bảng sẽ tự thử lại mỗi 60 giây khi còn mở; tắt rồi bật Signal Engine để thử ngay."
-    )
+    expect(
+      screen.getByRole("dialog", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    ).toHaveTextContent(dictionary.marketCharts.signalEngine.error)
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
@@ -260,15 +368,27 @@ describe("Signal Engine panel", () => {
     await act(async () => {})
     const buy = within(screen.getByRole("region", { name: "Buy" }))
     expect(buy.getByText("Watch zone")).toBeInTheDocument()
-    expect(buy.getByText("Giá Buy tối đa")).toBeInTheDocument()
-    expect(buy.getByText("Candle closes above support")).toBeInTheDocument()
-    expect(buy.getByText("Price rises above 108")).toBeInTheDocument()
+    fireEvent.click(
+      buy.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.buyConditions,
+      })
+    )
+    expect(screen.getByText("Giá Buy tối đa")).toBeInTheDocument()
+    expect(screen.getByText("Candle closes above support")).toBeInTheDocument()
+    expect(screen.getByText("Price rises above 108")).toBeInTheDocument()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    )
     expect(
-      screen.getByText(dictionary.marketCharts.signalEngine.error)
-    ).toBeInTheDocument()
+      screen.getByRole("dialog", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    ).toHaveTextContent(dictionary.marketCharts.signalEngine.error)
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
@@ -355,9 +475,16 @@ describe("Signal Engine panel", () => {
     await act(async () => {
       slow.reject(new Error("timeout"))
     })
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    )
     expect(
-      screen.getByText(dictionary.marketCharts.signalEngine.error)
-    ).toBeInTheDocument()
+      screen.getByRole("dialog", {
+        name: dictionary.marketCharts.signalEngine.lastAssessment,
+      })
+    ).toHaveTextContent(dictionary.marketCharts.signalEngine.error)
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )

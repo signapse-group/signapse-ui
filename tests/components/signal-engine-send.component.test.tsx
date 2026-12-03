@@ -410,7 +410,7 @@ describe("Signal Engine Telegram sending", () => {
     ).toBeInTheDocument()
     await act(async () => pending.resolve(sent))
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(screen.getByText("Sent to Alerts.")).toBeInTheDocument()
+    expect(screen.queryByText("Sent to Alerts.")).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Edit Sell signal" })
     ).toHaveFocus()

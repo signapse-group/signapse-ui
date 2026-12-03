@@ -53,6 +53,14 @@ const scenarioSchema = z.object({
   rationale: z.string(),
 })
 
+const vietnameseScenarioSchema = z.object({
+  rationale: z.string().trim().min(1),
+  basisRationale: z.string().trim().min(1),
+  entryRationale: z.string().trim().min(1),
+  confirmation: z.string().trim().min(1).nullable(),
+  skipCondition: z.string().trim().min(1),
+})
+
 const assessmentSchema = z.object({
   id: z.number().int(),
   assetId: z.number().int(),
@@ -65,6 +73,13 @@ const assessmentSchema = z.object({
       "SIGNAL_ENGINE_ASSESSMENT_V2",
     ]),
     summary: z.string().trim().min(1).nullish(),
+    vietnamese: z
+      .object({
+        summary: z.string().trim().min(1),
+        buy: vietnameseScenarioSchema,
+        sell: vietnameseScenarioSchema,
+      })
+      .optional(),
     status: z.literal("COMPLETE"),
     snapshotIdentity: z.object({
       assetId: z.number().int(),
@@ -97,6 +112,41 @@ export type SignalEnginePollResponse = z.infer<
 >
 export type SignalEngineScenario = z.infer<typeof scenarioSchema>
 export type SignalEngineAssessment = z.infer<typeof assessmentSchema>
+
+export function signalEngineAssessmentForLocale(
+  assessment: SignalEngineAssessment | null,
+  locale: AppLocale
+): SignalEngineAssessment | null {
+  const translation = assessment?.pair.vietnamese
+  if (!assessment || locale !== "vi" || !translation) return assessment
+
+  function translate(
+    scenario: SignalEngineScenario,
+    copy: z.infer<typeof vietnameseScenarioSchema>
+  ): SignalEngineScenario {
+    return {
+      ...scenario,
+      rationale: copy.rationale,
+      basisZone: { ...scenario.basisZone, rationale: copy.basisRationale },
+      entryCondition: {
+        ...scenario.entryCondition,
+        rationale: copy.entryRationale,
+        confirmation: copy.confirmation,
+        skipCondition: copy.skipCondition,
+      },
+    }
+  }
+  const { pair } = assessment
+  return {
+    ...assessment,
+    pair: {
+      ...pair,
+      summary: translation.summary,
+      buy: translate(pair.buy, translation.buy),
+      sell: translate(pair.sell, translation.sell),
+    },
+  }
+}
 
 const destinationSchema = z.object({
   id: z.number().int().positive(),
