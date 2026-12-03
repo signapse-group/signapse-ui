@@ -232,6 +232,10 @@ import {
 } from "./market-chart-initial-load-observability"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
 import { SignalEnginePanel } from "./signal-engine-panel"
+import {
+  SignalEngineSendProvider,
+  SignalEngineSendStatus,
+} from "./signal-engine-send-context"
 
 type WorkbenchPhase = "idle" | "loading" | "success" | "error"
 
@@ -1471,6 +1475,7 @@ function ChartSurface({
   timeframeLabels,
   watchlistAssets,
   watchlistError,
+  workspaceId,
   hasWatchlistAssets,
   onAnnotationClose,
   onAnnotationLayerChange,
@@ -1526,6 +1531,7 @@ function ChartSurface({
   timeframeLabels: Record<MarketChartTimeframe, string>
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
+  workspaceId?: number | null
   hasWatchlistAssets: boolean
   onAnnotationClose: () => void
   onAnnotationLayerChange: (checked: boolean) => void
@@ -1860,16 +1866,24 @@ function ChartSurface({
           }}
           onSignalEngineChange={setSignalEngineEnabled}
         />
+        {isFullscreen ||
+        !canUseSignalEngine ||
+        !signalEngineEnabled ||
+        !selectedAsset ? (
+          <SignalEngineSendStatus workspaceId={workspaceId} />
+        ) : null}
         <div
           data-fullscreen={isFullscreen}
           className="relative flex min-h-[20rem] min-w-0 flex-1 flex-col overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
         >
           {canUseSignalEngine && signalEngineEnabled && selectedAsset ? (
             <SignalEnginePanel
-              key={`${selectedAsset.assetId}:${selection.timeframe}`}
+              key={`${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`}
               assetId={selectedAsset.assetId}
               symbol={selectedAsset.assetSymbol}
               timeframe={selection.timeframe}
+              workspaceId={workspaceId}
+              isFullscreen={isFullscreen}
             />
           ) : null}
           <div className="relative min-h-0 min-w-0 flex-1">
@@ -2217,6 +2231,14 @@ function ChartSurface({
         />
       </OverlayPortalContainerProvider>
     </section>
+  )
+}
+
+function ChartSurfaceWithSignalSend(props: Parameters<typeof ChartSurface>[0]) {
+  return (
+    <SignalEngineSendProvider>
+      <ChartSurface {...props} />
+    </SignalEngineSendProvider>
   )
 }
 
@@ -4940,7 +4962,7 @@ export function MarketChartWorkbench({
         </div>
       ) : null}
 
-      <ChartSurface
+      <ChartSurfaceWithSignalSend
         annotationLayerEnabled={annotationLayerEnabled}
         annotationLoadError={annotationLoadError}
         annotationLoading={annotationLoading}
@@ -4983,6 +5005,7 @@ export function MarketChartWorkbench({
         timeframeLabels={timeframeLabels}
         watchlistAssets={watchlistAssets}
         watchlistError={watchlistError}
+        workspaceId={workspaceId}
         hasWatchlistAssets={hasWatchlistAssets}
         onAnnotationClose={handleAnnotationClose}
         onAnnotationEventOpen={handleAnnotationEventOpen}

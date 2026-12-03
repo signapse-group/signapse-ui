@@ -42,4 +42,3 @@ it("reads the sidebar name from Signapse and refreshes it with the profile", asy
   profile.lastName = ""
   expect(sidebarName(await Layout({ children: null }))).toBe("Account")
 })
-

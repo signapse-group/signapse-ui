@@ -86,6 +86,7 @@ Light mode và dark mode phải là hai biến thể của cùng một direction
 - Dùng component trong `@/components/ui/` theo preset ở [components.json](../../components.json). Feature chọn variant và size sẵn có, dùng `className` cho bố cục.
 - Thay đổi giao diện mặc định của wrapper dùng chung cần có quyết định design system ghi rõ phạm vi áp dụng tại đây trước khi triển khai.
 - Dùng Button variant positive cho affirmative action khi hướng thiết kế đã duyệt yêu cầu treatment xanh; variant dùng token shared positive-action và positive-action-foreground. Không đổi màu Button qua className. Start trên Cronjobs là reference đã duyệt tại SIGN-28, được áp dụng cho Start trong SIGN-579.
+- Dùng Button variant negative cho thao tác Sell của Signal Engine theo ảnh SIGN-709 10320; variant dùng token negative-action và negative-action-foreground để giữ contrast ở light/dark. Đây là lựa chọn hướng giao dịch, không thay variant destructive cho thao tác xóa.
 
 ### Semantic Tokens
 
