@@ -30,6 +30,11 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Popover,
@@ -479,9 +484,8 @@ export function SignalEnginePanel({
           </span>
         ) : null}
         {assessment && summary ? (
-          <Popover>
-            <PopoverTrigger
-              openOnHover
+          <HoverCard>
+            <HoverCardTrigger
               aria-label={labels.scoreExplanation}
               render={
                 <Button
@@ -493,15 +497,16 @@ export function SignalEnginePanel({
               }
             >
               <Info data-icon="inline-start" aria-hidden="true" />
-            </PopoverTrigger>
-            <PopoverContent
+            </HoverCardTrigger>
+            <HoverCardContent
+              side="bottom"
               align="end"
               className="w-96 max-w-[min(var(--available-width),100vw-1.5rem)] wrap-anywhere"
             >
-              <PopoverTitle>{labels.scoreExplanation}</PopoverTitle>
-              <PopoverDescription>{summary}</PopoverDescription>
-            </PopoverContent>
-          </Popover>
+              <h3 className="font-medium">{labels.scoreExplanation}</h3>
+              <p className="text-muted-foreground">{summary}</p>
+            </HoverCardContent>
+          </HoverCard>
         ) : null}
         {assessment ? (
           <Button
