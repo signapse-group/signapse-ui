@@ -208,8 +208,8 @@ export function ChangePasswordDialog() {
         className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-md"
         showCloseButton={false}
       >
-        <DialogHeader className="pr-8">
-          <DialogTitle>{t.changePassword}</DialogTitle>
+        <DialogHeader>
+          <DialogTitle className="pr-8">{t.changePassword}</DialogTitle>
           <DialogDescription>
             {t.changePasswordDialogDescription}
           </DialogDescription>
@@ -342,7 +342,7 @@ export function ChangePasswordDialog() {
             </Field>
           </FieldGroup>
 
-          <DialogFooter className="mt-5">
+          <DialogFooter className="mt-5 flex-col sm:flex-row">
             <DialogClose
               disabled={isSubmitting}
               render={<Button type="button" variant="outline" />}
