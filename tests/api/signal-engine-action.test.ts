@@ -53,6 +53,34 @@ describe("Signal Engine action", () => {
     )
   })
 
+  it("accepts the old wire format and the new pair summary", async () => {
+    const legacy = signalEngineResponse()
+    const latest = signalEngineResponse()
+    latest.assessment!.pair.schemaVersion = "SIGNAL_ENGINE_ASSESSMENT_V2"
+    latest.assessment!.pair.summary = "Sell is stronger because of resistance."
+    latest.assessment!.pair.sell.supportGrade = 15
+    latest.assessment!.pair.sell.oppositionGrade = 5
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce({
+        ...legacy,
+        assessment: {
+          ...legacy.assessment,
+          pair: {
+            ...legacy.assessment!.pair,
+            buy: {
+              ...legacy.assessment!.pair.buy,
+              timeline: { supportGrade: 0, oppositionGrade: 0 },
+              evidenceRefs: ["legacy"],
+            },
+          },
+        },
+      })
+      .mockResolvedValueOnce(latest)
+    const request = { assetId: 101, timeframe: "1m", opening: true } as const
+    await expect(getSignalEngineAssessment(request)).resolves.toEqual(legacy)
+    await expect(getSignalEngineAssessment(request)).resolves.toEqual(latest)
+  })
+
   it("accepts nullable assessment and rejects malformed or mismatched pairs", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
       status: "INSUFFICIENT_DATA",

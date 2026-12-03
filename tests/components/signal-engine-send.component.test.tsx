@@ -127,6 +127,53 @@ describe("Signal Engine Telegram sending", () => {
     expect(toast.success).toHaveBeenCalledWith("Sent to Alerts.")
   })
 
+  it("keeps both scores readable and blocks sending when the destination or send is unavailable", async () => {
+    const lookup = deferred<{ destination: null; outputLanguage: null }>()
+    const pending = deferred<typeof sent>()
+    vi.mocked(getSignalEngineTarget)
+      .mockReturnValueOnce(lookup.promise)
+      .mockRejectedValueOnce(new Error("offline"))
+      .mockResolvedValueOnce(target)
+    vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)
+    await openPanel()
+
+    function expectDisabledScores() {
+      const buy = screen.getByRole("button", {
+        name: "Send Buy scenario, 0/100",
+      })
+      const sell = screen.getByRole("button", {
+        name: "Send Sell scenario, 65/100",
+      })
+      for (const button of [buy, sell]) {
+        expect(button).toBeDisabled()
+        expect(button).not.toHaveClass("disabled:opacity-50")
+        fireEvent.click(button)
+      }
+    }
+
+    expect(screen.getByText("Loading Telegram destination…")).toBeVisible()
+    expectDisabledScores()
+    await act(async () =>
+      lookup.resolve({ destination: null, outputLanguage: null })
+    )
+    expect(screen.getByText(/Configure Telegram to send signals/)).toBeVisible()
+    expectDisabledScores()
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await act(async () => {})
+    expect(
+      screen.getByText(/Could not load the Telegram destination/)
+    ).toBeVisible()
+    expectDisabledScores()
+    expect(sendSignalEngineScenario).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }))
+    await act(async () => {})
+    fireEvent.click(screen.getByRole("button", { name: /^Send Buy scenario/ }))
+    expectDisabledScores()
+    expect(sendSignalEngineScenario).toHaveBeenCalledTimes(1)
+    await act(async () => pending.resolve(sent))
+  })
+
   it("does not send again when the panel is turned off and back on while a send is pending", async () => {
     const pending = deferred<typeof sent>()
     vi.mocked(sendSignalEngineScenario).mockReturnValueOnce(pending.promise)

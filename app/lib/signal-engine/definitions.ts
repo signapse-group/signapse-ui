@@ -26,33 +26,14 @@ export const signalEngineRequestSchema = z.object({
   opening: z.boolean(),
 })
 
-const timelineSchema = z.object({
-  supportGrade: z.union([
-    z.literal(0),
-    z.literal(5),
-    z.literal(10),
-    z.literal(15),
-    z.literal(20),
-  ]),
-  supportReference: z.string().nullable(),
-  supportRationale: z.string(),
-  oppositionGrade: z.union([
-    z.literal(0),
-    z.literal(5),
-    z.literal(10),
-    z.literal(15),
-    z.literal(20),
-  ]),
-  oppositionReference: z.string().nullable(),
-  oppositionRationale: z.string(),
-  points: z.number().int().min(-20).max(20),
-})
+const gradeSchema = z.literal([0, 5, 10, 15, 20])
 
 const scenarioSchema = z.object({
   score: z.number().int().min(0).max(100),
   emaPoints: z.number().int().min(0).max(40),
   bollingerPoints: z.number().int().min(0).max(40),
-  timeline: timelineSchema,
+  supportGrade: gradeSchema.optional(),
+  oppositionGrade: gradeSchema.optional(),
   basisZone: z.object({
     source: z.enum(["VALID_ZONE", "FALLBACK_20_CANDLES"]),
     zoneId: z.string(),
@@ -70,7 +51,6 @@ const scenarioSchema = z.object({
   stopLoss: z.number(),
   takeProfit: z.number(),
   rationale: z.string(),
-  evidenceRefs: z.array(z.string()),
 })
 
 const assessmentSchema = z.object({
@@ -80,7 +60,11 @@ const assessmentSchema = z.object({
   scoredAt: z.iso.datetime({ offset: true }),
   newsRevision: z.number().int().nonnegative(),
   pair: z.object({
-    schemaVersion: z.literal("SIGNAL_ENGINE_ASSESSMENT_V1"),
+    schemaVersion: z.enum([
+      "SIGNAL_ENGINE_ASSESSMENT_V1",
+      "SIGNAL_ENGINE_ASSESSMENT_V2",
+    ]),
+    summary: z.string().trim().min(1).nullish(),
     status: z.literal("COMPLETE"),
     snapshotIdentity: z.object({
       assetId: z.number().int(),

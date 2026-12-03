@@ -1,7 +1,13 @@
 "use client"
 
 import { useEffect, useId, useRef, useState } from "react"
-import { ChevronDown, Pencil, TrendingDown, TrendingUp } from "lucide-react"
+import {
+  ChevronDown,
+  Info,
+  Pencil,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { sendSignalEngineScenario } from "@/app/api/signal-engine/action"
@@ -22,6 +28,13 @@ import {
   CardTitle,
 } from "@/components/ui/card"
 import { Spinner } from "@/components/ui/spinner"
+import {
+  Popover,
+  PopoverContent,
+  PopoverDescription,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
 import { requestSignalEngineAssessment } from "./signal-engine-client"
 import {
@@ -72,7 +85,7 @@ function Scenario({
         <Button
           type="button"
           variant={isBuy ? "positive" : "negative"}
-          className="h-auto min-w-0 flex-1 justify-start px-2 py-2"
+          className="h-auto min-w-0 flex-1 justify-start px-2 py-2 disabled:opacity-100"
           aria-label={`${isBuy ? labels.sendBuy : labels.sendSell}, ${scenario.score}/100`}
           disabled={!canSend || pending}
           onClick={onSend}
@@ -341,6 +354,7 @@ export function SignalEnginePanel({
   }, [assetId, timeframe])
 
   const assessment = result.assessment
+  const summary = assessment?.pair.summary
   const status =
     result.status === "ANALYZING"
       ? labels.analyzing
@@ -360,8 +374,13 @@ export function SignalEnginePanel({
       role="region"
       tabIndex={0}
     >
-      <CardHeader className="max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-2 max-md:px-3">
-        <div className="flex min-w-0 items-center gap-2 max-md:flex-1">
+      <CardHeader className="max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-2 max-md:px-3 md:relative">
+        <div
+          className={cn(
+            "flex min-w-0 items-center gap-2 max-md:flex-1",
+            summary && "md:pr-10"
+          )}
+        >
           <Logo width={32} height={32} className="shrink-0 max-md:size-5" />
           <div className="min-w-0 max-md:py-1.5">
             <CardTitle>
@@ -391,6 +410,31 @@ export function SignalEnginePanel({
             {labels.buy} {assessment.pair.buy.score} · {labels.sell}{" "}
             {assessment.pair.sell.score}
           </span>
+        ) : null}
+        {assessment && summary ? (
+          <Popover>
+            <PopoverTrigger
+              openOnHover
+              aria-label={labels.scoreExplanation}
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="shrink-0 text-muted-foreground max-md:size-11 md:absolute md:top-0 md:right-(--card-spacing)"
+                />
+              }
+            >
+              <Info data-icon="inline-start" aria-hidden="true" />
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              className="max-w-(--available-width) wrap-anywhere"
+            >
+              <PopoverTitle>{labels.scoreExplanation}</PopoverTitle>
+              <PopoverDescription>{summary}</PopoverDescription>
+            </PopoverContent>
+          </Popover>
         ) : null}
         {assessment ? (
           <Button
