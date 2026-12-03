@@ -2635,7 +2635,7 @@ function ChartSurface({
             }
           }}
         >
-          <AlertDialogContentInOverlay className="max-w-3xl">
+          <AlertDialogContentInOverlay className="data-[size=default]:max-w-[calc(100vw-2rem)] data-[size=default]:sm:max-w-3xl">
             <AlertDialogHeader>
               <AlertDialogTitle>
                 {dictionary.marketCharts.drawings.conflictTitle}
