@@ -293,6 +293,29 @@ export const en: Dictionary = {
   accountProfile: {
     title: "Account",
     formTitle: "Personal information",
+    changePassword: "Change password",
+    changePasswordDialogDescription:
+      "You'll stay signed in here. Your other sessions will be signed out.",
+    closePasswordDialog: "Close password dialog",
+    currentPassword: "Current password",
+    currentPasswordPlaceholder: "Enter your current password",
+    newPassword: "New password",
+    newPasswordPlaceholder: "Enter a new password",
+    confirmNewPassword: "Confirm new password",
+    confirmNewPasswordPlaceholder: "Re-enter your new password",
+    currentPasswordRequired: "Please enter your current password.",
+    newPasswordRequired: "Please enter a new password.",
+    confirmPasswordRequired: "Please confirm your new password.",
+    passwordsDoNotMatch: "The passwords do not match.",
+    passwordMustDiffer: "Choose a password different from your current one.",
+    passwordPermissionError:
+      "We could not verify that your account is active. Sign in again or contact support.",
+    passwordReverificationCanceled:
+      "Password change canceled. Your password was not changed.",
+    passwordChangeError:
+      "Could not change your password. Check your current password and the password requirements, then try again.",
+    passwordChangeSuccess: "Password changed successfully.",
+    changePasswordPending: "Changing password",
     avatarLabel: "Avatar",
     avatarDescription: "Current avatar for this account.",
     firstName: "First name",

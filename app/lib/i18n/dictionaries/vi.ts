@@ -287,6 +287,29 @@ export const vi = {
   accountProfile: {
     title: "Tài khoản",
     formTitle: "Thông tin cá nhân",
+    changePassword: "Đổi mật khẩu",
+    changePasswordDialogDescription:
+      "Bạn vẫn sẽ đăng nhập trong phiên này. Các phiên khác sẽ bị đăng xuất.",
+    closePasswordDialog: "Đóng hộp thoại đổi mật khẩu",
+    currentPassword: "Mật khẩu hiện tại",
+    currentPasswordPlaceholder: "Nhập mật khẩu hiện tại",
+    newPassword: "Mật khẩu mới",
+    newPasswordPlaceholder: "Nhập mật khẩu mới",
+    confirmNewPassword: "Xác nhận mật khẩu mới",
+    confirmNewPasswordPlaceholder: "Nhập lại mật khẩu mới",
+    currentPasswordRequired: "Vui lòng nhập mật khẩu hiện tại.",
+    newPasswordRequired: "Vui lòng nhập mật khẩu mới.",
+    confirmPasswordRequired: "Vui lòng xác nhận mật khẩu mới.",
+    passwordsDoNotMatch: "Mật khẩu xác nhận không khớp.",
+    passwordMustDiffer: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+    passwordPermissionError:
+      "Không thể xác minh tài khoản đang hoạt động. Vui lòng đăng nhập lại hoặc liên hệ bộ phận hỗ trợ.",
+    passwordReverificationCanceled:
+      "Bạn đã hủy xác minh. Mật khẩu chưa được thay đổi.",
+    passwordChangeError:
+      "Không thể đổi mật khẩu. Hãy kiểm tra mật khẩu hiện tại và yêu cầu về mật khẩu mới rồi thử lại.",
+    passwordChangeSuccess: "Đã đổi mật khẩu thành công.",
+    changePasswordPending: "Đang đổi mật khẩu",
     avatarLabel: "Ảnh đại diện",
     avatarDescription: "Ảnh đại diện hiện tại của tài khoản.",
     firstName: "Tên",
