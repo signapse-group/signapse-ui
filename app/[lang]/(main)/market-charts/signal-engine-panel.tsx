@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useRef, useState } from "react"
 import {
+  Activity,
   ChevronDown,
   Info,
   Pencil,
@@ -11,6 +12,7 @@ import {
 import { toast } from "sonner"
 
 import { sendSignalEngineScenario } from "@/app/api/signal-engine/action"
+import { signalEngineAssessmentForLocale } from "@/app/lib/signal-engine/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { MarketChartTimeframe } from "@/app/lib/market-charts/definitions"
 import type {
@@ -27,6 +29,12 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card"
+import { Separator } from "@/components/ui/separator"
+import {
+  HoverCard,
+  HoverCardContent,
+  HoverCardTrigger,
+} from "@/components/ui/hover-card"
 import { Spinner } from "@/components/ui/spinner"
 import {
   Popover,
@@ -50,6 +58,7 @@ import {
 import { SignalTargetInfo } from "./signal-engine-target"
 
 const POLL_INTERVAL_MS = 60_000
+const SCORE_TIME_FORMAT = { hour: "2-digit", minute: "2-digit" } as const
 
 function Scenario({
   scenario,
@@ -78,14 +87,14 @@ function Scenario({
 
   return (
     <section
-      className="min-w-0 rounded-lg border bg-muted/30 p-2"
       aria-label={isBuy ? labels.buy : labels.sell}
+      className="flex min-h-0 min-w-0 flex-col gap-2 rounded-lg border bg-muted/30 px-1.5 py-2"
     >
       <div className="flex items-start gap-1">
         <Button
           type="button"
           variant={isBuy ? "positive" : "negative"}
-          className="h-auto min-w-0 flex-1 justify-start px-2 py-2 disabled:opacity-100"
+          className="h-auto flex-1 justify-center px-1.5 py-2 disabled:opacity-100"
           aria-label={`${isBuy ? labels.sendBuy : labels.sendSell}, ${scenario.score}/100`}
           disabled={!canSend || pending}
           onClick={onSend}
@@ -110,59 +119,72 @@ function Scenario({
           disabled={pending}
           onClick={onEdit}
         >
-          <Pencil aria-hidden="true" />
+          <Pencil aria-hidden="true" data-icon="inline-start" />
         </Button>
       </div>
-      <dl className="mt-2 flex flex-col gap-2 text-xs break-words">
-        <div>
-          <dt className="text-muted-foreground">
-            {entryCondition.mode === "ENTRY_ZONE"
-              ? labels.entryZone
-              : labels.watchZone}
-          </dt>
-          <dd className="font-medium tabular-nums">
-            {price(basisZone.lowerPrice)}–{price(basisZone.upperPrice)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">{labels.condition}</dt>
-          <dd>{entryCondition.rationale}</dd>
-        </div>
-        {entryCondition.confirmation !== null ? (
-          <div>
-            <dt className="text-muted-foreground">{labels.confirmation}</dt>
-            <dd>{entryCondition.confirmation}</dd>
-          </div>
-        ) : null}
-        {entryCondition.priceLimit !== null ? (
-          <div>
-            <dt className="text-muted-foreground">
-              {isBuy ? labels.buyLimit : labels.sellLimit}
-            </dt>
-            <dd className="font-medium tabular-nums">
-              {price(entryCondition.priceLimit)}
-            </dd>
-          </div>
-        ) : null}
-        {entryCondition.skipCondition ? (
-          <div>
-            <dt className="text-muted-foreground">{labels.skip}</dt>
-            <dd>{entryCondition.skipCondition}</dd>
-          </div>
-        ) : null}
-        <div>
-          <dt className="text-muted-foreground">SL</dt>
-          <dd className="font-medium tabular-nums">
-            {price(scenario.stopLoss)}
-          </dd>
-        </div>
-        <div>
-          <dt className="text-muted-foreground">TP</dt>
-          <dd className="font-medium tabular-nums">
-            {price(scenario.takeProfit)}
-          </dd>
-        </div>
+      <dl className="grid shrink-0 grid-cols-[max-content_minmax(0,1fr)] gap-x-0.5 gap-y-1.5 text-xs [&_dd]:text-right [&_dd]:font-semibold [&_dd]:wrap-anywhere [&_dd]:tabular-nums [&_dt]:whitespace-nowrap [&_dt]:text-muted-foreground">
+        <dt>
+          {entryCondition.mode === "ENTRY_ZONE"
+            ? labels.entryZone
+            : labels.watchZone}
+        </dt>
+        <dd>
+          {price(basisZone.lowerPrice)}–<wbr />
+          {price(basisZone.upperPrice)}
+        </dd>
+        <dt>SL</dt>
+        <dd>{price(scenario.stopLoss)}</dd>
+        <dt>TP</dt>
+        <dd>{price(scenario.takeProfit)}</dd>
       </dl>
+      <Popover>
+        <PopoverTrigger
+          openOnHover
+          render={<Button type="button" variant="secondary" size="xs" />}
+          className="w-full justify-start max-md:h-11"
+          aria-label={isBuy ? labels.buyConditions : labels.sellConditions}
+        >
+          <Info data-icon="inline-start" aria-hidden="true" />
+          {labels.condition}
+        </PopoverTrigger>
+        <PopoverContent
+          align="end"
+          className="max-h-[min(60dvh,var(--available-height))] max-w-[calc(100vw-2rem)] overflow-y-auto overscroll-contain"
+          tabIndex={0}
+        >
+          <PopoverTitle>
+            {isBuy ? labels.buyConditions : labels.sellConditions}
+          </PopoverTitle>
+          <dl className="flex flex-col gap-2 text-xs wrap-anywhere">
+            <div>
+              <dt className="sr-only">{labels.condition}</dt>
+              <dd>{entryCondition.rationale}</dd>
+            </div>
+            {entryCondition.confirmation !== null ? (
+              <div>
+                <dt className="text-muted-foreground">{labels.confirmation}</dt>
+                <dd>{entryCondition.confirmation}</dd>
+              </div>
+            ) : null}
+            {entryCondition.priceLimit !== null ? (
+              <div>
+                <dt className="text-muted-foreground">
+                  {isBuy ? labels.buyLimit : labels.sellLimit}
+                </dt>
+                <dd className="font-medium tabular-nums">
+                  {price(entryCondition.priceLimit)}
+                </dd>
+              </div>
+            ) : null}
+            {entryCondition.skipCondition ? (
+              <div>
+                <dt className="text-muted-foreground">{labels.skip}</dt>
+                <dd>{entryCondition.skipCondition}</dd>
+              </div>
+            ) : null}
+          </dl>
+        </PopoverContent>
+      </Popover>
     </section>
   )
 }
@@ -191,11 +213,12 @@ export function SignalEnginePanel({
     loadTarget,
     setTarget,
     setFeedback,
-    setSuccess,
     setDraft: saveDraft,
   } = useSignalEngineSend()
-  const { pending, target, targetState, feedback, success } =
-    signalEngineSendState(states, workspaceId)
+  const { pending, target, targetState, feedback } = signalEngineSendState(
+    states,
+    workspaceId
+  )
   const draftKey = `${workspaceId}:${assetId}:${timeframe}`
   const draft = drafts[draftKey] ?? null
   const setDraft = (value: SignalDraftSnapshot | null) =>
@@ -264,7 +287,6 @@ export function SignalEnginePanel({
           name: response.destination?.name ?? target.destination.name,
         })
         if (scope?.active) toast.success(message)
-        setSuccess(workspaceId, message)
         if (edited) setDraft(null)
       } else if (
         response.outcome === "DESTINATION_CHANGED" ||
@@ -353,8 +375,11 @@ export function SignalEnginePanel({
     }
   }, [assetId, timeframe])
 
-  const assessment = result.assessment
+  const assessment = signalEngineAssessmentForLocale(result.assessment, locale)
   const summary = assessment?.pair.summary
+  const showingPrevious =
+    Boolean(assessment) &&
+    (result.status === "ERROR" || result.status === "INSUFFICIENT_DATA")
   const status =
     result.status === "ANALYZING"
       ? labels.analyzing
@@ -369,19 +394,25 @@ export function SignalEnginePanel({
   return (
     <Card
       size="sm"
-      className="max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:top-2 md:right-2 md:z-30 md:max-h-[calc(100%-1rem)] md:w-[min(26rem,calc(100%-1rem))] md:overflow-y-auto md:shadow-lg"
+      className="[--positive-action:#0c796e] max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:top-2 md:right-2 md:z-30 md:max-h-[calc(100%-1rem)] md:w-[min(26rem,calc(100%-1rem))] md:overflow-hidden md:shadow-lg"
       aria-label={labels.title}
       role="region"
       tabIndex={0}
     >
-      <CardHeader className="max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-2 max-md:px-3 md:relative">
+      <CardHeader className="max-md:flex max-md:min-h-11 max-md:items-center max-md:gap-2 max-md:px-3 md:relative md:shrink-0 md:gap-0">
         <div
           className={cn(
             "flex min-w-0 items-center gap-2 max-md:flex-1",
             summary && "md:pr-10"
           )}
         >
-          <Logo width={32} height={32} className="shrink-0 max-md:size-5" />
+          <div
+            aria-hidden="true"
+            className="relative grid size-10 shrink-0 place-items-center rounded-lg bg-background max-md:size-7"
+          >
+            <Logo width={32} height={32} className="max-md:size-5" />
+            <Activity className="absolute right-0 bottom-0 size-4 rounded-full bg-positive-action p-0.5 text-positive-action-foreground ring-1 ring-background max-md:size-3" />
+          </div>
           <div className="min-w-0 max-md:py-1.5">
             <CardTitle>
               <span className="md:hidden">{labels.toggle}</span>
@@ -390,20 +421,59 @@ export function SignalEnginePanel({
             <CardDescription
               className={cn("text-xs", !expanded && "max-md:hidden")}
             >
-              {assessment
-                ? `${assessment.pair.snapshotIdentity.symbol} · ${assessment.timeframe} · ${labels.scoredAt} ${formatDateTime(assessment.scoredAt)}`
-                : `${symbol} · ${timeframe}`}
+              {assessment ? (
+                <>
+                  {assessment.pair.snapshotIdentity.symbol} ·{" "}
+                  {assessment.timeframe} · {labels.scoredAt}{" "}
+                  <time
+                    dateTime={assessment.scoredAt}
+                    title={formatDateTime(assessment.scoredAt)}
+                  >
+                    {formatDateTime(assessment.scoredAt, SCORE_TIME_FORMAT)}
+                  </time>
+                </>
+              ) : (
+                <>
+                  {symbol} · {timeframe}
+                </>
+              )}
             </CardDescription>
           </div>
         </div>
         <div
           role="status"
-          className="min-w-0 text-xs text-muted-foreground empty:sr-only md:mt-2"
+          className="min-w-0 text-xs text-muted-foreground empty:sr-only md:mt-1"
         >
-          {status}
-          {result.missingInputs.length
-            ? `: ${result.missingInputs.join(", ")}`
-            : null}
+          {showingPrevious ? (
+            <Popover>
+              <PopoverTrigger
+                render={<Button type="button" size="xs" variant="ghost" />}
+                className="max-w-full px-1"
+              >
+                <span className="truncate">{labels.lastAssessment}</span>
+                <Info data-icon="inline-end" aria-hidden="true" />
+              </PopoverTrigger>
+              <PopoverContent
+                align="start"
+                className="max-w-(--available-width)"
+              >
+                <PopoverTitle>{labels.lastAssessment}</PopoverTitle>
+                <PopoverDescription>
+                  {status}
+                  {result.missingInputs.length
+                    ? `: ${result.missingInputs.join(", ")}`
+                    : null}
+                </PopoverDescription>
+              </PopoverContent>
+            </Popover>
+          ) : (
+            <>
+              {status}
+              {result.missingInputs.length
+                ? `: ${result.missingInputs.join(", ")}`
+                : null}
+            </>
+          )}
         </div>
         {!status && assessment ? (
           <span className="text-xs whitespace-nowrap text-muted-foreground tabular-nums md:hidden">
@@ -412,9 +482,8 @@ export function SignalEnginePanel({
           </span>
         ) : null}
         {assessment && summary ? (
-          <Popover>
-            <PopoverTrigger
-              openOnHover
+          <HoverCard>
+            <HoverCardTrigger
               aria-label={labels.scoreExplanation}
               render={
                 <Button
@@ -426,15 +495,16 @@ export function SignalEnginePanel({
               }
             >
               <Info data-icon="inline-start" aria-hidden="true" />
-            </PopoverTrigger>
-            <PopoverContent
+            </HoverCardTrigger>
+            <HoverCardContent
+              side="bottom"
               align="end"
-              className="max-w-(--available-width) wrap-anywhere"
+              className="w-96 max-w-[min(var(--available-width),100vw-1.5rem)] wrap-anywhere"
             >
-              <PopoverTitle>{labels.scoreExplanation}</PopoverTitle>
-              <PopoverDescription>{summary}</PopoverDescription>
-            </PopoverContent>
-          </Popover>
+              <h3 className="font-medium">{labels.scoreExplanation}</h3>
+              <p className="text-muted-foreground">{summary}</p>
+            </HoverCardContent>
+          </HoverCard>
         ) : null}
         {assessment ? (
           <Button
@@ -462,11 +532,11 @@ export function SignalEnginePanel({
           role="group"
           aria-label={labels.details}
           className={cn(
-            "flex flex-col gap-2 max-md:max-h-[28dvh] max-md:overflow-y-auto max-md:border-t max-md:py-2",
+            "flex min-h-0 flex-col gap-2 max-md:max-h-[44dvh] max-md:overflow-y-auto max-md:border-t max-md:py-2",
             !expanded && "max-md:hidden"
           )}
         >
-          <div className="grid grid-cols-2 gap-0.5" aria-hidden="true">
+          <div className="grid shrink-0 grid-cols-2 gap-0.5" aria-hidden="true">
             <div className="flex h-1 justify-end bg-muted">
               <div
                 className="bg-positive-action"
@@ -480,7 +550,7 @@ export function SignalEnginePanel({
               />
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 items-start gap-2 md:min-h-0 md:items-stretch">
             {(["BUY", "SELL"] as const).map((direction) => (
               <Scenario
                 key={direction}
@@ -508,16 +578,19 @@ export function SignalEnginePanel({
               />
             ))}
           </div>
-          <SignalTargetInfo
-            target={target}
-            state={targetState}
-            onRetry={retryTarget}
-          />
+          <div className="flex shrink-0 flex-col gap-2">
+            <Separator />
+            <SignalTargetInfo
+              target={target}
+              state={targetState}
+              onRetry={retryTarget}
+            />
+          </div>
         </CardContent>
       ) : null}
-      {!isFullscreen && !draft && (feedback || success) ? (
-        <p role={feedback ? "alert" : "status"} className="px-3 pb-2 text-xs">
-          {feedback || success}
+      {!isFullscreen && !draft && feedback ? (
+        <p role="alert" className="shrink-0 px-3 pb-2 text-xs">
+          {feedback}
         </p>
       ) : null}
       <SignalEngineEditDialog

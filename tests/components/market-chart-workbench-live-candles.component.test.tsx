@@ -687,7 +687,7 @@ describe("Market chart quote-driven candle flow", () => {
       "Chưa xác nhận được kết quả. Hãy kiểm tra Telegram trước khi gửi lại.",
     ],
   ] as const)(
-    "shows %s after the Engine is turned off",
+    "handles %s after the Engine is turned off",
     async (outcome, message) => {
       const pending = createDeferred<{
         outcome: typeof outcome
@@ -727,12 +727,15 @@ describe("Market chart quote-driven candle flow", () => {
           scoredAt: "2026-12-01T12:00:00Z",
         })
       )
-      const status = screen.getByText(message, { exact: false })
-      expect(status).toBeVisible()
-      expect(status).toHaveAttribute(
-        "role",
-        outcome === "SENT" ? "status" : "alert"
-      )
+      if (outcome === "SENT") {
+        expect(
+          screen.queryByText(message, { exact: false })
+        ).not.toBeInTheDocument()
+      } else {
+        const status = screen.getByText(message, { exact: false })
+        expect(status).toBeVisible()
+        expect(status).toHaveAttribute("role", "alert")
+      }
       expect(
         screen.queryByRole("button", { name: /^Gửi kịch bản Buy/ })
       ).not.toBeInTheDocument()

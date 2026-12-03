@@ -4,7 +4,6 @@ export const fixtureContracts = [
   { method: "POST", path: "/roles", mapping: "createRole", status: 201 },
   { method: "GET", path: "/roles/{roleKey}", mapping: "getRoleByKey", status: 200 },
   { method: "PATCH", path: "/me", mapping: "updateProfile", status: 200 },
-  { method: "PATCH", path: "/me/preferred-language", mapping: "updateMyPreferredLanguage", status: 200 },
   { method: "GET", path: "/contact-requests", mapping: "getContactRequests", status: 200 },
   { method: "GET", path: "/cronjobs", mapping: "getCronjobs", status: 200 },
   { method: "GET", path: "/cronjobs/{id}", mapping: "getCronjobById", status: 200 },

@@ -317,22 +317,6 @@ export const en: Dictionary = {
     errorDescription: "Please try again to load account information.",
     loadingLabel: "Loading account profile",
   },
-  accountTelegramLanguage: {
-    sectionTitle: "Default Telegram language",
-    languageLabel: "Default Telegram language",
-    optionVietnamese: "Vietnamese",
-    languageDescription:
-      "Used when your Telegram alerts or schedules are set to Default. Your interface language stays the same.",
-    savedLanguage: "Saved language: {language}",
-    chooseLanguage: "Choose a language",
-    systemDefault: "No preference is set. Telegram uses the system default.",
-    saveLanguage: "Save language",
-    saving: "Saving language",
-    saveSuccess: "Default Telegram language updated.",
-    saveError: "Could not save the default Telegram language. Try again.",
-    loadError: "Could not load supported languages.",
-    retry: "Retry",
-  },
   usageLimits: {
     title: "Usage limits",
     usedLimit: "Used / limit",
@@ -2021,6 +2005,9 @@ export const en: Dictionary = {
       entryZone: "Entry zone",
       watchZone: "Watch zone",
       condition: "Entry condition",
+      buyConditions: "Buy conditions",
+      sellConditions: "Sell conditions",
+      lastAssessment: "Last assessment",
       confirmation: "Confirmation",
       buyLimit: "Maximum Buy price",
       sellLimit: "Minimum Sell price",
@@ -2904,9 +2891,9 @@ export const en: Dictionary = {
       switchAria: "Toggle route {route}",
       languageAria: "Choose an output language for {route}",
       defaultLanguage:
-        "Use the owner's preferred language (or the system default)",
+        "Use system default",
       languageDescription:
-        "Choose a language supported by the workspace or use the owner's preferred language.",
+        "Choose an output language or use the system default.",
       languageCatalogError:
         "The language list is unavailable; routing changes will preserve the current language.",
       languageUnavailable: "This language is no longer supported",

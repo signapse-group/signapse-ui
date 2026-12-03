@@ -410,7 +410,7 @@ describe("Signal Engine Telegram sending", () => {
     ).toBeInTheDocument()
     await act(async () => pending.resolve(sent))
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-    expect(screen.getByText("Sent to Alerts.")).toBeInTheDocument()
+    expect(screen.queryByText("Sent to Alerts.")).not.toBeInTheDocument()
     expect(
       screen.getByRole("button", { name: "Edit Sell signal" })
     ).toHaveFocus()
@@ -595,7 +595,7 @@ describe("Signal Engine Telegram sending", () => {
   )
 
   it.each(["quick", "form"])(
-    "shows the successful %s send and destination inside fullscreen",
+    "does not leave a sent banner after a successful %s send",
     async (mode) => {
       const surface = document.createElement("section")
       document.body.append(surface)
@@ -621,7 +621,10 @@ describe("Signal Engine Telegram sending", () => {
       }
       await act(async () => {})
       expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
-      expect(within(surface).getByText("Sent to Alerts.")).toBeInTheDocument()
+      expect(
+        within(surface).queryByText("Sent to Alerts.")
+      ).not.toBeInTheDocument()
+      expect(toast.success).toHaveBeenCalledWith("Sent to Alerts.")
     }
   )
 

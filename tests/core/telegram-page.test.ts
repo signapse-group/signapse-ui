@@ -106,15 +106,15 @@ describe("Signal Engine workspace loading", () => {
     expect(mocks.getSystemDefaultLanguage).toHaveBeenCalled()
   })
 
-  it("uses the saved Telegram preference without another catalog request", async () => {
+  it("uses the system default even when a legacy preference differs", async () => {
     mocks.getLanguages.mockResolvedValue({
       currentLanguage: "vi",
       preferredLanguage: "en",
       languages: [],
     })
 
-    expect((await loadConfiguration()).defaultOutputLanguageIsoCode).toBe("en")
-    expect(mocks.getSystemDefaultLanguage).not.toHaveBeenCalled()
+    expect((await loadConfiguration()).defaultOutputLanguageIsoCode).toBe("vi")
+    expect(mocks.getSystemDefaultLanguage).toHaveBeenCalled()
   })
 
   it("leaves the default language unverified when its lookup fails", async () => {
