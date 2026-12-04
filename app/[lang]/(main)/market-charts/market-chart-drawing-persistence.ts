@@ -741,6 +741,78 @@ export class MarketChartDrawingPersistenceQueue {
       clearError: null,
     }
 
+    if (result.data.revision < this.reconciledRevision) {
+      const mutation = result.data as MarketChartDrawingMutationResponse
+      const drawingId =
+        operation.kind === "create" ? mutation.drawingId : operation.drawingId
+      const latest = this.records.get(drawingId) ?? null
+      const preserveConflict = () => {
+        const metadata = latest
+          ? { drawingId: latest.id, version: latest.version }
+          : operation.kind !== "delete"
+            ? { drawingId, version: mutation.version }
+            : null
+        if (metadata) {
+          entry.persisted = metadata
+          this.callbacks.onMetadataChange(entry.overlayId, metadata)
+        }
+
+        entry.pending = null
+        entry.state = "conflict"
+        const conflict: MarketChartDrawingConflict = {
+          overlayId: entry.overlayId,
+          drawingId,
+          localData: entry.deleted ? null : entry.data,
+          latestDrawing: latest,
+          latestLoaded: true,
+          loadError: null,
+          isDeletion: entry.deleted,
+        }
+        entry.conflict = conflict
+        this.update({ conflict })
+      }
+
+      if (operation.kind === "delete") {
+        if (latest) {
+          preserveConflict()
+        } else if (entry.deleted) {
+          this.entries.delete(entry.overlayId)
+          this.publish()
+        } else {
+          entry.persisted = null
+          entry.savedData = null
+          entry.pending = null
+          entry.state = "saved"
+          void this.flush(entry)
+        }
+        return
+      }
+
+      if (
+        !latest ||
+        latest.version < mutation.version ||
+        !drawingsEqual(latest.data, operation.data)
+      ) {
+        preserveConflict()
+        return
+      }
+
+      entry.persisted = { drawingId: latest.id, version: latest.version }
+      this.callbacks.onMetadataChange(entry.overlayId, entry.persisted)
+      entry.savedData = latest.data
+      entry.pending = null
+
+      if (entry.deleted || !drawingsEqual(entry.data, entry.savedData)) {
+        entry.state = "saved"
+        void this.flush(entry)
+        return
+      }
+
+      entry.state = "saved"
+      this.publish(operation.kind === "create")
+      return
+    }
+
     if (operation.kind === "create" || operation.kind === "update") {
       const mutation = result.data as MarketChartDrawingMutationResponse
       const drawingId =
@@ -844,10 +916,6 @@ export class MarketChartDrawingPersistenceQueue {
     drawingSet: MarketChartDrawingSetResponse,
     hydrate: boolean
   ) {
-    this.reconciledRevision = Math.max(
-      this.reconciledRevision,
-      drawingSet.revision
-    )
     this.reconcileDrawingSet(drawingSet)
     this.update(
       {
@@ -860,6 +928,10 @@ export class MarketChartDrawingPersistenceQueue {
   }
 
   private reconcileDrawingSet(drawingSet: MarketChartDrawingSetResponse) {
+    this.reconciledRevision = Math.max(
+      this.reconciledRevision,
+      drawingSet.revision
+    )
     this.records.clear()
     const drawingsByCreateRequestId = new Map<
       string,
