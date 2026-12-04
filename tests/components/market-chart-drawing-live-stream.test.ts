@@ -42,6 +42,7 @@ const drawingCreated = {
   drawing: {
     id: "00000000-0000-4000-8000-000000000011",
     version: 1,
+    createRequestId: "f8a0bcb7-e3ce-4f2f-a386-163b6ae68c29",
     data: {
       tool: "trend-line",
       points: [
@@ -107,11 +108,27 @@ describe("Market Chart drawing live stream", () => {
     const source = FakeEventSource.current!
 
     source.emit("drawing-created", drawingCreated)
+    source.emit("drawing-created", {
+      ...drawingCreated,
+      drawing: { ...drawingCreated.drawing, createRequestId: null },
+    })
     source.emit("drawing-created", { ...drawingCreated, revision: 0 })
+    source.emit("drawing-created", {
+      ...drawingCreated,
+      drawing: {
+        id: drawingCreated.drawing.id,
+        version: drawingCreated.drawing.version,
+        data: drawingCreated.drawing.data,
+      },
+    })
     source.emit("drawing-created", "not-json")
 
-    expect(onDrawingCreated).toHaveBeenCalledOnce()
+    expect(onDrawingCreated).toHaveBeenCalledTimes(2)
     expect(onDrawingCreated).toHaveBeenCalledWith(drawingCreated)
-    expect(onInvalidEvent).toHaveBeenCalledTimes(2)
+    expect(onDrawingCreated).toHaveBeenCalledWith({
+      ...drawingCreated,
+      drawing: { ...drawingCreated.drawing, createRequestId: null },
+    })
+    expect(onInvalidEvent).toHaveBeenCalledTimes(3)
   })
 })

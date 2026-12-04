@@ -235,7 +235,11 @@ export class MarketChartDrawingPersistenceQueue {
       return false
     }
 
-    // Drawing data can repeat; the published event has no create correlation ID.
+    const pendingCreate = this.findPendingCreate(event.drawing)
+    if (pendingCreate) {
+      this.setPendingCreateMetadata(pendingCreate, event.drawing)
+    }
+
     const existing = this.records.get(event.drawing.id)
     if (existing && existing.version >= event.drawing.version) return false
 
@@ -319,6 +323,11 @@ export class MarketChartDrawingPersistenceQueue {
       return
     }
 
+    if (entry.inFlight) {
+      this.publish()
+      return
+    }
+
     void this.flush(entry)
   }
 
@@ -374,6 +383,11 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     if (entry.state === "error") {
+      this.publish()
+      return
+    }
+
+    if (entry.inFlight) {
       this.publish()
       return
     }
@@ -616,11 +630,10 @@ export class MarketChartDrawingPersistenceQueue {
 
     if (operation.kind === "create" || operation.kind === "update") {
       const mutation = result.data as MarketChartDrawingMutationResponse
+      const drawingId =
+        operation.kind === "create" ? mutation.drawingId : operation.drawingId
       const metadata = {
-        drawingId:
-          operation.kind === "create"
-            ? mutation.drawingId
-            : operation.drawingId,
+        drawingId,
         version: mutation.version,
       }
       entry.persisted = metadata
@@ -629,6 +642,10 @@ export class MarketChartDrawingPersistenceQueue {
         id: metadata.drawingId,
         version: metadata.version,
         data: operation.data,
+        createRequestId:
+          operation.kind === "create"
+            ? operation.requestId
+            : (this.records.get(drawingId)?.createRequestId ?? null),
       }
       this.records.set(record.id, record)
       entry.savedData = operation.data
@@ -726,13 +743,24 @@ export class MarketChartDrawingPersistenceQueue {
   }
 
   private reconcileDrawingSet(drawingSet: MarketChartDrawingSetResponse) {
-    // A set snapshot cannot identify which same-data record belongs to an in-flight create.
     this.records.clear()
+    const drawingsByCreateRequestId = new Map<
+      string,
+      MarketChartDrawingResponse
+    >()
     drawingSet.drawings.forEach((drawing) => {
       this.records.set(drawing.id, drawing)
+      if (drawing.createRequestId) {
+        drawingsByCreateRequestId.set(drawing.createRequestId, drawing)
+      }
     })
 
     for (const [overlayId, entry] of this.entries) {
+      if (entry.pending?.kind === "create") {
+        const created = drawingsByCreateRequestId.get(entry.pending.requestId)
+        if (created) this.setPendingCreateMetadata(entry, created)
+      }
+
       if (!entry.persisted) continue
 
       const latest = this.records.get(entry.persisted.drawingId)
@@ -751,6 +779,39 @@ export class MarketChartDrawingPersistenceQueue {
         entry.conflict.loadError = null
       }
     }
+  }
+
+  private findPendingCreate(drawing: MarketChartDrawingResponse) {
+    if (!drawing.createRequestId) return null
+
+    return (
+      [...this.entries.values()].find(
+        (entry) =>
+          entry.pending?.kind === "create" &&
+          entry.pending.requestId === drawing.createRequestId &&
+          (!entry.persisted || entry.persisted.drawingId === drawing.id)
+      ) ?? null
+    )
+  }
+
+  private setPendingCreateMetadata(
+    entry: DrawingQueueEntry,
+    drawing: MarketChartDrawingResponse
+  ) {
+    if (entry.persisted && entry.persisted.drawingId !== drawing.id) {
+      return
+    }
+
+    const metadata = { drawingId: drawing.id, version: drawing.version }
+    if (
+      entry.persisted?.drawingId === metadata.drawingId &&
+      entry.persisted.version === metadata.version
+    ) {
+      return
+    }
+
+    entry.persisted = metadata
+    this.callbacks.onMetadataChange(entry.overlayId, metadata)
   }
 
   private update(
@@ -800,6 +861,9 @@ export class MarketChartDrawingPersistenceQueue {
           id: entry.persisted.drawingId,
           version: entry.persisted.version,
           data: entry.data,
+          createRequestId:
+            this.records.get(entry.persisted.drawingId)?.createRequestId ??
+            null,
         })
       }
     }

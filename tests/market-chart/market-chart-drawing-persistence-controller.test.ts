@@ -24,9 +24,15 @@ const data: MarketChartDrawingData = {
 function makeDrawing(
   id: string,
   version: number,
-  drawingData = data
+  drawingData = data,
+  createRequestId: string | null = null
 ): MarketChartDrawingResponse {
-  return { id, version, data: drawingData }
+  return {
+    id,
+    version,
+    data: drawingData,
+    createRequestId,
+  } as MarketChartDrawingResponse
 }
 
 function makeSet(
@@ -155,7 +161,12 @@ describe("market chart drawing save queue", () => {
   })
 
   it("deduplicates a local create event and preserves the newer set revision", async () => {
-    const drawing = makeDrawing("00000000-0000-4000-8000-000000000003", 1)
+    const drawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000003",
+      1,
+      data,
+      "request-1"
+    )
     const createResponse = deferred<
       MarketChartDrawingActionResult<{
         drawingId: string
@@ -187,8 +198,13 @@ describe("market chart drawing save queue", () => {
     expect(queue.getSnapshot().hydrationVersion).toBe(hydrationVersion + 1)
   })
 
-  it("keeps a late local create distinct until its POST response identifies it", async () => {
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000010", 1)
+  it("correlates a late local create event before catching up on its older revision", async () => {
+    const localDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000010",
+      1,
+      data,
+      "request-1"
+    )
     const remoteDrawing = makeDrawing(
       "00000000-0000-4000-8000-000000000011",
       1,
@@ -228,7 +244,10 @@ describe("market chart drawing save queue", () => {
         drawing: localDrawing,
       })
     ).toBe(false)
-    expect(onMetadataChange).not.toHaveBeenCalled()
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
 
     catchUp.resolve({
@@ -260,8 +279,13 @@ describe("market chart drawing save queue", () => {
     expect(queue.getSnapshot().drawings).toHaveLength(2)
   })
 
-  it("does not claim a pending create from an ID already returned by catch-up", async () => {
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000012", 1)
+  it("correlates a pending create from its request ID in catch-up", async () => {
+    const localDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000012",
+      1,
+      data,
+      "request-1"
+    )
     const olderRemoteDrawing = makeDrawing(
       "00000000-0000-4000-8000-000000000013",
       1,
@@ -327,7 +351,10 @@ describe("market chart drawing save queue", () => {
         drawing: localDrawing,
       })
     ).toBe(false)
-    expect(onMetadataChange).not.toHaveBeenCalled()
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
     expect(queue.getSnapshot().hydrationVersion).toBe(hydrationVersion)
 
     createResponse.resolve({
@@ -349,8 +376,18 @@ describe("market chart drawing save queue", () => {
   })
 
   it("keeps equal-data catch-up records distinct until the POST identifies the local create", async () => {
-    const remoteDrawing = makeDrawing("00000000-0000-4000-8000-000000000015", 1)
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000017", 1)
+    const remoteDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000015",
+      1,
+      data,
+      "request-remote"
+    )
+    const localDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000017",
+      1,
+      data,
+      "request-1"
+    )
     const catchUp =
       deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
     const createResponse = deferred<
@@ -400,8 +437,18 @@ describe("market chart drawing save queue", () => {
   })
 
   it("keeps an equal-data remote drawing visible while deleting a pending local create", async () => {
-    const remoteDrawing = makeDrawing("00000000-0000-4000-8000-000000000016", 1)
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000018", 1)
+    const remoteDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000016",
+      1,
+      data,
+      "request-remote"
+    )
+    const localDrawing = makeDrawing(
+      "00000000-0000-4000-8000-000000000018",
+      1,
+      data,
+      "request-1"
+    )
     const createResponse = deferred<
       MarketChartDrawingActionResult<{
         drawingId: string

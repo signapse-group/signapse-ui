@@ -89,6 +89,7 @@ export interface MarketChartDrawingResponse {
   id: string
   version: number
   data: MarketChartDrawingData
+  createRequestId: string | null
 }
 
 export interface MarketChartDrawingSetResponse {
@@ -743,6 +744,7 @@ export const marketChartDrawingResponseSchema = z.object({
   id: z.string().uuid(),
   version: z.number().int().positive(),
   data: marketChartDrawingDataSchema,
+  createRequestId: z.string().uuid().nullable(),
 }) satisfies z.ZodType<MarketChartDrawingResponse>
 
 export const marketChartDrawingSetResponseSchema = z.object({

@@ -87,7 +87,16 @@ import {
   type MarketChartCanvasHandle,
   type MarketChartDrawingChange,
 } from "@/app/[lang]/(main)/market-charts/market-chart-canvas"
-import type { MarketChartDrawingResponse } from "@/app/lib/market-charts/definitions"
+import {
+  MarketChartDrawingPersistenceQueue,
+  type MarketChartDrawingActionResult,
+  type MarketChartDrawingPersistenceActions,
+} from "@/app/[lang]/(main)/market-charts/market-chart-drawing-persistence"
+import type {
+  MarketChartDrawingMutationResponse,
+  MarketChartDrawingResponse,
+  MarketChartDrawingSetResponse,
+} from "@/app/lib/market-charts/definitions"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 
@@ -95,6 +104,7 @@ const contextKey = "7:11:1h"
 const savedDrawing: MarketChartDrawingResponse = {
   id: "00000000-0000-4000-8000-000000000021",
   version: 1,
+  createRequestId: null,
   data: {
     tool: "horizontal-line",
     points: [{ timestamp: 1_700_000_120_000, price: 110 }],
@@ -145,6 +155,34 @@ function renderCanvas(
       />
     </LocalizationProvider>
   )
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+function getSavedOverlayIds() {
+  return chartFixture.overlays.flatMap((overlay) => {
+    const extendData = overlay.extendData
+    if (
+      typeof extendData !== "object" ||
+      extendData === null ||
+      !("drawingId" in extendData) ||
+      typeof extendData.drawingId !== "string"
+    ) {
+      return []
+    }
+
+    return [extendData.drawingId]
+  })
+}
+
+function getOverlayIds() {
+  return chartFixture.overlays.map((overlay) => String(overlay.id))
 }
 
 describe("MarketChartCanvas saved drawing sync", () => {
@@ -265,4 +303,186 @@ describe("MarketChartCanvas saved drawing sync", () => {
     expect(matchingOverlays).toHaveLength(1)
     expect(matchingOverlays[0]?.id).toBe(localOverlay?.id)
   })
+
+  it.each(["event", "catch-up"] as const)(
+    "reuses the pending overlay when %s confirms its create request before POST completes",
+    async (delivery) => {
+      vi.stubGlobal("ResizeObserver", TestResizeObserver)
+      const ref = createRef<MarketChartCanvasHandle>()
+      const createResponse =
+        deferred<
+          MarketChartDrawingActionResult<MarketChartDrawingMutationResponse>
+        >()
+      const requestId = "f8a0bcb7-e3ce-4f2f-a386-163b6ae68c29"
+      const localId = "00000000-0000-4000-8000-000000000031"
+      const remoteId = "00000000-0000-4000-8000-000000000032"
+      const context = { workspaceId: 7, assetId: 11, timeframe: "1h" as const }
+      let currentSet: MarketChartDrawingSetResponse = {
+        revision: 0,
+        drawings: [],
+      }
+      const actions: MarketChartDrawingPersistenceActions = {
+        load: vi.fn(async () => ({ success: true as const, data: currentSet })),
+        create: vi.fn(() => createResponse.promise),
+        update: vi.fn(async () => ({
+          success: true as const,
+          data: { drawingId: localId, version: 2, revision: 3 },
+        })),
+        delete: vi.fn(async () => ({
+          success: true as const,
+          data: { revision: 3 },
+        })),
+        clear: vi.fn(async () => ({
+          success: true as const,
+          data: { revision: 4 },
+        })),
+      }
+      const queue = new MarketChartDrawingPersistenceQueue(
+        context,
+        actions,
+        {
+          onMetadataChange(overlayId, metadata) {
+            ref.current?.setDrawingPersistenceMetadata(overlayId, metadata)
+          },
+          onReplaceDrawing(overlayId, drawing) {
+            ref.current?.replaceDrawing(overlayId, drawing)
+          },
+        },
+        () => requestId
+      )
+      let view: ReturnType<typeof render> | null = null
+      const updateCanvas = () => {
+        const snapshot = queue.getSnapshot()
+        view?.rerender(
+          renderCanvas(
+            ref,
+            snapshot.drawings,
+            snapshot.hydrationVersion,
+            onDrawingChange,
+            vi.fn()
+          )
+        )
+      }
+      const onDrawingChange = (change: MarketChartDrawingChange) => {
+        drawingData.current = change.data
+        queue.save(change.overlayId, change.data, change.metadata)
+      }
+      const drawingData: {
+        current: MarketChartDrawingResponse["data"] | null
+      } = {
+        current: null,
+      }
+      queue.subscribe(updateCanvas)
+      view = render(renderCanvas(ref, [], 0, onDrawingChange, vi.fn()))
+
+      await waitFor(() => expect(ref.current).not.toBeNull())
+      await act(async () => {
+        await queue.load()
+      })
+      act(() => ref.current!.setDrawingTool("trend-line"))
+
+      const localOverlay = chartFixture.overlays.find(
+        (overlay) =>
+          typeof overlay.extendData === "object" &&
+          overlay.extendData !== null &&
+          !("drawingId" in overlay.extendData)
+      )
+      expect(localOverlay).toBeDefined()
+      const localOverlayId = String(localOverlay!.id)
+      const points = [
+        { timestamp: 1_700_000_000_000, value: 100 },
+        { timestamp: 1_700_000_060_000, value: 105 },
+      ]
+      act(() => {
+        chartFixture.overrideOverlay({ id: localOverlay!.id, points })
+        const onDrawEnd = localOverlay?.onDrawEnd as
+          ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+        onDrawEnd?.({ chart: chartFixture.chart, overlay: localOverlay })
+      })
+      await waitFor(() => expect(actions.create).toHaveBeenCalledOnce())
+      if (!drawingData.current) throw new Error("Drawing data was not captured")
+
+      const localDrawing: MarketChartDrawingResponse = {
+        id: localId,
+        version: 1,
+        createRequestId: requestId,
+        data: drawingData.current,
+      }
+      const remoteDrawing: MarketChartDrawingResponse = {
+        ...localDrawing,
+        id: remoteId,
+        createRequestId: "c7a95873-ef7c-4897-b3c7-5e5c297bf100",
+      }
+      const localEvent = {
+        ...context,
+        revision: 1,
+        drawing: localDrawing,
+      }
+
+      if (delivery === "event") {
+        act(() => queue.acceptCreatedDrawing(localEvent))
+        await waitFor(() => expect(getSavedOverlayIds()).toEqual([localId]))
+        expect(getOverlayIds()).toHaveLength(1)
+        act(() => queue.acceptCreatedDrawing(localEvent))
+        expect(getSavedOverlayIds()).toEqual([localId])
+        expect(getOverlayIds()).toHaveLength(1)
+        act(() =>
+          queue.acceptCreatedDrawing({
+            ...context,
+            revision: 2,
+            drawing: remoteDrawing,
+          })
+        )
+      } else {
+        currentSet = { revision: 2, drawings: [remoteDrawing, localDrawing] }
+        await act(async () => {
+          await queue.load({ hydrate: false, silent: true })
+        })
+      }
+
+      await waitFor(() =>
+        expect(getSavedOverlayIds()).toEqual([localId, remoteId])
+      )
+      expect(getOverlayIds()).toHaveLength(2)
+      expect(queue.getSnapshot().isSaving).toBe(true)
+
+      if (delivery === "event") {
+        act(() =>
+          queue.remove(localOverlayId, drawingData.current!, {
+            drawingId: localId,
+            version: 1,
+          })
+        )
+        await waitFor(() => expect(getSavedOverlayIds()).toEqual([remoteId]))
+        expect(getOverlayIds()).toHaveLength(1)
+        expect(actions.delete).not.toHaveBeenCalled()
+      }
+
+      await act(async () => {
+        createResponse.resolve({
+          success: true,
+          data: { drawingId: localId, version: 1, revision: 1 },
+        })
+        await createResponse.promise
+      })
+      await waitFor(() =>
+        expect(queue.getSnapshot().hasUnsavedChanges).toBe(false)
+      )
+
+      if (delivery === "event") {
+        await waitFor(() => expect(actions.delete).toHaveBeenCalledOnce())
+        expect(actions.delete).toHaveBeenCalledWith(
+          expect.objectContaining({ drawingId: localId })
+        )
+        expect(getSavedOverlayIds()).toEqual([remoteId])
+        expect(getOverlayIds()).toHaveLength(1)
+      } else {
+        expect(getSavedOverlayIds()).toEqual([localId, remoteId])
+        expect(getOverlayIds()).toHaveLength(2)
+      }
+
+      queue.dispose()
+      view?.unmount()
+    }
+  )
 })

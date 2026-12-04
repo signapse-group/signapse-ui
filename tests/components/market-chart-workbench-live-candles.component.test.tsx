@@ -425,10 +425,15 @@ function createCandleResponse(
   }
 }
 
-function createDrawingResponse(id: string, price: number) {
+function createDrawingResponse(
+  id: string,
+  price: number,
+  createRequestId: string | null = null
+) {
   return {
     id,
     version: 1,
+    createRequestId,
     data: {
       tool: "horizontal-line" as const,
       points: [{ timestamp: 1_700_000_000_000, price }],
