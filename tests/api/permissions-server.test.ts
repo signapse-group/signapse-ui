@@ -110,6 +110,18 @@ describe("server permission loading", () => {
     })
   })
 
+  it("accepts empty permissions when optional identity fields are omitted", async () => {
+    vi.mocked(isDevAuthModeEnabled).mockReturnValue(false)
+    vi.mocked(getMe).mockResolvedValue(
+      { preferredLanguage: null, permissions: [] } as never
+    )
+
+    await expect(getCurrentDashboardEntry()).resolves.toMatchObject({
+      kind: "ready",
+      profile: { permissions: [] },
+    })
+  })
+
   it("waits only for the provisioning pending response", async () => {
     vi.mocked(isDevAuthModeEnabled).mockReturnValue(false)
     vi.mocked(getMe).mockRejectedValue(

@@ -11,8 +11,8 @@ import { hasPermission } from "@/app/lib/permissions"
 
 const dashboardProfileSchema = z
   .object({
-    id: z.number().int().positive(),
-    email: z.string().refine((value) => value.trim().length > 0),
+    id: z.number().int().positive().optional(),
+    email: z.string().refine((value) => value.trim().length > 0).optional(),
     firstName: z.string().nullable().optional(),
     lastName: z.string().nullable().optional(),
     currentWorkspace: z
@@ -30,6 +30,7 @@ const dashboardProfileSchema = z
       })
       .passthrough()
       .nullable(),
+    // The gate cannot infer an empty permission set from an omitted field.
     permissions: z.array(z.string()),
   })
   .passthrough()
