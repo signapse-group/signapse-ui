@@ -583,10 +583,12 @@ export function MarketConversationAssistant({
   }, 300)
 
   const activateChartConversationRef = React.useRef<
-    (context: MarketChartAskContext) => Promise<void>
-  >(async () => {})
+    (context: MarketChartAskContext) => void
+  >(() => {})
   React.useEffect(() => {
-    activateChartConversationRef.current = activateChartConversation
+    activateChartConversationRef.current = (context) => {
+      void activateChartConversation(context)
+    }
   })
 
   React.useEffect(() => {
@@ -871,9 +873,15 @@ export function MarketConversationAssistant({
         conversations[0]
       if (conversation) {
         await loadConversation(conversation, { preserveDraft: true })
-        loadedChartConversationTargetRef.current = targetKey
       } else {
         setIsMessagesLoading(false)
+      }
+
+      if (
+        requestId === chartConversationLoadRef.current &&
+        chartContextTargetKey(chartContextRef.current) === targetKey
+      ) {
+        return { conversation: conversation ?? null }
       }
     } catch (error) {
       if (requestId === chartConversationLoadRef.current) {
@@ -1133,29 +1141,6 @@ export function MarketConversationAssistant({
     }
 
     if (
-      message &&
-      chartContextSnapshot &&
-      !existingIdentity &&
-      workspaceId === chartContextSnapshot.workspaceId &&
-      loadedChartConversationTargetRef.current !==
-        chartContextTargetKey(chartContextSnapshot) &&
-      activeTurnMessageIdRef.current === null &&
-      !isBusy
-    ) {
-      await activateChartConversation(chartContextSnapshot)
-      if (
-        loadedChartConversationTargetRef.current !==
-        chartContextTargetKey(chartContextSnapshot)
-      ) {
-        return
-      }
-      return submitMessage(message, {
-        preserveDraft,
-        chartContext: chartContextSnapshot,
-      })
-    }
-
-    if (
       workspaceId == null ||
       !message ||
       isBusy ||
@@ -1164,6 +1149,24 @@ export function MarketConversationAssistant({
       submissionLockRef.current
     ) {
       return
+    }
+
+    let conversation = selectedConversation
+    if (
+      chartContextSnapshot &&
+      !existingIdentity &&
+      loadedChartConversationTargetRef.current !==
+        chartContextTargetKey(chartContextSnapshot)
+    ) {
+      const activation = await activateChartConversation(chartContextSnapshot)
+      if (
+        !activation ||
+        submissionLockRef.current ||
+        activeTurnMessageIdRef.current !== null
+      ) {
+        return
+      }
+      conversation = activation.conversation
     }
 
     submissionLockRef.current = true
@@ -1188,7 +1191,6 @@ export function MarketConversationAssistant({
       chartContextSnapshot ?? undefined
     )
     submissionIdentityRef.current = submissionIdentity
-    let conversation = selectedConversation
     const performanceMeasurement = startAssistantSubmitMeasurement(
       conversation ? "existing" : "new"
     )

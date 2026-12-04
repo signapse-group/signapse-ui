@@ -494,6 +494,52 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(submitMarketConversationMessage).toHaveBeenCalledOnce()
   })
 
+  it("submits into the existing chart conversation found on lookup retry", async () => {
+    const existing = { ...conversation, id: 77, assetId: 11 }
+    getMarketConversations
+      .mockRejectedValueOnce(new Error("History lookup failed"))
+      .mockResolvedValueOnce({ content: [existing], last: true })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      hasMore: false,
+      stoppedTurns: [],
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue(null)
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC",
+          timeframe: "1h",
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledOnce()
+    )
+    expect(submitMarketConversationMessage.mock.calls[0]?.[0]).toBe(existing.id)
+    expect(createMarketConversation).not.toHaveBeenCalled()
+  })
+
   it("shows the submitted context and BE drawing target when the chart changes mid-turn", async () => {
     getMarketConversations.mockResolvedValue({ content: [], last: true })
     const chartAcceptedTurn = {
