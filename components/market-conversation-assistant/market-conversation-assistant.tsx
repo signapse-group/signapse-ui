@@ -840,6 +840,7 @@ export function MarketConversationAssistant({
         : null
     const requestId = ++chartConversationLoadRef.current
     startNewConversation({ preserveDraft: true })
+    const messagesRequestId = messagesRequestIdRef.current
     setIsMessagesLoading(true)
     setHistoryError(null)
 
@@ -873,8 +874,6 @@ export function MarketConversationAssistant({
         conversations[0]
       if (conversation) {
         await loadConversation(conversation, { preserveDraft: true })
-      } else {
-        setIsMessagesLoading(false)
       }
 
       if (
@@ -884,8 +883,17 @@ export function MarketConversationAssistant({
         return { conversation: conversation ?? null }
       }
     } catch (error) {
-      if (requestId === chartConversationLoadRef.current) {
+      if (
+        requestId === chartConversationLoadRef.current &&
+        chartContextTargetKey(chartContextRef.current) === targetKey
+      ) {
         setHistoryError(getErrorMessage(error, labels.historyError))
+      }
+    } finally {
+      if (
+        requestId === chartConversationLoadRef.current &&
+        messagesRequestIdRef.current === messagesRequestId
+      ) {
         setIsMessagesLoading(false)
       }
     }

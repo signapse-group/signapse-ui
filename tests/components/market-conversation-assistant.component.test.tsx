@@ -540,6 +540,43 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(createMarketConversation).not.toHaveBeenCalled()
   })
 
+  it("releases global Ask after a chart history request completes late", async () => {
+    let resolveHistory!: (value: { content: never[]; last: true }) => void
+    getMarketConversations.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHistory = resolve
+      })
+    )
+    renderAssistant()
+    const user = userEvent.setup()
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC",
+          timeframe: "1h",
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.close })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await act(async () => resolveHistory({ content: [], last: true }))
+
+    const composer = screen.getByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    expect(screen.queryByText("Biểu đồ: BTC · 1h")).toBeNull()
+  })
+
   it("shows the submitted context and BE drawing target when the chart changes mid-turn", async () => {
     getMarketConversations.mockResolvedValue({ content: [], last: true })
     const chartAcceptedTurn = {
