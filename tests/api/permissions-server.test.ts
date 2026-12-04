@@ -122,6 +122,22 @@ describe("server permission loading", () => {
     })
   })
 
+  it("accepts empty permissions with an incomplete workspace summary", async () => {
+    vi.mocked(isDevAuthModeEnabled).mockReturnValue(false)
+    vi.mocked(getMe).mockResolvedValue(
+      {
+        preferredLanguage: null,
+        permissions: [],
+        currentWorkspace: {},
+      } as never
+    )
+
+    await expect(getCurrentDashboardEntry()).resolves.toMatchObject({
+      kind: "ready",
+      profile: { permissions: [], currentWorkspace: null },
+    })
+  })
+
   it("waits only for the provisioning pending response", async () => {
     vi.mocked(isDevAuthModeEnabled).mockReturnValue(false)
     vi.mocked(getMe).mockRejectedValue(

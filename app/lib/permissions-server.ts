@@ -17,11 +17,18 @@ const dashboardProfileSchema = z
     lastName: z.string().nullable().optional(),
     currentWorkspace: z
       .object({
-        id: z.number().int().positive(),
-        name: z.string(),
+        id: z.number().int().positive().optional(),
+        name: z.string().optional(),
       })
       .nullable()
-      .optional(),
+      .optional()
+      .transform((workspace) => {
+        if (workspace?.id === undefined || workspace.name === undefined) {
+          return null
+        }
+
+        return { id: workspace.id, name: workspace.name }
+      }),
     preferredLanguage: z
       .object({
         id: z.number().int().optional(),
