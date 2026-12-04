@@ -109,9 +109,9 @@ export interface MarketConversationTargetChart {
 
 export interface MarketConversationDrawingResult {
   targetChart: MarketConversationTargetChart
-  analysisTimeframe: string
-  analysisFrom: string
-  analysisTo: string
+  analysisTimeframe: string | null
+  analysisFrom: string | null
+  analysisTo: string | null
   savedDrawings: MarketChartDrawingResponse[]
   notDrawn: { part: string; reason: string }[]
 }
@@ -291,9 +291,9 @@ export const marketConversationDrawingResultSchema = z.object({
     assetSymbol: z.string().min(1),
     timeframe: z.string().min(1),
   }),
-  analysisTimeframe: z.string().min(1),
-  analysisFrom: z.string().datetime({ offset: true }),
-  analysisTo: z.string().datetime({ offset: true }),
+  analysisTimeframe: z.string().min(1).nullable(),
+  analysisFrom: z.string().datetime({ offset: true }).nullable(),
+  analysisTo: z.string().datetime({ offset: true }).nullable(),
   savedDrawings: z.array(marketChartDrawingResponseSchema),
   notDrawn: z.array(z.object({ part: z.string(), reason: z.string() })),
 }) satisfies z.ZodType<MarketConversationDrawingResult>
