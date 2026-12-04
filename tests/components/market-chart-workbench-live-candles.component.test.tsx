@@ -45,6 +45,7 @@ const {
     current: null as null | {
       contextKey: string
       onDrawingChange: (change: MarketChartDrawingChange) => void
+      drawingIds: string[]
     },
   },
 }))
@@ -176,6 +177,7 @@ vi.mock(
         liveQuote,
         liveQuoteIsLive,
         activeIndicators,
+        savedDrawings,
         savedDrawingsContextKey,
         onDrawingChange,
         onLoadOlderCandles,
@@ -188,6 +190,7 @@ vi.mock(
         liveQuote: { assetId: number; price: number } | null
         liveQuoteIsLive: boolean
         activeIndicators: string[]
+        savedDrawings: Array<{ id: string; version: number }>
         savedDrawingsContextKey: string | null
         onDrawingChange: (change: MarketChartDrawingChange) => void
         onLoadOlderCandles: (
@@ -196,7 +199,11 @@ vi.mock(
         onLoadedDataChange: (data: MarketChartLoadedData) => void
       }) => {
         chartDrawingFixture.current = savedDrawingsContextKey
-          ? { contextKey: savedDrawingsContextKey, onDrawingChange }
+          ? {
+              contextKey: savedDrawingsContextKey,
+              drawingIds: savedDrawings.map((drawing) => drawing.id),
+              onDrawingChange,
+            }
           : null
 
         return React.createElement(
@@ -211,6 +218,11 @@ vi.mock(
             "output",
             { "data-testid": "chart-active-indicators" },
             activeIndicators.join(",")
+          ),
+          React.createElement(
+            "output",
+            { "data-testid": "chart-saved-drawings" },
+            savedDrawings.map((drawing) => drawing.id).join(",")
           ),
           React.createElement(
             "output",
@@ -303,15 +315,25 @@ class FakeEventSource {
   static readonly CLOSED = 2
   static current: FakeEventSource | null = null
   static instances: FakeEventSource[] = []
+  static drawingCurrent: FakeEventSource | null = null
+  static drawingInstances: FakeEventSource[] = []
   readonly listeners = new Map<string, EventListener[]>()
   readonly url: string
+  readonly isDrawingStream: boolean
   close = vi.fn()
   readyState = 1
 
   constructor(url: string | URL) {
-    FakeEventSource.current = this
-    FakeEventSource.instances.push(this)
     this.url = String(url)
+    this.isDrawingStream =
+      new URL(this.url).pathname === "/api/market-charts/drawings/live"
+    if (this.isDrawingStream) {
+      FakeEventSource.drawingCurrent = this
+      FakeEventSource.drawingInstances.push(this)
+    } else {
+      FakeEventSource.current = this
+      FakeEventSource.instances.push(this)
+    }
   }
 
   addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
@@ -400,6 +422,23 @@ function createCandleResponse(
     from: restCandles[0].time,
     to: restCandles[1].time,
     candles: restCandles,
+  }
+}
+
+function createDrawingResponse(
+  id: string,
+  price: number,
+  createRequestId: string | null = null
+) {
+  return {
+    id,
+    version: 1,
+    createRequestId,
+    data: {
+      tool: "horizontal-line" as const,
+      points: [{ timestamp: 1_700_000_000_000, price }],
+      style: { color: "violet" as const, size: 2 as const },
+    },
   }
 }
 
@@ -494,6 +533,8 @@ describe("Market chart quote-driven candle flow", () => {
     vi.unstubAllGlobals()
     FakeEventSource.current = null
     FakeEventSource.instances = []
+    FakeEventSource.drawingCurrent = null
+    FakeEventSource.drawingInstances = []
   })
 
   beforeEach(() => {
@@ -527,6 +568,8 @@ describe("Market chart quote-driven candle flow", () => {
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
+    FakeEventSource.drawingCurrent = null
+    FakeEventSource.drawingInstances = []
   })
 
   it.each(["asset", "timeframe"] as const)(
@@ -624,6 +667,370 @@ describe("Market chart quote-driven candle flow", () => {
       )
     }
   )
+
+  it.each([
+    { errorBeforeFirstOpen: false, path: "the first connection" },
+    {
+      errorBeforeFirstOpen: true,
+      path: "a connection that opens after an error",
+    },
+  ])(
+    "catches up drawings on the first successful SSE open after $path",
+    async ({ errorBeforeFirstOpen }) => {
+      const saved = createDrawingResponse(
+        "00000000-0000-4000-8000-000000000021",
+        100
+      )
+      const remote = createDrawingResponse(
+        "00000000-0000-4000-8000-000000000022",
+        105
+      )
+      let includeRemoteDrawing = false
+      getCandles.mockResolvedValue({
+        success: true,
+        data: createCandleResponse(101, "1m"),
+      })
+      getDrawingSet.mockImplementation(async () => ({
+        success: true,
+        data: includeRemoteDrawing
+          ? { revision: 2, drawings: [saved, remote] }
+          : { revision: 1, drawings: [saved] },
+      }))
+
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </LocalizationProvider>
+      )
+
+      await waitFor(() =>
+        expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+          saved.id
+        )
+      )
+      await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+      const stream = FakeEventSource.drawingCurrent!
+      const readsBeforeOpen = getDrawingSet.mock.calls.length
+      includeRemoteDrawing = true
+
+      if (errorBeforeFirstOpen) act(() => stream.emit("error"))
+      act(() => stream.emit("open"))
+
+      await waitFor(() =>
+        expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeOpen + 1)
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+          remote.id
+        )
+      )
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    }
+  )
+
+  it("keeps saved drawings visible after catch-up fails and retries from the keyboard", async () => {
+    const user = userEvent.setup()
+    const saved = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000011",
+      100
+    )
+    const remote = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000012",
+      105
+    )
+    let failNextRead = false
+    let includeRemoteDrawing = false
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    getDrawingSet.mockImplementation(async () => {
+      if (failNextRead) {
+        failNextRead = false
+        return { success: false, error: "offline" }
+      }
+
+      return {
+        success: true,
+        data: {
+          revision: includeRemoteDrawing ? 2 : 1,
+          drawings: includeRemoteDrawing ? [saved, remote] : [saved],
+        },
+      }
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    )
+    await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    const stream = FakeEventSource.drawingCurrent!
+    const readsBeforeReconnect = getDrawingSet.mock.calls.length
+    failNextRead = true
+    act(() => stream.emit("open"))
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeReconnect + 1)
+    )
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("offline")
+    expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+      saved.id
+    )
+    expect(screen.getByTestId("chart-saved-drawings")).not.toHaveTextContent(
+      remote.id
+    )
+
+    const retry = screen.getByRole("button", {
+      name: viDictionary.marketCharts.drawings.retry,
+    })
+    retry.focus()
+    includeRemoteDrawing = true
+    await user.keyboard("{Enter}")
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeReconnect + 2)
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        remote.id
+      )
+    )
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument()
+  })
+
+  it("keeps catch-up retry available while a local drawing save has failed", async () => {
+    const user = userEvent.setup()
+    const saved = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000021",
+      100
+    )
+    const remote = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000022",
+      105
+    )
+    let failNextRead = false
+    let includeRemoteDrawing = false
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    getDrawingSet.mockImplementation(async () => {
+      if (failNextRead) {
+        failNextRead = false
+        return { success: false, error: "offline" }
+      }
+
+      return {
+        success: true,
+        data: {
+          revision: includeRemoteDrawing ? 2 : 1,
+          drawings: includeRemoteDrawing ? [saved, remote] : [saved],
+        },
+      }
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    )
+    await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    await makeChartDrawingUnsaved()
+
+    const stream = FakeEventSource.drawingCurrent!
+    const readsBeforeCatchUp = getDrawingSet.mock.calls.length
+    failNextRead = true
+    act(() => stream.emit("open"))
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeCatchUp + 1)
+    )
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("offline")
+    expect(alert).toHaveTextContent(viDictionary.marketCharts.drawings.notSaved)
+    expect(alert).toHaveTextContent(
+      viDictionary.marketCharts.drawings.saveError
+    )
+
+    const retries = screen.getAllByRole("button", {
+      name: viDictionary.marketCharts.drawings.retry,
+    })
+    expect(retries).toHaveLength(2)
+    retries[0].focus()
+    includeRemoteDrawing = true
+    await user.keyboard("{Enter}")
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeCatchUp + 2)
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        remote.id
+      )
+    )
+    expect(screen.getByRole("alert")).not.toHaveTextContent("offline")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      viDictionary.marketCharts.drawings.notSaved
+    )
+    expect(
+      screen.getAllByRole("button", {
+        name: viDictionary.marketCharts.drawings.retry,
+      })
+    ).toHaveLength(1)
+  })
+
+  it("adds an active chart's SSE drawing once", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    const remote = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000016",
+      105
+    )
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    const stream = FakeEventSource.drawingCurrent!
+    const event = {
+      workspaceId: 7,
+      assetId: 101,
+      timeframe: "1m",
+      revision: 1,
+      drawing: remote,
+    }
+
+    act(() => stream.emit("drawing-created", event))
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        remote.id
+      )
+    )
+    act(() => stream.emit("drawing-created", event))
+
+    const visibleIds = screen.getByTestId("chart-saved-drawings").textContent
+    expect(visibleIds?.split(remote.id)).toHaveLength(2)
+  })
+
+  it("ignores a drawing event from a chart after switching to another asset", async () => {
+    const user = userEvent.setup()
+    const oldDrawing = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000013",
+      100
+    )
+    const currentDrawing = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000014",
+      200
+    )
+    const staleDrawing = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000015",
+      300
+    )
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    getDrawingSet.mockImplementation(async ({ assetId }) => ({
+      success: true,
+      data:
+        assetId === 101
+          ? { revision: 1, drawings: [oldDrawing] }
+          : { revision: 1, drawings: [currentDrawing] },
+    }))
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        oldDrawing.id
+      )
+    )
+    await waitFor(() =>
+      expect(FakeEventSource.drawingInstances).toHaveLength(1)
+    )
+    const oldStream = FakeEventSource.drawingCurrent!
+
+    await user.click(
+      screen.getByRole("combobox", {
+        name: viDictionary.marketCharts.controls.assetLabel,
+      })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "XAUUSD - Gold" })
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        currentDrawing.id
+      )
+    )
+    await waitFor(() =>
+      expect(FakeEventSource.drawingInstances).toHaveLength(2)
+    )
+    expect(oldStream.close).toHaveBeenCalledOnce()
+
+    act(() =>
+      oldStream.emit("drawing-created", {
+        workspaceId: 7,
+        assetId: 101,
+        timeframe: "1m",
+        revision: 99,
+        drawing: staleDrawing,
+      })
+    )
+
+    expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+      currentDrawing.id
+    )
+    expect(screen.getByTestId("chart-saved-drawings")).not.toHaveTextContent(
+      staleDrawing.id
+    )
+  })
 
   it("guards removal of the active watchlist asset while drawings are dirty", async () => {
     const user = userEvent.setup()

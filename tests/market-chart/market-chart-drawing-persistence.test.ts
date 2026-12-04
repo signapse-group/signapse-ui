@@ -5,6 +5,7 @@ vi.mock("klinecharts", () => ({ registerOverlay: vi.fn() }))
 import {
   MARKET_CHART_DRAWING_TOOLS,
   marketChartDrawingDataSchema,
+  marketChartDrawingSetResponseSchema,
   type MarketChartDrawingData,
   type MarketChartDrawingResponse,
 } from "@/app/lib/market-charts/definitions"
@@ -18,6 +19,40 @@ import {
 } from "@/app/[lang]/(main)/market-charts/market-chart-drawing-style"
 
 describe("market chart drawing persistence conversion", () => {
+  it("accepts nullable create correlation in GET drawings and requires the field", () => {
+    const drawing = {
+      id: "00000000-0000-4000-8000-000000000021",
+      version: 1,
+      data: {
+        tool: "horizontal-line",
+        points: [{ timestamp: 1_700_000_120_000, price: 110 }],
+        style: { color: "violet", size: 3 },
+      },
+      createRequestId: null,
+    }
+
+    expect(
+      marketChartDrawingSetResponseSchema.safeParse({
+        revision: 1,
+        drawings: [drawing],
+      }).success
+    ).toBe(true)
+    expect(
+      marketChartDrawingSetResponseSchema.safeParse({
+        revision: 1,
+        drawings: [{ ...drawing, createRequestId: "" }],
+      }).success
+    ).toBe(false)
+    expect(
+      marketChartDrawingSetResponseSchema.safeParse({
+        revision: 1,
+        drawings: [
+          { id: drawing.id, version: drawing.version, data: drawing.data },
+        ],
+      }).success
+    ).toBe(false)
+  })
+
   it("accepts the UI tool and style options within the API point limit", () => {
     const point = { timestamp: 1_700_000_000_000, price: 100 }
 
@@ -73,6 +108,7 @@ describe("market chart drawing persistence conversion", () => {
         id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, "0")}`,
         version: 2,
         data,
+        createRequestId: null,
       } satisfies MarketChartDrawingResponse)
 
       expect(
@@ -93,6 +129,7 @@ describe("market chart drawing persistence conversion", () => {
     const restored = restoreMarketChartDrawingOverlayData({
       id: "00000000-0000-4000-8000-000000000001",
       version: 1,
+      createRequestId: null,
       data: {
         tool: "free-draw",
         points,
@@ -129,6 +166,7 @@ describe("market chart drawing persistence conversion", () => {
     const restored = restoreMarketChartDrawingOverlayData({
       id: "00000000-0000-4000-8000-000000000002",
       version: 1,
+      createRequestId: null,
       data: {
         tool: "xabcd-pattern",
         points,

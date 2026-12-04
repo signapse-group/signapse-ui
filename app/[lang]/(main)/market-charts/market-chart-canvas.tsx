@@ -155,11 +155,11 @@ export interface MarketChartCanvasHandle {
   clearDrawings: () => boolean
   captureScreenshot: () => string | null
   deleteSelectedDrawing: () => boolean
+  syncSavedDrawings: (drawings: MarketChartDrawingResponse[]) => boolean
   replaceDrawing: (
     overlayId: string,
     drawing: MarketChartDrawingResponse | null
   ) => boolean
-  replaceDrawings: (drawings: MarketChartDrawingResponse[]) => boolean
   resize: () => void
   setDrawingPersistenceMetadata: (
     overlayId: string,
@@ -995,7 +995,7 @@ export const MarketChartCanvas = forwardRef<
   const onLoadOlderCandlesRef = useRef(onLoadOlderCandles)
   const suppressDrawingPersistenceRef = useRef(false)
   const savedDrawingsRef = useRef(savedDrawings)
-  const replaceDrawingsRef = useRef<
+  const syncSavedDrawingsRef = useRef<
     (drawings: MarketChartDrawingResponse[]) => boolean
   >(() => false)
   const scheduleMarkerPositionUpdateRef = useRef<() => void>(() => {})
@@ -1582,31 +1582,78 @@ export const MarketChartCanvas = forwardRef<
     return updated
   }
 
-  function replaceDrawings(drawings: MarketChartDrawingResponse[]) {
+  function syncSavedDrawings(drawings: MarketChartDrawingResponse[]) {
     const chart = chartRef.current
     if (!chart) return false
 
-    cancelActiveDrawingDraft()
-    clearDrawingSelection()
+    const drawingsById = new Map(
+      drawings.map((drawing) => [drawing.id, drawing])
+    )
+    const overlaysById = new Map<string, Overlay<MarketChartDrawingMetadata>>()
     suppressDrawingPersistenceRef.current = true
-    chart.removeOverlay({ groupId: drawingGroupIdRef.current })
-    drawings.forEach((drawing) => {
-      const restored = restoreMarketChartDrawingOverlayData(drawing)
-      chart.createOverlay(
-        createDrawingOverlayConfig({
-          drawing,
-          tool: drawing.data.tool,
-          style: restored.style,
-          points: restored.points,
-        })
-      )
-    })
-    suppressDrawingPersistenceRef.current = false
+    try {
+      const overlays = chart.getOverlays({
+        groupId: drawingGroupIdRef.current,
+      }) as Overlay<MarketChartDrawingMetadata>[]
+
+      overlays.forEach((overlay) => {
+        const metadata = getMarketChartDrawingPersistenceMetadata(
+          overlay.extendData
+        )
+        if (!metadata) return
+
+        if (
+          !drawingsById.has(metadata.drawingId) ||
+          overlaysById.has(metadata.drawingId)
+        ) {
+          chart.removeOverlay({ id: overlay.id })
+          return
+        }
+
+        overlaysById.set(metadata.drawingId, overlay)
+      })
+
+      drawings.forEach((drawing) => {
+        const overlay = overlaysById.get(drawing.id)
+
+        if (overlay) {
+          const currentData = serializeMarketChartDrawingData({
+            extendData: overlay.extendData,
+            name: overlay.name,
+            points: overlay.points,
+          })
+          const metadata = getMarketChartDrawingPersistenceMetadata(
+            overlay.extendData
+          )
+
+          if (
+            metadata?.version !== drawing.version ||
+            JSON.stringify(currentData) !== JSON.stringify(drawing.data)
+          ) {
+            replaceDrawing(overlay.id, drawing)
+          }
+          return
+        }
+
+        const restored = restoreMarketChartDrawingOverlayData(drawing)
+        chart.createOverlay(
+          createDrawingOverlayConfig({
+            drawing,
+            tool: drawing.data.tool,
+            style: restored.style,
+            points: restored.points,
+          })
+        )
+      })
+    } finally {
+      suppressDrawingPersistenceRef.current = false
+    }
+
     return true
   }
 
   useEffect(() => {
-    replaceDrawingsRef.current = replaceDrawings
+    syncSavedDrawingsRef.current = syncSavedDrawings
   })
 
   useImperativeHandle(ref, () => ({
@@ -1616,7 +1663,7 @@ export const MarketChartCanvas = forwardRef<
     },
     deleteSelectedDrawing,
     replaceDrawing,
-    replaceDrawings,
+    syncSavedDrawings,
     resize() {
       chartRef.current?.resize()
     },
@@ -2327,7 +2374,7 @@ export const MarketChartCanvas = forwardRef<
       return
     }
 
-    replaceDrawingsRef.current(savedDrawingsRef.current)
+    syncSavedDrawingsRef.current(savedDrawingsRef.current)
   }, [drawingContextKey, savedDrawingsContextKey, savedDrawingsVersion])
 
   useEffect(() => {

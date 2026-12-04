@@ -1,6 +1,7 @@
 import type {
   MarketChartDrawingClearRequest,
   MarketChartDrawingContextRequest,
+  MarketChartDrawingCreatedEventResponse,
   MarketChartDrawingCreateRequest,
   MarketChartDrawingData,
   MarketChartDrawingDeleteRequest,
@@ -187,9 +188,16 @@ export class MarketChartDrawingPersistenceQueue {
     this.listeners.clear()
   }
 
-  async load({ hydrate = true }: { hydrate?: boolean } = {}) {
+  async load({
+    hydrate = true,
+    silent = false,
+  }: { hydrate?: boolean; silent?: boolean } = {}): Promise<
+    MarketChartDrawingActionResult<MarketChartDrawingSetResponse>
+  > {
     const generation = ++this.loadGeneration
-    this.update({ loadState: "loading", loadError: null })
+    if (!silent || this.snapshot.revision === null) {
+      this.update({ loadState: "loading", loadError: null })
+    }
     let result: MarketChartDrawingActionResult<MarketChartDrawingSetResponse>
     try {
       result = await this.actions.load(this.context)
@@ -206,8 +214,51 @@ export class MarketChartDrawingPersistenceQueue {
       return result
     }
 
+    if (
+      this.snapshot.revision !== null &&
+      result.data.revision < this.snapshot.revision
+    ) {
+      return this.load({ hydrate, silent: true })
+    }
+
     this.applyDrawingSet(result.data, hydrate)
     return result
+  }
+
+  acceptCreatedDrawing(event: MarketChartDrawingCreatedEventResponse) {
+    if (
+      this.disposed ||
+      event.workspaceId !== this.context.workspaceId ||
+      event.assetId !== this.context.assetId ||
+      event.timeframe !== this.context.timeframe
+    ) {
+      return false
+    }
+
+    const pendingCreate = this.findPendingCreate(event.drawing)
+    if (pendingCreate) {
+      this.setPendingCreateMetadata(pendingCreate, event.drawing)
+    }
+
+    const existing = this.records.get(event.drawing.id)
+    if (existing && existing.version >= event.drawing.version) return false
+
+    if (
+      !existing &&
+      this.snapshot.revision !== null &&
+      event.revision <= this.snapshot.revision
+    ) {
+      void this.load({ hydrate: false, silent: true })
+      return false
+    }
+
+    this.records.set(event.drawing.id, event.drawing)
+    this.snapshot = {
+      ...this.snapshot,
+      revision: Math.max(this.snapshot.revision ?? 0, event.revision),
+    }
+    this.publish()
+    return true
   }
 
   save(
@@ -272,6 +323,11 @@ export class MarketChartDrawingPersistenceQueue {
       return
     }
 
+    if (entry.inFlight) {
+      this.publish()
+      return
+    }
+
     void this.flush(entry)
   }
 
@@ -327,6 +383,11 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     if (entry.state === "error") {
+      this.publish()
+      return
+    }
+
+    if (entry.inFlight) {
       this.publish()
       return
     }
@@ -393,7 +454,7 @@ export class MarketChartDrawingPersistenceQueue {
     void this.flush(entry)
   }
 
-  async retryConflictLoad(overlayId: string) {
+  async retryConflictLoad(overlayId: string): Promise<void> {
     const entry = this.entries.get(overlayId)
     const conflict = entry?.conflict
     if (!entry || !conflict || this.disposed) return
@@ -420,15 +481,21 @@ export class MarketChartDrawingPersistenceQueue {
     if (!result.success) {
       conflict.loadError = result.error
     } else {
+      if (
+        this.snapshot.revision !== null &&
+        result.data.revision < this.snapshot.revision
+      ) {
+        return this.retryConflictLoad(overlayId)
+      }
+
       const latest = result.data.drawings.find(
         (drawing) => drawing.id === conflict.drawingId
       )
       conflict.latestDrawing = latest ?? null
       conflict.latestLoaded = true
-      this.replaceRecords(result.data)
+      this.reconcileDrawingSet(result.data)
       this.update({
         revision: result.data.revision,
-        drawings: result.data.drawings,
       })
     }
 
@@ -462,9 +529,8 @@ export class MarketChartDrawingPersistenceQueue {
       this.records.clear()
       this.entries.clear()
       this.update({
-        revision: result.data.revision,
+        revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
         drawings: [],
-        hydrationVersion: this.snapshot.hydrationVersion + 1,
         clearError: null,
         clearNeedsReload: false,
         clearNeedsReconfirmation: false,
@@ -558,17 +624,16 @@ export class MarketChartDrawingPersistenceQueue {
 
     this.snapshot = {
       ...this.snapshot,
-      revision: result.data.revision,
+      revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
       clearError: null,
     }
 
     if (operation.kind === "create" || operation.kind === "update") {
       const mutation = result.data as MarketChartDrawingMutationResponse
+      const drawingId =
+        operation.kind === "create" ? mutation.drawingId : operation.drawingId
       const metadata = {
-        drawingId:
-          operation.kind === "create"
-            ? mutation.drawingId
-            : operation.drawingId,
+        drawingId,
         version: mutation.version,
       }
       entry.persisted = metadata
@@ -577,6 +642,10 @@ export class MarketChartDrawingPersistenceQueue {
         id: metadata.drawingId,
         version: metadata.version,
         data: operation.data,
+        createRequestId:
+          operation.kind === "create"
+            ? operation.requestId
+            : (this.records.get(drawingId)?.createRequestId ?? null),
       }
       this.records.set(record.id, record)
       entry.savedData = operation.data
@@ -597,7 +666,7 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     entry.state = "saved"
-    this.publish()
+    this.publish(operation.kind === "create")
   }
 
   private createOperation(
@@ -662,40 +731,115 @@ export class MarketChartDrawingPersistenceQueue {
     drawingSet: MarketChartDrawingSetResponse,
     hydrate: boolean
   ) {
-    this.replaceRecords(drawingSet)
-    this.update({
-      loadState: "ready",
-      loadError: null,
-      revision: drawingSet.revision,
-      drawings: drawingSet.drawings,
-      ...(hydrate
-        ? { hydrationVersion: this.snapshot.hydrationVersion + 1 }
-        : {}),
-    })
+    this.reconcileDrawingSet(drawingSet)
+    this.update(
+      {
+        loadState: "ready",
+        loadError: null,
+        revision: drawingSet.revision,
+      },
+      hydrate
+    )
   }
 
-  private replaceRecords(drawingSet: MarketChartDrawingSetResponse) {
+  private reconcileDrawingSet(drawingSet: MarketChartDrawingSetResponse) {
     this.records.clear()
+    const drawingsByCreateRequestId = new Map<
+      string,
+      MarketChartDrawingResponse
+    >()
     drawingSet.drawings.forEach((drawing) => {
       this.records.set(drawing.id, drawing)
+      if (drawing.createRequestId) {
+        drawingsByCreateRequestId.set(drawing.createRequestId, drawing)
+      }
     })
+
+    for (const [overlayId, entry] of this.entries) {
+      if (entry.pending?.kind === "create") {
+        const created = drawingsByCreateRequestId.get(entry.pending.requestId)
+        if (created) this.setPendingCreateMetadata(entry, created)
+      }
+
+      if (!entry.persisted) continue
+
+      const latest = this.records.get(entry.persisted.drawingId)
+      if (entry.state === "saved" && !entry.deleted) {
+        if (!latest) {
+          this.entries.delete(overlayId)
+          continue
+        }
+
+        entry.data = latest.data
+        entry.savedData = latest.data
+        entry.persisted = { drawingId: latest.id, version: latest.version }
+      } else if (entry.conflict) {
+        entry.conflict.latestDrawing = latest ?? null
+        entry.conflict.latestLoaded = true
+        entry.conflict.loadError = null
+      }
+    }
   }
 
-  private update(patch: Partial<MarketChartDrawingPersistenceSnapshot>) {
+  private findPendingCreate(drawing: MarketChartDrawingResponse) {
+    if (!drawing.createRequestId) return null
+
+    return (
+      [...this.entries.values()].find(
+        (entry) =>
+          entry.pending?.kind === "create" &&
+          entry.pending.requestId === drawing.createRequestId &&
+          (!entry.persisted || entry.persisted.drawingId === drawing.id)
+      ) ?? null
+    )
+  }
+
+  private setPendingCreateMetadata(
+    entry: DrawingQueueEntry,
+    drawing: MarketChartDrawingResponse
+  ) {
+    if (entry.persisted && entry.persisted.drawingId !== drawing.id) {
+      return
+    }
+
+    const metadata = { drawingId: drawing.id, version: drawing.version }
+    if (
+      entry.persisted?.drawingId === metadata.drawingId &&
+      entry.persisted.version === metadata.version
+    ) {
+      return
+    }
+
+    entry.persisted = metadata
+    this.callbacks.onMetadataChange(entry.overlayId, metadata)
+  }
+
+  private update(
+    patch: Partial<MarketChartDrawingPersistenceSnapshot>,
+    forceDrawingSync = false
+  ) {
     this.snapshot = { ...this.snapshot, ...patch }
-    this.publish()
+    this.publish(forceDrawingSync)
   }
 
-  private publish() {
+  private publish(forceDrawingSync = false) {
     if (this.disposed) return
 
     const entries = [...this.entries.values()]
     const conflicts = entries.find((entry) => entry.conflict)?.conflict ?? null
     const saveError =
       entries.find((entry) => entry.state === "error")?.error ?? null
+    const drawings = this.getVisibleDrawings()
+    const drawingsChanged = !drawingSetsEqual(this.snapshot.drawings, drawings)
 
     this.snapshot = {
       ...this.snapshot,
+      ...(drawingsChanged || forceDrawingSync
+        ? {
+            drawings,
+            hydrationVersion: this.snapshot.hydrationVersion + 1,
+          }
+        : {}),
       hasUnsavedChanges: entries.some((entry) => entry.state !== "saved"),
       isSaving: entries.some((entry) => entry.inFlight),
       saveError,
@@ -703,6 +847,46 @@ export class MarketChartDrawingPersistenceQueue {
     }
     this.listeners.forEach((listener) => listener())
   }
+
+  private getVisibleDrawings() {
+    const drawings = new Map(this.records)
+
+    for (const entry of this.entries.values()) {
+      if (!entry.persisted) continue
+
+      if (entry.deleted) {
+        drawings.delete(entry.persisted.drawingId)
+      } else if (entry.state !== "saved") {
+        drawings.set(entry.persisted.drawingId, {
+          id: entry.persisted.drawingId,
+          version: entry.persisted.version,
+          data: entry.data,
+          createRequestId:
+            this.records.get(entry.persisted.drawingId)?.createRequestId ??
+            null,
+        })
+      }
+    }
+
+    return [...drawings.values()]
+  }
+}
+
+function drawingSetsEqual(
+  left: MarketChartDrawingResponse[],
+  right: MarketChartDrawingResponse[]
+) {
+  return (
+    left.length === right.length &&
+    left.every((drawing, index) => {
+      const candidate = right[index]
+      return (
+        drawing.id === candidate?.id &&
+        drawing.version === candidate.version &&
+        drawingsEqual(drawing.data, candidate.data)
+      )
+    })
+  )
 }
 
 function drawingsEqual(

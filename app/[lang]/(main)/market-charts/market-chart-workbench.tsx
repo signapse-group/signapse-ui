@@ -81,6 +81,7 @@ import {
   requestMarketChartCandles,
   type MarketChartInitialCandleLoad,
 } from "./market-chart-candle-client"
+import { MarketChartDrawingErrors } from "./market-chart-drawing-errors"
 import { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import {
@@ -257,6 +258,7 @@ import {
   deriveMarketChartDisplayedCandleInterval,
 } from "./market-chart-history-helpers"
 import { openMarketChartLiveStream } from "./market-chart-live-stream"
+import { openMarketChartDrawingLiveStream } from "./market-chart-drawing-live-stream"
 import {
   createMarketChartInitialLoadObserver,
   type MarketChartInitialLoadObserver,
@@ -1727,6 +1729,36 @@ function ChartSurface({
   }, [canLoadDrawingSet, drawingQueue])
 
   useEffect(() => {
+    if (phase !== "success" || selectedAssetId === undefined || !workspaceId) {
+      return
+    }
+
+    let active = true
+    const stream = openMarketChartDrawingLiveStream({
+      assetId: selectedAssetId,
+      timeframe: selection.timeframe,
+      workspaceId,
+      onDrawingCreated(event) {
+        if (!active) return
+        drawingQueue.acceptCreatedDrawing(event)
+      },
+      onInvalidEvent() {
+        if (!active) return
+        void drawingQueue.load({ hydrate: false, silent: true })
+      },
+      onOpen() {
+        if (!active) return
+        void drawingQueue.load({ hydrate: false, silent: true })
+      },
+    })
+
+    return () => {
+      active = false
+      stream.close()
+    }
+  }, [drawingQueue, phase, selectedAssetId, selection.timeframe, workspaceId])
+
+  useEffect(() => {
     const chartHref = window.location.href
     const chartHistoryState = window.history.state
 
@@ -2190,6 +2222,24 @@ function ChartSurface({
               isFullscreen={isFullscreen}
             />
           ) : null}
+          {(drawingContextKey && drawingSnapshot.loadState === "error") ||
+          drawingSnapshot.saveError ? (
+            <div className="shrink-0 px-2 py-2">
+              <MarketChartDrawingErrors
+                loadError={
+                  drawingContextKey && drawingSnapshot.loadState === "error"
+                    ? drawingSnapshot.loadError ||
+                      dictionary.marketCharts.drawings.loadError
+                    : null
+                }
+                notSavedLabel={dictionary.marketCharts.drawings.notSaved}
+                retryLabel={dictionary.marketCharts.drawings.retry}
+                saveError={drawingSnapshot.saveError}
+                onRetryLoad={() => void drawingQueue.load()}
+                onRetrySave={() => void drawingQueue.retry()}
+              />
+            </div>
+          ) : null}
           <div className="relative min-h-0 min-w-0 flex-1">
             {/* Canvas: always mounted when there's a selected asset */}
             {selectedAsset ? (
@@ -2331,47 +2381,7 @@ function ChartSurface({
                             </Badge>
                           </div>
                         ) : null}
-                        {drawingContextKey &&
-                        drawingSnapshot.loadState === "error" ? (
-                          <div
-                            role="alert"
-                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
-                          >
-                            <span>
-                              {drawingSnapshot.loadError ||
-                                dictionary.marketCharts.drawings.loadError}
-                            </span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void drawingQueue.load()}
-                            >
-                              <RefreshCw data-icon="inline-start" />
-                              {dictionary.marketCharts.drawings.retry}
-                            </Button>
-                          </div>
-                        ) : null}
-                        {drawingSnapshot.saveError ? (
-                          <div
-                            role="alert"
-                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
-                          >
-                            <span className="font-medium">
-                              {dictionary.marketCharts.drawings.notSaved}
-                            </span>
-                            <span>{drawingSnapshot.saveError}</span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void drawingQueue.retry()}
-                            >
-                              <RefreshCw data-icon="inline-start" />
-                              {dictionary.marketCharts.drawings.retry}
-                            </Button>
-                          </div>
-                        ) : drawingSnapshot.isSaving ? (
+                        {drawingSnapshot.isSaving ? (
                           <div className="absolute top-2 right-2 z-30">
                             <Badge role="status">
                               {dictionary.marketCharts.drawings.saving}
