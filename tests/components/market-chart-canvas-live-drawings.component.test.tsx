@@ -179,12 +179,15 @@ describe("MarketChartCanvas saved drawing sync", () => {
     expect(draft).toBeDefined()
     const firstAnchor = { timestamp: 1_700_000_000_000, value: 100 }
     act(() => {
-      ref.current!.syncSavedDrawings([savedDrawing])
       chartFixture.overrideOverlay({
         id: draft!.id,
         points: [firstAnchor],
       })
     })
+    expect(draft?.points).toEqual([firstAnchor])
+
+    act(() => ref.current!.syncSavedDrawings([savedDrawing]))
+    expect(draft?.points).toEqual([firstAnchor])
 
     const remote = chartFixture.overlays.find(
       (overlay) =>
@@ -198,7 +201,6 @@ describe("MarketChartCanvas saved drawing sync", () => {
       lock: true,
       mode: "weak_magnet",
     })
-    expect(draft?.points).toEqual([firstAnchor])
     expect(ref.current!.setDrawingsVisible(true)).toBe(true)
     expect(remote?.visible).toBe(true)
 

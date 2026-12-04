@@ -238,14 +238,15 @@ export class MarketChartDrawingPersistenceQueue {
     const existing = this.records.get(event.drawing.id)
     const pendingCreate = [...this.entries.values()].find(
       (entry) =>
-        entry.inFlight &&
         entry.pending?.kind === "create" &&
-        !entry.deleted &&
-        drawingsEqual(entry.data, event.drawing.data)
+        (!entry.persisted || entry.persisted.drawingId === event.drawing.id) &&
+        (!existing || entry.persisted?.drawingId === event.drawing.id) &&
+        drawingsEqual(entry.pending.data, event.drawing.data)
     )
     let matchedPendingCreate = false
 
     if (pendingCreate) {
+      matchedPendingCreate = true
       const metadata = {
         drawingId: event.drawing.id,
         version: event.drawing.version,
@@ -256,7 +257,6 @@ export class MarketChartDrawingPersistenceQueue {
       ) {
         pendingCreate.persisted = metadata
         this.callbacks.onMetadataChange(pendingCreate.overlayId, metadata)
-        matchedPendingCreate = true
       }
     }
 
@@ -752,12 +752,37 @@ export class MarketChartDrawingPersistenceQueue {
   }
 
   private reconcileDrawingSet(drawingSet: MarketChartDrawingSetResponse) {
+    const previouslyKnownIds = new Set(this.records.keys())
     this.records.clear()
     drawingSet.drawings.forEach((drawing) => {
       this.records.set(drawing.id, drawing)
     })
 
+    const claimedDrawingIds = new Set(
+      [...this.entries.values()]
+        .map((entry) => entry.persisted?.drawingId)
+        .filter((drawingId): drawingId is string => Boolean(drawingId))
+    )
+
     for (const [overlayId, entry] of this.entries) {
+      const pendingCreate = entry.pending
+      if (pendingCreate?.kind === "create" && !entry.persisted) {
+        const created = drawingSet.drawings.find(
+          (drawing) =>
+            !previouslyKnownIds.has(drawing.id) &&
+            !claimedDrawingIds.has(drawing.id) &&
+            drawingsEqual(pendingCreate.data, drawing.data)
+        )
+
+        if (created) {
+          const metadata = { drawingId: created.id, version: created.version }
+          entry.persisted = metadata
+          entry.savedData = created.data
+          claimedDrawingIds.add(created.id)
+          this.callbacks.onMetadataChange(overlayId, metadata)
+        }
+      }
+
       if (!entry.persisted) continue
 
       const latest = this.records.get(entry.persisted.drawingId)
