@@ -1899,6 +1899,8 @@ export const vi = {
     emptyDescription: "Hôm nay chúng ta sẽ làm gì?",
     messagesLabel: "Tin nhắn",
     send: "Gửi",
+    chartContextMetadata: "Biểu đồ: {asset} · {timeframe}",
+    chartDrawingTarget: "Kết quả vẽ: {asset} · {timeframe}",
     stop: "Dừng",
     sending: "Đang gửi",
     questionReceived: "Đã nhận",
@@ -2108,6 +2110,7 @@ export const vi = {
       indicatorLabel: "Chỉ báo",
       indicatorAria: "Mở tùy chọn chỉ báo",
       indicatorUnavailable: "Chưa thể cập nhật chỉ báo cho biểu đồ.",
+      askAboutChart: "Hỏi về biểu đồ này",
       screenshotLabel: "Chụp ảnh",
       screenshotAria: "Chụp ảnh biểu đồ hiện tại",
       screenshotUnavailable: "Chưa thể chụp ảnh biểu đồ lúc này.",
@@ -2902,10 +2905,8 @@ export const vi = {
       disabledSuccess: "Đã tạm dừng định tuyến Telegram.",
       switchAria: "Bật hoặc tắt định tuyến {route}",
       languageAria: "Chọn ngôn ngữ đầu ra cho {route}",
-      defaultLanguage:
-        "Theo mặc định hệ thống",
-      languageDescription:
-        "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
+      defaultLanguage: "Theo mặc định hệ thống",
+      languageDescription: "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
       languageCatalogError:
         "Không thể tải danh sách ngôn ngữ; các thay đổi định tuyến vẫn giữ ngôn ngữ hiện tại.",
       languageUnavailable: "Ngôn ngữ hiện không còn trong danh mục hỗ trợ",

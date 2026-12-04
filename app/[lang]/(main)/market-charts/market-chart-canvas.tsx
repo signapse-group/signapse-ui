@@ -170,6 +170,7 @@ export interface MarketChartCanvasHandle {
   setDrawingsVisible: (visible: boolean) => boolean
   setDrawingTool: (tool: MarketChartDrawingTool | null) => boolean
   setIndicators: (indicators: MarketChartIndicatorName[]) => boolean
+  getVisibleTimeRange: () => { visibleFrom: string; visibleTo: string } | null
   updateSelectedDrawingStyle: (
     patch: Partial<MarketChartDrawingStyle>
   ) => boolean
@@ -229,6 +230,9 @@ interface MarketChartCanvasProps {
   onDrawingChange?: (change: MarketChartDrawingChange) => void
   onDrawingRemoved?: (change: MarketChartDrawingChange) => void
   onLoadedDataChange?: (data: MarketChartLoadedData) => void
+  onVisibleRangeChange?: (
+    range: { visibleFrom: string; visibleTo: string } | null
+  ) => void
   onLoadOlderCandles: (
     request: MarketChartCandleRequest
   ) => Promise<ActionResult<MarketChartLoadedData>>
@@ -796,6 +800,7 @@ export const MarketChartCanvas = forwardRef<
     onDrawingChange,
     onDrawingRemoved,
     onLoadedDataChange,
+    onVisibleRangeChange,
     onLoadOlderCandles,
     renderAnnotationPopup,
     selectedAnnotationGroupId,
@@ -992,6 +997,7 @@ export const MarketChartCanvas = forwardRef<
   const onDrawingChangeRef = useRef(onDrawingChange)
   const onDrawingRemovedRef = useRef(onDrawingRemoved)
   const onLoadedDataChangeRef = useRef(onLoadedDataChange)
+  const onVisibleRangeChangeRef = useRef(onVisibleRangeChange)
   const onLoadOlderCandlesRef = useRef(onLoadOlderCandles)
   const suppressDrawingPersistenceRef = useRef(false)
   const savedDrawingsRef = useRef(savedDrawings)
@@ -1185,6 +1191,10 @@ export const MarketChartCanvas = forwardRef<
   useEffect(() => {
     onLoadedDataChangeRef.current = onLoadedDataChange
   }, [onLoadedDataChange])
+
+  useEffect(() => {
+    onVisibleRangeChangeRef.current = onVisibleRangeChange
+  }, [onVisibleRangeChange])
 
   useEffect(() => {
     onDrawingSelectionChangeRef.current = onDrawingSelectionChange
@@ -1652,6 +1662,37 @@ export const MarketChartCanvas = forwardRef<
     return true
   }
 
+  function getVisibleTimeRange() {
+    const chart = chartRef.current
+    if (!chart) return null
+
+    const data = chart.getDataList()
+    if (data.length === 0) return null
+
+    const range = chart.getVisibleRange()
+    if (range.realTo <= range.realFrom) return null
+    const firstIndex = Math.min(
+      data.length - 1,
+      Math.max(0, Math.floor(range.realFrom))
+    )
+    const lastIndex = Math.min(
+      data.length - 1,
+      Math.max(0, Math.ceil(range.realTo) - 1)
+    )
+    if (lastIndex < firstIndex) return null
+
+    const firstTimestamp = data[firstIndex]?.timestamp
+    const lastTimestamp = data[lastIndex]?.timestamp
+    if (!Number.isFinite(firstTimestamp) || !Number.isFinite(lastTimestamp)) {
+      return null
+    }
+
+    return {
+      visibleFrom: new Date(firstTimestamp).toISOString(),
+      visibleTo: new Date(lastTimestamp).toISOString(),
+    }
+  }
+
   useEffect(() => {
     syncSavedDrawingsRef.current = syncSavedDrawings
   })
@@ -1662,6 +1703,7 @@ export const MarketChartCanvas = forwardRef<
       return chartRef.current?.getConvertPictureUrl(true, "png") ?? null
     },
     deleteSelectedDrawing,
+    getVisibleTimeRange,
     replaceDrawing,
     syncSavedDrawings,
     resize() {
@@ -2034,7 +2076,10 @@ export const MarketChartCanvas = forwardRef<
     }
 
     const scheduleMarkerPositionUpdate = () => {
-      window.requestAnimationFrame(updateMarkerPositions)
+      window.requestAnimationFrame(() => {
+        updateMarkerPositions()
+        onVisibleRangeChangeRef.current?.(getVisibleTimeRange())
+      })
     }
 
     scheduleMarkerPositionUpdateRef.current = scheduleMarkerPositionUpdate
@@ -2043,7 +2088,10 @@ export const MarketChartCanvas = forwardRef<
     chart.subscribeAction("onScroll", scheduleMarkerPositionUpdate)
     chart.subscribeAction("onZoom", scheduleMarkerPositionUpdate)
 
-    const frameId = window.requestAnimationFrame(updateMarkerPositions)
+    const frameId = window.requestAnimationFrame(() => {
+      updateMarkerPositions()
+      onVisibleRangeChangeRef.current?.(getVisibleTimeRange())
+    })
     let legendSize = getMarketChartLegendSize()
     const resizeObserver = new ResizeObserver(() => {
       chart.resize()

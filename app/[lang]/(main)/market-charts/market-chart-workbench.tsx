@@ -41,6 +41,11 @@ import {
 } from "@/app/api/market-charts/action"
 import type { ActionResult } from "@/app/lib/definitions"
 import {
+  dispatchMarketChartAskContext,
+  MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+} from "@/app/lib/market-query/chart-context-events"
+import { marketConversationDrawingResultSchema } from "@/app/lib/market-query/definitions"
+import {
   ECONOMIC_CALENDAR_IMPACT_LEVELS,
   isEconomicCalendarImpactSelected,
   type EconomicCalendarImpactLevel,
@@ -892,6 +897,7 @@ function MarketChartTopToolbar({
   onCalendarLayerChange,
   onCalendarImpactChange,
   onAssetChange,
+  onAskAboutChart,
   onFullscreenToggle,
   onIndicatorChange,
   onScreenshot,
@@ -923,6 +929,7 @@ function MarketChartTopToolbar({
     checked: boolean
   ) => void
   onAssetChange: (value: string) => void
+  onAskAboutChart: () => void
   onFullscreenToggle: () => void
   onIndicatorChange: (indicators: MarketChartIndicatorName[]) => void
   onScreenshot: () => void
@@ -1344,6 +1351,30 @@ function MarketChartTopToolbar({
               <TooltipTrigger
                 render={
                   <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={chartCommandsDisabled}
+                    onClick={onAskAboutChart}
+                    aria-label={dictionary.marketCharts.controls.askAboutChart}
+                    className="min-[1440px]:px-2"
+                  />
+                }
+              >
+                <ChartCandlestick data-icon="inline-start" />
+                <span className="sr-only min-[1440px]:not-sr-only">
+                  {dictionary.marketCharts.controls.askAboutChart}
+                </span>
+              </TooltipTrigger>
+              <TooltipContentInOverlay>
+                {dictionary.marketCharts.controls.askAboutChart}
+              </TooltipContentInOverlay>
+            </Tooltip>
+
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
                     variant="outline"
                     size="icon-sm"
                     onClick={onFullscreenToggle}
@@ -1391,6 +1422,21 @@ function MarketChartTopToolbar({
                 </PopoverTitle>
               </PopoverHeader>
               <div className="flex flex-col gap-1">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="justify-start"
+                  disabled={chartCommandsDisabled}
+                  aria-label={dictionary.marketCharts.controls.askAboutChart}
+                  onClick={() => {
+                    setMobileActionsOpen(false)
+                    onAskAboutChart()
+                  }}
+                >
+                  <ChartCandlestick data-icon="inline-start" />
+                  {dictionary.marketCharts.controls.askAboutChart}
+                </Button>
                 <Button
                   type="button"
                   variant="ghost"
@@ -1630,6 +1676,64 @@ function ChartSurface({
           timeframe: selection.timeframe,
         })
       : null
+  const lastAskContextKeyRef = useRef<string | null>(null)
+  const hasCurrentAskChart =
+    !!workspaceId &&
+    !!selectedAsset &&
+    phase === "success" &&
+    data?.asset.id === selectedAsset.assetId &&
+    data.timeframe === selection.timeframe &&
+    data.candles.length > 0
+
+  const publishAskChartContext = useCallback(
+    (action: "open" | "update") => {
+      if (!hasCurrentAskChart || !workspaceId || !selectedAsset) return
+
+      const visibleRange = chartCanvasRef.current?.getVisibleTimeRange() ?? null
+      dispatchMarketChartAskContext({
+        action,
+        context: {
+          workspaceId,
+          assetId: selectedAsset.assetId,
+          assetSymbol: selectedAsset.assetSymbol,
+          timeframe: selection.timeframe,
+          ...(visibleRange ?? {}),
+        },
+      })
+    },
+    [hasCurrentAskChart, selectedAsset, selection.timeframe, workspaceId]
+  )
+  const handleVisibleRangeChange = useCallback(() => {
+    publishAskChartContext("update")
+  }, [publishAskChartContext])
+  const handleAskAboutChart = useCallback(() => {
+    publishAskChartContext("open")
+  }, [publishAskChartContext])
+
+  useEffect(() => {
+    const contextKey =
+      workspaceId && selectedAsset
+        ? `${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`
+        : null
+
+    if (contextKey && contextKey !== lastAskContextKeyRef.current) {
+      lastAskContextKeyRef.current = contextKey
+      dispatchMarketChartAskContext({ action: "pending" })
+    }
+
+    if (hasCurrentAskChart) {
+      publishAskChartContext("update")
+    } else if (contextKey) {
+      dispatchMarketChartAskContext({ action: "pending" })
+    }
+  }, [
+    hasCurrentAskChart,
+    publishAskChartContext,
+    selectedAsset,
+    selection.timeframe,
+    workspaceId,
+  ])
+
   const canLoadDrawingSet = !!workspaceId && !!selectedAsset
   const [isDrawingLeaveDialogOpen, setIsDrawingLeaveDialogOpen] =
     useState(false)
@@ -1757,6 +1861,38 @@ function ChartSurface({
       stream.close()
     }
   }, [drawingQueue, phase, selectedAssetId, selection.timeframe, workspaceId])
+
+  useEffect(() => {
+    function handleConversationDrawingResult(event: Event) {
+      const result = marketConversationDrawingResultSchema.safeParse(
+        (event as CustomEvent<unknown>).detail
+      )
+      if (!result.success) return
+
+      const drawingResult = result.data
+      if (
+        !workspaceId ||
+        !selectedAsset ||
+        drawingResult.targetChart.workspaceId !== workspaceId ||
+        drawingResult.targetChart.assetId !== selectedAsset.assetId ||
+        drawingResult.targetChart.timeframe !== selection.timeframe
+      ) {
+        return
+      }
+
+      drawingQueue.acceptConversationDrawings(drawingResult.savedDrawings)
+    }
+
+    window.addEventListener(
+      MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+      handleConversationDrawingResult
+    )
+    return () =>
+      window.removeEventListener(
+        MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+        handleConversationDrawingResult
+      )
+  }, [drawingQueue, selectedAsset, selection.timeframe, workspaceId])
 
   useEffect(() => {
     const chartHref = window.location.href
@@ -2187,6 +2323,7 @@ function ChartSurface({
               onAssetChange(value)
             })
           }}
+          onAskAboutChart={handleAskAboutChart}
           onFullscreenToggle={handleFullscreenToggle}
           onIndicatorChange={handleIndicatorChange}
           onScreenshot={handleScreenshot}
@@ -2333,6 +2470,7 @@ function ChartSurface({
                           }
                           onAnnotationSelect={handleAnnotationSelect}
                           onAnnotationClose={handleAnnotationClose}
+                          onVisibleRangeChange={handleVisibleRangeChange}
                           onDrawingSelectionChange={(selection) => {
                             setSelectedDrawing(selection)
                             setDrawingState((current) => ({

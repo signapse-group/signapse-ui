@@ -160,6 +160,40 @@ describe("market chart drawing save queue", () => {
     })
   })
 
+  it("keeps a conversation result through a stale set read and deduplicates SSE", async () => {
+    const drawing = makeDrawing("00000000-0000-4000-8000-000000000012", 2)
+    const staleDrawing = makeDrawing(drawing.id, 1)
+    const initialLoad =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const load = vi.fn(() => initialLoad.promise)
+    const { actions, queue } = makeQueue({ load })
+    const pendingLoad = queue.load()
+
+    expect(queue.acceptConversationDrawings([drawing])).toBe(true)
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 0,
+        drawing: staleDrawing,
+      })
+    ).toBe(false)
+    initialLoad.resolve({ success: true, data: makeSet(0) })
+    await pendingLoad
+
+    expect(queue.getSnapshot().drawings).toEqual([drawing])
+    expect(
+      queue.acceptCreatedDrawing({ ...context, revision: 1, drawing })
+    ).toBe(true)
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 1,
+      drawings: [drawing],
+    })
+    expect(
+      queue.acceptCreatedDrawing({ ...context, revision: 1, drawing })
+    ).toBe(false)
+    expect(actions.create).not.toHaveBeenCalled()
+  })
+
   it("deduplicates a local create event and preserves the newer set revision", async () => {
     const drawing = makeDrawing(
       "00000000-0000-4000-8000-000000000003",

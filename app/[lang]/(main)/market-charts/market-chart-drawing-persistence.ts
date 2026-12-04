@@ -135,6 +135,10 @@ export class MarketChartDrawingPersistenceQueue {
   private readonly listeners = new Set<() => void>()
   private readonly entries = new Map<string, DrawingQueueEntry>()
   private readonly records = new Map<string, MarketChartDrawingResponse>()
+  private readonly conversationRecords = new Map<
+    string,
+    { drawing: MarketChartDrawingResponse; revisionAtResult: number | null }
+  >()
   private snapshot: MarketChartDrawingPersistenceSnapshot = {
     contextKey: "",
     loadState: "idle",
@@ -241,7 +245,16 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     const existing = this.records.get(event.drawing.id)
-    if (existing && existing.version >= event.drawing.version) return false
+    if (existing && existing.version >= event.drawing.version) {
+      if (event.revision <= (this.snapshot.revision ?? 0)) return false
+
+      if (existing.version === event.drawing.version) {
+        this.conversationRecords.delete(event.drawing.id)
+      }
+      this.snapshot = { ...this.snapshot, revision: event.revision }
+      this.publish()
+      return true
+    }
 
     if (
       !existing &&
@@ -252,6 +265,7 @@ export class MarketChartDrawingPersistenceQueue {
       return false
     }
 
+    this.conversationRecords.delete(event.drawing.id)
     this.records.set(event.drawing.id, event.drawing)
     this.snapshot = {
       ...this.snapshot,
@@ -259,6 +273,26 @@ export class MarketChartDrawingPersistenceQueue {
     }
     this.publish()
     return true
+  }
+
+  acceptConversationDrawings(drawings: MarketChartDrawingResponse[]) {
+    if (this.disposed) return false
+
+    let changed = false
+    for (const drawing of drawings) {
+      const existing = this.records.get(drawing.id)
+      if (existing && existing.version >= drawing.version) continue
+
+      this.records.set(drawing.id, drawing)
+      this.conversationRecords.set(drawing.id, {
+        drawing,
+        revisionAtResult: this.snapshot.revision,
+      })
+      changed = true
+    }
+
+    if (changed) this.publish()
+    return changed
   }
 
   save(
@@ -754,6 +788,18 @@ export class MarketChartDrawingPersistenceQueue {
         drawingsByCreateRequestId.set(drawing.createRequestId, drawing)
       }
     })
+
+    for (const [drawingId, result] of this.conversationRecords) {
+      if (drawingSet.revision > (result.revisionAtResult ?? 0)) {
+        this.conversationRecords.delete(drawingId)
+        continue
+      }
+
+      const loaded = this.records.get(drawingId)
+      if (!loaded || loaded.version < result.drawing.version) {
+        this.records.set(drawingId, result.drawing)
+      }
+    }
 
     for (const [overlayId, entry] of this.entries) {
       if (entry.pending?.kind === "create") {

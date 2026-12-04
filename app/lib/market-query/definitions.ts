@@ -4,6 +4,10 @@ import {
   artifactTypes,
   type ArtifactType,
 } from "@/app/lib/artifacts/definitions"
+import {
+  marketChartDrawingResponseSchema,
+  type MarketChartDrawingResponse,
+} from "@/app/lib/market-charts/definitions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 
 export type MarketQueryEvidenceRole =
@@ -71,6 +75,7 @@ export interface MarketConversationSummaryResponse {
   id?: number
   title?: string
   workspaceId?: number
+  assetId?: number
   createdDate?: string
   lastModifiedDate?: string
 }
@@ -85,6 +90,30 @@ export interface MarketChatMessageResponse {
   content: string | null
   failureReason: string | null
   createdDate?: string
+}
+
+export interface MarketConversationChartContext {
+  workspaceId: number
+  assetId: number
+  timeframe: string
+  visibleFrom?: string | null
+  visibleTo?: string | null
+}
+
+export interface MarketConversationTargetChart {
+  workspaceId: number
+  assetId: number
+  assetSymbol: string
+  timeframe: string
+}
+
+export interface MarketConversationDrawingResult {
+  targetChart: MarketConversationTargetChart
+  analysisTimeframe: string
+  analysisFrom: string
+  analysisTo: string
+  savedDrawings: MarketChartDrawingResponse[]
+  notDrawn: { part: string; reason: string }[]
 }
 
 export interface MarketConversationDetailResponse extends MarketConversationSummaryResponse {
@@ -108,11 +137,13 @@ export interface MarketConversationStoppedTurnResponse {
 export interface SubmitMarketConversationMessageRequest {
   message: string
   asOfTime?: string | null
+  chartContext?: MarketConversationChartContext | null
 }
 
 export interface SubmitMarketConversationMessageResponse {
   userMessage: MarketChatMessageResponse
   assistantMessage: MarketChatMessageResponse
+  drawingResult?: MarketConversationDrawingResult
 }
 
 export interface MarketConversationTurnAcceptedResponse {
@@ -130,6 +161,7 @@ export interface MarketConversationTurnCurrentResponse {
   expiresAt: string
   userMessage: MarketChatMessageResponse
   assistantMessage?: MarketChatMessageResponse
+  drawingResult?: MarketConversationDrawingResult
   progress: MarketConversationTurnProgressStepResponse[]
   eventsUrl: string
 }
@@ -219,14 +251,52 @@ export function getCreateMarketConversationSchema(dictionary: Dictionary) {
 export function getSubmitMarketConversationMessageSchema(
   dictionary: Dictionary
 ) {
-  return z.object({
-    message: z
-      .string()
-      .trim()
-      .min(1, dictionary.marketConversations.messageRequired),
-    asOfTime: z.string().datetime({ offset: true }).nullish(),
-  }) satisfies z.ZodType<SubmitMarketConversationMessageRequest>
+  return z
+    .object({
+      message: z
+        .string()
+        .trim()
+        .min(1, dictionary.marketConversations.messageRequired),
+      asOfTime: z.string().datetime({ offset: true }).nullish(),
+      chartContext: marketConversationChartContextSchema.nullish(),
+    })
+    .superRefine((request, context) => {
+      const chartContext = request.chartContext
+      if (chartContext == null) return
+
+      const hasVisibleFrom = chartContext.visibleFrom !== undefined
+      const hasVisibleTo = chartContext.visibleTo !== undefined
+      if (hasVisibleFrom !== hasVisibleTo) {
+        context.addIssue({
+          code: "custom",
+          path: ["chartContext", "visibleFrom"],
+          message: dictionary.marketConversations.validationInvalid,
+        })
+      }
+    }) satisfies z.ZodType<SubmitMarketConversationMessageRequest>
 }
+
+export const marketConversationChartContextSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.string().min(1),
+  visibleFrom: z.string().datetime({ offset: true }).nullish(),
+  visibleTo: z.string().datetime({ offset: true }).nullish(),
+}) satisfies z.ZodType<MarketConversationChartContext>
+
+export const marketConversationDrawingResultSchema = z.object({
+  targetChart: z.object({
+    workspaceId: z.number().int().positive(),
+    assetId: z.number().int().positive(),
+    assetSymbol: z.string().min(1),
+    timeframe: z.string().min(1),
+  }),
+  analysisTimeframe: z.string().min(1),
+  analysisFrom: z.string().datetime({ offset: true }),
+  analysisTo: z.string().datetime({ offset: true }),
+  savedDrawings: z.array(marketChartDrawingResponseSchema),
+  notDrawn: z.array(z.object({ part: z.string(), reason: z.string() })),
+}) satisfies z.ZodType<MarketConversationDrawingResult>
 
 export function getSubmitMarketConversationIdempotencyKeySchema(
   dictionary: Dictionary
@@ -300,6 +370,7 @@ export const marketConversationSummaryResponseSchema = z.object({
   id: z.number().int().optional(),
   title: z.string().optional(),
   workspaceId: z.number().int().optional(),
+  assetId: z.number().int().optional(),
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
 }) satisfies z.ZodType<MarketConversationSummaryResponse>
@@ -312,6 +383,7 @@ export const marketConversationDetailResponseSchema =
 export const submitMarketConversationMessageResponseSchema = z.object({
   userMessage: marketChatMessageResponseSchema,
   assistantMessage: marketChatMessageResponseSchema,
+  drawingResult: marketConversationDrawingResultSchema.optional(),
 }) satisfies z.ZodType<SubmitMarketConversationMessageResponse>
 
 export const marketConversationTurnAcceptedResponseSchema = z
@@ -383,6 +455,7 @@ export const marketConversationTurnCurrentResponseSchema = z
     expiresAt: z.string().datetime({ offset: true }),
     userMessage: marketChatMessageResponseSchema,
     assistantMessage: marketChatMessageResponseSchema.optional(),
+    drawingResult: marketConversationDrawingResultSchema.optional(),
     progress: z.array(marketConversationTurnProgressStepResponseSchema),
     eventsUrl: z.string().min(1),
   })
