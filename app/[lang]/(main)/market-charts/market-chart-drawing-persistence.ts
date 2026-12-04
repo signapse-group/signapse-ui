@@ -621,7 +621,7 @@ export class MarketChartDrawingPersistenceQueue {
           clearNeedsReload: false,
           clearNeedsReconfirmation: false,
         })
-        if ((this.snapshot.revision ?? 0) < latestRevision) {
+        if (this.reconciledRevision < latestRevision) {
           await this.load({
             hydrate: false,
             silent: true,

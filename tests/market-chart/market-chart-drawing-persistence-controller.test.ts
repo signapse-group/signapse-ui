@@ -1242,4 +1242,48 @@ describe("market chart drawing save queue", () => {
       drawings: [newer],
     })
   })
+
+  it("reconciles a delayed clear response after a newer drawing-created event", async () => {
+    const clearResponse =
+      deferred<MarketChartDrawingActionResult<{ revision: number }>>()
+    const existingOne = makeDrawing("drawing-1", 1)
+    const existingTwo = makeDrawing("drawing-2", 1)
+    const createdAfterClear = makeDrawing("drawing-3", 1)
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [existingOne, existingTwo]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [createdAfterClear]),
+      })
+    const clear = vi.fn(() => clearResponse.promise)
+    const { actions, queue } = makeQueue({ clear, load })
+    await queue.load()
+
+    const pendingClear = queue.clearAll()
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 3,
+        drawing: createdAfterClear,
+      })
+    ).toBe(true)
+    expect(queue.getSnapshot().drawings).toEqual([
+      existingOne,
+      existingTwo,
+      createdAfterClear,
+    ])
+
+    clearResponse.resolve({ success: true, data: { revision: 2 } })
+    expect(await pendingClear).toEqual({ status: "saved" })
+
+    expect(actions.load).toHaveBeenCalledTimes(2)
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [createdAfterClear],
+    })
+  })
 })
