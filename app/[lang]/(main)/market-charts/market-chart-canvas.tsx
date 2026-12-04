@@ -1877,7 +1877,7 @@ export const MarketChartCanvas = forwardRef<
 
       touchGestureRef.current = null
     }
-    const handlePan = () => {
+    const handleViewportInteraction = () => {
       if (keyboardInspectingRef.current || touchInspectionActiveRef.current)
         return
 
@@ -1894,8 +1894,9 @@ export const MarketChartCanvas = forwardRef<
     }
 
     chart.subscribeAction("onCrosshairChange", handleCrosshairChange)
-    chart.subscribeAction("onScroll", handlePan)
-    chart.subscribeAction("onVisibleRangeChange", handlePan)
+    // Candle updates also emit onVisibleRangeChange, even without movement.
+    chart.subscribeAction("onScroll", handleViewportInteraction)
+    chart.subscribeAction("onZoom", handleViewportInteraction)
     chartRoot?.addEventListener("mousemove", handleChartMouseMove)
     chartRoot?.addEventListener("mouseleave", handleChartMouseLeave)
     chartRoot?.addEventListener("mousedown", handleChartMouseDown)
@@ -2020,8 +2021,8 @@ export const MarketChartCanvas = forwardRef<
       chart.unsubscribeAction("onScroll", scheduleMarkerPositionUpdate)
       chart.unsubscribeAction("onZoom", scheduleMarkerPositionUpdate)
       chart.unsubscribeAction("onCrosshairChange", handleCrosshairChange)
-      chart.unsubscribeAction("onScroll", handlePan)
-      chart.unsubscribeAction("onVisibleRangeChange", handlePan)
+      chart.unsubscribeAction("onScroll", handleViewportInteraction)
+      chart.unsubscribeAction("onZoom", handleViewportInteraction)
       chartRoot?.removeEventListener("mousemove", handleChartMouseMove)
       chartRoot?.removeEventListener("mouseleave", handleChartMouseLeave)
       chartRoot?.removeEventListener("mousedown", handleChartMouseDown)
