@@ -1007,6 +1007,7 @@ export const MarketChartCanvas = forwardRef<
   >(() => false)
   const scheduleMarkerPositionUpdateRef = useRef<() => void>(() => {})
   const selectedDrawingIdRef = useRef<string | null>(null)
+  const activeSavedDrawingMoveOverlayIdRef = useRef<string | null>(null)
   const [historyFeedback, setHistoryFeedback] = useState<LazyHistoryFeedback>({
     error: null,
     loadId: 0,
@@ -1305,7 +1306,17 @@ export const MarketChartCanvas = forwardRef<
         emitDrawingChange(event.overlay as Overlay<MarketChartDrawingMetadata>)
         onDrawingToolCompleteRef.current?.()
       },
+      onPressedMoveStart(event) {
+        if (
+          getMarketChartDrawingPersistenceMetadata(event.overlay.extendData)
+        ) {
+          activeSavedDrawingMoveOverlayIdRef.current = event.overlay.id
+        }
+      },
       onPressedMoveEnd(event) {
+        if (activeSavedDrawingMoveOverlayIdRef.current === event.overlay.id) {
+          activeSavedDrawingMoveOverlayIdRef.current = null
+        }
         if (activeDrawingDraftIdRef.current !== event.overlay.id) {
           emitDrawingChange(
             event.overlay as Overlay<MarketChartDrawingMetadata>
@@ -1317,6 +1328,9 @@ export const MarketChartCanvas = forwardRef<
         if (wasDraft) {
           activeDrawingDraftIdRef.current = null
           activeDrawingToolRef.current = null
+        }
+        if (activeSavedDrawingMoveOverlayIdRef.current === event.overlay.id) {
+          activeSavedDrawingMoveOverlayIdRef.current = null
         }
 
         if (selectedDrawingIdRef.current === event.overlay.id) {
@@ -1589,7 +1603,9 @@ export const MarketChartCanvas = forwardRef<
       visible: drawingVisibleRef.current,
     })
 
-    if (updated) emitDrawingSelection(overlayId)
+    if (updated && selectedDrawingIdRef.current === overlayId) {
+      emitDrawingSelection(overlayId)
+    }
     return updated
   }
 
@@ -1606,6 +1622,7 @@ export const MarketChartCanvas = forwardRef<
       const overlays = chart.getOverlays({
         groupId: drawingGroupIdRef.current,
       }) as Overlay<MarketChartDrawingMetadata>[]
+      const activeMoveOverlayId = activeSavedDrawingMoveOverlayIdRef.current
 
       overlays.forEach((overlay) => {
         const metadata = getMarketChartDrawingPersistenceMetadata(
@@ -1614,8 +1631,9 @@ export const MarketChartCanvas = forwardRef<
         if (!metadata) return
 
         if (
-          !drawingsById.has(metadata.drawingId) ||
-          overlaysById.has(metadata.drawingId)
+          overlaysById.has(metadata.drawingId) ||
+          (!drawingsById.has(metadata.drawingId) &&
+            overlay.id !== activeMoveOverlayId)
         ) {
           chart.removeOverlay({ id: overlay.id })
           return
@@ -1628,6 +1646,8 @@ export const MarketChartCanvas = forwardRef<
         const overlay = overlaysById.get(drawing.id)
 
         if (overlay) {
+          if (overlay.id === activeMoveOverlayId) return
+
           const currentData = serializeMarketChartDrawingData({
             extendData: overlay.extendData,
             name: overlay.name,
@@ -2139,6 +2159,7 @@ export const MarketChartCanvas = forwardRef<
       liveCandleSubscriberLoadIdRef.current = null
       activeDrawingDraftIdRef.current = null
       activeDrawingToolRef.current = null
+      activeSavedDrawingMoveOverlayIdRef.current = null
       selectedDrawingIdRef.current = null
       chartRef.current = null
       onDrawingSelectionChangeRef.current?.(null)

@@ -134,6 +134,282 @@ describe("market chart drawing save queue", () => {
     })
   })
 
+  it("deduplicates drawing-changed revisions and only applies a set caught up to the latest revision", async () => {
+    const older =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const behindLatest =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const latest =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const saved = makeDrawing("drawing-1", 1)
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [saved]),
+      })
+      .mockReturnValueOnce(older.promise)
+      .mockReturnValueOnce(behindLatest.promise)
+      .mockReturnValueOnce(latest.promise)
+    const { actions, queue } = makeQueue({ load })
+    await queue.load()
+
+    const revisionTwo = { ...context, revision: 2 }
+    expect(queue.acceptChangedDrawing(revisionTwo)).toBe(true)
+    expect(queue.acceptChangedDrawing(revisionTwo)).toBe(false)
+    expect(queue.acceptChangedDrawing({ ...context, revision: 3 })).toBe(true)
+    expect(queue.acceptChangedDrawing({ ...context, revision: 2 })).toBe(false)
+    expect(
+      queue.acceptChangedDrawing({ ...context, assetId: 12, revision: 4 })
+    ).toBe(false)
+
+    behindLatest.resolve({ success: true, data: makeSet(2, [saved]) })
+    await vi.waitFor(() => expect(actions.load).toHaveBeenCalledTimes(4))
+    latest.resolve({ success: true, data: makeSet(3) })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        revision: 3,
+        drawings: [],
+      })
+    )
+
+    older.resolve({ success: true, data: makeSet(2, [saved]) })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [],
+    })
+  })
+
+  it("catches up when a local save response is newer than an unhandled remote change", async () => {
+    const drawingX = makeDrawing("drawing-x", 1)
+    const drawingY = makeDrawing("drawing-y", 1)
+    const updatedX = makeDrawing("drawing-x", 2, {
+      ...data,
+      style: { color: "rose", size: 3 },
+    })
+    const updatedY = makeDrawing("drawing-y", 2, {
+      ...data,
+      style: { color: "emerald", size: 4 },
+    })
+    const updateResponse = deferred<
+      MarketChartDrawingActionResult<{
+        drawingId: string
+        version: number
+        revision: number
+      }>
+    >()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [drawingX, drawingY]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [updatedX, updatedY]),
+      })
+    const update = vi.fn(() => updateResponse.promise)
+    const { queue } = makeQueue({ load, update })
+    await queue.load()
+
+    queue.save(
+      "overlay-x",
+      { ...data, style: { color: "rose", size: 3 } },
+      {
+        drawingId: drawingX.id,
+        version: drawingX.version,
+      }
+    )
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce())
+    updateResponse.resolve({
+      success: true,
+      data: { drawingId: drawingX.id, version: updatedX.version, revision: 3 },
+    })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        revision: 3,
+        hasUnsavedChanges: false,
+      })
+    )
+
+    expect(queue.acceptChangedDrawing({ ...context, revision: 2 })).toBe(true)
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().drawings).toContainEqual(updatedY)
+    )
+    expect(queue.getSnapshot().drawings).toContainEqual(updatedX)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a newer remote deletion when an older local update succeeds", async () => {
+    const drawingX = makeDrawing("drawing-x", 1)
+    const drawingY = makeDrawing("drawing-y", 1)
+    const updatedY = makeDrawing("drawing-y", 2, {
+      ...data,
+      style: { color: "emerald", size: 4 },
+    })
+    const localData = {
+      ...data,
+      style: { color: "rose" as const, size: 3 as const },
+    }
+    const updateResponse = deferred<
+      MarketChartDrawingActionResult<{
+        drawingId: string
+        version: number
+        revision: number
+      }>
+    >()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [drawingX, drawingY]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [updatedY]),
+      })
+    const update = vi.fn(() => updateResponse.promise)
+    const { queue } = makeQueue({ load, update })
+    await queue.load()
+
+    queue.save("overlay-x", localData, {
+      drawingId: drawingX.id,
+      version: drawingX.version,
+    })
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce())
+
+    expect(queue.acceptChangedDrawing({ ...context, revision: 3 })).toBe(true)
+    await vi.waitFor(() => expect(queue.getSnapshot().revision).toBe(3))
+
+    updateResponse.resolve({
+      success: true,
+      data: { drawingId: drawingX.id, version: 2, revision: 2 },
+    })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().conflict).toMatchObject({
+        overlayId: "overlay-x",
+        drawingId: drawingX.id,
+        localData,
+        latestDrawing: null,
+        latestLoaded: true,
+      })
+    )
+
+    await queue.resolveConflict("overlay-x", "use-latest")
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [updatedY],
+      hasUnsavedChanges: false,
+    })
+  })
+
+  it("reconciles an older update already present in a newer drawing set", async () => {
+    const drawingX = makeDrawing("drawing-x", 1)
+    const drawingY = makeDrawing("drawing-y", 1)
+    const localData = {
+      ...data,
+      style: { color: "rose" as const, size: 3 as const },
+    }
+    const updatedX = makeDrawing(drawingX.id, 2, localData)
+    const updatedY = makeDrawing("drawing-y", 2, {
+      ...data,
+      style: { color: "emerald", size: 4 },
+    })
+    const updateResponse = deferred<
+      MarketChartDrawingActionResult<{
+        drawingId: string
+        version: number
+        revision: number
+      }>
+    >()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [drawingX, drawingY]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [updatedX, updatedY]),
+      })
+    const update = vi.fn(() => updateResponse.promise)
+    const { queue } = makeQueue({ load, update })
+    await queue.load()
+
+    queue.save("overlay-x", localData, {
+      drawingId: drawingX.id,
+      version: drawingX.version,
+    })
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce())
+    expect(queue.acceptChangedDrawing({ ...context, revision: 3 })).toBe(true)
+    await vi.waitFor(() => expect(queue.getSnapshot().revision).toBe(3))
+
+    updateResponse.resolve({
+      success: true,
+      data: { drawingId: drawingX.id, version: 2, revision: 2 },
+    })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        revision: 3,
+        drawings: [updatedX, updatedY],
+        hasUnsavedChanges: false,
+        conflict: null,
+      })
+    )
+  })
+
+  it("keeps a newer remote drawing when an older local delete succeeds", async () => {
+    const drawing = makeDrawing("drawing-x", 1)
+    const updated = makeDrawing("drawing-x", 3, {
+      ...data,
+      style: { color: "emerald", size: 4 },
+    })
+    const deleteResponse =
+      deferred<MarketChartDrawingActionResult<{ revision: number }>>()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [drawing]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [updated]),
+      })
+    const remove = vi.fn(() => deleteResponse.promise)
+    const { queue } = makeQueue({ load, delete: remove })
+    await queue.load()
+
+    queue.remove("overlay-x", data, {
+      drawingId: drawing.id,
+      version: drawing.version,
+    })
+    await vi.waitFor(() => expect(remove).toHaveBeenCalledOnce())
+
+    expect(queue.acceptChangedDrawing({ ...context, revision: 3 })).toBe(true)
+    await vi.waitFor(() => expect(queue.getSnapshot().revision).toBe(3))
+
+    deleteResponse.resolve({ success: true, data: { revision: 2 } })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().conflict).toMatchObject({
+        overlayId: "overlay-x",
+        drawingId: drawing.id,
+        localData: null,
+        latestDrawing: updated,
+        latestLoaded: true,
+        isDeletion: true,
+      })
+    )
+
+    await queue.resolveConflict("overlay-x", "use-latest")
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [updated],
+      hasUnsavedChanges: false,
+    })
+  })
+
   it("merges a created event that arrives while the initial set is loading", async () => {
     const drawing = makeDrawing("00000000-0000-4000-8000-000000000002", 1)
     const initialLoad =
@@ -905,7 +1181,7 @@ describe("market chart drawing save queue", () => {
     const { queue } = makeQueue({ clear, load })
     await queue.load()
 
-    expect(await queue.clearAll()).toEqual({ status: "conflict" })
+    expect(await queue.clearAll()).toEqual({ status: "conflict", revision: 8 })
     expect(queue.getSnapshot()).toMatchObject({
       revision: 8,
       clearNeedsReconfirmation: true,
@@ -925,6 +1201,89 @@ describe("market chart drawing save queue", () => {
       revision: 9,
       drawings: [],
       clearNeedsReconfirmation: false,
+    })
+  })
+
+  it("does not let an older successful clear response erase a newer drawing set", async () => {
+    const clearResponse =
+      deferred<MarketChartDrawingActionResult<{ revision: number }>>()
+    const saved = makeDrawing("drawing-1", 1)
+    const newer = makeDrawing("drawing-2", 1)
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [saved]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [newer]),
+      })
+    const clear = vi.fn(() => clearResponse.promise)
+    const { actions, queue } = makeQueue({ clear, load })
+    await queue.load()
+
+    const pendingClear = queue.clearAll()
+    queue.acceptChangedDrawing({ ...context, revision: 3 })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        revision: 3,
+        drawings: [newer],
+      })
+    )
+
+    clearResponse.resolve({ success: true, data: { revision: 2 } })
+    expect(await pendingClear).toEqual({ status: "saved" })
+    expect(actions.clear).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedRevision: 1 })
+    )
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [newer],
+    })
+  })
+
+  it("reconciles a delayed clear response after a newer drawing-created event", async () => {
+    const clearResponse =
+      deferred<MarketChartDrawingActionResult<{ revision: number }>>()
+    const existingOne = makeDrawing("drawing-1", 1)
+    const existingTwo = makeDrawing("drawing-2", 1)
+    const createdAfterClear = makeDrawing("drawing-3", 1)
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [existingOne, existingTwo]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [createdAfterClear]),
+      })
+    const clear = vi.fn(() => clearResponse.promise)
+    const { actions, queue } = makeQueue({ clear, load })
+    await queue.load()
+
+    const pendingClear = queue.clearAll()
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 3,
+        drawing: createdAfterClear,
+      })
+    ).toBe(true)
+    expect(queue.getSnapshot().drawings).toEqual([
+      existingOne,
+      existingTwo,
+      createdAfterClear,
+    ])
+
+    clearResponse.resolve({ success: true, data: { revision: 2 } })
+    expect(await pendingClear).toEqual({ status: "saved" })
+
+    expect(actions.load).toHaveBeenCalledTimes(2)
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 3,
+      drawings: [createdAfterClear],
     })
   })
 })

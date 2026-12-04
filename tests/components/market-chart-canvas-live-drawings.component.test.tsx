@@ -71,7 +71,14 @@ const chartFixture = vi.hoisted(() => {
     resetData: vi.fn(),
   }
 
-  return { chart, overlays, overrideOverlay, root, getDataList, getVisibleRange }
+  return {
+    chart,
+    overlays,
+    overrideOverlay,
+    root,
+    getDataList,
+    getVisibleRange,
+  }
 })
 
 vi.mock("klinecharts", () => ({
@@ -89,6 +96,7 @@ import {
   MarketChartCanvas,
   type MarketChartCanvasHandle,
   type MarketChartDrawingChange,
+  type MarketChartDrawingSelection,
 } from "@/app/[lang]/(main)/market-charts/market-chart-canvas"
 import {
   MarketChartDrawingPersistenceQueue,
@@ -128,7 +136,10 @@ function renderCanvas(
   savedDrawingsVersion: number,
   onDrawingChange: (change: MarketChartDrawingChange) => void,
   onDrawingToolComplete: () => void,
-  timeframe: MarketChartTimeframe = "1h"
+  timeframe: MarketChartTimeframe = "1h",
+  onDrawingSelectionChange?: (
+    selection: MarketChartDrawingSelection | null
+  ) => void
 ) {
   return (
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
@@ -147,6 +158,7 @@ function renderCanvas(
         savedDrawingsContextKey={contextKey}
         savedDrawingsVersion={savedDrawingsVersion}
         onDrawingChange={onDrawingChange}
+        onDrawingSelectionChange={onDrawingSelectionChange}
         onDrawingToolComplete={onDrawingToolComplete}
         onLoadOlderCandles={async () => ({
           success: true,
@@ -298,6 +310,232 @@ describe("MarketChartCanvas saved drawing sync", () => {
     )
     expect(onDrawingToolComplete).toHaveBeenCalledOnce()
   })
+
+  it("keeps the current selection when another saved drawing changes remotely", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    const onDrawingSelectionChange = vi.fn()
+    const selectedDrawing = {
+      ...savedDrawing,
+      id: "00000000-0000-4000-8000-000000000022",
+    }
+    const remoteDrawing = {
+      ...savedDrawing,
+      id: "00000000-0000-4000-8000-000000000023",
+    }
+    const updatedRemoteDrawing = {
+      ...remoteDrawing,
+      version: 2,
+      data: {
+        ...remoteDrawing.data,
+        points: [{ timestamp: 1_700_000_120_000, price: 125 }],
+        style: { color: "blue" as const, size: 4 as const },
+      },
+    }
+    render(
+      renderCanvas(ref, [], 0, vi.fn(), vi.fn(), "1h", onDrawingSelectionChange)
+    )
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.syncSavedDrawings([selectedDrawing, remoteDrawing]))
+    const selectedOverlay = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        "drawingId" in overlay.extendData &&
+        overlay.extendData.drawingId === selectedDrawing.id
+    )
+    expect(selectedOverlay).toBeDefined()
+    const onSelected = selectedOverlay?.onSelected as
+      ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+    act(() =>
+      onSelected?.({ chart: chartFixture.chart, overlay: selectedOverlay })
+    )
+    expect(onDrawingSelectionChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: selectedOverlay?.id })
+    )
+    onDrawingSelectionChange.mockClear()
+
+    act(() =>
+      ref.current!.syncSavedDrawings([selectedDrawing, updatedRemoteDrawing])
+    )
+
+    expect(onDrawingSelectionChange).not.toHaveBeenCalled()
+    expect(selectedOverlay).toBeDefined()
+    expect(
+      chartFixture.overlays.find(
+        (overlay) =>
+          typeof overlay.extendData === "object" &&
+          overlay.extendData !== null &&
+          "drawingId" in overlay.extendData &&
+          overlay.extendData.drawingId === remoteDrawing.id
+      )?.points
+    ).toEqual([{ timestamp: 1_700_000_120_000, value: 125 }])
+  })
+
+  it("does not select a remotely updated drawing when nothing is selected", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    const onDrawingSelectionChange = vi.fn()
+    const remoteDrawing = { ...savedDrawing }
+    const updatedRemoteDrawing = {
+      ...remoteDrawing,
+      version: 2,
+      data: {
+        ...remoteDrawing.data,
+        points: [{ timestamp: 1_700_000_120_000, price: 125 }],
+      },
+    }
+    render(
+      renderCanvas(ref, [], 0, vi.fn(), vi.fn(), "1h", onDrawingSelectionChange)
+    )
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.syncSavedDrawings([remoteDrawing]))
+    onDrawingSelectionChange.mockClear()
+
+    act(() => ref.current!.syncSavedDrawings([updatedRemoteDrawing]))
+
+    expect(onDrawingSelectionChange).not.toHaveBeenCalled()
+  })
+
+  it.each(["update", "delete"] as const)(
+    "keeps a locally dragged drawing when a remote %s arrives before release",
+    async (remoteChange) => {
+      vi.stubGlobal("ResizeObserver", TestResizeObserver)
+      const ref = createRef<MarketChartCanvasHandle>()
+      let currentSet: MarketChartDrawingSetResponse = {
+        revision: 1,
+        drawings: [savedDrawing],
+      }
+      const mutationResponse =
+        deferred<
+          MarketChartDrawingActionResult<MarketChartDrawingMutationResponse>
+        >()
+      const actions: MarketChartDrawingPersistenceActions = {
+        load: vi.fn(async () => ({ success: true as const, data: currentSet })),
+        create: vi.fn(async () => ({
+          success: true as const,
+          data: { drawingId: savedDrawing.id, version: 1, revision: 1 },
+        })),
+        update: vi.fn(() => mutationResponse.promise),
+        delete: vi.fn(async () => ({
+          success: true as const,
+          data: { revision: 3 },
+        })),
+        clear: vi.fn(async () => ({
+          success: true as const,
+          data: { revision: 4 },
+        })),
+      }
+      const requestId = "f8a0bcb7-e3ce-4f2f-a386-163b6ae68c29"
+      const queue = new MarketChartDrawingPersistenceQueue(
+        { workspaceId: 7, assetId: 11, timeframe: "1h" },
+        actions,
+        {
+          onMetadataChange(overlayId, metadata) {
+            ref.current?.setDrawingPersistenceMetadata(overlayId, metadata)
+          },
+          onReplaceDrawing(overlayId, drawing) {
+            ref.current?.replaceDrawing(overlayId, drawing)
+          },
+        },
+        () => requestId
+      )
+      const onDrawingChange = (change: MarketChartDrawingChange) => {
+        queue.save(change.overlayId, change.data, change.metadata)
+      }
+      let view: ReturnType<typeof render> | null = null
+      const updateCanvas = () => {
+        const snapshot = queue.getSnapshot()
+        view?.rerender(
+          renderCanvas(
+            ref,
+            snapshot.drawings,
+            snapshot.hydrationVersion,
+            onDrawingChange,
+            vi.fn()
+          )
+        )
+      }
+      queue.subscribe(updateCanvas)
+      view = render(renderCanvas(ref, [], 0, onDrawingChange, vi.fn()))
+      await act(async () => {
+        await queue.load()
+      })
+
+      const overlay = chartFixture.overlays.find(
+        (candidate) =>
+          typeof candidate.extendData === "object" &&
+          candidate.extendData !== null &&
+          "drawingId" in candidate.extendData &&
+          candidate.extendData.drawingId === savedDrawing.id
+      )
+      expect(overlay).toBeDefined()
+      const onPressedMoveStart = overlay?.onPressedMoveStart as
+        ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+      const onPressedMoveEnd = overlay?.onPressedMoveEnd as
+        ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+      const localPoint = { timestamp: 1_700_000_180_000, value: 140 }
+      act(() => {
+        onPressedMoveStart?.({ chart: chartFixture.chart, overlay })
+        chartFixture.overrideOverlay({ id: overlay?.id, points: [localPoint] })
+      })
+
+      const remoteDrawing = {
+        ...savedDrawing,
+        version: 2,
+        data: {
+          ...savedDrawing.data,
+          points: [{ timestamp: 1_700_000_120_000, price: 125 }],
+          style: { color: "blue" as const, size: 4 as const },
+        },
+      }
+      currentSet =
+        remoteChange === "update"
+          ? { revision: 2, drawings: [remoteDrawing] }
+          : { revision: 2, drawings: [] }
+      act(() => {
+        expect(
+          queue.acceptChangedDrawing({
+            workspaceId: 7,
+            assetId: 11,
+            timeframe: "1h",
+            revision: 2,
+          })
+        ).toBe(true)
+      })
+
+      await waitFor(() => expect(queue.getSnapshot().revision).toBe(2))
+      expect(overlay?.points).toEqual([localPoint])
+      expect(chartFixture.overlays).toContain(overlay)
+
+      act(() => onPressedMoveEnd?.({ chart: chartFixture.chart, overlay }))
+      await waitFor(() => expect(actions.update).toHaveBeenCalledOnce())
+      expect(actions.update).toHaveBeenCalledWith(
+        expect.objectContaining({ expectedVersion: savedDrawing.version })
+      )
+      mutationResponse.resolve({
+        success: false,
+        error: "Drawing changed",
+        code: "DRAWING_VERSION_CONFLICT",
+      })
+
+      await waitFor(() =>
+        expect(queue.getSnapshot().conflict?.latestLoaded).toBe(true)
+      )
+      expect(queue.getSnapshot().conflict).toMatchObject({
+        latestDrawing: remoteChange === "update" ? remoteDrawing : null,
+        localData: {
+          points: [
+            { timestamp: localPoint.timestamp, price: localPoint.value },
+          ],
+        },
+      })
+      expect(overlay?.points).toEqual([localPoint])
+      queue.dispose()
+    }
+  )
 
   it("reuses a locally saved overlay when catch-up confirms its drawing", async () => {
     vi.stubGlobal("ResizeObserver", TestResizeObserver)
