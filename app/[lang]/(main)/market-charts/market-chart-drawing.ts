@@ -178,6 +178,7 @@ export function createMarketChartDrawingOverlay({
   points = [],
   onDeselected,
   onDrawEnd,
+  onPressedMoveStart,
   onPressedMoveEnd,
   onRemoved,
   onSelected,
@@ -195,6 +196,7 @@ export function createMarketChartDrawingOverlay({
   points?: OverlayCreate["points"]
   onDeselected: NonNullable<OverlayCreate["onDeselected"]>
   onDrawEnd: NonNullable<OverlayCreate["onDrawEnd"]>
+  onPressedMoveStart?: OverlayCreate["onPressedMoveStart"]
   onPressedMoveEnd?: OverlayCreate["onPressedMoveEnd"]
   onRemoved: NonNullable<OverlayCreate["onRemoved"]>
   onSelected: NonNullable<OverlayCreate["onSelected"]>
@@ -214,6 +216,7 @@ export function createMarketChartDrawingOverlay({
     needDefaultYAxisFigure: isPriceLevelDrawingTool(tool),
     onDeselected,
     onDrawEnd,
+    onPressedMoveStart,
     onPressedMoveEnd,
     onRemoved,
     onSelected,

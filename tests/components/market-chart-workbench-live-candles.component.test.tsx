@@ -301,6 +301,7 @@ import type {
   MarketChartAnnotationResponse,
   MarketChartCandleItemResponse,
   MarketChartCandleRequest,
+  MarketChartDrawingSetResponse,
   MarketChartEconomicCalendarEventResponse,
   MarketChartTimeframe,
 } from "@/app/lib/market-charts/definitions"
@@ -529,6 +530,29 @@ function createHotAnnotation(
       links: { eventDetail: "/events/1" },
     },
     warmEpisode: null,
+  }
+}
+
+function createPeriodAnnotation(
+  id: string,
+  time: string,
+  assetId = 101
+): MarketChartAnnotationResponse {
+  return {
+    id,
+    assetId,
+    time,
+    annotationType: "WARM_EPISODE",
+    hotEvent: null,
+    warmEpisode: {
+      warmEpisodeId: 7,
+      periodStart: time,
+      periodEnd: new Date(Date.parse(time) + 60 * 60 * 1000).toISOString(),
+      direction: "BULLISH",
+      summary: "Period annotation fixture",
+      outcome: null,
+      events: [],
+    },
   }
 }
 
@@ -1136,7 +1160,13 @@ describe("Market chart quote-driven candle flow", () => {
     })
     getAnnotations.mockResolvedValue({
       success: true,
-      data: [createHotAnnotation("annotation-1", "2026-08-23T00:00:00.000Z")],
+      data: [
+        createHotAnnotation("annotation-1", "2026-08-23T00:00:00.000Z"),
+        createPeriodAnnotation(
+          "period-annotation-1",
+          "2026-08-23T00:00:00.000Z"
+        ),
+      ],
     })
     drawingServerRevision.current = 1
     getDrawingSet.mockImplementation(async () => ({
@@ -1195,6 +1225,8 @@ describe("Market chart quote-driven candle flow", () => {
     )
     const candles = screen.getByTestId("chart-rest-candles").textContent
     const annotations = screen.getByTestId("chart-annotations").textContent
+    expect(annotations).toContain('"annotationType":"WARM_EPISODE"')
+    expect(annotations).toContain("period-annotation-1")
     await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
     const stream = FakeEventSource.drawingCurrent
     if (!stream) throw new Error("Drawing stream is unavailable")
@@ -1395,6 +1427,82 @@ describe("Market chart quote-driven candle flow", () => {
       staleDrawing.id
     )
     expect(getDrawingSet).toHaveBeenCalledTimes(currentDrawingLoadCount)
+  })
+
+  it("ignores a drawing-set response from the previous chart when it resolves after a switch", async () => {
+    const user = userEvent.setup()
+    const oldDrawing = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000024",
+      100
+    )
+    const currentDrawing = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000025",
+      200
+    )
+    const oldLoad = createDeferred<{
+      success: true
+      data: MarketChartDrawingSetResponse
+    }>()
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    getDrawingSet.mockImplementation(async ({ assetId }) =>
+      assetId === 101
+        ? oldLoad.promise
+        : {
+            success: true as const,
+            data: { revision: 1, drawings: [currentDrawing] },
+          }
+    )
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    await waitFor(() =>
+      expect(FakeEventSource.drawingInstances).toHaveLength(1)
+    )
+    expect(getDrawingSet).toHaveBeenCalledWith(
+      expect.objectContaining({ assetId: 101 })
+    )
+
+    await user.click(
+      screen.getByRole("combobox", {
+        name: viDictionary.marketCharts.controls.assetLabel,
+      })
+    )
+    await user.click(
+      await screen.findByRole("option", { name: "XAUUSD - Gold" })
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        currentDrawing.id
+      )
+    )
+    await act(async () => {
+      oldLoad.resolve({
+        success: true,
+        data: { revision: 90, drawings: [oldDrawing] },
+      })
+      await oldLoad.promise
+    })
+
+    expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+      "data-drawings",
+      JSON.stringify([currentDrawing])
+    )
+    expect(screen.getByTestId("chart-saved-drawings")).not.toHaveTextContent(
+      oldDrawing.id
+    )
   })
 
   it("guards removal of the active watchlist asset while drawings are dirty", async () => {
