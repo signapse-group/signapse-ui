@@ -1689,7 +1689,9 @@ function ChartSurface({
     (action: "open" | "update") => {
       if (!hasCurrentAskChart || !workspaceId || !selectedAsset) return
 
-      const visibleRange = chartCanvasRef.current?.getVisibleTimeRange() ?? null
+      const getVisibleTimeRange = () =>
+        chartCanvasRef.current?.getVisibleTimeRange() ?? null
+      const visibleRange = getVisibleTimeRange()
       dispatchMarketChartAskContext({
         action,
         context: {
@@ -1699,6 +1701,7 @@ function ChartSurface({
           timeframe: selection.timeframe,
           ...(visibleRange ?? {}),
         },
+        getVisibleTimeRange,
       })
     },
     [hasCurrentAskChart, selectedAsset, selection.timeframe, workspaceId]

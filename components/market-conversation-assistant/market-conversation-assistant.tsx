@@ -47,6 +47,7 @@ import {
   MARKET_CHART_ASK_CONTEXT_EVENT,
   type MarketChartAskContext,
   type MarketChartAskContextEventDetail,
+  type MarketChartVisibleTimeRange,
 } from "@/app/lib/market-query/chart-context-events"
 import {
   parseMarketConversationTurnProgressStep,
@@ -294,6 +295,9 @@ export function MarketConversationAssistant({
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
   const chartContextRef = React.useRef<MarketChartAskContext | null>(null)
+  const chartContextRangeCaptureRef = React.useRef<
+    (() => MarketChartVisibleTimeRange | null) | null
+  >(null)
   const chartContextModeRef = React.useRef(false)
   const [chartContext, setChartContext] =
     React.useState<MarketChartAskContext | null>(null)
@@ -591,28 +595,47 @@ export function MarketConversationAssistant({
         .detail
 
       if (detail.action === "pending") {
+        chartContextRangeCaptureRef.current = null
         if (chartContextModeRef.current) setChartContextPending(true)
         return
       }
 
+      const visibleRange = detail.getVisibleTimeRange
+        ? detail.getVisibleTimeRange()
+        : detail.context.visibleFrom && detail.context.visibleTo
+          ? {
+              visibleFrom: detail.context.visibleFrom,
+              visibleTo: detail.context.visibleTo,
+            }
+          : null
+      const nextContext = { ...detail.context }
+      if (visibleRange) {
+        nextContext.visibleFrom = visibleRange.visibleFrom
+        nextContext.visibleTo = visibleRange.visibleTo
+      } else {
+        delete nextContext.visibleFrom
+        delete nextContext.visibleTo
+      }
+      chartContextRangeCaptureRef.current = detail.getVisibleTimeRange ?? null
+
       if (detail.action === "open") {
         chartContextModeRef.current = true
-        chartContextRef.current = detail.context
-        setChartContext(detail.context)
-        setChartContextPending(false)
+        chartContextRef.current = nextContext
+        setChartContext(nextContext)
+        setChartContextPending(!visibleRange)
         setOpen(true)
-        void activateChartConversationRef.current(detail.context)
+        void activateChartConversationRef.current(nextContext)
         return
       }
 
       if (!chartContextModeRef.current) return
 
       const previousTarget = chartContextTargetKey(chartContextRef.current)
-      chartContextRef.current = detail.context
-      setChartContext(detail.context)
-      setChartContextPending(false)
-      if (previousTarget !== chartContextTargetKey(detail.context)) {
-        void activateChartConversationRef.current(detail.context)
+      chartContextRef.current = nextContext
+      setChartContext(nextContext)
+      setChartContextPending(!visibleRange)
+      if (previousTarget !== chartContextTargetKey(nextContext)) {
+        void activateChartConversationRef.current(nextContext)
       }
     }
 
@@ -787,9 +810,7 @@ export function MarketConversationAssistant({
     setCreateError(null)
     setSubmissionError(null)
     submissionIdentityRef.current = null
-    loadedChartConversationTargetRef.current = chartContextModeRef.current
-      ? chartContextTargetKey(chartContextRef.current)
-      : null
+    loadedChartConversationTargetRef.current = null
     setResponseReveal(null)
     setHasMoreMessages(false)
     setNextBeforeMessageId(null)
@@ -817,7 +838,6 @@ export function MarketConversationAssistant({
         : null
     const requestId = ++chartConversationLoadRef.current
     startNewConversation({ preserveDraft: true })
-    loadedChartConversationTargetRef.current = targetKey
     setIsMessagesLoading(true)
     setHistoryError(null)
 
@@ -840,6 +860,7 @@ export function MarketConversationAssistant({
         }
         return { ...conversation, id: conversation.id }
       })
+      loadedChartConversationTargetRef.current = targetKey
       setHistoryConversations(conversations)
       setHistoryPage(0)
       setHasMoreHistory(!result.last)
@@ -1057,13 +1078,30 @@ export function MarketConversationAssistant({
       submissionIdentityRef.current?.message === message
         ? submissionIdentityRef.current
         : null
+    const currentChartContext = chartContextRef.current
+    const currentVisibleRange =
+      !existingIdentity &&
+      chartContextOverride === undefined &&
+      chartContextModeRef.current &&
+      !chartContextPending
+        ? chartContextRangeCaptureRef.current
+          ? chartContextRangeCaptureRef.current()
+          : currentChartContext?.visibleFrom && currentChartContext.visibleTo
+            ? {
+                visibleFrom: currentChartContext.visibleFrom,
+                visibleTo: currentChartContext.visibleTo,
+              }
+            : null
+        : null
     const chartContextSnapshot =
       chartContextOverride !== undefined
         ? chartContextOverride
         : existingIdentity
           ? (existingIdentity.chartContext ?? null)
-          : chartContextModeRef.current && !chartContextPending
-            ? chartContextRef.current
+          : chartContextModeRef.current && currentChartContext
+            ? currentVisibleRange
+              ? { ...currentChartContext, ...currentVisibleRange }
+              : null
             : null
 
     if (
@@ -1080,6 +1118,17 @@ export function MarketConversationAssistant({
       !existingIdentity &&
       chartContextOverride === undefined
     ) {
+      return
+    }
+
+    if (
+      message &&
+      chartContextModeRef.current &&
+      !existingIdentity &&
+      chartContextOverride === undefined &&
+      !chartContextSnapshot
+    ) {
+      setChartContextPending(true)
       return
     }
 
@@ -1769,6 +1818,8 @@ export function MarketConversationAssistant({
     if (nextOpen) {
       chartContextModeRef.current = false
       chartContextRef.current = null
+      chartContextRangeCaptureRef.current = null
+      loadedChartConversationTargetRef.current = null
       setChartContext(null)
       setChartContextPending(false)
       submissionIdentityRef.current = null
@@ -2034,6 +2085,10 @@ export function MarketConversationAssistant({
                       aria-label={labels.newConversation}
                       onClick={() => {
                         startNewConversation()
+                        if (chartContextModeRef.current) {
+                          loadedChartConversationTargetRef.current =
+                            chartContextTargetKey(chartContextRef.current)
+                        }
                         if (isMobile) composerRef.current?.focus()
                       }}
                       disabled={
@@ -2925,17 +2980,33 @@ function TurnProgressView({
         </Marker>
       ) : null}
       {turn.drawingResult ? (
-        <Marker role="status" className="flex-wrap">
-          <MarkerIcon>
-            <ChartCandlestick />
-          </MarkerIcon>
-          <MarkerContent>
-            {formatMessage(labels.chartDrawingTarget, {
-              asset: turn.drawingResult.targetChart.assetSymbol,
-              timeframe: turn.drawingResult.targetChart.timeframe,
-            })}
-          </MarkerContent>
-        </Marker>
+        <>
+          <Marker role="status" className="flex-wrap">
+            <MarkerIcon>
+              <ChartCandlestick />
+            </MarkerIcon>
+            <MarkerContent>
+              {formatMessage(labels.chartDrawingTarget, {
+                asset: turn.drawingResult.targetChart.assetSymbol,
+                timeframe: turn.drawingResult.targetChart.timeframe,
+              })}
+            </MarkerContent>
+          </Marker>
+          {turn.drawingResult.notDrawn.map(({ part, reason }, index) => (
+            <Marker
+              key={`${part}-${index}`}
+              role="status"
+              className="flex-wrap"
+            >
+              <MarkerIcon>
+                <TriangleAlertIcon />
+              </MarkerIcon>
+              <MarkerContent>
+                {formatMessage(labels.chartDrawingNotDrawn, { part, reason })}
+              </MarkerContent>
+            </Marker>
+          ))}
+        </>
       ) : null}
     </div>
   )

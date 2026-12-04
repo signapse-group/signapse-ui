@@ -12,8 +12,17 @@ export interface MarketChartAskContext extends MarketConversationChartContext {
   assetSymbol: string
 }
 
+export interface MarketChartVisibleTimeRange {
+  visibleFrom: string
+  visibleTo: string
+}
+
 export type MarketChartAskContextEventDetail =
-  | { action: "open" | "update"; context: MarketChartAskContext }
+  | {
+      action: "open" | "update"
+      context: MarketChartAskContext
+      getVisibleTimeRange?: () => MarketChartVisibleTimeRange | null
+    }
   | { action: "pending" }
 
 export function dispatchMarketChartAskContext(

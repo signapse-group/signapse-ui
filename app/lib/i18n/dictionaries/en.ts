@@ -1923,6 +1923,7 @@ export const en: Dictionary = {
     send: "Send",
     chartContextMetadata: "Chart: {asset} · {timeframe}",
     chartDrawingTarget: "Drawing result: {asset} · {timeframe}",
+    chartDrawingNotDrawn: "Not drawn: {part} — {reason}",
     stop: "Stop",
     sending: "Sending",
     questionReceived: "Received",

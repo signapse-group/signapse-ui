@@ -1901,6 +1901,7 @@ export const vi = {
     send: "Gửi",
     chartContextMetadata: "Biểu đồ: {asset} · {timeframe}",
     chartDrawingTarget: "Kết quả vẽ: {asset} · {timeframe}",
+    chartDrawingNotDrawn: "Chưa vẽ {part}: {reason}",
     stop: "Dừng",
     sending: "Đang gửi",
     questionReceived: "Đã nhận",

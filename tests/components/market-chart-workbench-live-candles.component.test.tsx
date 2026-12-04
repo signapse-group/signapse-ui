@@ -993,6 +993,10 @@ describe("Market chart quote-driven candle flow", () => {
           },
         },
       })
+      expect(
+        (events.at(-1)?.detail as { getVisibleTimeRange?: unknown })
+          .getVisibleTimeRange
+      ).toBeTypeOf("function")
     } finally {
       window.removeEventListener(MARKET_CHART_ASK_CONTEXT_EVENT, listener)
     }
