@@ -63,7 +63,7 @@ afterEach(() => {
 })
 
 describe("Market Chart drawing live stream", () => {
-  it("subscribes to one chart and identifies reconnects after the first open", () => {
+  it("notifies callers on every successful open, including after an initial error", () => {
     const onOpen = vi.fn()
     const stream = openMarketChartDrawingLiveStream({
       workspaceId: 7,
@@ -82,12 +82,13 @@ describe("Market Chart drawing live stream", () => {
     expect(new URL(source.url).searchParams.get("assetId")).toBe("11")
     expect(new URL(source.url).searchParams.get("timeframe")).toBe("1h")
 
+    source.emit("error")
     source.emit("open")
     source.emit("error")
     source.emit("open")
 
-    expect(onOpen).toHaveBeenNthCalledWith(1, false)
-    expect(onOpen).toHaveBeenNthCalledWith(2, true)
+    expect(onOpen).toHaveBeenNthCalledWith(1)
+    expect(onOpen).toHaveBeenNthCalledWith(2)
     stream.close()
     expect(source.close).toHaveBeenCalledOnce()
   })

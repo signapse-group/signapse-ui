@@ -663,6 +663,72 @@ describe("Market chart quote-driven candle flow", () => {
     }
   )
 
+  it.each([
+    { errorBeforeFirstOpen: false, path: "the first connection" },
+    {
+      errorBeforeFirstOpen: true,
+      path: "a connection that opens after an error",
+    },
+  ])(
+    "catches up drawings on the first successful SSE open after $path",
+    async ({ errorBeforeFirstOpen }) => {
+      const saved = createDrawingResponse(
+        "00000000-0000-4000-8000-000000000021",
+        100
+      )
+      const remote = createDrawingResponse(
+        "00000000-0000-4000-8000-000000000022",
+        105
+      )
+      let includeRemoteDrawing = false
+      getCandles.mockResolvedValue({
+        success: true,
+        data: createCandleResponse(101, "1m"),
+      })
+      getDrawingSet.mockImplementation(async () => ({
+        success: true,
+        data: includeRemoteDrawing
+          ? { revision: 2, drawings: [saved, remote] }
+          : { revision: 1, drawings: [saved] },
+      }))
+
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </LocalizationProvider>
+      )
+
+      await waitFor(() =>
+        expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+          saved.id
+        )
+      )
+      await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+      const stream = FakeEventSource.drawingCurrent!
+      const readsBeforeOpen = getDrawingSet.mock.calls.length
+      includeRemoteDrawing = true
+
+      if (errorBeforeFirstOpen) act(() => stream.emit("error"))
+      act(() => stream.emit("open"))
+
+      await waitFor(() =>
+        expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeOpen + 1)
+      )
+      await waitFor(() =>
+        expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+          remote.id
+        )
+      )
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    }
+  )
+
   it("keeps saved drawings visible after catch-up fails and retries from the keyboard", async () => {
     const user = userEvent.setup()
     const saved = createDrawingResponse(
@@ -712,8 +778,6 @@ describe("Market chart quote-driven candle flow", () => {
     await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
     const stream = FakeEventSource.drawingCurrent!
     const readsBeforeReconnect = getDrawingSet.mock.calls.length
-
-    act(() => stream.emit("open"))
     failNextRead = true
     act(() => stream.emit("open"))
 

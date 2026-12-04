@@ -1745,8 +1745,8 @@ function ChartSurface({
         if (!active) return
         void drawingQueue.load({ hydrate: false, silent: true })
       },
-      onOpen(reconnected) {
-        if (!active || !reconnected) return
+      onOpen() {
+        if (!active) return
         void drawingQueue.load({ hydrate: false, silent: true })
       },
     })

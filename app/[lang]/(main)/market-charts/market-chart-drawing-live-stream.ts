@@ -7,7 +7,7 @@ import {
 type MarketChartDrawingLiveStreamHandlers = {
   onDrawingCreated: (event: MarketChartDrawingCreatedEventResponse) => void
   onInvalidEvent: () => void
-  onOpen: (reconnected: boolean) => void
+  onOpen: () => void
 }
 
 type OpenMarketChartDrawingLiveStreamParams = {
@@ -33,11 +33,9 @@ export function openMarketChartDrawingLiveStream({
   url.searchParams.set("timeframe", timeframe)
 
   const source = new EventSource(url.toString())
-  let hasOpened = false
 
   source.addEventListener("open", () => {
-    onOpen(hasOpened)
-    hasOpened = true
+    onOpen()
   })
   source.addEventListener("drawing-created", (event) => {
     try {
