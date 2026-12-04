@@ -87,6 +87,7 @@ import {
   type MarketChartInitialCandleLoad,
 } from "./market-chart-candle-client"
 import { MarketChartDrawingErrors } from "./market-chart-drawing-errors"
+import { MARKET_QUERY_EXECUTE_PERMISSIONS } from "@/app/lib/market-query/permissions"
 import { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import {
@@ -929,7 +930,7 @@ function MarketChartTopToolbar({
     checked: boolean
   ) => void
   onAssetChange: (value: string) => void
-  onAskAboutChart: () => void
+  onAskAboutChart?: () => void
   onFullscreenToggle: () => void
   onIndicatorChange: (indicators: MarketChartIndicatorName[]) => void
   onScreenshot: () => void
@@ -1347,29 +1348,31 @@ function MarketChartTopToolbar({
               </TooltipContentInOverlay>
             </Tooltip>
 
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={chartCommandsDisabled}
-                    onClick={onAskAboutChart}
-                    aria-label={dictionary.marketCharts.controls.askAboutChart}
-                    className="min-[1440px]:px-2"
-                  />
-                }
-              >
-                <ChartCandlestick data-icon="inline-start" />
-                <span className="sr-only min-[1440px]:not-sr-only">
+            {onAskAboutChart ? (
+              <Tooltip>
+                <TooltipTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={chartCommandsDisabled}
+                      onClick={onAskAboutChart}
+                      aria-label={dictionary.marketCharts.controls.askAboutChart}
+                      className="min-[1440px]:px-2"
+                    />
+                  }
+                >
+                  <ChartCandlestick data-icon="inline-start" />
+                  <span className="sr-only min-[1440px]:not-sr-only">
+                    {dictionary.marketCharts.controls.askAboutChart}
+                  </span>
+                </TooltipTrigger>
+                <TooltipContentInOverlay>
                   {dictionary.marketCharts.controls.askAboutChart}
-                </span>
-              </TooltipTrigger>
-              <TooltipContentInOverlay>
-                {dictionary.marketCharts.controls.askAboutChart}
-              </TooltipContentInOverlay>
-            </Tooltip>
+                </TooltipContentInOverlay>
+              </Tooltip>
+            ) : null}
 
             <Tooltip>
               <TooltipTrigger
@@ -1422,21 +1425,23 @@ function MarketChartTopToolbar({
                 </PopoverTitle>
               </PopoverHeader>
               <div className="flex flex-col gap-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="justify-start"
-                  disabled={chartCommandsDisabled}
-                  aria-label={dictionary.marketCharts.controls.askAboutChart}
-                  onClick={() => {
-                    setMobileActionsOpen(false)
-                    onAskAboutChart()
-                  }}
-                >
-                  <ChartCandlestick data-icon="inline-start" />
-                  {dictionary.marketCharts.controls.askAboutChart}
-                </Button>
+                {onAskAboutChart ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="justify-start"
+                    disabled={chartCommandsDisabled}
+                    aria-label={dictionary.marketCharts.controls.askAboutChart}
+                    onClick={() => {
+                      setMobileActionsOpen(false)
+                      onAskAboutChart()
+                    }}
+                  >
+                    <ChartCandlestick data-icon="inline-start" />
+                    {dictionary.marketCharts.controls.askAboutChart}
+                  </Button>
+                ) : null}
                 <Button
                   type="button"
                   variant="ghost"
@@ -1641,6 +1646,9 @@ function ChartSurface({
   const localization = useLocalization()
   const { dictionary, formatMessage } = localization
   const router = useRouter()
+  const canExecuteMarketQuery = useHasAnyPermission(
+    MARKET_QUERY_EXECUTE_PERMISSIONS
+  )
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
@@ -1883,7 +1891,7 @@ function ChartSurface({
         return
       }
 
-      drawingQueue.acceptConversationDrawings(drawingResult.savedDrawings)
+      void drawingQueue.refreshFromConversationResult(drawingResult.savedDrawings)
     }
 
     window.addEventListener(
@@ -2326,7 +2334,9 @@ function ChartSurface({
               onAssetChange(value)
             })
           }}
-          onAskAboutChart={handleAskAboutChart}
+          onAskAboutChart={
+            canExecuteMarketQuery ? handleAskAboutChart : undefined
+          }
           onFullscreenToggle={handleFullscreenToggle}
           onIndicatorChange={handleIndicatorChange}
           onScreenshot={handleScreenshot}

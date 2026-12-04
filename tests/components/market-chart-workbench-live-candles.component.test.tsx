@@ -965,11 +965,13 @@ describe("Market chart quote-driven candle flow", () => {
     try {
       render(
         <LocalizationProvider locale="vi" dictionary={viDictionary}>
-          <MarketChartWorkbench
-            watchlistAssets={watchlistAssets}
-            watchlistError={null}
-            workspaceId={7}
-          />
+          <PermissionProvider permissions={["query:execute"]}>
+            <MarketChartWorkbench
+              watchlistAssets={watchlistAssets}
+              watchlistError={null}
+              workspaceId={7}
+            />
+          </PermissionProvider>
         </LocalizationProvider>
       )
 
@@ -1002,7 +1004,36 @@ describe("Market chart quote-driven candle flow", () => {
     }
   })
 
-  it("applies chat drawings only to their target chart without creating a second drawing", async () => {
+  it("omits chart Ask in the toolbar and More menu without query permission", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <PermissionProvider permissions={[]}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+            workspaceId={7}
+          />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    const { askAboutChart, moreActions } = viDictionary.marketCharts.controls
+    expect(screen.queryByRole("button", { name: askAboutChart })).toBeNull()
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: moreActions }))
+    expect(
+      await screen.findByRole("heading", { name: moreActions })
+    ).toBeVisible()
+    expect(screen.queryByRole("button", { name: askAboutChart })).toBeNull()
+  })
+
+  it("refreshes saved chat drawings only for their target chart without creating a second drawing", async () => {
     getCandles.mockResolvedValue({
       success: true,
       data: createCandleResponse(101, "1m"),
@@ -1024,6 +1055,18 @@ describe("Market chart quote-driven candle flow", () => {
 
     await screen.findByTestId("chart-rest-candles")
     await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    await waitFor(() =>
+      expect(
+        screen.getByRole("button", {
+          name: viDictionary.marketCharts.drawings.clearAll,
+        })
+      ).toBeEnabled()
+    )
+    const loadsBeforeResult = getDrawingSet.mock.calls.length
+    getDrawingSet.mockResolvedValue({
+      success: true,
+      data: { revision: 1, drawings: [drawing] },
+    })
     const drawingResult = {
       targetChart: {
         workspaceId: 7,
@@ -1055,6 +1098,8 @@ describe("Market chart quote-driven candle flow", () => {
     expect(screen.getByTestId("chart-saved-drawings").textContent).toBe(
       drawing.id
     )
+    act(() => dispatchMarketConversationDrawingResult(drawingResult))
+    expect(getDrawingSet).toHaveBeenCalledTimes(loadsBeforeResult + 1)
   })
 
   it("ignores a drawing event from a chart after switching to another asset", async () => {
