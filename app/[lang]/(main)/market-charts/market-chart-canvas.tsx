@@ -32,6 +32,7 @@ import {
   getEconomicCalendarStatusVariant,
 } from "@/app/lib/economic-calendar/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { getMarketChartCandleEndBoundary } from "@/app/lib/market-charts/candle-boundaries"
 import type {
   MarketChartAnnotationDirection,
   MarketChartAnnotationResponse,
@@ -1686,10 +1687,13 @@ export const MarketChartCanvas = forwardRef<
     if (!Number.isFinite(firstTimestamp) || !Number.isFinite(lastTimestamp)) {
       return null
     }
+    // Include the rightmost visible candle through its closing boundary.
+    const visibleTo = getMarketChartCandleEndBoundary(timeframe, lastTimestamp)
+    if (!visibleTo) return null
 
     return {
       visibleFrom: new Date(firstTimestamp).toISOString(),
-      visibleTo: new Date(lastTimestamp).toISOString(),
+      visibleTo,
     }
   }
 
