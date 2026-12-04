@@ -181,6 +181,66 @@ describe("market chart drawing save queue", () => {
     })
   })
 
+  it("catches up when a local save response is newer than an unhandled remote change", async () => {
+    const drawingX = makeDrawing("drawing-x", 1)
+    const drawingY = makeDrawing("drawing-y", 1)
+    const updatedX = makeDrawing("drawing-x", 2, {
+      ...data,
+      style: { color: "rose", size: 3 },
+    })
+    const updatedY = makeDrawing("drawing-y", 2, {
+      ...data,
+      style: { color: "emerald", size: 4 },
+    })
+    const updateResponse = deferred<
+      MarketChartDrawingActionResult<{
+        drawingId: string
+        version: number
+        revision: number
+      }>
+    >()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(1, [drawingX, drawingY]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [updatedX, updatedY]),
+      })
+    const update = vi.fn(() => updateResponse.promise)
+    const { queue } = makeQueue({ load, update })
+    await queue.load()
+
+    queue.save(
+      "overlay-x",
+      { ...data, style: { color: "rose", size: 3 } },
+      {
+        drawingId: drawingX.id,
+        version: drawingX.version,
+      }
+    )
+    await vi.waitFor(() => expect(update).toHaveBeenCalledOnce())
+    updateResponse.resolve({
+      success: true,
+      data: { drawingId: drawingX.id, version: updatedX.version, revision: 3 },
+    })
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        revision: 3,
+        hasUnsavedChanges: false,
+      })
+    )
+
+    expect(queue.acceptChangedDrawing({ ...context, revision: 2 })).toBe(true)
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().drawings).toContainEqual(updatedY)
+    )
+    expect(queue.getSnapshot().drawings).toContainEqual(updatedX)
+    expect(load).toHaveBeenCalledTimes(2)
+  })
+
   it("merges a created event that arrives while the initial set is loading", async () => {
     const drawing = makeDrawing("00000000-0000-4000-8000-000000000002", 1)
     const initialLoad =

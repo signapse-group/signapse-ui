@@ -155,6 +155,7 @@ export class MarketChartDrawingPersistenceQueue {
   }
   private pendingClear: PendingClearOperation | null = null
   private observedRevision = 0
+  private reconciledRevision = 0
   private loadGeneration = 0
   private disposed = false
   private callbacks: QueueCallbacks
@@ -313,7 +314,6 @@ export class MarketChartDrawingPersistenceQueue {
     }
   }
 
-
   acceptChangedDrawing(event: MarketChartDrawingChangedEventResponse) {
     if (
       this.disposed ||
@@ -324,11 +324,12 @@ export class MarketChartDrawingPersistenceQueue {
       return false
     }
 
-    const currentRevision = Math.max(
-      this.snapshot.revision ?? 0,
-      this.observedRevision
-    )
-    if (event.revision <= currentRevision) return false
+    if (
+      event.revision <= this.reconciledRevision ||
+      event.revision <= this.observedRevision
+    ) {
+      return false
+    }
 
     this.observedRevision = event.revision
     void this.load({
@@ -636,6 +637,7 @@ export class MarketChartDrawingPersistenceQueue {
         this.observedRevision,
         result.data.revision
       )
+      this.reconciledRevision = result.data.revision
       this.update({
         revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
         drawings: [],
@@ -842,6 +844,10 @@ export class MarketChartDrawingPersistenceQueue {
     drawingSet: MarketChartDrawingSetResponse,
     hydrate: boolean
   ) {
+    this.reconciledRevision = Math.max(
+      this.reconciledRevision,
+      drawingSet.revision
+    )
     this.reconcileDrawingSet(drawingSet)
     this.update(
       {
