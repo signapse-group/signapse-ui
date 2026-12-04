@@ -185,6 +185,60 @@ describe("market chart drawing save queue", () => {
     expect(queue.getSnapshot().revision).toBe(2)
   })
 
+  it("reconciles out-of-order create events and does not restore a later deletion", async () => {
+    const olderDrawing = makeDrawing("00000000-0000-4000-8000-000000000008", 1)
+    const newerDrawing = makeDrawing("00000000-0000-4000-8000-000000000009", 1)
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true as const, data: makeSet(0) })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(2, [olderDrawing, newerDrawing]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [newerDrawing]),
+      })
+      .mockResolvedValueOnce({
+        success: true as const,
+        data: makeSet(3, [newerDrawing]),
+      })
+    const { queue } = makeQueue({ load })
+
+    await queue.load()
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 2,
+        drawing: newerDrawing,
+      })
+    ).toBe(true)
+    expect(queue.getSnapshot().drawings).toEqual([newerDrawing])
+
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 1,
+        drawing: olderDrawing,
+      })
+    ).toBe(false)
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot().drawings).toEqual([olderDrawing, newerDrawing])
+    )
+
+    await queue.load({ hydrate: false, silent: true })
+    expect(queue.getSnapshot().drawings).toEqual([newerDrawing])
+    expect(
+      queue.acceptCreatedDrawing({
+        ...context,
+        revision: 1,
+        drawing: olderDrawing,
+      })
+    ).toBe(false)
+    await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(4))
+    expect(queue.getSnapshot().drawings).toEqual([newerDrawing])
+  })
+
   it("does not apply an old chart response or event after the queue is disposed", async () => {
     const drawing = makeDrawing("00000000-0000-4000-8000-000000000004", 1)
     const pendingLoad =

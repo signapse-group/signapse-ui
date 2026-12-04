@@ -236,12 +236,15 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     const existing = this.records.get(event.drawing.id)
+    if (existing && existing.version >= event.drawing.version) {
+      return false
+    }
     if (
-      (existing && existing.version >= event.drawing.version) ||
-      (!existing &&
-        this.snapshot.revision !== null &&
-        event.revision <= this.snapshot.revision)
+      !existing &&
+      this.snapshot.revision !== null &&
+      event.revision <= this.snapshot.revision
     ) {
+      void this.load({ hydrate: false, silent: true })
       return false
     }
 
