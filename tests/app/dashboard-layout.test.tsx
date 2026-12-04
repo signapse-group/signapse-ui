@@ -200,7 +200,7 @@ describe("dashboard entry layout gate", () => {
         children: dictionary.navigation.overview,
         tabIndex: -1,
       })
-      expect(headingProps.className).toContain("focus-visible:outline")
+      expect(headingProps.className).toContain("sr-only")
     }
   )
 })

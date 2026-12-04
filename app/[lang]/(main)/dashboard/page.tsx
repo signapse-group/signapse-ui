@@ -120,10 +120,7 @@ export default async function Page() {
 
   return (
     <>
-      <h1
-        tabIndex={-1}
-        className="text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
-      >
+      <h1 tabIndex={-1} className="sr-only">
         {dictionary.navigation.overview}
       </h1>
       <Suspense fallback={<WorkspaceOverviewSkeleton />}>
