@@ -226,4 +226,41 @@ describe("MarketChartCanvas saved drawing sync", () => {
     )
     expect(onDrawingToolComplete).toHaveBeenCalledOnce()
   })
+
+  it("reuses a locally saved overlay when catch-up confirms its drawing", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    render(renderCanvas(ref, [], 0, vi.fn(), vi.fn()))
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.setDrawingTool("horizontal-line"))
+
+    const localOverlay = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        !("drawingId" in overlay.extendData)
+    )
+    expect(localOverlay).toBeDefined()
+
+    act(() => {
+      expect(
+        ref.current!.setDrawingPersistenceMetadata(localOverlay!.id as string, {
+          drawingId: savedDrawing.id,
+          version: savedDrawing.version,
+        })
+      ).toBe(true)
+      ref.current!.syncSavedDrawings([savedDrawing])
+    })
+
+    const matchingOverlays = chartFixture.overlays.filter(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        "drawingId" in overlay.extendData &&
+        overlay.extendData.drawingId === savedDrawing.id
+    )
+    expect(matchingOverlays).toHaveLength(1)
+    expect(matchingOverlays[0]?.id).toBe(localOverlay?.id)
+  })
 })

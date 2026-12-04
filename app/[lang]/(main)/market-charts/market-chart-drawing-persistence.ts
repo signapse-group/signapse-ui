@@ -236,18 +236,6 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     const existing = this.records.get(event.drawing.id)
-    if (existing && existing.version >= event.drawing.version) {
-      return false
-    }
-    if (
-      !existing &&
-      this.snapshot.revision !== null &&
-      event.revision <= this.snapshot.revision
-    ) {
-      void this.load({ hydrate: false, silent: true })
-      return false
-    }
-
     const pendingCreate = [...this.entries.values()].find(
       (entry) =>
         entry.inFlight &&
@@ -255,14 +243,35 @@ export class MarketChartDrawingPersistenceQueue {
         !entry.deleted &&
         drawingsEqual(entry.data, event.drawing.data)
     )
+    let matchedPendingCreate = false
 
     if (pendingCreate) {
       const metadata = {
         drawingId: event.drawing.id,
         version: event.drawing.version,
       }
-      pendingCreate.persisted = metadata
-      this.callbacks.onMetadataChange(pendingCreate.overlayId, metadata)
+      if (
+        pendingCreate.persisted?.drawingId !== metadata.drawingId ||
+        pendingCreate.persisted.version !== metadata.version
+      ) {
+        pendingCreate.persisted = metadata
+        this.callbacks.onMetadataChange(pendingCreate.overlayId, metadata)
+        matchedPendingCreate = true
+      }
+    }
+
+    if (existing && existing.version >= event.drawing.version) {
+      if (matchedPendingCreate) this.publish(true)
+      return false
+    }
+
+    if (
+      !existing &&
+      this.snapshot.revision !== null &&
+      event.revision <= this.snapshot.revision
+    ) {
+      void this.load({ hydrate: false, silent: true })
+      return false
     }
 
     this.records.set(event.drawing.id, event.drawing)
