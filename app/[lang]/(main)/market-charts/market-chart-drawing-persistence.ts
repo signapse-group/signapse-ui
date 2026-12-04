@@ -235,35 +235,9 @@ export class MarketChartDrawingPersistenceQueue {
       return false
     }
 
+    // Drawing data can repeat; the published event has no create correlation ID.
     const existing = this.records.get(event.drawing.id)
-    const pendingCreate = [...this.entries.values()].find(
-      (entry) =>
-        entry.pending?.kind === "create" &&
-        (!entry.persisted || entry.persisted.drawingId === event.drawing.id) &&
-        (!existing || entry.persisted?.drawingId === event.drawing.id) &&
-        drawingsEqual(entry.pending.data, event.drawing.data)
-    )
-    let matchedPendingCreate = false
-
-    if (pendingCreate) {
-      matchedPendingCreate = true
-      const metadata = {
-        drawingId: event.drawing.id,
-        version: event.drawing.version,
-      }
-      if (
-        pendingCreate.persisted?.drawingId !== metadata.drawingId ||
-        pendingCreate.persisted.version !== metadata.version
-      ) {
-        pendingCreate.persisted = metadata
-        this.callbacks.onMetadataChange(pendingCreate.overlayId, metadata)
-      }
-    }
-
-    if (existing && existing.version >= event.drawing.version) {
-      if (matchedPendingCreate) this.publish(true)
-      return false
-    }
+    if (existing && existing.version >= event.drawing.version) return false
 
     if (
       !existing &&
@@ -675,7 +649,7 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     entry.state = "saved"
-    this.publish()
+    this.publish(operation.kind === "create")
   }
 
   private createOperation(
@@ -752,37 +726,13 @@ export class MarketChartDrawingPersistenceQueue {
   }
 
   private reconcileDrawingSet(drawingSet: MarketChartDrawingSetResponse) {
-    const previouslyKnownIds = new Set(this.records.keys())
+    // A set snapshot cannot identify which same-data record belongs to an in-flight create.
     this.records.clear()
     drawingSet.drawings.forEach((drawing) => {
       this.records.set(drawing.id, drawing)
     })
 
-    const claimedDrawingIds = new Set(
-      [...this.entries.values()]
-        .map((entry) => entry.persisted?.drawingId)
-        .filter((drawingId): drawingId is string => Boolean(drawingId))
-    )
-
     for (const [overlayId, entry] of this.entries) {
-      const pendingCreate = entry.pending
-      if (pendingCreate?.kind === "create" && !entry.persisted) {
-        const created = drawingSet.drawings.find(
-          (drawing) =>
-            !previouslyKnownIds.has(drawing.id) &&
-            !claimedDrawingIds.has(drawing.id) &&
-            drawingsEqual(pendingCreate.data, drawing.data)
-        )
-
-        if (created) {
-          const metadata = { drawingId: created.id, version: created.version }
-          entry.persisted = metadata
-          entry.savedData = created.data
-          claimedDrawingIds.add(created.id)
-          this.callbacks.onMetadataChange(overlayId, metadata)
-        }
-      }
-
       if (!entry.persisted) continue
 
       const latest = this.records.get(entry.persisted.drawingId)

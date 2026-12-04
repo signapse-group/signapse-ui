@@ -169,6 +169,7 @@ describe("market chart drawing save queue", () => {
     queue.save("overlay-local", data, null)
     queue.acceptCreatedDrawing({ ...context, revision: 2, drawing })
     expect(queue.getSnapshot().drawings).toEqual([drawing])
+    const hydrationVersion = queue.getSnapshot().hydrationVersion
     expect(
       queue.acceptCreatedDrawing({ ...context, revision: 2, drawing })
     ).toBe(false)
@@ -183,9 +184,10 @@ describe("market chart drawing save queue", () => {
 
     expect(queue.getSnapshot().drawings).toEqual([drawing])
     expect(queue.getSnapshot().revision).toBe(2)
+    expect(queue.getSnapshot().hydrationVersion).toBe(hydrationVersion + 1)
   })
 
-  it("matches a late local create before catching up on its older revision", async () => {
+  it("keeps a late local create distinct until its POST response identifies it", async () => {
     const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000010", 1)
     const remoteDrawing = makeDrawing(
       "00000000-0000-4000-8000-000000000011",
@@ -226,10 +228,7 @@ describe("market chart drawing save queue", () => {
         drawing: localDrawing,
       })
     ).toBe(false)
-    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
-      drawingId: localDrawing.id,
-      version: localDrawing.version,
-    })
+    expect(onMetadataChange).not.toHaveBeenCalled()
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(2))
 
     catchUp.resolve({
@@ -254,10 +253,14 @@ describe("market chart drawing save queue", () => {
     await vi.waitFor(() =>
       expect(queue.getSnapshot().hasUnsavedChanges).toBe(false)
     )
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
     expect(queue.getSnapshot().drawings).toHaveLength(2)
   })
 
-  it("matches a local create already returned by catch-up before ignoring its event", async () => {
+  it("does not claim a pending create from an ID already returned by catch-up", async () => {
     const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000012", 1)
     const olderRemoteDrawing = makeDrawing(
       "00000000-0000-4000-8000-000000000013",
@@ -324,11 +327,8 @@ describe("market chart drawing save queue", () => {
         drawing: localDrawing,
       })
     ).toBe(false)
-    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
-      drawingId: localDrawing.id,
-      version: localDrawing.version,
-    })
-    expect(queue.getSnapshot().hydrationVersion).toBe(hydrationVersion + 1)
+    expect(onMetadataChange).not.toHaveBeenCalled()
+    expect(queue.getSnapshot().hydrationVersion).toBe(hydrationVersion)
 
     createResponse.resolve({
       success: true,
@@ -341,11 +341,16 @@ describe("market chart drawing save queue", () => {
     await vi.waitFor(() =>
       expect(queue.getSnapshot().hasUnsavedChanges).toBe(false)
     )
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
     expect(queue.getSnapshot().drawings).toHaveLength(3)
   })
 
-  it("matches a local create from catch-up before its late POST response", async () => {
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000015", 1)
+  it("keeps equal-data catch-up records distinct until the POST identifies the local create", async () => {
+    const remoteDrawing = makeDrawing("00000000-0000-4000-8000-000000000015", 1)
+    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000017", 1)
     const catchUp =
       deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
     const createResponse = deferred<
@@ -365,15 +370,12 @@ describe("market chart drawing save queue", () => {
     await queue.load()
     queue.save("overlay-local", data, null)
     const catchUpLoad = queue.load({ hydrate: false, silent: true })
-    catchUp.resolve({ success: true, data: makeSet(1, [localDrawing]) })
+    catchUp.resolve({ success: true, data: makeSet(1, [remoteDrawing]) })
     await catchUpLoad
 
-    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
-      drawingId: localDrawing.id,
-      version: localDrawing.version,
-    })
+    expect(onMetadataChange).not.toHaveBeenCalled()
     expect(queue.getSnapshot()).toMatchObject({
-      drawings: [localDrawing],
+      drawings: [remoteDrawing],
       hasUnsavedChanges: true,
       isSaving: true,
     })
@@ -390,12 +392,16 @@ describe("market chart drawing save queue", () => {
       expect(queue.getSnapshot().hasUnsavedChanges).toBe(false)
     )
 
-    expect(queue.getSnapshot().drawings).toEqual([localDrawing])
-    expect(queue.getSnapshot().drawings).toHaveLength(1)
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
+    expect(queue.getSnapshot().drawings).toEqual([remoteDrawing, localDrawing])
   })
 
-  it("keeps a deleted pending create hidden while its event and catch-up arrive", async () => {
-    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000016", 1)
+  it("keeps an equal-data remote drawing visible while deleting a pending local create", async () => {
+    const remoteDrawing = makeDrawing("00000000-0000-4000-8000-000000000016", 1)
+    const localDrawing = makeDrawing("00000000-0000-4000-8000-000000000018", 1)
     const createResponse = deferred<
       MarketChartDrawingActionResult<{
         drawingId: string
@@ -408,7 +414,7 @@ describe("market chart drawing save queue", () => {
       .mockResolvedValueOnce({ success: true as const, data: makeSet(0) })
       .mockResolvedValueOnce({
         success: true as const,
-        data: makeSet(1, [localDrawing]),
+        data: makeSet(1, [remoteDrawing]),
       })
     const create = vi.fn(() => createResponse.promise)
     const remove = vi.fn(async () => ({
@@ -429,17 +435,14 @@ describe("market chart drawing save queue", () => {
     queue.acceptCreatedDrawing({
       ...context,
       revision: 1,
-      drawing: localDrawing,
+      drawing: remoteDrawing,
     })
-    expect(queue.getSnapshot().drawings).toEqual([])
+    expect(queue.getSnapshot().drawings).toEqual([remoteDrawing])
 
     await queue.load({ hydrate: false, silent: true })
-    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
-      drawingId: localDrawing.id,
-      version: localDrawing.version,
-    })
+    expect(onMetadataChange).not.toHaveBeenCalled()
     expect(queue.getSnapshot()).toMatchObject({
-      drawings: [],
+      drawings: [remoteDrawing],
       hasUnsavedChanges: true,
       isSaving: true,
     })
@@ -457,7 +460,14 @@ describe("market chart drawing save queue", () => {
       expect(queue.getSnapshot().hasUnsavedChanges).toBe(false)
     })
 
-    expect(queue.getSnapshot().drawings).toEqual([])
+    expect(onMetadataChange).toHaveBeenCalledWith("overlay-local", {
+      drawingId: localDrawing.id,
+      version: localDrawing.version,
+    })
+    expect(remove).toHaveBeenCalledWith(
+      expect.objectContaining({ drawingId: localDrawing.id })
+    )
+    expect(queue.getSnapshot().drawings).toEqual([remoteDrawing])
   })
 
   it("reconciles out-of-order create events and does not restore a later deletion", async () => {
