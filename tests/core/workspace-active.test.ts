@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 
-import { resolveActiveWorkspace } from "@/app/lib/workspaces/active"
+import { resolveWorkspaceContext } from "@/app/lib/workspaces/active"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 
 const workspaces: WorkspaceResponse[] = [
@@ -20,19 +20,56 @@ const workspaces: WorkspaceResponse[] = [
   },
 ]
 
-describe("resolveActiveWorkspace", () => {
-  it("returns the workspace explicitly marked current", () => {
-    expect(resolveActiveWorkspace(workspaces)).toEqual(workspaces[1])
+describe("resolveWorkspaceContext", () => {
+  it("uses only the workspace confirmed current by the API", () => {
+    expect(resolveWorkspaceContext(workspaces)).toMatchObject({
+      status: "ready",
+      currentWorkspace: workspaces[1],
+    })
   })
 
-  it("does not choose a workspace when none is marked current", () => {
+  it("uses a sole workspace when the API confirms it as current", () => {
+    expect(resolveWorkspaceContext([workspaces[1]])).toMatchObject({
+      status: "ready",
+      currentWorkspace: workspaces[1],
+    })
+  })
+
+  it("requires an explicit choice when multiple workspaces have no current", () => {
+    const result = resolveWorkspaceContext(
+      workspaces.map((workspace) => ({
+        ...workspace,
+        currentWorkspace: false,
+      }))
+    )
+
+    expect(result.status).toBe("selection-required")
+    expect(result.currentWorkspace).toBeNull()
+  })
+
+  it("confirms empty only for a successful empty result", () => {
+    expect(resolveWorkspaceContext([])).toMatchObject({
+      status: "empty",
+      workspaces: [],
+      currentWorkspace: null,
+    })
+  })
+
+  it("rejects inconsistent current markers instead of choosing by order", () => {
     expect(
-      resolveActiveWorkspace(
+      resolveWorkspaceContext(
         workspaces.map((workspace) => ({
           ...workspace,
-          currentWorkspace: false,
+          currentWorkspace: true,
         }))
-      )
-    ).toBeNull()
+      ).status
+    ).toBe("error")
+  })
+
+  it("does not infer current when a singleton is not confirmed by the API", () => {
+    expect(
+      resolveWorkspaceContext([{ ...workspaces[0], currentWorkspace: false }])
+        .status
+    ).toBe("error")
   })
 })

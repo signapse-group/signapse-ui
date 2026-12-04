@@ -466,6 +466,12 @@ export const vi = {
     noReadDescription:
       "Tài khoản hiện tại cần quyền đọc không gian làm việc để xem tổng quan và các dữ liệu theo phạm vi không gian làm việc.",
     workspaceLoadError: "Không thể tải không gian làm việc.",
+    emptyTitle: "Chưa có không gian làm việc nào",
+    emptyDescription:
+      "Hãy hoàn tất thiết lập lần đầu để tạo phạm vi nghiên cứu trước khi tiếp tục.",
+    selectionRequiredTitle: "Chọn không gian làm việc",
+    selectionRequiredDescription:
+      "Tài khoản có nhiều không gian làm việc nhưng chưa có lựa chọn hiện tại. Hãy chọn một không gian trong menu để xem dữ liệu đúng phạm vi.",
     overviewLoadErrorTitle: "Không thể tải tổng quan không gian làm việc",
     scopeChangedTitle: "Không gian làm việc đã thay đổi khi tải",
     scopeChangedDescription:

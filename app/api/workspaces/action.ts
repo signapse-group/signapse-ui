@@ -73,12 +73,16 @@ export async function setCurrentWorkspace(
         method: "PATCH",
       }
     )
+
+    if (workspace.id !== id || !workspace.currentWorkspace) {
+      const dictionary = await getServerDictionary()
+      return { success: false, error: dictionary.workspace.switchError }
+    }
+
     revalidatePath("/", "layout")
     return { success: true, data: workspace }
-  } catch (error: unknown) {
+  } catch {
     const dictionary = await getServerDictionary()
-    const errorMessage =
-      error instanceof Error ? error.message : dictionary.workspace.switchError
-    return { success: false, error: errorMessage }
+    return { success: false, error: dictionary.workspace.switchError }
   }
 }
