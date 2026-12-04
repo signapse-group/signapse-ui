@@ -1,5 +1,4 @@
 import { ClerkProvider } from "@clerk/nextjs"
-import { enUS, viVN } from "@clerk/localizations"
 import { notFound } from "next/navigation"
 import { Geist, Geist_Mono } from "next/font/google"
 import NextTopLoader from "nextjs-toploader"
@@ -8,7 +7,8 @@ import type { Metadata } from "next"
 import "../globals.css"
 
 import { getDictionary, hasLocale } from "@/app/lib/i18n/dictionaries"
-import { AppLocale, SUPPORTED_APP_LOCALES } from "@/app/lib/i18n/config"
+import { clerkLocalizations } from "@/app/lib/i18n/clerk-localization"
+import { SUPPORTED_APP_LOCALES } from "@/app/lib/i18n/config"
 import { isP0FixtureModeEnabled } from "@/app/lib/dev-auth-mode"
 import { cn } from "@/lib/utils"
 import { Providers } from "@/components/providers"
@@ -24,11 +24,6 @@ const fontMono = Geist_Mono({
   subsets: ["latin", "latin-ext"],
   variable: "--font-mono",
 })
-
-const clerkLocalizations: Record<AppLocale, typeof viVN> = {
-  en: enUS,
-  vi: viVN,
-}
 
 export const metadata: Metadata = {
   title: "Signapse - Market Intelligence Platform",

@@ -51,6 +51,8 @@ vi.mock("@/components/protected-ai-assistant", () => ({
 }))
 
 import Layout from "@/app/[lang]/(main)/layout"
+import DashboardPage from "@/app/[lang]/(main)/dashboard/page"
+import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { DashboardEntryBoundary } from "@/components/dashboard-entry-boundary"
 
 type LayoutElementProps = {
@@ -171,4 +173,34 @@ describe("dashboard entry layout gate", () => {
     expect(getCurrentMe).not.toHaveBeenCalled()
     expect(getCurrentPermissions).not.toHaveBeenCalled()
   })
+
+  it.each(["vi", "en"] as const)(
+    "provides a localized focusable dashboard heading before data loads (%s)",
+    async (locale) => {
+      getRequestLocale.mockResolvedValue(locale)
+
+      const page = (await DashboardPage()) as ReactElement<{
+        children?: ReactNode
+      }>
+      const heading = Children.toArray(page.props.children).find(
+        (child) => isValidElement(child) && child.type === "h1"
+      )
+
+      expect(isValidElement(heading)).toBe(true)
+      if (!isValidElement(heading)) throw new Error("Dashboard heading missing")
+
+      const headingProps = heading.props as {
+        children?: ReactNode
+        className?: string
+        tabIndex?: number
+      }
+      const dictionary = await getDictionary(locale)
+
+      expect(headingProps).toMatchObject({
+        children: dictionary.navigation.overview,
+        tabIndex: -1,
+      })
+      expect(headingProps.className).toContain("focus-visible:outline")
+    }
+  )
 })

@@ -114,25 +114,43 @@ interface LatestNewsState {
   error: string | null
 }
 
-export default function Page() {
+export default async function Page() {
+  const locale = await getRequestLocale()
+  const dictionary = await getDictionary(locale)
+
   return (
-    <Suspense fallback={<WorkspaceOverviewSkeleton />}>
-      <WorkspaceOverview />
-    </Suspense>
+    <>
+      <h1
+        tabIndex={-1}
+        className="text-2xl font-semibold tracking-tight focus-visible:outline-2 focus-visible:outline-ring focus-visible:outline-offset-2"
+      >
+        {dictionary.navigation.overview}
+      </h1>
+      <Suspense fallback={<WorkspaceOverviewSkeleton />}>
+        <WorkspaceOverview locale={locale} dictionary={dictionary} />
+      </Suspense>
+    </>
   )
 }
 
-async function WorkspaceOverview() {
-  return observeDashboardLoad(loadWorkspaceOverview)
+async function WorkspaceOverview({
+  locale,
+  dictionary,
+}: {
+  locale: AppLocale
+  dictionary: Dictionary
+}) {
+  return observeDashboardLoad(() => loadWorkspaceOverview(locale, dictionary))
 }
 
-async function loadWorkspaceOverview() {
-  const [permissions, locale, requestTimeZone] = await Promise.all([
+async function loadWorkspaceOverview(
+  locale: AppLocale,
+  dictionary: Dictionary
+) {
+  const [permissions, requestTimeZone] = await Promise.all([
     getCurrentPermissions(),
-    getRequestLocale(),
     getRequestTimeZone(),
   ])
-  const dictionary = await getDictionary(locale)
   const canReadWorkspace = hasPermission(permissions, "workspace:read")
   const canReadAsset = hasPermission(permissions, "asset:read")
   const canReadWatchlist = hasPermission(permissions, "watchlist:read")
