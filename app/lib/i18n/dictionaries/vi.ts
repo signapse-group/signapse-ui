@@ -302,6 +302,7 @@ export const vi = {
     confirmPasswordRequired: "Vui lòng xác nhận mật khẩu mới.",
     passwordsDoNotMatch: "Mật khẩu xác nhận không khớp.",
     passwordMustDiffer: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+    currentPasswordIncorrect: "Mật khẩu hiện tại chưa đúng.",
     passwordPermissionError:
       "Không thể xác minh tài khoản đang hoạt động. Vui lòng đăng nhập lại hoặc liên hệ bộ phận hỗ trợ.",
     passwordReverificationCanceled:

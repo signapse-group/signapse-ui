@@ -22,6 +22,12 @@ type PasswordFetcher = (
   credentials: PasswordCredentials
 ) => Promise<PasswordUpdateResult>
 
+const session = vi.hoisted(() => ({
+  user: { id: "test-user" },
+  startVerification: vi.fn(),
+  attemptFirstFactorVerification: vi.fn(),
+}))
+
 const {
   routerRefresh,
   toastError,
@@ -46,14 +52,17 @@ vi.mock("@/app/api/user/action", () => ({
 vi.mock("@clerk/nextjs", () => ({
   useReverification: (fetcher: PasswordFetcher) =>
     useReverificationMock(fetcher),
+  useSession: () => ({ session }),
   useUser: () => ({
     isLoaded: true,
     isSignedIn: true,
-    user: { updatePassword: clerkUpdatePassword },
+    user: { id: "test-user", updatePassword: clerkUpdatePassword },
   }),
 }))
 
 vi.mock("@clerk/nextjs/errors", () => ({
+  isClerkAPIResponseError: (error: unknown) =>
+    !!error && typeof error === "object" && "errors" in error,
   isReverificationCancelledError: (error: unknown) =>
     typeof error === "object" &&
     error !== null &&
@@ -413,20 +422,16 @@ describe("AccountProfileForm", () => {
 
   it("reports success only after Clerk completes the retried password change", async () => {
     const user = userEvent.setup()
-    const reverificationRequired = { code: "reverification_required" }
-    useReverificationMock.mockImplementation(
-      (fetcher: PasswordFetcher) =>
-        async (credentials: PasswordCredentials) => {
-          try {
-            return await fetcher(credentials)
-          } catch (error) {
-            if (error === reverificationRequired) {
-              return fetcher(credentials)
-            }
-            throw error
-          }
-        }
-    )
+    const reverificationRequired = {
+      errors: [{ code: "session_reverification_required" }],
+    }
+    session.startVerification.mockResolvedValueOnce({
+      status: "needs_first_factor",
+      supportedFirstFactors: [{ strategy: "password" }],
+    })
+    session.attemptFirstFactorVerification.mockResolvedValueOnce({
+      status: "complete",
+    })
     vi.mocked(getMe)
       .mockResolvedValueOnce({ id: 1 } as never)
       .mockResolvedValueOnce({ id: 1 } as never)
@@ -454,6 +459,10 @@ describe("AccountProfileForm", () => {
         "Password changed successfully."
       )
     )
+    expect(session.attemptFirstFactorVerification).toHaveBeenCalledWith({
+      strategy: "password",
+      password: "current",
+    })
     expect(getMe).toHaveBeenCalledTimes(2)
     expect(clerkUpdatePassword).toHaveBeenCalledTimes(2)
     expect(clerkUpdatePassword).toHaveBeenLastCalledWith({

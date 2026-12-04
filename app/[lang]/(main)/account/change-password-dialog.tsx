@@ -1,7 +1,10 @@
 "use client"
 
-import { useReverification, useUser } from "@clerk/nextjs"
-import { isReverificationCancelledError } from "@clerk/nextjs/errors"
+import { useReverification, useSession, useUser } from "@clerk/nextjs"
+import {
+  isClerkAPIResponseError,
+  isReverificationCancelledError,
+} from "@clerk/nextjs/errors"
 import { KeyRound, X } from "lucide-react"
 import { useRef, useState, type FormEvent } from "react"
 import { toast } from "sonner"
@@ -34,6 +37,7 @@ type PasswordUpdateResult = "updated" | "not-authorized"
 export function ChangePasswordDialog() {
   const { dictionary } = useLocalization()
   const t = dictionary.accountProfile
+  const { session } = useSession()
   const { user } = useUser()
   const [open, setOpen] = useState(false)
   const [currentPassword, setCurrentPassword] = useState("")
@@ -57,22 +61,56 @@ export function ChangePasswordDialog() {
       PasswordValues,
       "confirmPassword"
     >): Promise<PasswordUpdateResult> => {
-      try {
-        const profile = await getMe()
-        if (!profile || !user) {
+      async function updateForActiveUser(): Promise<PasswordUpdateResult> {
+        try {
+          const profile = await getMe()
+          if (!profile || !user) {
+            return "not-authorized"
+          }
+        } catch {
           return "not-authorized"
         }
-      } catch {
-        return "not-authorized"
+
+        await user.updatePassword({
+          currentPassword,
+          newPassword,
+          signOutOfOtherSessions: true,
+        })
+
+        return "updated"
       }
+      try {
+        return await updateForActiveUser()
+      } catch (error) {
+        if (
+          !session ||
+          !user ||
+          session.user.id !== user.id ||
+          user.twoFactorEnabled ||
+          !isClerkAPIResponseError(error) ||
+          !error.errors.some(
+            ({ code }) => code === "session_reverification_required"
+          )
+        )
+          throw error
 
-      await user.updatePassword({
-        currentPassword,
-        newPassword,
-        signOutOfOtherSessions: true,
-      })
-
-      return "updated"
+        const verification = await session.startVerification({
+          level: "first_factor",
+        })
+        if (
+          verification.status !== "needs_first_factor" ||
+          !verification.supportedFirstFactors?.some(
+            ({ strategy }) => strategy === "password"
+          )
+        )
+          throw error
+        const result = await session.attemptFirstFactorVerification({
+          strategy: "password",
+          password: currentPassword,
+        })
+        if (result.status !== "complete") throw error
+        return updateForActiveUser()
+      }
     }
   )
 
@@ -183,6 +221,13 @@ export function ChangePasswordDialog() {
       setOpen(false)
       resetPasswordForm()
     } catch (error) {
+      if (
+        isClerkAPIResponseError(error) &&
+        error.errors.some(({ code }) => code === "form_password_incorrect")
+      ) {
+        setFieldErrors({ currentPassword: t.currentPasswordIncorrect })
+        return
+      }
       setFormError(
         isReverificationCancelledError(error)
           ? t.passwordReverificationCanceled

@@ -308,6 +308,7 @@ export const en: Dictionary = {
     confirmPasswordRequired: "Please confirm your new password.",
     passwordsDoNotMatch: "The passwords do not match.",
     passwordMustDiffer: "Choose a password different from your current one.",
+    currentPasswordIncorrect: "Your current password is incorrect.",
     passwordPermissionError:
       "We could not verify that your account is active. Sign in again or contact support.",
     passwordReverificationCanceled:
