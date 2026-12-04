@@ -1921,6 +1921,9 @@ export const en: Dictionary = {
     emptyDescription: "What are we working on today?",
     messagesLabel: "Messages",
     send: "Send",
+    chartContextMetadata: "Chart: {asset} · {timeframe}",
+    chartDrawingTarget: "Drawing result: {asset} · {timeframe}",
+    chartDrawingNotDrawn: "Not drawn: {part} — {reason}",
     stop: "Stop",
     sending: "Sending",
     questionReceived: "Received",
@@ -2131,6 +2134,7 @@ export const en: Dictionary = {
       indicatorLabel: "Indicators",
       indicatorAria: "Open indicator options",
       indicatorUnavailable: "Could not update chart indicators yet.",
+      askAboutChart: "Ask about this chart",
       screenshotLabel: "Screenshot",
       screenshotAria: "Capture the current chart",
       screenshotUnavailable: "Could not capture the chart right now.",
@@ -2927,8 +2931,7 @@ export const en: Dictionary = {
       disabledSuccess: "Telegram routing paused.",
       switchAria: "Toggle route {route}",
       languageAria: "Choose an output language for {route}",
-      defaultLanguage:
-        "Use system default",
+      defaultLanguage: "Use system default",
       languageDescription:
         "Choose an output language or use the system default.",
       languageCatalogError:

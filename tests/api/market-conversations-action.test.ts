@@ -28,6 +28,7 @@ vi.mock("@/app/lib/i18n/server", () => ({
 }))
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import {
   createMarketConversation,
   getCurrentMarketConversationTurn,
@@ -36,6 +37,8 @@ import {
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
 import {
+  getSubmitMarketConversationMessageSchema,
+  marketConversationDrawingResultSchema,
   marketConversationTurnCurrentResponseSchema,
   marketConversationSummaryResponseSchema,
   marketConversationTurnAcceptedResponseSchema,
@@ -131,6 +134,87 @@ describe("market conversation async submit action", () => {
         }),
       })
     )
+  })
+
+  it("preserves the chart context captured with a message", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(acceptedResponse)
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+
+    await submitMarketConversationMessage(
+      42,
+      { message: "Draw support", chartContext },
+      "chart-key"
+    )
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/messages/async",
+      expect.objectContaining({
+        body: JSON.stringify({ message: "Draw support", chartContext }),
+      })
+    )
+  })
+
+  it("requires the visible chart interval to be supplied as a pair", () => {
+    const schema = getSubmitMarketConversationMessageSchema(
+      testDictionary as unknown as Dictionary
+    )
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+    }
+
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleFrom: "2026-11-30T08:00:00Z",
+        },
+      })
+    ).toMatchObject({ success: false })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    ).toMatchObject({ success: true })
+  })
+
+  it("accepts committed drawings as optional final-turn metadata", () => {
+    const drawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "4h",
+      },
+      analysisTimeframe: "4h",
+      analysisFrom: "2026-11-20T00:00:00Z",
+      analysisTo: "2026-11-30T00:00:00Z",
+      savedDrawings: [],
+      notDrawn: [{ part: "resistance", reason: "Insufficient evidence" }],
+    }
+
+    expect(
+      marketConversationDrawingResultSchema.safeParse(drawingResult)
+    ).toEqual({ success: true, data: drawingResult })
+    expect(
+      submitMarketConversationMessageResponseSchema.safeParse({
+        ...response,
+        drawingResult,
+      })
+    ).toMatchObject({ success: true })
   })
 
   it("accepts omitted conversation summary fields not required by OpenAPI", () => {

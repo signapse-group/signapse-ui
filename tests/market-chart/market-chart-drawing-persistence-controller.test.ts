@@ -160,6 +160,69 @@ describe("market chart drawing save queue", () => {
     })
   })
 
+  it("confirms conversation drawings from the saved set and deduplicates concurrent results and SSE", async () => {
+    const drawing = makeDrawing("00000000-0000-4000-8000-000000000012", 1)
+    const initialLoad =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const currentLoad =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const load = vi
+      .fn()
+      .mockReturnValueOnce(initialLoad.promise)
+      .mockReturnValueOnce(currentLoad.promise)
+    const { actions, queue } = makeQueue({ load })
+    const pendingLoad = queue.load()
+
+    const refresh = queue.refreshFromConversationResult([drawing])
+    await queue.refreshFromConversationResult([drawing])
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(queue.getSnapshot().drawings).toEqual([])
+    initialLoad.resolve({ success: true, data: makeSet(0) })
+    await pendingLoad
+    expect(queue.getSnapshot().drawings).toEqual([])
+
+    expect(
+      queue.acceptCreatedDrawing({ ...context, revision: 1, drawing })
+    ).toBe(true)
+    currentLoad.resolve({ success: true, data: makeSet(1, [drawing]) })
+    await refresh
+    expect(queue.getSnapshot()).toMatchObject({
+      revision: 1,
+      drawings: [drawing],
+    })
+    expect(
+      queue.acceptCreatedDrawing({ ...context, revision: 1, drawing })
+    ).toBe(false)
+    await queue.refreshFromConversationResult([drawing])
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(actions.create).not.toHaveBeenCalled()
+  })
+
+  it("cannot resurrect a deleted drawing when an old conversation result is restored", async () => {
+    const drawing = makeDrawing("00000000-0000-4000-8000-000000000012", 1)
+    const lateReload =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const load = vi
+      .fn()
+      .mockResolvedValueOnce({ success: true, data: makeSet(1, [drawing]) })
+      .mockResolvedValueOnce({ success: true, data: makeSet(2) })
+      .mockReturnValueOnce(lateReload.promise)
+      .mockResolvedValueOnce({ success: true, data: makeSet(2) })
+    const { actions, queue } = makeQueue({ load })
+    await queue.load()
+    await queue.load()
+    expect(queue.getSnapshot().drawings).toEqual([])
+
+    const refresh = queue.refreshFromConversationResult([drawing])
+    expect(queue.getSnapshot().drawings).toEqual([])
+    lateReload.resolve({ success: true, data: makeSet(1, [drawing]) })
+    await refresh
+
+    expect(queue.getSnapshot()).toMatchObject({ revision: 2, drawings: [] })
+    expect(load).toHaveBeenCalledTimes(4)
+    expect(actions.create).not.toHaveBeenCalled()
+  })
+
   it("deduplicates a local create event and preserves the newer set revision", async () => {
     const drawing = makeDrawing(
       "00000000-0000-4000-8000-000000000003",

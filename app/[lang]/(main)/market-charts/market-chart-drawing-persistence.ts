@@ -135,6 +135,7 @@ export class MarketChartDrawingPersistenceQueue {
   private readonly listeners = new Set<() => void>()
   private readonly entries = new Map<string, DrawingQueueEntry>()
   private readonly records = new Map<string, MarketChartDrawingResponse>()
+  private conversationReloadVersions = new Map<string, number>()
   private snapshot: MarketChartDrawingPersistenceSnapshot = {
     contextKey: "",
     loadState: "idle",
@@ -241,7 +242,13 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     const existing = this.records.get(event.drawing.id)
-    if (existing && existing.version >= event.drawing.version) return false
+    if (existing && existing.version >= event.drawing.version) {
+      if (event.revision <= (this.snapshot.revision ?? 0)) return false
+
+      this.snapshot = { ...this.snapshot, revision: event.revision }
+      this.publish()
+      return true
+    }
 
     if (
       !existing &&
@@ -259,6 +266,33 @@ export class MarketChartDrawingPersistenceQueue {
     }
     this.publish()
     return true
+  }
+
+  async refreshFromConversationResult(
+    drawings: readonly MarketChartDrawingResponse[]
+  ) {
+    if (this.disposed) return
+
+    const versions = new Map(this.conversationReloadVersions)
+    let needsReload = false
+    for (const drawing of drawings) {
+      const knownVersion = Math.max(
+        this.records.get(drawing.id)?.version ?? 0,
+        versions.get(drawing.id) ?? 0
+      )
+      if (drawing.version <= knownVersion) continue
+      versions.set(drawing.id, drawing.version)
+      needsReload = true
+    }
+    if (!needsReload) return
+
+    // Conversation results can be replayed after the saved drawing was deleted.
+    this.conversationReloadVersions = versions
+    try {
+      await this.load({ hydrate: false, silent: true })
+    } finally {
+      if (this.conversationReloadVersions === versions) versions.clear()
+    }
   }
 
   save(

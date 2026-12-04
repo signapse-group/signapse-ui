@@ -5,6 +5,7 @@ import type {
   MarketChatMessageResponse,
 } from "@/app/lib/market-query/definitions"
 import {
+  buildConversationHistoryFilter,
   buildConversationHistorySearchParams,
   getConversationHistoryFilterFields,
   getMessagePreviewText,
@@ -76,6 +77,15 @@ describe("conversation history behavior", () => {
     )
     expect(merged.map(({ id }) => id)).toEqual([1, 2, 3])
     expect(merged[1]?.title).toBe("Updated")
+  })
+
+  it("filters chart history by asset ID without quoting the numeric value", () => {
+    expect(buildConversationHistoryFilter(" gold ", 8)).toBe(
+      "containsIgnoreCase(title,'gold') and asset.id eq 8"
+    )
+    expect(buildConversationHistoryFilter("gold")).toBe(
+      "containsIgnoreCase(title,'gold')"
+    )
   })
 
   it("renders only meaningful messages and reveals assistant responses deterministically", () => {

@@ -6,6 +6,7 @@ import remarkGfm from "remark-gfm"
 import { useDebouncedCallback } from "use-debounce"
 import {
   ArrowUpIcon,
+  ChartCandlestick,
   CheckIcon,
   ChevronDownIcon,
   CopyIcon,
@@ -33,6 +34,8 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
   type IdentifiedMarketConversationSummaryResponse,
+  type MarketConversationChartContext,
+  type MarketConversationDrawingResult,
   type MarketConversationStoppedTurnResponse,
   type MarketConversationTurnCurrentResponse,
   normalizeMarketConversationMessages,
@@ -40,11 +43,17 @@ import {
   type MarketChatMessageResponse,
 } from "@/app/lib/market-query/definitions"
 import {
+  dispatchMarketConversationDrawingResult,
+  MARKET_CHART_ASK_CONTEXT_EVENT,
+  type MarketChartAskContext,
+  type MarketChartAskContextEventDetail,
+  type MarketChartVisibleTimeRange,
+} from "@/app/lib/market-query/chart-context-events"
+import {
   parseMarketConversationTurnProgressStep,
   upsertMarketConversationTurnProgressStep,
   type CompleteMarketConversationTurnProgressStep,
 } from "@/app/lib/market-query/turn-progress"
-import { buildFilterQuery } from "@/app/lib/utils"
 import { Logo } from "@/components/logo"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { useHasPermission } from "@/components/permission-provider"
@@ -114,8 +123,8 @@ import { cn } from "@/lib/utils"
 import { AssistantLauncher } from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
+  buildConversationHistoryFilter,
   buildConversationHistorySearchParams,
-  getConversationHistoryFilterFields,
   getMessagePreviewText,
   getMessageText,
   getRenderableConversationMessages,
@@ -150,6 +159,28 @@ const USER_PREVIEW_LIMIT = 72
 const ASSISTANT_PREVIEW_LIMIT = 160
 const HISTORY_SCROLL_THRESHOLD = 32
 const STOPPED_TURN_FAILURE_REASON = "message.market-conversation-turn-stopped"
+
+function chartContextTargetKey(
+  context: Pick<MarketChartAskContext, "workspaceId" | "assetId"> | null
+) {
+  return context ? `${context.workspaceId}:${context.assetId}` : null
+}
+
+function getRequestChartContext(
+  context: MarketChartAskContext
+): MarketConversationChartContext {
+  return {
+    workspaceId: context.workspaceId,
+    assetId: context.assetId,
+    timeframe: context.timeframe,
+    ...(context.visibleFrom && context.visibleTo
+      ? {
+          visibleFrom: context.visibleFrom,
+          visibleTo: context.visibleTo,
+        }
+      : {}),
+  }
+}
 
 function hasTurnExpired(expiresAt: string) {
   return Date.now() >= new Date(expiresAt).getTime()
@@ -205,6 +236,8 @@ interface ConversationTurnProgressState {
   submissionId: number
   question: string
   userMessage: MarketChatMessageResponse
+  chartContext?: MarketChartAskContext
+  drawingResult?: MarketConversationDrawingResult
   expiresAt: string
   steps: CompleteMarketConversationTurnProgressStep[]
   summaryReveal?: { stepId: string; startedAt: number }
@@ -227,6 +260,8 @@ type TurnProgressViewState = Pick<
   | "stopRequested"
   | "historyVerificationFailed"
   | "historyOrderUnverified"
+  | "chartContext"
+  | "drawingResult"
 > & { restored?: boolean }
 
 function mergeStoppedTurnHistory(
@@ -254,11 +289,24 @@ export function MarketConversationAssistant({
   displayName,
   workspaceId,
 }: MarketConversationAssistantProps) {
-  const { dictionary } = useLocalization()
+  const { dictionary, formatMessage } = useLocalization()
   const { isMobile, open: isSidebarOpen } = useSidebar()
   const canReadWatchlist = useHasPermission("watchlist:read")
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const chartContextRef = React.useRef<MarketChartAskContext | null>(null)
+  const chartContextRangeCaptureRef = React.useRef<
+    (() => MarketChartVisibleTimeRange | null) | null
+  >(null)
+  const chartContextModeRef = React.useRef(false)
+  const [chartContext, setChartContext] =
+    React.useState<MarketChartAskContext | null>(null)
+  const [chartContextPending, setChartContextPending] = React.useState(false)
+  const loadedChartConversationTargetRef = React.useRef<string | null>(null)
+  const chartConversationLoadRef = React.useRef(0)
+  const chartContextByMessageIdRef = React.useRef(
+    new Map<number, MarketChartAskContext>()
+  )
   const transcriptViewportRef = React.useRef<HTMLDivElement>(null)
   const composerRef = React.useRef<HTMLTextAreaElement>(null)
   const composerFooterRef = React.useRef<HTMLElement>(null)
@@ -353,7 +401,8 @@ export function MarketConversationAssistant({
   const isRevealing = responseReveal !== null
   const isTurnActive = activeTurnMessageId !== null
   const isBusy = isRequestPending || isRevealing || isTurnActive
-  const composerDisabled = workspaceId == null || isMessagesLoading || isBusy
+  const composerDisabled =
+    workspaceId == null || isMessagesLoading || isBusy || chartContextPending
   const isNewChat =
     selectedConversation === null && renderableMessages.length === 0
   const showSuggestions = isNewChat && !composerDisabled
@@ -476,7 +525,10 @@ export function MarketConversationAssistant({
       }
 
       const requestId = ++historyRequestIdRef.current
-      const filter = buildFilterQuery(getConversationHistoryFilterFields(query))
+      const filter = buildConversationHistoryFilter(
+        query,
+        chartContextModeRef.current ? chartContextRef.current?.assetId : null
+      )
       historyLoadingRef.current = true
       setIsHistoryLoading(true)
       setHistoryError(null)
@@ -530,17 +582,96 @@ export function MarketConversationAssistant({
     void loadHistoryPage(0, query)
   }, 300)
 
+  const activateChartConversationRef = React.useRef<
+    (context: MarketChartAskContext) => void
+  >(() => {})
+  React.useEffect(() => {
+    activateChartConversationRef.current = (context) => {
+      void activateChartConversation(context)
+    }
+  })
+
+  React.useEffect(() => {
+    function handleChartAskContext(event: Event) {
+      const detail = (event as CustomEvent<MarketChartAskContextEventDetail>)
+        .detail
+
+      if (detail.action === "pending") {
+        chartContextRangeCaptureRef.current = null
+        if (chartContextModeRef.current) setChartContextPending(true)
+        return
+      }
+
+      const visibleRange = detail.getVisibleTimeRange
+        ? detail.getVisibleTimeRange()
+        : detail.context.visibleFrom && detail.context.visibleTo
+          ? {
+              visibleFrom: detail.context.visibleFrom,
+              visibleTo: detail.context.visibleTo,
+            }
+          : null
+      const nextContext = { ...detail.context }
+      if (visibleRange) {
+        nextContext.visibleFrom = visibleRange.visibleFrom
+        nextContext.visibleTo = visibleRange.visibleTo
+      } else {
+        delete nextContext.visibleFrom
+        delete nextContext.visibleTo
+      }
+      chartContextRangeCaptureRef.current = detail.getVisibleTimeRange ?? null
+
+      if (detail.action === "open") {
+        chartContextModeRef.current = true
+        chartContextRef.current = nextContext
+        setChartContext(nextContext)
+        setChartContextPending(!visibleRange)
+        setOpen(true)
+        void activateChartConversationRef.current(nextContext)
+        return
+      }
+
+      if (!chartContextModeRef.current) return
+
+      const previousTarget = chartContextTargetKey(chartContextRef.current)
+      chartContextRef.current = nextContext
+      setChartContext(nextContext)
+      setChartContextPending(!visibleRange)
+      if (previousTarget !== chartContextTargetKey(nextContext)) {
+        void activateChartConversationRef.current(nextContext)
+      }
+    }
+
+    window.addEventListener(
+      MARKET_CHART_ASK_CONTEXT_EVENT,
+      handleChartAskContext
+    )
+    return () =>
+      window.removeEventListener(
+        MARKET_CHART_ASK_CONTEXT_EVENT,
+        handleChartAskContext
+      )
+  }, [])
+
   const loadConversation = React.useCallback(
-    async (conversation: IdentifiedMarketConversationSummaryResponse) => {
+    async (
+      conversation: IdentifiedMarketConversationSummaryResponse,
+      { preserveDraft = false }: { preserveDraft?: boolean } = {}
+    ) => {
       if (workspaceId == null) {
         return
       }
 
       const requestId = ++messagesRequestIdRef.current
       olderMessagesLoadingRef.current = false
+      loadedChartConversationTargetRef.current =
+        chartContextModeRef.current &&
+        conversation.workspaceId === chartContextRef.current?.workspaceId &&
+        conversation.assetId === chartContextRef.current?.assetId
+          ? chartContextTargetKey(chartContextRef.current)
+          : null
       setSelectedConversation(conversation)
       setMessages([])
-      setDraft("")
+      if (!preserveDraft) setDraft("")
       setPendingUserMessage(null)
       setActiveTurnMessageId(null)
       activeTurnMessageIdRef.current = null
@@ -646,7 +777,7 @@ export function MarketConversationAssistant({
     workspaceId,
   ])
 
-  function startNewConversation() {
+  function startNewConversation({ preserveDraft = false } = {}) {
     messagesRequestIdRef.current += 1
     historyRequestIdRef.current += 1
     historyLoadingRef.current = false
@@ -655,7 +786,7 @@ export function MarketConversationAssistant({
     searchHistory.cancel()
     setSelectedConversation(null)
     setMessages([])
-    setDraft("")
+    if (!preserveDraft) setDraft("")
     setPendingUserMessage(null)
     setActiveTurnMessageId(null)
     activeTurnMessageIdRef.current = null
@@ -681,9 +812,91 @@ export function MarketConversationAssistant({
     setCreateError(null)
     setSubmissionError(null)
     submissionIdentityRef.current = null
+    loadedChartConversationTargetRef.current = null
     setResponseReveal(null)
     setHasMoreMessages(false)
     setNextBeforeMessageId(null)
+  }
+
+  async function activateChartConversation(context: MarketChartAskContext) {
+    const targetKey = chartContextTargetKey(context)
+    if (
+      !targetKey ||
+      workspaceId !== context.workspaceId ||
+      activeTurnMessageIdRef.current !== null ||
+      isRequestPending ||
+      isRevealing ||
+      submissionIdentityRef.current !== null
+    ) {
+      return
+    }
+
+    if (loadedChartConversationTargetRef.current === targetKey) return
+
+    const preferredConversationId =
+      selectedConversation?.workspaceId === context.workspaceId &&
+      selectedConversation.assetId === context.assetId
+        ? selectedConversation.id
+        : null
+    const requestId = ++chartConversationLoadRef.current
+    startNewConversation({ preserveDraft: true })
+    const messagesRequestId = messagesRequestIdRef.current
+    setIsMessagesLoading(true)
+    setHistoryError(null)
+
+    try {
+      const result = await getMarketConversations(
+        buildConversationHistorySearchParams(
+          buildConversationHistoryFilter("", context.assetId)
+        )
+      )
+      if (
+        requestId !== chartConversationLoadRef.current ||
+        chartContextTargetKey(chartContextRef.current) !== targetKey
+      ) {
+        return
+      }
+
+      const conversations = result.content.map((conversation) => {
+        if (typeof conversation.id !== "number") {
+          throw new Error(labels.historyError)
+        }
+        return { ...conversation, id: conversation.id }
+      })
+      loadedChartConversationTargetRef.current = targetKey
+      setHistoryConversations(conversations)
+      setHistoryPage(0)
+      setHasMoreHistory(!result.last)
+      historyLoadedQueryRef.current = ""
+
+      const conversation =
+        conversations.find(({ id }) => id === preferredConversationId) ??
+        conversations[0]
+      if (conversation) {
+        await loadConversation(conversation, { preserveDraft: true })
+      }
+
+      if (
+        requestId === chartConversationLoadRef.current &&
+        chartContextTargetKey(chartContextRef.current) === targetKey
+      ) {
+        return { conversation: conversation ?? null }
+      }
+    } catch (error) {
+      if (
+        requestId === chartConversationLoadRef.current &&
+        chartContextTargetKey(chartContextRef.current) === targetKey
+      ) {
+        setHistoryError(getErrorMessage(error, labels.historyError))
+      }
+    } finally {
+      if (
+        requestId === chartConversationLoadRef.current &&
+        messagesRequestIdRef.current === messagesRequestId
+      ) {
+        setIsMessagesLoading(false)
+      }
+    }
   }
 
   async function followAcceptedTurn(
@@ -795,6 +1008,9 @@ export function MarketConversationAssistant({
           result.assistantMessage,
         ])
       )
+      if (result.drawingResult) {
+        dispatchMarketConversationDrawingResult(result.drawingResult)
+      }
       setSubmissionError(null)
       const failed = result.assistantMessage.status === "FAILED"
       const stopped =
@@ -809,6 +1025,7 @@ export function MarketConversationAssistant({
           ...current,
           [turn.userMessage.id]: {
             ...latest,
+            drawingResult: result.drawingResult ?? latest.drawingResult,
             status: stopped ? "stopped" : failed ? "failed" : "completed",
             expired:
               failed &&
@@ -864,9 +1081,72 @@ export function MarketConversationAssistant({
 
   async function submitMessage(
     question = draft,
-    { preserveDraft = false } = {}
+    {
+      preserveDraft = false,
+      chartContext: chartContextOverride,
+    }: {
+      preserveDraft?: boolean
+      chartContext?: MarketChartAskContext | null
+    } = {}
   ) {
     const message = question.trim()
+    const existingIdentity =
+      submissionIdentityRef.current?.message === message
+        ? submissionIdentityRef.current
+        : null
+    const currentChartContext = chartContextRef.current
+    const currentVisibleRange =
+      !existingIdentity &&
+      chartContextOverride === undefined &&
+      chartContextModeRef.current &&
+      !chartContextPending
+        ? chartContextRangeCaptureRef.current
+          ? chartContextRangeCaptureRef.current()
+          : currentChartContext?.visibleFrom && currentChartContext.visibleTo
+            ? {
+                visibleFrom: currentChartContext.visibleFrom,
+                visibleTo: currentChartContext.visibleTo,
+              }
+            : null
+        : null
+    const chartContextSnapshot =
+      chartContextOverride !== undefined
+        ? chartContextOverride
+        : existingIdentity
+          ? (existingIdentity.chartContext ?? null)
+          : chartContextModeRef.current && currentChartContext
+            ? currentVisibleRange
+              ? { ...currentChartContext, ...currentVisibleRange }
+              : null
+            : null
+
+    if (
+      chartContextSnapshot &&
+      workspaceId !== chartContextSnapshot.workspaceId
+    ) {
+      return
+    }
+
+    if (
+      message &&
+      chartContextModeRef.current &&
+      chartContextPending &&
+      !existingIdentity &&
+      chartContextOverride === undefined
+    ) {
+      return
+    }
+
+    if (
+      message &&
+      chartContextModeRef.current &&
+      !existingIdentity &&
+      chartContextOverride === undefined &&
+      !chartContextSnapshot
+    ) {
+      setChartContextPending(true)
+      return
+    }
 
     if (
       workspaceId == null ||
@@ -877,6 +1157,24 @@ export function MarketConversationAssistant({
       submissionLockRef.current
     ) {
       return
+    }
+
+    let conversation = selectedConversation
+    if (
+      chartContextSnapshot &&
+      !existingIdentity &&
+      loadedChartConversationTargetRef.current !==
+        chartContextTargetKey(chartContextSnapshot)
+    ) {
+      const activation = await activateChartConversation(chartContextSnapshot)
+      if (
+        !activation ||
+        submissionLockRef.current ||
+        activeTurnMessageIdRef.current !== null
+      ) {
+        return
+      }
+      conversation = activation.conversation
     }
 
     submissionLockRef.current = true
@@ -896,10 +1194,11 @@ export function MarketConversationAssistant({
     const requestId = messagesRequestIdRef.current
     const submissionIdentity = getMarketConversationSubmissionIdentity(
       submissionIdentityRef.current,
-      message
+      message,
+      undefined,
+      chartContextSnapshot ?? undefined
     )
     submissionIdentityRef.current = submissionIdentity
-    let conversation = selectedConversation
     const performanceMeasurement = startAssistantSubmitMeasurement(
       conversation ? "existing" : "new"
     )
@@ -947,7 +1246,16 @@ export function MarketConversationAssistant({
       setIsSubmitting(true)
       const submitResult = await submitMarketConversationMessage(
         activeConversation.id,
-        { message },
+        {
+          message,
+          ...(submissionIdentity.chartContext
+            ? {
+                chartContext: getRequestChartContext(
+                  submissionIdentity.chartContext
+                ),
+              }
+            : {}),
+        },
         submissionIdentity.idempotencyKey
       )
 
@@ -968,10 +1276,22 @@ export function MarketConversationAssistant({
         submissionId: acceptedTurn.submissionId,
         question: message,
         userMessage: acceptedTurn.userMessage,
+        ...(submissionIdentity.chartContext
+          ? { chartContext: submissionIdentity.chartContext }
+          : {}),
         expiresAt: acceptedTurn.expiresAt,
         steps: [],
         status: "streaming",
         expired: false,
+      }
+      if (turn.chartContext) {
+        chartContextByMessageIdRef.current.set(
+          acceptedTurn.userMessage.id,
+          turn.chartContext
+        )
+        loadedChartConversationTargetRef.current = chartContextTargetKey(
+          turn.chartContext
+        )
       }
       submissionAccepted = true
       submissionIdentityRef.current = null
@@ -1115,11 +1435,23 @@ export function MarketConversationAssistant({
       submissionId: snapshot.submissionId,
       question: snapshot.userMessage.content ?? "",
       userMessage: snapshot.userMessage,
+      ...(chartContextByMessageIdRef.current.get(userMessageId)
+        ? {
+            chartContext: chartContextByMessageIdRef.current.get(userMessageId),
+          }
+        : {}),
+      ...(snapshot.drawingResult
+        ? { drawingResult: snapshot.drawingResult }
+        : {}),
       expiresAt: snapshot.expiresAt,
       steps,
       lastSequence,
       status,
       expired: status === "failed" && hasTurnExpired(snapshot.expiresAt),
+    }
+
+    if (snapshot.drawingResult) {
+      dispatchMarketConversationDrawingResult(snapshot.drawingResult)
     }
 
     setMessages((current) =>
@@ -1156,6 +1488,8 @@ export function MarketConversationAssistant({
         latest?.status === "interrupted"
       next[userMessageId] = {
         ...turn,
+        chartContext: turn.chartContext ?? latest?.chartContext,
+        drawingResult: turn.drawingResult ?? latest?.drawingResult,
         steps: mergedSteps,
         lastSequence: getLastSequence(mergedSteps),
         status: stillInterrupted ? "interrupted" : turn.status,
@@ -1491,6 +1825,17 @@ export function MarketConversationAssistant({
   }
 
   function setAssistantOpen(nextOpen: boolean) {
+    if (nextOpen) {
+      chartContextModeRef.current = false
+      chartContextRef.current = null
+      chartContextRangeCaptureRef.current = null
+      loadedChartConversationTargetRef.current = null
+      setChartContext(null)
+      setChartContextPending(false)
+      submissionIdentityRef.current = null
+      historyLoadedQueryRef.current = null
+    }
+
     setOpen(nextOpen)
 
     if (!nextOpen) {
@@ -1750,6 +2095,10 @@ export function MarketConversationAssistant({
                       aria-label={labels.newConversation}
                       onClick={() => {
                         startNewConversation()
+                        if (chartContextModeRef.current) {
+                          loadedChartConversationTargetRef.current =
+                            chartContextTargetKey(chartContextRef.current)
+                        }
                         if (isMobile) composerRef.current?.focus()
                       }}
                       disabled={
@@ -1883,6 +2232,13 @@ export function MarketConversationAssistant({
                               }
                               labels={labels}
                               message={message}
+                              chartContext={
+                                chartContextByMessageIdRef.current.get(
+                                  message.id
+                                ) ??
+                                turnProgressByMessageId[message.id]
+                                  ?.chartContext
+                              }
                               turnProgress={
                                 turnProgressByMessageId[message.id]?.status ===
                                   "stopped" &&
@@ -1930,6 +2286,7 @@ export function MarketConversationAssistant({
                                 if (turn?.status === "failed") {
                                   void submitMessage(turn.question, {
                                     preserveDraft: true,
+                                    chartContext: turn.chartContext ?? null,
                                   })
                                 }
                               }}
@@ -2049,6 +2406,23 @@ export function MarketConversationAssistant({
                         align={isMobile ? "inline-end" : "block-end"}
                         className="pt-1"
                       >
+                        {chartContext ? (
+                          <span
+                            aria-live="polite"
+                            className="mr-auto inline-flex max-w-[calc(100%-3.25rem)] min-w-0 items-center gap-1 truncate text-xs text-muted-foreground"
+                          >
+                            <ChartCandlestick
+                              aria-hidden="true"
+                              className="size-3 shrink-0"
+                            />
+                            <span className="truncate">
+                              {formatMessage(labels.chartContextMetadata, {
+                                asset: chartContext.assetSymbol,
+                                timeframe: chartContext.timeframe,
+                              })}
+                            </span>
+                          </span>
+                        ) : null}
                         {isTurnActive ? (
                           <InputGroupButton
                             type="button"
@@ -2302,6 +2676,7 @@ function truncatePreview(text: string, maxLength: number) {
 
 function DemoMessage({
   accessibleText,
+  chartContext,
   labels,
   message,
   turnProgress,
@@ -2311,6 +2686,7 @@ function DemoMessage({
   spacingClassName,
 }: {
   accessibleText?: string
+  chartContext?: MarketChartAskContext
   labels: DemoConversationLabels
   message: MarketChatMessageResponse
   turnProgress?: TurnProgressViewState
@@ -2346,7 +2722,7 @@ function DemoMessage({
     const timer = window.setTimeout(() => setCopiedAt(null), 2000)
     return () => window.clearTimeout(timer)
   }, [copiedAt])
-  const { formatDateTime } = useLocalization()
+  const { formatDateTime, formatMessage } = useLocalization()
   const createdAt = message.createdDate
     ? formatDateTime(
         message.createdDate,
@@ -2455,6 +2831,16 @@ function DemoMessage({
             </Marker>
           ) : null}
           <MessageFooter className="mt-0 gap-1">
+            {isUser && chartContext ? (
+              <AppTimeMetadata icon={ChartCandlestick}>
+                <span>
+                  {formatMessage(labels.chartContextMetadata, {
+                    asset: chartContext.assetSymbol,
+                    timeframe: chartContext.timeframe,
+                  })}
+                </span>
+              </AppTimeMetadata>
+            ) : null}
             {isUser ? timeMetadata : null}
             {isUser && turnProgress ? (
               <span
@@ -2496,6 +2882,7 @@ function TurnProgressView({
   onVerify?: () => void
   onRetry?: () => void
 }) {
+  const { formatMessage } = useLocalization()
   const understandingSteps = turn.steps.filter(
     (step) => step.stepType === "UNDERSTANDING"
   )
@@ -2601,6 +2988,35 @@ function TurnProgressView({
             {labels.retryTurn}
           </Button>
         </Marker>
+      ) : null}
+      {turn.drawingResult ? (
+        <>
+          <Marker role="status" className="flex-wrap">
+            <MarkerIcon>
+              <ChartCandlestick />
+            </MarkerIcon>
+            <MarkerContent>
+              {formatMessage(labels.chartDrawingTarget, {
+                asset: turn.drawingResult.targetChart.assetSymbol,
+                timeframe: turn.drawingResult.targetChart.timeframe,
+              })}
+            </MarkerContent>
+          </Marker>
+          {turn.drawingResult.notDrawn.map(({ part, reason }, index) => (
+            <Marker
+              key={`${part}-${index}`}
+              role="status"
+              className="flex-wrap"
+            >
+              <MarkerIcon>
+                <TriangleAlertIcon />
+              </MarkerIcon>
+              <MarkerContent>
+                {formatMessage(labels.chartDrawingNotDrawn, { part, reason })}
+              </MarkerContent>
+            </Marker>
+          ))}
+        </>
       ) : null}
     </div>
   )

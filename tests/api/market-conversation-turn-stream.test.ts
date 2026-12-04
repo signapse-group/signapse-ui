@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 
+import { marketConversationTurnCurrentResponseSchema } from "@/app/lib/market-query/definitions"
 import {
   readMarketConversationSseStream,
   streamMarketConversationTurn,
@@ -202,6 +203,61 @@ describe("market conversation turn event stream", () => {
       })
     )
     expect(onProgress).toHaveBeenCalledWith(progress)
+  })
+
+  it("accepts a saved drawing without candle analysis in SSE and on restore", async () => {
+    const result = {
+      ...savedResult,
+      drawingResult: {
+        targetChart: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC/USDT",
+          timeframe: "1h",
+        },
+        analysisTimeframe: null,
+        analysisFrom: null,
+        analysisTo: null,
+        savedDrawings: [
+          {
+            id: "b15a82af-5c34-4319-aa91-a1676fdda146",
+            version: 1,
+            data: {
+              tool: "horizontal-line",
+              points: [{ timestamp: 1796403600000, price: 90000 }],
+              style: { color: "blue", size: 1 },
+            },
+            createRequestId: null,
+          },
+        ],
+        notDrawn: [],
+      },
+    }
+    const fetcher = vi
+      .fn()
+      .mockResolvedValue(
+        new Response(
+          createStream([`event: result\ndata: ${JSON.stringify(result)}\n\n`])
+        )
+      )
+
+    await expect(
+      streamMarketConversationTurn(
+        { conversationId: 42, submissionId: 108, onProgress: vi.fn(), fetcher },
+        "Could not read the stream"
+      )
+    ).resolves.toEqual(result)
+
+    expect(
+      marketConversationTurnCurrentResponseSchema.parse({
+        ...result,
+        submissionId: 108,
+        status: "COMPLETED",
+        expiresAt: "2026-12-04T17:03:00Z",
+        progress: [],
+        eventsUrl: "/market-conversations/42/turns/108/events",
+      }).drawingResult
+    ).toEqual(result.drawingResult)
   })
 
   it("sends progress payloads and rejects a stream without a saved result", async () => {

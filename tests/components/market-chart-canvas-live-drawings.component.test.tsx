@@ -8,6 +8,8 @@ const chartFixture = vi.hoisted(() => {
   const overlays: Array<Record<string, unknown>> = []
   const root = document.createElement("div")
   let nextId = 0
+  const getDataList = vi.fn<() => { timestamp: number }[]>(() => [])
+  const getVisibleRange = vi.fn(() => ({ realFrom: 0, realTo: 0 }))
   const overrideOverlay = vi.fn((patch: Record<string, unknown>) => {
     const targets = overlays.filter(
       (overlay) =>
@@ -23,7 +25,7 @@ const chartFixture = vi.hoisted(() => {
       overlays.push({ ...config, id, points: config.points ?? [] })
       return id
     }),
-    getDataList: vi.fn(() => []),
+    getDataList,
     getDom: vi.fn((paneId?: string) => (paneId ? null : root)),
     getIndicators: vi.fn(() => []),
     getOverlays: vi.fn((filter: Record<string, unknown> = {}) =>
@@ -33,6 +35,7 @@ const chartFixture = vi.hoisted(() => {
           (!filter.groupId || overlay.groupId === filter.groupId)
       )
     ),
+    getVisibleRange,
     overrideOverlay,
     removeOverlay: vi.fn((filter: Record<string, unknown>) => {
       const before = overlays.length
@@ -68,7 +71,7 @@ const chartFixture = vi.hoisted(() => {
     resetData: vi.fn(),
   }
 
-  return { chart, overlays, overrideOverlay, root }
+  return { chart, overlays, overrideOverlay, root, getDataList, getVisibleRange }
 })
 
 vi.mock("klinecharts", () => ({
@@ -96,6 +99,7 @@ import type {
   MarketChartDrawingMutationResponse,
   MarketChartDrawingResponse,
   MarketChartDrawingSetResponse,
+  MarketChartTimeframe,
 } from "@/app/lib/market-charts/definitions"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
@@ -123,7 +127,8 @@ function renderCanvas(
   savedDrawings: MarketChartDrawingResponse[],
   savedDrawingsVersion: number,
   onDrawingChange: (change: MarketChartDrawingChange) => void,
-  onDrawingToolComplete: () => void
+  onDrawingToolComplete: () => void,
+  timeframe: MarketChartTimeframe = "1h"
 ) {
   return (
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
@@ -137,7 +142,7 @@ function renderCanvas(
         liveQuoteIsLive={false}
         calendarLayerEnabled={false}
         annotationLayerEnabled={false}
-        timeframe="1h"
+        timeframe={timeframe}
         savedDrawings={savedDrawings}
         savedDrawingsContextKey={contextKey}
         savedDrawingsVersion={savedDrawingsVersion}
@@ -191,7 +196,34 @@ describe("MarketChartCanvas saved drawing sync", () => {
     vi.unstubAllGlobals()
     chartFixture.overlays.splice(0)
     vi.clearAllMocks()
+    chartFixture.getDataList.mockReturnValue([])
+    chartFixture.getVisibleRange.mockReturnValue({ realFrom: 0, realTo: 0 })
   })
+
+  it.each([
+    ["1h", "2026-12-04T06:00:00.000Z", "2026-12-04T07:00:00.000Z"],
+    ["1mo", "2026-12-01T00:00:00.000Z", "2027-01-01T00:00:00.000Z"],
+  ] as const)(
+    "captures the end of a single visible %s candle",
+    async (timeframe, start, end) => {
+      vi.stubGlobal("ResizeObserver", TestResizeObserver)
+      chartFixture.getDataList.mockReturnValue([
+        { timestamp: Date.parse(start) },
+      ])
+      chartFixture.getVisibleRange.mockReturnValue({
+        realFrom: 0.25,
+        realTo: 0.75,
+      })
+      const ref = createRef<MarketChartCanvasHandle>()
+      render(renderCanvas(ref, [], 0, vi.fn(), vi.fn(), timeframe))
+
+      await waitFor(() => expect(ref.current).not.toBeNull())
+      expect(ref.current!.getVisibleTimeRange()).toEqual({
+        visibleFrom: start,
+        visibleTo: end,
+      })
+    }
+  )
 
   it("adds remote drawings without discarding a trend-line draft or local drawing controls", async () => {
     vi.stubGlobal("ResizeObserver", TestResizeObserver)
