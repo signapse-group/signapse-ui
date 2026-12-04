@@ -24,6 +24,13 @@ export type DashboardEntryCopy = {
   signOut: string
 }
 
+function focusDashboardHeading() {
+  const pageHeading =
+    document.querySelector<HTMLElement>("main h1") ??
+    document.querySelector<HTMLElement>("h1")
+  pageHeading?.focus()
+}
+
 type DashboardEntryBoundaryProps = {
   state: DashboardEntryState | "ready"
   signInHref: string
@@ -47,14 +54,12 @@ export function DashboardEntryBoundary({
   useEffect(() => {
     if (!hasMounted.current) {
       hasMounted.current = true
-      if (state !== "ready") headingRef.current?.focus()
+      if (state === "ready") focusDashboardHeading()
+      else headingRef.current?.focus()
     } else if (previousState.current !== state) {
       previousState.current = state
       if (state === "ready") {
-        const pageHeading =
-          document.querySelector<HTMLElement>("main h1") ??
-          document.querySelector<HTMLElement>("h1")
-        pageHeading?.focus()
+        focusDashboardHeading()
       } else {
         headingRef.current?.focus()
       }

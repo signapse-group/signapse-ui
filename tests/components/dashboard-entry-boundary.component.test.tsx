@@ -133,4 +133,25 @@ describe("dashboard entry boundary", () => {
 
     expect(screen.getByRole("heading", { name: "Dashboard" })).toHaveFocus()
   })
+
+  it.each(["Tổng quan", "Overview"])(
+    "focuses the localized dashboard heading when the ready route first mounts (%s)",
+    (heading) => {
+      render(
+        <DashboardEntryBoundary
+          state="ready"
+          signInHref="/vi/sign-in"
+          copy={copy}
+        >
+          <main>
+            <h1 tabIndex={-1}>{heading}</h1>
+          </main>
+        </DashboardEntryBoundary>
+      )
+
+      expect(
+        screen.getByRole("heading", { level: 1, name: heading })
+      ).toHaveFocus()
+    }
+  )
 })
