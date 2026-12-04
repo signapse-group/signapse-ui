@@ -2362,45 +2362,48 @@ function ChartSurface({
                             </Badge>
                           </div>
                         ) : null}
-                        {drawingContextKey &&
-                        drawingSnapshot.loadState === "error" ? (
+                        {(drawingContextKey &&
+                          drawingSnapshot.loadState === "error") ||
+                        drawingSnapshot.saveError ? (
                           <div
                             role="alert"
-                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
+                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-col items-start gap-2"
                           >
-                            <span>
-                              {drawingSnapshot.loadError ||
-                                dictionary.marketCharts.drawings.loadError}
-                            </span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void drawingQueue.load()}
-                            >
-                              <RefreshCw data-icon="inline-start" />
-                              {dictionary.marketCharts.drawings.retry}
-                            </Button>
-                          </div>
-                        ) : null}
-                        {drawingSnapshot.saveError ? (
-                          <div
-                            role="alert"
-                            className="absolute top-2 right-2 z-30 flex max-w-[calc(100%-1rem)] flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow"
-                          >
-                            <span className="font-medium">
-                              {dictionary.marketCharts.drawings.notSaved}
-                            </span>
-                            <span>{drawingSnapshot.saveError}</span>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => void drawingQueue.retry()}
-                            >
-                              <RefreshCw data-icon="inline-start" />
-                              {dictionary.marketCharts.drawings.retry}
-                            </Button>
+                            {drawingContextKey &&
+                            drawingSnapshot.loadState === "error" ? (
+                              <div className="flex max-w-full flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow">
+                                <span>
+                                  {drawingSnapshot.loadError ||
+                                    dictionary.marketCharts.drawings.loadError}
+                                </span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void drawingQueue.load()}
+                                >
+                                  <RefreshCw data-icon="inline-start" />
+                                  {dictionary.marketCharts.drawings.retry}
+                                </Button>
+                              </div>
+                            ) : null}
+                            {drawingSnapshot.saveError ? (
+                              <div className="flex max-w-full flex-wrap items-center gap-2 rounded-lg border border-destructive/30 bg-background/95 p-2 text-sm shadow">
+                                <span className="font-medium">
+                                  {dictionary.marketCharts.drawings.notSaved}
+                                </span>
+                                <span>{drawingSnapshot.saveError}</span>
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => void drawingQueue.retry()}
+                                >
+                                  <RefreshCw data-icon="inline-start" />
+                                  {dictionary.marketCharts.drawings.retry}
+                                </Button>
+                              </div>
+                            ) : null}
                           </div>
                         ) : drawingSnapshot.isSaving ? (
                           <div className="absolute top-2 right-2 z-30">

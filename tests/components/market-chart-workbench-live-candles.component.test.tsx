@@ -811,6 +811,97 @@ describe("Market chart quote-driven candle flow", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument()
   })
 
+  it("keeps catch-up retry available while a local drawing save has failed", async () => {
+    const user = userEvent.setup()
+    const saved = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000021",
+      100
+    )
+    const remote = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000022",
+      105
+    )
+    let failNextRead = false
+    let includeRemoteDrawing = false
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    getDrawingSet.mockImplementation(async () => {
+      if (failNextRead) {
+        failNextRead = false
+        return { success: false, error: "offline" }
+      }
+
+      return {
+        success: true,
+        data: {
+          revision: includeRemoteDrawing ? 2 : 1,
+          drawings: includeRemoteDrawing ? [saved, remote] : [saved],
+        },
+      }
+    })
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    )
+    await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    await makeChartDrawingUnsaved()
+
+    const stream = FakeEventSource.drawingCurrent!
+    const readsBeforeCatchUp = getDrawingSet.mock.calls.length
+    failNextRead = true
+    act(() => stream.emit("open"))
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeCatchUp + 1)
+    )
+    const alert = await screen.findByRole("alert")
+    expect(alert).toHaveTextContent("offline")
+    expect(alert).toHaveTextContent(viDictionary.marketCharts.drawings.notSaved)
+    expect(alert).toHaveTextContent(
+      viDictionary.marketCharts.drawings.saveError
+    )
+
+    const retries = screen.getAllByRole("button", {
+      name: viDictionary.marketCharts.drawings.retry,
+    })
+    expect(retries).toHaveLength(2)
+    retries[0].focus()
+    includeRemoteDrawing = true
+    await user.keyboard("{Enter}")
+
+    await waitFor(() =>
+      expect(getDrawingSet).toHaveBeenCalledTimes(readsBeforeCatchUp + 2)
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        remote.id
+      )
+    )
+    expect(screen.getByRole("alert")).not.toHaveTextContent("offline")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      viDictionary.marketCharts.drawings.notSaved
+    )
+    expect(
+      screen.getAllByRole("button", {
+        name: viDictionary.marketCharts.drawings.retry,
+      })
+    ).toHaveLength(1)
+  })
+
   it("adds an active chart's SSE drawing once", async () => {
     getCandles.mockResolvedValue({
       success: true,
