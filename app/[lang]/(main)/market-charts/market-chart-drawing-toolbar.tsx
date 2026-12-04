@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ComponentType, type SVGProps } from "react"
+import { useRef, useState, type ComponentType, type SVGProps } from "react"
 import {
   ArrowUpRight,
   Boxes,
@@ -126,14 +126,17 @@ function getDrawingStateToggleValues(
 
 interface MarketChartDrawingToolbarProps {
   disabled: boolean
+  clearRevision: number | null
   clearAllDisabled?: boolean
   clearAllBusy?: boolean
   clearAllError?: string | null
   clearConflict?: boolean
   clearNeedsReload?: boolean
   state: MarketChartDrawingState
-  onClearAll: () => Promise<MarketChartDrawingClearResult>
-  onRetryClearReload: () => Promise<unknown>
+  onClearAll: (
+    expectedRevision: number
+  ) => Promise<MarketChartDrawingClearResult>
+  onRetryClearReload: () => Promise<number | null>
   onDeleteSelected: () => void
   onStateChange: (state: Partial<MarketChartDrawingState>) => void
   onToolChange: (tool: MarketChartDrawingTool | null) => void
@@ -141,6 +144,7 @@ interface MarketChartDrawingToolbarProps {
 
 export function MarketChartDrawingToolbar({
   disabled,
+  clearRevision,
   clearAllDisabled = false,
   clearAllBusy = false,
   clearAllError = null,
@@ -156,6 +160,7 @@ export function MarketChartDrawingToolbar({
   const { dictionary } = useLocalization()
   const labels = dictionary.marketCharts.drawings
   const [clearAllOpen, setClearAllOpen] = useState(false)
+  const clearRevisionRef = useRef<number | null>(null)
   const [isClearing, setIsClearing] = useState(false)
   const [clearFeedback, setClearFeedback] = useState<string | null>(null)
 
@@ -165,12 +170,23 @@ export function MarketChartDrawingToolbar({
     setIsClearing(true)
     setClearFeedback(null)
     try {
-      const result = await onClearAll()
+      const expectedRevision = clearRevisionRef.current
+      if (expectedRevision === null) {
+        setClearFeedback(labels.loadError)
+        return
+      }
+
+      const result = await onClearAll(expectedRevision)
       if (result.status === "saved") {
         setClearAllOpen(false)
         return
       }
-      if (result.status === "conflict") return
+      if (result.status === "conflict") {
+        if (result.revision !== undefined) {
+          clearRevisionRef.current = result.revision
+        }
+        return
+      }
       setClearFeedback(result.error || labels.clearError)
     } catch {
       setClearFeedback(labels.clearError)
@@ -185,7 +201,8 @@ export function MarketChartDrawingToolbar({
     setIsClearing(true)
     setClearFeedback(null)
     try {
-      await onRetryClearReload()
+      const revision = await onRetryClearReload()
+      if (revision !== null) clearRevisionRef.current = revision
     } catch {
       setClearFeedback(labels.loadError)
     } finally {
@@ -314,7 +331,10 @@ export function MarketChartDrawingToolbar({
       <AlertDialog
         open={clearAllOpen}
         onOpenChange={(open) => {
-          if (!isClearing && !clearAllBusy) setClearAllOpen(open)
+          if (!isClearing && !clearAllBusy) {
+            if (open) clearRevisionRef.current = clearRevision
+            setClearAllOpen(open)
+          }
         }}
       >
         <Button
@@ -324,6 +344,7 @@ export function MarketChartDrawingToolbar({
           disabled={disabled || clearAllDisabled}
           aria-label={labels.clearAll}
           onClick={() => {
+            clearRevisionRef.current = clearRevision
             setClearFeedback(null)
             setClearAllOpen(true)
           }}

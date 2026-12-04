@@ -1,10 +1,13 @@
 import {
+  marketChartDrawingChangedEventResponseSchema,
   marketChartDrawingCreatedEventResponseSchema,
+  type MarketChartDrawingChangedEventResponse,
   type MarketChartDrawingCreatedEventResponse,
   type MarketChartTimeframe,
 } from "@/app/lib/market-charts/definitions"
 
 type MarketChartDrawingLiveStreamHandlers = {
+  onDrawingChanged: (event: MarketChartDrawingChangedEventResponse) => void
   onDrawingCreated: (event: MarketChartDrawingCreatedEventResponse) => void
   onInvalidEvent: () => void
   onOpen: () => void
@@ -18,6 +21,7 @@ type OpenMarketChartDrawingLiveStreamParams = {
 
 export function openMarketChartDrawingLiveStream({
   assetId,
+  onDrawingChanged,
   onDrawingCreated,
   onInvalidEvent,
   onOpen,
@@ -49,6 +53,22 @@ export function openMarketChartDrawingLiveStream({
       }
 
       onDrawingCreated(parsed.data)
+    } catch {
+      onInvalidEvent()
+    }
+  })
+  source.addEventListener("drawing-changed", (event) => {
+    try {
+      const data = JSON.parse(String((event as MessageEvent).data))
+      const parsed =
+        marketChartDrawingChangedEventResponseSchema.safeParse(data)
+
+      if (!parsed.success) {
+        onInvalidEvent()
+        return
+      }
+
+      onDrawingChanged(parsed.data)
     } catch {
       onInvalidEvent()
     }

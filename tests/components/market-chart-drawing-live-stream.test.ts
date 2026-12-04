@@ -70,6 +70,7 @@ describe("Market Chart drawing live stream", () => {
       workspaceId: 7,
       assetId: 11,
       timeframe: "1h",
+      onDrawingChanged: vi.fn(),
       onDrawingCreated: vi.fn(),
       onInvalidEvent: vi.fn(),
       onOpen,
@@ -101,6 +102,7 @@ describe("Market Chart drawing live stream", () => {
       workspaceId: 7,
       assetId: 11,
       timeframe: "1h",
+      onDrawingChanged: vi.fn(),
       onDrawingCreated,
       onInvalidEvent,
       onOpen: vi.fn(),
@@ -130,5 +132,34 @@ describe("Market Chart drawing live stream", () => {
       drawing: { ...drawingCreated.drawing, createRequestId: null },
     })
     expect(onInvalidEvent).toHaveBeenCalledTimes(3)
+  })
+
+  it("validates drawing-changed payloads against the published event contract", () => {
+    const onDrawingChanged = vi.fn()
+    const onInvalidEvent = vi.fn()
+    openMarketChartDrawingLiveStream({
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      onDrawingChanged,
+      onDrawingCreated: vi.fn(),
+      onInvalidEvent,
+      onOpen: vi.fn(),
+    })
+    const source = FakeEventSource.current!
+    const event = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      revision: 2,
+    }
+
+    source.emit("drawing-changed", event)
+    source.emit("drawing-changed", { ...event, revision: 0 })
+    source.emit("drawing-changed", "not-json")
+
+    expect(onDrawingChanged).toHaveBeenCalledOnce()
+    expect(onDrawingChanged).toHaveBeenCalledWith(event)
+    expect(onInvalidEvent).toHaveBeenCalledTimes(2)
   })
 })

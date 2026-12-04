@@ -1853,6 +1853,10 @@ function ChartSurface({
       assetId: selectedAssetId,
       timeframe: selection.timeframe,
       workspaceId,
+      onDrawingChanged(event) {
+        if (!active) return
+        drawingQueue.acceptChangedDrawing(event)
+      },
       onDrawingCreated(event) {
         if (!active) return
         drawingQueue.acceptCreatedDrawing(event)
@@ -2410,6 +2414,7 @@ function ChartSurface({
                         !drawingContextKey ||
                         drawingSnapshot.loadState !== "ready"
                       }
+                      clearRevision={drawingSnapshot.revision}
                       clearAllDisabled={
                         !drawingContextKey ||
                         drawingSnapshot.hasUnsavedChanges ||
@@ -2423,8 +2428,13 @@ function ChartSurface({
                       clearConflict={drawingSnapshot.clearNeedsReconfirmation}
                       clearNeedsReload={drawingSnapshot.clearNeedsReload}
                       state={drawingState}
-                      onClearAll={() => drawingQueue.clearAll()}
-                      onRetryClearReload={() => drawingQueue.retryClearReload()}
+                      onClearAll={(expectedRevision) =>
+                        drawingQueue.clearAll(expectedRevision)
+                      }
+                      onRetryClearReload={async () => {
+                        const result = await drawingQueue.retryClearReload()
+                        return result.success ? result.data.revision : null
+                      }}
                       onDeleteSelected={handleDeleteSelectedDrawing}
                       onStateChange={handleDrawingStateChange}
                       onToolChange={handleDrawingToolChange}

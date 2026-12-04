@@ -25,7 +25,9 @@ const {
   getSignalEngineTarget,
   sendSignalEngineScenario,
   createDrawing,
+  clearDrawingSet,
   chartDrawingFixture,
+  drawingServerRevision,
 } = vi.hoisted(() => ({
   routeSearchParams: {
     current: new URLSearchParams("assetId=101&timeframe=1m"),
@@ -41,6 +43,7 @@ const {
   getSignalEngineTarget: vi.fn(),
   sendSignalEngineScenario: vi.fn(),
   createDrawing: vi.fn(),
+  clearDrawingSet: vi.fn(),
   chartDrawingFixture: {
     current: null as null | {
       contextKey: string
@@ -48,6 +51,7 @@ const {
       drawingIds: string[]
     },
   },
+  drawingServerRevision: { current: 0 },
 }))
 const router = {
   replace: routerReplace,
@@ -95,10 +99,7 @@ vi.mock("@/app/api/market-charts/action", () => ({
     success: true,
     data: { revision: 3 },
   })),
-  clearMarketChartDrawings: vi.fn(async () => ({
-    success: true,
-    data: { revision: 4 },
-  })),
+  clearMarketChartDrawings: clearDrawingSet,
 }))
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
@@ -221,7 +222,10 @@ vi.mock(
           ),
           React.createElement(
             "output",
-            { "data-testid": "chart-saved-drawings" },
+            {
+              "data-testid": "chart-saved-drawings",
+              "data-drawings": JSON.stringify(savedDrawings),
+            },
             savedDrawings.map((drawing) => drawing.id).join(",")
           ),
           React.createElement(
@@ -568,6 +572,11 @@ describe("Market chart quote-driven candle flow", () => {
         revision: 1,
       },
     })
+    clearDrawingSet.mockReset().mockResolvedValue({
+      success: true,
+      data: { revision: 4 },
+    })
+    drawingServerRevision.current = 0
     chartDrawingFixture.current = null
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
@@ -1102,6 +1111,199 @@ describe("Market chart quote-driven candle flow", () => {
     expect(getDrawingSet).toHaveBeenCalledTimes(loadsBeforeResult + 1)
   })
 
+  it("reloads drawing changes and protects a clear confirmation opened at an older revision", async () => {
+    const user = userEvent.setup()
+    const saved = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000017",
+      105
+    )
+    const updated = {
+      ...saved,
+      version: 2,
+      data: {
+        ...saved.data,
+        points: [{ timestamp: 1_700_000_000_000, price: 125 }],
+        style: { color: "blue" as const, size: 4 as const },
+      },
+    }
+    const remoteAfterClear = createDrawingResponse(
+      "00000000-0000-4000-8000-000000000018",
+      130
+    )
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    getAnnotations.mockResolvedValue({
+      success: true,
+      data: [createHotAnnotation("annotation-1", "2026-08-23T00:00:00.000Z")],
+    })
+    drawingServerRevision.current = 1
+    getDrawingSet.mockImplementation(async () => ({
+      success: true,
+      data:
+        drawingServerRevision.current === 1
+          ? { revision: 1, drawings: [saved] }
+          : drawingServerRevision.current === 2
+            ? { revision: 2, drawings: [updated] }
+            : drawingServerRevision.current === 4
+              ? { revision: 4, drawings: [remoteAfterClear] }
+              : { revision: drawingServerRevision.current, drawings: [] },
+    }))
+    clearDrawingSet.mockImplementation(
+      async (request: { expectedRevision: number }) => {
+        if (request.expectedRevision !== drawingServerRevision.current) {
+          return {
+            success: false,
+            error: "changed",
+            code: "DRAWING_SET_CONFLICT",
+          }
+        }
+
+        drawingServerRevision.current += 1
+        return {
+          success: true,
+          data: { revision: drawingServerRevision.current },
+        }
+      }
+    )
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+          workspaceId={7}
+        />
+      </LocalizationProvider>
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
+        saved.id
+      )
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-rest-candles")).toHaveTextContent(
+        "2026-08-23T00:00:00.000Z"
+      )
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-annotations")).toHaveTextContent(
+        "annotation-1"
+      )
+    )
+    const candles = screen.getByTestId("chart-rest-candles").textContent
+    const annotations = screen.getByTestId("chart-annotations").textContent
+    await waitFor(() => expect(FakeEventSource.drawingCurrent).not.toBeNull())
+    const stream = FakeEventSource.drawingCurrent
+    if (!stream) throw new Error("Drawing stream is unavailable")
+    const initialLoadCount = getDrawingSet.mock.calls.length
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.clearAll,
+      })
+    )
+    await screen.findByRole("alertdialog")
+
+    drawingServerRevision.current = 2
+    act(() =>
+      stream.emit("drawing-changed", {
+        workspaceId: 7,
+        assetId: 101,
+        timeframe: "1m",
+        revision: 2,
+      })
+    )
+
+    await waitFor(() => {
+      expect(getDrawingSet).toHaveBeenCalledTimes(initialLoadCount + 1)
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+        "data-drawings",
+        JSON.stringify([updated])
+      )
+    })
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.clearAllConfirm,
+      })
+    )
+
+    await screen.findByText(
+      viDictionary.marketCharts.drawings.clearConflictTitle
+    )
+    expect(clearDrawingSet).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ expectedRevision: 1 })
+    )
+    expect(getDrawingSet).toHaveBeenCalledTimes(initialLoadCount + 2)
+    expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+      "data-drawings",
+      JSON.stringify([updated])
+    )
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.drawings.clearAllConfirm,
+      })
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+        "data-drawings",
+        "[]"
+      )
+    )
+    expect(clearDrawingSet).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ expectedRevision: 2 })
+    )
+    expect(screen.getByTestId("chart-rest-candles").textContent).toBe(candles)
+    expect(screen.getByTestId("chart-annotations").textContent).toBe(
+      annotations
+    )
+    expect(getCandles).toHaveBeenCalledOnce()
+    expect(getAnnotations).toHaveBeenCalledOnce()
+
+    drawingServerRevision.current = 4
+    act(() =>
+      stream.emit("drawing-changed", {
+        workspaceId: 7,
+        assetId: 101,
+        timeframe: "1m",
+        revision: 4,
+      })
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+        "data-drawings",
+        JSON.stringify([remoteAfterClear])
+      )
+    )
+
+    drawingServerRevision.current = 5
+    act(() =>
+      stream.emit("drawing-changed", {
+        workspaceId: 7,
+        assetId: 101,
+        timeframe: "1m",
+        revision: 5,
+      })
+    )
+    await waitFor(() =>
+      expect(screen.getByTestId("chart-saved-drawings")).toHaveAttribute(
+        "data-drawings",
+        "[]"
+      )
+    )
+    expect(screen.getByTestId("chart-rest-candles").textContent).toBe(candles)
+    expect(screen.getByTestId("chart-annotations").textContent).toBe(
+      annotations
+    )
+  })
+
   it("ignores a drawing event from a chart after switching to another asset", async () => {
     const user = userEvent.setup()
     const oldDrawing = createDrawingResponse(
@@ -1166,6 +1368,7 @@ describe("Market chart quote-driven candle flow", () => {
       expect(FakeEventSource.drawingInstances).toHaveLength(2)
     )
     expect(oldStream.close).toHaveBeenCalledOnce()
+    const currentDrawingLoadCount = getDrawingSet.mock.calls.length
 
     act(() =>
       oldStream.emit("drawing-created", {
@@ -1176,6 +1379,14 @@ describe("Market chart quote-driven candle flow", () => {
         drawing: staleDrawing,
       })
     )
+    act(() =>
+      oldStream.emit("drawing-changed", {
+        workspaceId: 7,
+        assetId: 101,
+        timeframe: "1m",
+        revision: 99,
+      })
+    )
 
     expect(screen.getByTestId("chart-saved-drawings")).toHaveTextContent(
       currentDrawing.id
@@ -1183,6 +1394,7 @@ describe("Market chart quote-driven candle flow", () => {
     expect(screen.getByTestId("chart-saved-drawings")).not.toHaveTextContent(
       staleDrawing.id
     )
+    expect(getDrawingSet).toHaveBeenCalledTimes(currentDrawingLoadCount)
   })
 
   it("guards removal of the active watchlist asset while drawings are dirty", async () => {

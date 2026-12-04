@@ -1,6 +1,7 @@
 import type {
   MarketChartDrawingClearRequest,
   MarketChartDrawingContextRequest,
+  MarketChartDrawingChangedEventResponse,
   MarketChartDrawingCreatedEventResponse,
   MarketChartDrawingCreateRequest,
   MarketChartDrawingData,
@@ -121,6 +122,7 @@ interface QueueCallbacks {
 export interface MarketChartDrawingClearResult {
   status: "saved" | "conflict" | "error"
   error?: string
+  revision?: number
 }
 
 export function createMarketChartDrawingContextKey({
@@ -152,6 +154,7 @@ export class MarketChartDrawingPersistenceQueue {
     clearNeedsReconfirmation: false,
   }
   private pendingClear: PendingClearOperation | null = null
+  private observedRevision = 0
   private loadGeneration = 0
   private disposed = false
   private callbacks: QueueCallbacks
@@ -192,7 +195,12 @@ export class MarketChartDrawingPersistenceQueue {
   async load({
     hydrate = true,
     silent = false,
-  }: { hydrate?: boolean; silent?: boolean } = {}): Promise<
+    minimumRevision,
+  }: {
+    hydrate?: boolean
+    silent?: boolean
+    minimumRevision?: number
+  } = {}): Promise<
     MarketChartDrawingActionResult<MarketChartDrawingSetResponse>
   > {
     const generation = ++this.loadGeneration
@@ -215,13 +223,23 @@ export class MarketChartDrawingPersistenceQueue {
       return result
     }
 
-    if (
-      this.snapshot.revision !== null &&
-      result.data.revision < this.snapshot.revision
-    ) {
-      return this.load({ hydrate, silent: true })
+    const requiredRevision = Math.max(
+      this.snapshot.revision ?? 0,
+      this.observedRevision,
+      minimumRevision ?? 0
+    )
+    if (result.data.revision < requiredRevision) {
+      return this.load({
+        hydrate,
+        silent: true,
+        minimumRevision: requiredRevision,
+      })
     }
 
+    this.observedRevision = Math.max(
+      this.observedRevision,
+      result.data.revision
+    )
     this.applyDrawingSet(result.data, hydrate)
     return result
   }
@@ -293,6 +311,32 @@ export class MarketChartDrawingPersistenceQueue {
     } finally {
       if (this.conversationReloadVersions === versions) versions.clear()
     }
+  }
+
+
+  acceptChangedDrawing(event: MarketChartDrawingChangedEventResponse) {
+    if (
+      this.disposed ||
+      event.workspaceId !== this.context.workspaceId ||
+      event.assetId !== this.context.assetId ||
+      event.timeframe !== this.context.timeframe
+    ) {
+      return false
+    }
+
+    const currentRevision = Math.max(
+      this.snapshot.revision ?? 0,
+      this.observedRevision
+    )
+    if (event.revision <= currentRevision) return false
+
+    this.observedRevision = event.revision
+    void this.load({
+      hydrate: false,
+      silent: true,
+      minimumRevision: event.revision,
+    })
+    return true
   }
 
   save(
@@ -536,8 +580,14 @@ export class MarketChartDrawingPersistenceQueue {
     this.update({ conflict: { ...conflict } })
   }
 
-  async clearAll(): Promise<MarketChartDrawingClearResult> {
-    if (this.disposed || this.snapshot.revision === null) {
+  async clearAll(
+    expectedRevision = this.snapshot.revision
+  ): Promise<MarketChartDrawingClearResult> {
+    if (
+      this.disposed ||
+      this.snapshot.revision === null ||
+      expectedRevision === null
+    ) {
       return { status: "error", error: this.snapshot.loadError ?? "" }
     }
     if (this.snapshot.clearNeedsReload) {
@@ -548,7 +598,7 @@ export class MarketChartDrawingPersistenceQueue {
     }
 
     this.pendingClear ??= {
-      expectedRevision: this.snapshot.revision,
+      expectedRevision,
       requestId: this.createRequestId(),
     }
     const result = await this.actions.clear({
@@ -560,8 +610,32 @@ export class MarketChartDrawingPersistenceQueue {
 
     if (result.success) {
       this.pendingClear = null
+      const latestRevision = Math.max(
+        this.snapshot.revision ?? 0,
+        this.observedRevision
+      )
+      if (latestRevision > result.data.revision) {
+        this.update({
+          clearError: null,
+          clearNeedsReload: false,
+          clearNeedsReconfirmation: false,
+        })
+        if ((this.snapshot.revision ?? 0) < latestRevision) {
+          await this.load({
+            hydrate: false,
+            silent: true,
+            minimumRevision: latestRevision,
+          })
+        }
+        return { status: "saved" }
+      }
+
       this.records.clear()
       this.entries.clear()
+      this.observedRevision = Math.max(
+        this.observedRevision,
+        result.data.revision
+      )
       this.update({
         revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
         drawings: [],
@@ -583,7 +657,10 @@ export class MarketChartDrawingPersistenceQueue {
       }
 
       this.update({ clearNeedsReload: false, clearNeedsReconfirmation: true })
-      return { status: "conflict" }
+      return {
+        status: "conflict",
+        revision: this.snapshot.revision ?? undefined,
+      }
     }
 
     this.update({ clearError: result.error })
