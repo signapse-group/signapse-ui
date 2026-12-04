@@ -281,6 +281,19 @@ export const vi = {
   auth: {
     signInRequired: "Vui lòng đăng nhập để xem trang này.",
     signOut: "Đăng xuất",
+    provisioningPendingTitle: "Đang khởi tạo tài khoản",
+    provisioningPendingDescription:
+      "Signapse đang hoàn tất việc thiết lập tài khoản. Bạn có thể thử lại sau ít phút.",
+    provisioningChecking: "Đang kiểm tra trạng thái tài khoản.",
+    connectionErrorTitle: "Có lỗi kết nối",
+    connectionErrorDescription:
+      "Phiên đăng nhập của bạn vẫn còn hiệu lực. Kiểm tra kết nối rồi thử lại.",
+    accessErrorTitle: "Không thể xác minh quyền truy cập",
+    accessErrorDescription:
+      "Signapse không thể xác minh tài khoản này. Vui lòng đăng xuất để tiếp tục.",
+    inactiveTitle: "Không thể truy cập Signapse",
+    inactiveDescription:
+      "Tài khoản này hiện không thể truy cập Signapse. Vui lòng đăng xuất để tiếp tục.",
     account: "Tài khoản",
     notifications: "Thông báo",
   },

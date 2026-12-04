@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest"
 import { Children, isValidElement } from "react"
 
 const { profile } = vi.hoisted(() => ({
-  profile: { firstName: "Name", lastName: "Backend" },
+  profile: { firstName: "Name", lastName: "Backend", permissions: [] },
 }))
 
 vi.mock("@clerk/nextjs/server", () => ({
@@ -11,9 +11,27 @@ vi.mock("@clerk/nextjs/server", () => ({
 }))
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }))
 vi.mock("@/app/lib/i18n/server", () => ({
-  getServerDictionary: async () => ({ auth: { account: "Account" }, navigation: {} }),
+  getRequestLocale: async () => "en",
+  getServerDictionary: async () => ({
+    auth: {
+      account: "Account",
+      provisioningPendingTitle: "Pending",
+      provisioningPendingDescription: "Try again.",
+      provisioningChecking: "Checking.",
+      connectionErrorTitle: "Connection error",
+      connectionErrorDescription: "Try again.",
+      accessErrorTitle: "Access error",
+      accessErrorDescription: "Sign out.",
+      inactiveTitle: "Inactive",
+      inactiveDescription: "Sign out.",
+      signOut: "Sign out",
+    },
+    common: { retry: "Retry" },
+    navigation: {},
+  }),
 }))
 vi.mock("@/app/lib/permissions-server", () => ({
+  getCurrentDashboardEntry: async () => ({ kind: "ready", profile }),
   getCurrentPermissions: async () => [],
   getCurrentMe: async () => profile,
 }))

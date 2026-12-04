@@ -13,18 +13,26 @@ vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(), currentUser: vi.fn() }))
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }))
+vi.mock("next/navigation", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("next/navigation")>()
+  return { ...actual, useRouter: () => ({ refresh: vi.fn() }) }
+})
 vi.mock("@/app/lib/dev-auth-mode", () => ({
   getDevAuthUser: () => null,
   isDevAuthModeEnabled: () => true,
   isP0FixtureModeEnabled: () => false,
 }))
 vi.mock("@/app/lib/permissions-server", () => ({
+  getCurrentDashboardEntry: async () => ({ kind: "dev-bypass" }),
   getCurrentPermissions: async () => state.permissions,
   getCurrentMe: async () => null,
 }))
 vi.mock("@/app/lib/i18n/server", async () => {
   const { en } = await import("@/app/lib/i18n/dictionaries/en")
-  return { getServerDictionary: async () => en }
+  return {
+    getRequestLocale: async () => "en",
+    getServerDictionary: async () => en,
+  }
 })
 vi.mock("@/app/api/workspaces/action", () => ({
   getMyWorkspaces: state.getWorkspaces,

@@ -287,6 +287,19 @@ export const en: Dictionary = {
   auth: {
     signInRequired: "Please sign in to view this page.",
     signOut: "Sign out",
+    provisioningPendingTitle: "Your account is being set up",
+    provisioningPendingDescription:
+      "Signapse is finishing your account setup. Try again in a moment.",
+    provisioningChecking: "Checking your account status.",
+    connectionErrorTitle: "Connection problem",
+    connectionErrorDescription:
+      "Your session is still active. Check your connection and try again.",
+    accessErrorTitle: "We couldn't verify your access",
+    accessErrorDescription:
+      "Signapse couldn't verify this account. Sign out to continue.",
+    inactiveTitle: "Cannot access Signapse",
+    inactiveDescription:
+      "This account cannot access Signapse. Sign out to continue.",
     account: "Account",
     notifications: "Notifications",
   },
