@@ -473,7 +473,7 @@ export function WorkspaceWatchlistEditor({
       >
         <DialogContent
           showCloseButton={false}
-          className="max-h-[min(92vh,56rem)] overflow-hidden sm:max-w-4xl"
+          className="max-h-[min(92vh,56rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[44rem]"
         >
           <DialogHeader>
             <DialogTitle>{dictionary.watchlist.title}</DialogTitle>
