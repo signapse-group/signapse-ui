@@ -71,7 +71,6 @@ import { MarketNarratives, MarketNarrativesSkeleton } from "./market-narratives"
 import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
 import { WorkspaceOverviewActions } from "../workspace-overview-actions"
 import { WorkspaceSelectionRequired } from "./workspace-selection-required"
-import { AssetCatalogLookup } from "./asset-catalog-lookup"
 
 const PAGE_SIZE = 2000
 
@@ -142,7 +141,6 @@ async function loadWorkspaceOverview(
   ])
   const canReadWorkspace = hasPermission(permissions, "workspace:read")
   const canReadAsset = hasPermission(permissions, "asset:read")
-  const assetCatalogLookup = <AssetCatalogLookup canReadAsset={canReadAsset} />
   const canReadWatchlist = hasPermission(permissions, "watchlist:read")
   const canReadEventData =
     canReadWorkspace &&
@@ -163,12 +161,7 @@ async function loadWorkspaceOverview(
   if (workspaceContext.status === "selection-required") {
     return (
       <WorkspaceOverviewShell>
-        <>
-          {assetCatalogLookup}
-          <WorkspaceSelectionRequired
-            workspaces={workspaceContext.workspaces}
-          />
-        </>
+        <WorkspaceSelectionRequired workspaces={workspaceContext.workspaces} />
       </WorkspaceOverviewShell>
     )
   }
@@ -287,7 +280,6 @@ async function loadWorkspaceOverview(
   return (
     <WorkspaceOverviewShell>
       <>
-        {assetCatalogLookup}
         {workspaceNotice ? (
           <WorkspaceOverviewNotice
             description={workspaceNotice.description}
