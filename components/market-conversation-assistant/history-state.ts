@@ -104,11 +104,7 @@ export function getMessagePreviewText(
   message: MarketChatMessageResponse,
   failureFallback: string
 ) {
-  return (
-    getMessageText(message).trim() ||
-    message.failureReason?.trim() ||
-    failureFallback
-  )
+  return getMessageText(message).trim() || failureFallback
 }
 
 export function splitResponseIntoGraphemes(text: string) {

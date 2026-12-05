@@ -1146,7 +1146,7 @@ describe("MarketConversationAssistant submission contract", () => {
         ...successfulTurn.assistantMessage,
         status: "FAILED" as const,
         content: null,
-        failureReason: "Turn expired",
+        failureReason: "message.market-conversation-response-failed",
       },
     }
     const retryAcceptedTurn = {
@@ -1175,6 +1175,12 @@ describe("MarketConversationAssistant submission contract", () => {
     renderAssistant()
     const { user } = await openAndSubmit("What moved gold today?")
     await screen.findByRole("button", { name: "Thử lại" })
+    expect(
+      screen.getAllByText(viDictionary.demoConversation.turnExpired)
+    ).toHaveLength(1)
+    expect(
+      screen.queryByText(failedTurn.assistantMessage.failureReason)
+    ).not.toBeInTheDocument()
     const firstKey = submitMarketConversationMessage.mock.calls[0]?.[2]
     const retry = screen.getByRole("button", { name: "Thử lại" })
     await user.dblClick(retry)
