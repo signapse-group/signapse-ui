@@ -81,11 +81,13 @@ export function WorkspaceSwitcher({
   const isMobile = useIsMobile()
   const { dictionary, formatMessage } = useLocalization()
   const [isPending, startTransition] = React.useTransition()
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false)
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
   const [isRenameOpen, setIsRenameOpen] = React.useState(false)
   const [isWatchlistOpen, setIsWatchlistOpen] = React.useState(false)
   const [createName, setCreateName] = React.useState("")
   const [renameName, setRenameName] = React.useState("")
+  const [switchError, setSwitchError] = React.useState<string | null>(null)
   const [confirmedCurrentSelection, setConfirmedCurrentSelection] =
     React.useState<{
       workspace: WorkspaceResponse
@@ -118,6 +120,7 @@ export function WorkspaceSwitcher({
       return
     }
 
+    setSwitchError(null)
     let switchStarted = false
     const proceed = () => {
       if (switchStarted) return
@@ -127,7 +130,7 @@ export function WorkspaceSwitcher({
         const result = await setCurrentWorkspace(workspace.id)
 
         if (!result.success) {
-          toast.error(result.error)
+          setSwitchError(result.error || dictionary.workspace.switchError)
           return
         }
 
@@ -145,6 +148,7 @@ export function WorkspaceSwitcher({
             name: result.data.name,
           })
         )
+        setIsMenuOpen(false)
         router.refresh()
       })
     }
@@ -236,7 +240,13 @@ export function WorkspaceSwitcher({
 
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        open={isMenuOpen}
+        onOpenChange={(open) => {
+          setIsMenuOpen(open)
+          if (!open) setSwitchError(null)
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -291,6 +301,7 @@ export function WorkspaceSwitcher({
                       isPending || !canSwitchCurrentWorkspace || isSelected
                     }
                     onClick={() => void handleSwitchWorkspace(workspace)}
+                    closeOnClick={false}
                     className={cn(
                       "gap-2 p-2",
                       isSelected &&
@@ -321,6 +332,16 @@ export function WorkspaceSwitcher({
                 {dictionary.workspace.empty}
               </DropdownMenuItem>
             )}
+            {switchError ? (
+              <DropdownMenuItem
+                disabled
+                aria-live="assertive"
+                aria-atomic="true"
+                className="break-words whitespace-normal text-destructive data-disabled:opacity-100"
+              >
+                {switchError}
+              </DropdownMenuItem>
+            ) : null}
             {workspaceContext.status === "error" ? (
               <DropdownMenuItem
                 disabled={isPending}

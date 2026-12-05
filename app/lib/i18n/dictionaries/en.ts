@@ -474,7 +474,7 @@ export const en: Dictionary = {
       "Complete first-time setup to create a research scope before continuing.",
     selectionRequiredTitle: "Choose a workspace",
     selectionRequiredDescription:
-      "Several workspaces are available, but none is current. Choose one from the workspace menu to view correctly scoped data.",
+      "Several workspaces are available, but none is current. Choose one below to view data in its scope.",
     overviewLoadErrorTitle: "Could not load workspace overview",
     scopeChangedTitle: "Workspace changed while loading",
     scopeChangedDescription:

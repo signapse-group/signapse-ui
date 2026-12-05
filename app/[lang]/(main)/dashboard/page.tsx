@@ -28,6 +28,7 @@ import type { NewsArticleListResponse } from "@/app/lib/news-articles/definition
 import { canReadNewsArticles } from "@/app/lib/news-articles/permissions"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
+import { matchesCurrentWorkspace } from "@/app/lib/workspaces/active"
 import {
   getWorkspaceContext,
   readWorkspaceContext,
@@ -70,6 +71,7 @@ import { AppTimeZoneSync } from "@/components/app-time-zone-sync"
 import { MarketNarratives, MarketNarrativesSkeleton } from "./market-narratives"
 import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
 import { WorkspaceOverviewActions } from "../workspace-overview-actions"
+import { WorkspaceSelectionRequired } from "./workspace-selection-required"
 
 const PAGE_SIZE = 2000
 
@@ -157,6 +159,14 @@ async function loadWorkspaceOverview(
     loadLatestNews(canReadNews, dictionary),
   ])
 
+  if (workspaceContext.status === "selection-required") {
+    return (
+      <WorkspaceOverviewShell>
+        <WorkspaceSelectionRequired workspaces={workspaceContext.workspaces} />
+      </WorkspaceOverviewShell>
+    )
+  }
+
   const currentWorkspace = workspaceContext.currentWorkspace
   let watchlist: WatchlistState = { assets: [], error: null, total: null }
   let dashboardSummary: DashboardSummaryState = {
@@ -172,9 +182,6 @@ async function loadWorkspaceOverview(
     dashboardSummary.error = dictionary.workspaceOverview.workspaceLoadError
   } else if (workspaceContext.status === "empty") {
     dashboardSummary.error = dictionary.workspaceOverview.emptyDescription
-  } else if (workspaceContext.status === "selection-required") {
-    dashboardSummary.error =
-      dictionary.workspaceOverview.selectionRequiredDescription
   } else if (!currentWorkspace) {
     dashboardSummary.error = dictionary.workspaceOverview.workspaceLoadError
   } else {
@@ -195,8 +202,7 @@ async function loadWorkspaceOverview(
     scopeChanged =
       summaryResult.scopeMismatch ||
       watchlistScopeMismatch ||
-      currentWorkspaceAfterLoad.status !== "ready" ||
-      currentWorkspaceAfterLoad.currentWorkspace?.id !== currentWorkspace.id
+      !matchesCurrentWorkspace(currentWorkspaceAfterLoad, currentWorkspace.id)
 
     if (scopeChanged) {
       const scopeError = dictionary.workspaceOverview.scopeChangedDescription
@@ -236,28 +242,20 @@ async function loadWorkspaceOverview(
               description: dictionary.workspaceOverview.emptyDescription,
               icon: FolderOpenIcon,
             }
-          : workspaceContext.status === "selection-required"
+          : scopeChanged
             ? {
-                title: dictionary.workspaceOverview.selectionRequiredTitle,
+                title: dictionary.workspaceOverview.scopeChangedTitle,
                 description:
-                  dictionary.workspaceOverview.selectionRequiredDescription,
-                icon: FolderOpenIcon,
+                  dictionary.workspaceOverview.scopeChangedDescription,
+                icon: CircleSlashIcon,
               }
-            : scopeChanged
+            : !currentWorkspace
               ? {
-                  title: dictionary.workspaceOverview.scopeChangedTitle,
-                  description:
-                    dictionary.workspaceOverview.scopeChangedDescription,
-                  icon: CircleSlashIcon,
+                  title: dictionary.workspaceOverview.noActiveTitle,
+                  description: dictionary.workspaceOverview.noActiveDescription,
+                  icon: FolderOpenIcon,
                 }
-              : !currentWorkspace
-                ? {
-                    title: dictionary.workspaceOverview.noActiveTitle,
-                    description:
-                      dictionary.workspaceOverview.noActiveDescription,
-                    icon: FolderOpenIcon,
-                  }
-                : null
+              : null
 
   const eventTimelineError = !canReadEventData
     ? null

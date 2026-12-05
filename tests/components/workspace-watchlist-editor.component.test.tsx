@@ -56,6 +56,7 @@ import {
   WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
   type WorkspaceWatchlistAssetRemovalRequest,
 } from "@/app/lib/watchlists/events"
+import { WorkspaceOverviewActions } from "@/app/[lang]/(main)/workspace-overview-actions"
 import { WorkspaceWatchlistEditor } from "@/components/workspace-watchlist-editor"
 
 const workspace: WorkspaceResponse = {
@@ -154,6 +155,20 @@ function renderEditor(
   )
 }
 
+function renderOverviewActions(targetWorkspace: WorkspaceResponse) {
+  return render(
+    <LocalizationProvider locale="vi" dictionary={viDictionary}>
+      <WorkspaceOverviewActions
+        workspace={targetWorkspace}
+        canReadAsset
+        canReadWatchlist
+        canCreateWatchlist
+        canDeleteWatchlist
+      />
+    </LocalizationProvider>
+  )
+}
+
 describe("WorkspaceWatchlistEditor dialog contract", () => {
   beforeEach(() => {
     getAssets.mockResolvedValue(assetPage([], 0, 1))
@@ -196,6 +211,49 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
       size: 200,
       sort: [{ field: "createdDate", direction: "desc" }],
     })
+  })
+
+  it("opens the selected empty workspace in the add-assets step without widening its scope", async () => {
+    const emptyWorkspace = {
+      ...workspace,
+      id: 8,
+      name: "Older empty workspace",
+    }
+    const user = userEvent.setup()
+    renderOverviewActions(emptyWorkspace)
+
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.workspaceOverview.manageTrackedAssets,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    expect(
+      within(dialog).getByLabelText(viDictionary.assets.searchLabel)
+    ).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        viDictionary.watchlist.description.replace(
+          "{name}",
+          emptyWorkspace.name
+        )
+      )
+    ).toBeVisible()
+    expect(
+      within(dialog).getByText(
+        viDictionary.watchlist.selectedCount.replace("{count}", "0")
+      )
+    ).toBeVisible()
+    await waitFor(() =>
+      expect(getWorkspaceWatchlistAssets).toHaveBeenCalledWith({
+        filter: "",
+        page: 0,
+        size: 200,
+        sort: [{ field: "createdDate", direction: "desc" }],
+      })
+    )
+    expect(addAssetsToWorkspaceWatchlist).not.toHaveBeenCalled()
   })
 
   it("debounces server search, loads more results, and keeps selected chips", async () => {

@@ -471,7 +471,7 @@ export const vi = {
       "Hãy hoàn tất thiết lập lần đầu để tạo phạm vi nghiên cứu trước khi tiếp tục.",
     selectionRequiredTitle: "Chọn không gian làm việc",
     selectionRequiredDescription:
-      "Tài khoản có nhiều không gian làm việc nhưng chưa có lựa chọn hiện tại. Hãy chọn một không gian trong menu để xem dữ liệu đúng phạm vi.",
+      "Tài khoản có nhiều không gian làm việc nhưng chưa có lựa chọn hiện tại. Hãy chọn một không gian bên dưới để xem dữ liệu đúng phạm vi.",
     overviewLoadErrorTitle: "Không thể tải tổng quan không gian làm việc",
     scopeChangedTitle: "Không gian làm việc đã thay đổi khi tải",
     scopeChangedDescription:

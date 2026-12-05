@@ -9,6 +9,15 @@ export interface WorkspaceContext {
   currentWorkspace: WorkspaceResponse | null
 }
 
+export function matchesCurrentWorkspace(
+  context: WorkspaceContext,
+  workspaceId: number
+): boolean {
+  return (
+    context.status === "ready" && context.currentWorkspace?.id === workspaceId
+  )
+}
+
 export function resolveWorkspaceContext(
   workspaces: WorkspaceResponse[]
 ): WorkspaceContext {

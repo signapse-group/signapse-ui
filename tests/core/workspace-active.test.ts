@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { resolveWorkspaceContext } from "@/app/lib/workspaces/active"
+import {
+  matchesCurrentWorkspace,
+  resolveWorkspaceContext,
+} from "@/app/lib/workspaces/active"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 
 const workspaces: WorkspaceResponse[] = [
@@ -71,5 +74,25 @@ describe("resolveWorkspaceContext", () => {
       resolveWorkspaceContext([{ ...workspaces[0], currentWorkspace: false }])
         .status
     ).toBe("error")
+  })
+})
+
+describe("matchesCurrentWorkspace", () => {
+  it("rejects data requested for A after a fresh read confirms B", () => {
+    const workspaceA = { ...workspaces[0], currentWorkspace: false }
+    const workspaceB = { ...workspaces[1], currentWorkspace: true }
+    const latestContext = resolveWorkspaceContext([workspaceA, workspaceB])
+
+    expect(matchesCurrentWorkspace(latestContext, workspaceA.id)).toBe(false)
+    expect(matchesCurrentWorkspace(latestContext, workspaceB.id)).toBe(true)
+  })
+
+  it("does not accept scoped data when the latest context is unavailable", () => {
+    expect(
+      matchesCurrentWorkspace(
+        { status: "error", workspaces: [], currentWorkspace: null },
+        workspaces[0].id
+      )
+    ).toBe(false)
   })
 })

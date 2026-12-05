@@ -212,27 +212,35 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     expect(routerRefresh).toHaveBeenCalledOnce()
   })
 
-  it("keeps the current workspace and shows localized failure copy after a failed switch", async () => {
-    const setWorkspace = vi.mocked(setCurrentWorkspace)
-    setWorkspace.mockResolvedValue({
-      success: false,
-      error: enDictionary.workspace.switchError,
-    })
-    const user = userEvent.setup()
-    renderWorkspaceSwitcher(undefined, { locale: "en" })
+  it.each(["vi", "en"] as const)(
+    "keeps the current workspace and shows localized failure copy after a failed switch (%s)",
+    async (locale) => {
+      const setWorkspace = vi.mocked(setCurrentWorkspace)
+      const dictionary = locale === "en" ? enDictionary : viDictionary
+      setWorkspace.mockResolvedValue({
+        success: false,
+        error: dictionary.workspace.switchError,
+      })
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher(undefined, { locale })
 
-    await user.click(screen.getByRole("button", { name: "Workspace" }))
-    const menu = await screen.findByRole("menu")
-    await user.click(within(menu).getByRole("menuitem", { name: /Research/ }))
+      await user.click(screen.getByRole("button", { name: "Workspace" }))
+      const menu = await screen.findByRole("menu")
+      await user.click(within(menu).getByRole("menuitem", { name: /Research/ }))
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        enDictionary.workspace.switchError
-      )
-    )
-    expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible()
-    expect(routerRefresh).not.toHaveBeenCalled()
-  })
+      const error = await within(menu).findByRole("menuitem", {
+        name: dictionary.workspace.switchError,
+      })
+      expect(error).toHaveAttribute("aria-live", "assertive")
+      expect(
+        within(menu).getByRole("menuitem", { name: /Workspace/ })
+      ).toHaveAttribute("aria-disabled", "true")
+      expect(toast.error).not.toHaveBeenCalled()
+      expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible()
+      expect(menu).toBeVisible()
+      expect(routerRefresh).not.toHaveBeenCalled()
+    }
+  )
 
   it("shows list read errors separately from a confirmed empty list and can retry", async () => {
     const workspaceContext: WorkspaceContext = {
