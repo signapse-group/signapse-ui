@@ -697,6 +697,32 @@ export const vi = {
     removeSelected: "Gỡ {symbol} khỏi các tài sản đã chọn",
     emptySearch: "Không tìm thấy tài sản phù hợp.",
     emptyTracked: "Workspace này chưa có tài sản nào trong danh sách theo dõi.",
+    catalogLookup: {
+      title: "Danh mục tài sản được hỗ trợ",
+      description:
+        "Tra cứu danh mục tài sản Signapse hỗ trợ theo tên hoặc mã. Việc tra cứu chỉ đọc, không phụ thuộc workspace hay danh sách theo dõi.",
+      searchLabel: "Tra cứu theo tên hoặc mã tài sản",
+      placeholder: "Nhập tên hoặc mã tài sản",
+      idle: "Nhập tên hoặc mã để tìm tài sản được hỗ trợ.",
+      loading: "Đang tra cứu danh mục tài sản...",
+      noMatch: "Không tìm thấy tài sản phù hợp.",
+      noMatchDescription: "Hãy thử một tên hoặc mã khác.",
+      resultsFound: "Tìm thấy {count} tài sản phù hợp.",
+      authenticationRequiredTitle: "Hãy đăng nhập để tra cứu danh mục tài sản",
+      authenticationRequiredDescription:
+        "Không thể xác thực phiên đăng nhập. Hãy đăng nhập lại rồi thử tra cứu danh mục.",
+      signIn: "Đăng nhập",
+      deniedTitle: "Không có quyền tra cứu danh mục tài sản",
+      deniedDescription:
+        "Tài khoản cần quyền asset:read để tra cứu danh mục tài sản được hỗ trợ.",
+      errorTitle: "Không thể tra cứu danh mục tài sản",
+      errorDescription: "Không thể tải danh mục. Vui lòng thử lại.",
+      retry: "Thử lại",
+      resultsLabel: "Kết quả tra cứu tài sản",
+      idLabel: "Mã định danh",
+      typeLabel: "Loại",
+      refineSearch: "Hãy thu hẹp nội dung tìm kiếm nếu có hơn 2.000 kết quả.",
+    },
   },
   blogs: {
     readDenied: "Bạn không có quyền xem danh sách bài viết.",
