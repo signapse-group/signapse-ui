@@ -469,6 +469,12 @@ export const en: Dictionary = {
     noReadDescription:
       "The current account needs workspace read permission to view the overview and scoped workspace data.",
     workspaceLoadError: "Could not load workspaces.",
+    emptyTitle: "No workspace exists yet",
+    emptyDescription:
+      "Complete first-time setup to create a research scope before continuing.",
+    selectionRequiredTitle: "Choose a workspace",
+    selectionRequiredDescription:
+      "Several workspaces are available, but none is current. Choose one below to view data in its scope.",
     overviewLoadErrorTitle: "Could not load workspace overview",
     scopeChangedTitle: "Workspace changed while loading",
     scopeChangedDescription:

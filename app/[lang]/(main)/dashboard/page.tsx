@@ -11,7 +11,6 @@ import {
 import { getDashboardSummary } from "@/app/api/dashboard/action"
 import { getNewsArticles } from "@/app/api/news-articles/action"
 import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
-import { getMyWorkspaces } from "@/app/api/workspaces/action"
 import type { DashboardSummaryResponse } from "@/app/lib/dashboard/definitions"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
@@ -29,7 +28,10 @@ import type { NewsArticleListResponse } from "@/app/lib/news-articles/definition
 import { canReadNewsArticles } from "@/app/lib/news-articles/permissions"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { resolveActiveWorkspace } from "@/app/lib/workspaces/active"
+import {
+  getWorkspaceContext,
+  loadWorkspaceDataForCurrentContext,
+} from "@/app/lib/workspaces/current"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
@@ -68,15 +70,9 @@ import { AppTimeZoneSync } from "@/components/app-time-zone-sync"
 import { MarketNarratives, MarketNarrativesSkeleton } from "./market-narratives"
 import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
 import { WorkspaceOverviewActions } from "../workspace-overview-actions"
+import { WorkspaceSelectionRequired } from "./workspace-selection-required"
 
 const PAGE_SIZE = 2000
-
-const WORKSPACE_SEARCH = {
-  filter: "",
-  page: 0,
-  size: PAGE_SIZE,
-  sort: [{ field: "id", direction: "asc" as const }],
-}
 
 const WATCHLIST_SEARCH = {
   filter: "",
@@ -96,11 +92,6 @@ interface WatchlistState {
   assets: WorkspaceWatchlistAssetListItemResponse[]
   error: string | null
   total: number | null
-}
-
-interface CurrentWorkspaceState {
-  error: string | null
-  workspace: WorkspaceResponse | null
 }
 
 interface DashboardSummaryState {
@@ -162,14 +153,20 @@ async function loadWorkspaceOverview(
   const canCreateWatchlist = hasPermission(permissions, "watchlist:create")
   const canDeleteWatchlist = hasPermission(permissions, "watchlist:delete")
 
-  const [workspaceState, latestNews] = await Promise.all([
-    canReadWorkspace
-      ? loadCurrentWorkspace(dictionary)
-      : Promise.resolve({ error: null, workspace: null }),
+  const [workspaceContext, latestNews] = await Promise.all([
+    getWorkspaceContext(canReadWorkspace),
     loadLatestNews(canReadNews, dictionary),
   ])
 
-  const currentWorkspace = workspaceState.workspace
+  if (workspaceContext.status === "selection-required") {
+    return (
+      <WorkspaceOverviewShell>
+        <WorkspaceSelectionRequired workspaces={workspaceContext.workspaces} />
+      </WorkspaceOverviewShell>
+    )
+  }
+
+  const currentWorkspace = workspaceContext.currentWorkspace
   let watchlist: WatchlistState = { assets: [], error: null, total: null }
   let dashboardSummary: DashboardSummaryState = {
     error: null,
@@ -178,31 +175,44 @@ async function loadWorkspaceOverview(
   }
   let scopeChanged = false
 
-  if (!canReadWorkspace) {
+  if (workspaceContext.status === "denied") {
     dashboardSummary.error = dictionary.workspaceOverview.noReadDescription
-  } else if (workspaceState.error) {
-    dashboardSummary.error = workspaceState.error
+  } else if (workspaceContext.status === "error") {
+    dashboardSummary.error = dictionary.workspaceOverview.workspaceLoadError
+  } else if (workspaceContext.status === "empty") {
+    dashboardSummary.error = dictionary.workspaceOverview.emptyDescription
   } else if (!currentWorkspace) {
-    dashboardSummary.error = dictionary.workspaceOverview.noActiveDescription
+    dashboardSummary.error = dictionary.workspaceOverview.workspaceLoadError
   } else {
-    const [watchlistResult, summaryResult] = await Promise.all([
-      loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
-      loadDashboardSummary(currentWorkspace.id, dictionary),
-    ])
-    const currentWorkspaceAfterLoad = await loadCurrentWorkspace(dictionary)
-    const summaryWatchlistCount =
-      summaryResult.summary?.scope.watchlistAssetCount ?? null
-    const watchlistScopeMismatch =
-      canReadAsset &&
-      canReadWatchlist &&
-      !watchlistResult.error &&
-      summaryWatchlistCount !== null &&
-      summaryWatchlistCount !== watchlistResult.total
-    scopeChanged =
-      summaryResult.scopeMismatch ||
-      watchlistScopeMismatch ||
-      currentWorkspaceAfterLoad.error !== null ||
-      currentWorkspaceAfterLoad.workspace?.id !== currentWorkspace.id
+    const scopedData = await loadWorkspaceDataForCurrentContext(
+      currentWorkspace.id,
+      canReadWorkspace,
+      () =>
+        Promise.all([
+          loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
+          loadDashboardSummary(currentWorkspace.id, dictionary),
+        ])
+    )
+
+    if (scopedData.status === "changed") {
+      scopeChanged = true
+    } else {
+      const [watchlistResult, summaryResult] = scopedData.data
+      const summaryWatchlistCount =
+        summaryResult.summary?.scope.watchlistAssetCount ?? null
+      const watchlistScopeMismatch =
+        canReadAsset &&
+        canReadWatchlist &&
+        !watchlistResult.error &&
+        summaryWatchlistCount !== null &&
+        summaryWatchlistCount !== watchlistResult.total
+      scopeChanged = summaryResult.scopeMismatch || watchlistScopeMismatch
+
+      if (!scopeChanged) {
+        watchlist = watchlistResult
+        dashboardSummary = summaryResult
+      }
+    }
 
     if (scopeChanged) {
       const scopeError = dictionary.workspaceOverview.scopeChangedDescription
@@ -212,52 +222,60 @@ async function loadWorkspaceOverview(
         scopeMismatch: true,
       }
       watchlist = { assets: [], error: scopeError, total: null }
-    } else {
-      watchlist = watchlistResult
-      dashboardSummary = summaryResult
     }
   }
 
   const canShowWorkspaceData =
     canReadWorkspace &&
+    workspaceContext.status === "ready" &&
     currentWorkspace !== null &&
-    !workspaceState.error &&
     !scopeChanged
-  const workspaceNotice = !canReadWorkspace
-    ? {
-        title: dictionary.workspaceOverview.noReadTitle,
-        description: dictionary.workspaceOverview.noReadDescription,
-        icon: ShieldAlertIcon,
-      }
-    : workspaceState.error
+  const workspaceNotice =
+    workspaceContext.status === "denied"
       ? {
-          title: dictionary.workspaceOverview.overviewLoadErrorTitle,
-          description: workspaceState.error,
-          icon: CircleSlashIcon,
+          title: dictionary.workspaceOverview.noReadTitle,
+          description: dictionary.workspaceOverview.noReadDescription,
+          icon: ShieldAlertIcon,
         }
-      : scopeChanged
+      : workspaceContext.status === "error"
         ? {
-            title: dictionary.workspaceOverview.scopeChangedTitle,
-            description: dictionary.workspaceOverview.scopeChangedDescription,
+            title: dictionary.workspaceOverview.overviewLoadErrorTitle,
+            description: dictionary.workspaceOverview.workspaceLoadError,
             icon: CircleSlashIcon,
           }
-        : !currentWorkspace
+        : workspaceContext.status === "empty"
           ? {
-              title: dictionary.workspaceOverview.noActiveTitle,
-              description: dictionary.workspaceOverview.noActiveDescription,
+              title: dictionary.workspaceOverview.emptyTitle,
+              description: dictionary.workspaceOverview.emptyDescription,
               icon: FolderOpenIcon,
             }
-          : null
+          : scopeChanged
+            ? {
+                title: dictionary.workspaceOverview.scopeChangedTitle,
+                description:
+                  dictionary.workspaceOverview.scopeChangedDescription,
+                icon: CircleSlashIcon,
+              }
+            : !currentWorkspace
+              ? {
+                  title: dictionary.workspaceOverview.noActiveTitle,
+                  description: dictionary.workspaceOverview.noActiveDescription,
+                  icon: FolderOpenIcon,
+                }
+              : null
 
   const eventTimelineError = !canReadEventData
     ? null
     : scopeChanged
       ? dictionary.workspaceOverview.scopeChangedDescription
-      : (workspaceState.error ??
-        (!currentWorkspace
-          ? dictionary.workspaceOverview.eventTimeline
-              .workspaceRequiredDescription
-          : dashboardSummary.error))
+      : workspaceContext.status === "denied"
+        ? dictionary.workspaceOverview.noReadDescription
+        : workspaceContext.status === "error"
+          ? dictionary.workspaceOverview.workspaceLoadError
+          : !currentWorkspace
+            ? dictionary.workspaceOverview.eventTimeline
+                .workspaceRequiredDescription
+            : dashboardSummary.error
 
   return (
     <WorkspaceOverviewShell>
@@ -345,72 +363,6 @@ async function loadWorkspaceOverview(
       </>
     </WorkspaceOverviewShell>
   )
-}
-
-async function loadCurrentWorkspace(
-  dictionary: Dictionary
-): Promise<CurrentWorkspaceState> {
-  try {
-    const workspaces: WorkspaceResponse[] = []
-    let page = 0
-    let totalPages = 1
-    let totalElements: number | null = null
-
-    while (page < totalPages) {
-      const response = await getMyWorkspaces({ ...WORKSPACE_SEARCH, page })
-      if (
-        !Array.isArray(response?.content) ||
-        !Number.isInteger(response.totalPages) ||
-        response.totalPages < 0 ||
-        !Number.isInteger(response.totalElements) ||
-        response.totalElements < 0 ||
-        typeof response.last !== "boolean" ||
-        response.content.some(
-          (workspace) =>
-            !Number.isInteger(workspace?.id) ||
-            typeof workspace.currentWorkspace !== "boolean"
-        )
-      ) {
-        throw new Error(dictionary.workspaceOverview.workspaceLoadError)
-      }
-      if (totalElements !== null && response.totalElements !== totalElements) {
-        throw new Error(dictionary.workspaceOverview.workspaceLoadError)
-      }
-
-      totalElements ??= response.totalElements
-      workspaces.push(...response.content)
-      totalPages = response.totalPages
-      if (response.last) break
-      if (response.content.length === 0 || page + 1 >= totalPages) {
-        throw new Error(dictionary.workspaceOverview.workspaceLoadError)
-      }
-      page += 1
-    }
-
-    if (totalElements === null || workspaces.length !== totalElements) {
-      throw new Error(dictionary.workspaceOverview.workspaceLoadError)
-    }
-
-    const selectedWorkspaces = workspaces.filter(
-      (workspace) => workspace.currentWorkspace
-    )
-    if (selectedWorkspaces.length > 1) {
-      throw new Error(dictionary.workspaceOverview.workspaceLoadError)
-    }
-
-    return {
-      error: null,
-      workspace: resolveActiveWorkspace(workspaces),
-    }
-  } catch (error: unknown) {
-    return {
-      error:
-        error instanceof Error
-          ? error.message
-          : dictionary.workspaceOverview.workspaceLoadError,
-      workspace: null,
-    }
-  }
 }
 
 async function loadWorkspaceWatchlist(

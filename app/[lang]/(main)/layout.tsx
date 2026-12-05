@@ -2,7 +2,6 @@ import { auth, currentUser } from "@clerk/nextjs/server"
 import { cookies } from "next/headers"
 import type { ReactNode } from "react"
 
-import { getMyWorkspaces } from "@/app/api/workspaces/action"
 import {
   getDevAuthUser,
   isDevAuthModeEnabled,
@@ -17,8 +16,7 @@ import {
   getCurrentPermissions,
 } from "@/app/lib/permissions-server"
 import { withLocalePath } from "@/app/lib/i18n/routing"
-import { resolveActiveWorkspace } from "@/app/lib/workspaces/active"
-import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
+import { getWorkspaceContext } from "@/app/lib/workspaces/current"
 import { AppHeader } from "@/components/app-header"
 import { AppSidebar } from "@/components/app-sidebar"
 import { DashboardEntryBoundary } from "@/components/dashboard-entry-boundary"
@@ -115,23 +113,8 @@ export default async function Layout({
   }
   const canReadWorkspace = hasPermission(permissions, "workspace:read")
   const canReadNotes = hasPermission(permissions, PERSONAL_NOTE_READ_PERMISSION)
-  let workspaces: WorkspaceResponse[] = []
-
-  if (canReadWorkspace) {
-    try {
-      const workspacePage = await getMyWorkspaces({
-        filter: "",
-        page: 0,
-        size: 100,
-        sort: [{ field: "id", direction: "asc" }],
-      })
-      workspaces = workspacePage.content ?? []
-    } catch {
-      workspaces = []
-    }
-  }
-
-  const currentWorkspace = resolveActiveWorkspace(workspaces)
+  const workspaceContext = await getWorkspaceContext(canReadWorkspace)
+  const currentWorkspace = workspaceContext.currentWorkspace
   const assistantDisplayName =
     simpleUser?.fullName ?? simpleUser?.username ?? null
 
@@ -153,10 +136,10 @@ export default async function Layout({
             <AppHeader
               toggleLabel={dictionary.navigation.toggleSidebar}
               workspace={
-                canReadWorkspace ? (
+                workspaceContext.status !== "denied" ? (
                   <WorkspaceSwitcher
-                    workspaces={workspaces}
-                    currentWorkspace={currentWorkspace}
+                    workspaceContext={workspaceContext}
+                    canReadWorkspace={canReadWorkspace}
                     canCreateWorkspace={hasPermission(
                       permissions,
                       "workspace:create"
@@ -164,10 +147,6 @@ export default async function Layout({
                     canRenameWorkspace={hasPermission(
                       permissions,
                       "workspace:update"
-                    )}
-                    canSetCurrentWorkspace={hasPermission(
-                      permissions,
-                      "workspace:set-current"
                     )}
                     canReadAsset={hasPermission(permissions, "asset:read")}
                     canReadWatchlist={hasPermission(
@@ -191,7 +170,9 @@ export default async function Layout({
             <div className="flex min-h-0 flex-1 flex-col gap-4 p-5">
               <SystemPromptDraftProvider>
                 <AiProviderConfigDraftProvider>
-                  <SignalEngineSendProvider>{children}</SignalEngineSendProvider>
+                  <SignalEngineSendProvider>
+                    {children}
+                  </SignalEngineSendProvider>
                 </AiProviderConfigDraftProvider>
               </SystemPromptDraftProvider>
             </div>

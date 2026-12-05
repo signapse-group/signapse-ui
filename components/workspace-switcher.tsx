@@ -24,7 +24,8 @@ import {
   WORKSPACE_CHANGE_REQUESTED_EVENT,
   type WorkspaceChangeRequest,
 } from "@/app/lib/workspaces/events"
-import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
+import type { WorkspaceContext } from "@/app/lib/workspaces/active"
+import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import { Button } from "@/components/ui/button"
 import {
   Dialog,
@@ -54,11 +55,10 @@ import { WorkspaceWatchlistEditor } from "./workspace-watchlist-editor"
 const WORKSPACE_SWITCHER_TRIGGER_ID = "workspace-switcher-trigger"
 
 interface WorkspaceSwitcherProps {
-  workspaces: WorkspaceResponse[]
-  currentWorkspace: WorkspaceResponse | null
+  workspaceContext: WorkspaceContext
+  canReadWorkspace: boolean
   canCreateWorkspace: boolean
   canRenameWorkspace: boolean
-  canSetCurrentWorkspace: boolean
   canReadAsset: boolean
   canReadWatchlist: boolean
   canCreateWatchlist: boolean
@@ -67,11 +67,10 @@ interface WorkspaceSwitcherProps {
 }
 
 export function WorkspaceSwitcher({
-  workspaces,
-  currentWorkspace,
+  workspaceContext,
+  canReadWorkspace,
   canCreateWorkspace,
   canRenameWorkspace,
-  canSetCurrentWorkspace,
   canReadAsset,
   canReadWatchlist,
   canCreateWatchlist,
@@ -82,13 +81,24 @@ export function WorkspaceSwitcher({
   const isMobile = useIsMobile()
   const { dictionary, formatMessage } = useLocalization()
   const [isPending, startTransition] = React.useTransition()
+  const [isMenuOpen, setIsMenuOpen] = React.useState(false)
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
   const [isRenameOpen, setIsRenameOpen] = React.useState(false)
   const [isWatchlistOpen, setIsWatchlistOpen] = React.useState(false)
   const [createName, setCreateName] = React.useState("")
   const [renameName, setRenameName] = React.useState("")
+  const [switchError, setSwitchError] = React.useState<string | null>(null)
+  const currentWorkspace = workspaceContext.currentWorkspace
+  const workspaces = workspaceContext.workspaces
+  const canSwitchCurrentWorkspace =
+    canReadWorkspace &&
+    (workspaceContext.status === "ready" ||
+      workspaceContext.status === "selection-required")
+  const canShowWorkspaceActions =
+    workspaceContext.status !== "error" && workspaceContext.status !== "denied"
 
   const canManageWatchlist =
+    canShowWorkspaceActions &&
     !!currentWorkspace &&
     canReadAsset &&
     canReadWatchlist &&
@@ -96,10 +106,11 @@ export function WorkspaceSwitcher({
     canDeleteWatchlist
 
   async function handleSwitchWorkspace(workspace: WorkspaceResponse) {
-    if (!canSetCurrentWorkspace || workspace.id === currentWorkspace?.id) {
+    if (!canSwitchCurrentWorkspace || workspace.id === currentWorkspace?.id) {
       return
     }
 
+    setSwitchError(null)
     let switchStarted = false
     const proceed = () => {
       if (switchStarted) return
@@ -109,7 +120,7 @@ export function WorkspaceSwitcher({
         const result = await setCurrentWorkspace(workspace.id)
 
         if (!result.success) {
-          toast.error(result.error)
+          setSwitchError(result.error || dictionary.workspace.switchError)
           return
         }
 
@@ -120,9 +131,10 @@ export function WorkspaceSwitcher({
         )
         toast.success(
           formatMessage(dictionary.workspace.switched, {
-            name: workspace.name,
+            name: result.data.name,
           })
         )
+        setIsMenuOpen(false)
         router.refresh()
       })
     }
@@ -204,9 +216,23 @@ export function WorkspaceSwitcher({
     })
   }
 
+  const workspaceTriggerLabel =
+    currentWorkspace?.name ??
+    (workspaceContext.status === "error"
+      ? dictionary.workspaceOverview.workspaceLoadError
+      : dictionary.workspace.noneSelected)
+
+  if (workspaceContext.status === "denied") return null
+
   return (
     <>
-      <DropdownMenu>
+      <DropdownMenu
+        open={isMenuOpen}
+        onOpenChange={(open) => {
+          setIsMenuOpen(open)
+          if (!open) setSwitchError(null)
+        }}
+      >
         <DropdownMenuTrigger
           render={
             <Button
@@ -225,7 +251,7 @@ export function WorkspaceSwitcher({
               <BriefcaseBusinessIcon className="size-4" />
             </span>
             <span className="min-w-0 truncate text-sm font-medium md:max-w-52">
-              {currentWorkspace?.name ?? dictionary.workspace.noneSelected}
+              {workspaceTriggerLabel}
             </span>
           </span>
           {isPending ? (
@@ -246,7 +272,11 @@ export function WorkspaceSwitcher({
             <DropdownMenuLabel>
               {dictionary.workspace.switcherLabel}
             </DropdownMenuLabel>
-            {workspaces.length > 0 ? (
+            {workspaceContext.status === "error" ? (
+              <DropdownMenuItem disabled className="p-2 text-muted-foreground">
+                {dictionary.workspaceOverview.workspaceLoadError}
+              </DropdownMenuItem>
+            ) : workspaces.length > 0 ? (
               workspaces.map((workspace) => {
                 const isSelected = currentWorkspace?.id === workspace.id
 
@@ -254,9 +284,10 @@ export function WorkspaceSwitcher({
                   <DropdownMenuItem
                     key={workspace.id}
                     disabled={
-                      isPending || !canSetCurrentWorkspace || isSelected
+                      isPending || !canSwitchCurrentWorkspace || isSelected
                     }
                     onClick={() => void handleSwitchWorkspace(workspace)}
+                    closeOnClick={false}
                     className={cn(
                       "gap-2 p-2",
                       isSelected &&
@@ -287,11 +318,32 @@ export function WorkspaceSwitcher({
                 {dictionary.workspace.empty}
               </DropdownMenuItem>
             )}
+            {switchError ? (
+              <DropdownMenuItem
+                disabled
+                aria-live="assertive"
+                aria-atomic="true"
+                className="break-words whitespace-normal text-destructive data-disabled:opacity-100"
+              >
+                {switchError}
+              </DropdownMenuItem>
+            ) : null}
+            {workspaceContext.status === "error" ? (
+              <DropdownMenuItem
+                disabled={isPending}
+                onClick={() => router.refresh()}
+              >
+                {dictionary.common.retry}
+              </DropdownMenuItem>
+            ) : null}
           </DropdownMenuGroup>
 
           <DropdownMenuSeparator
             className={
-              !canCreateWorkspace && !canRenameWorkspace && !canManageWatchlist
+              !canShowWorkspaceActions ||
+              (!canCreateWorkspace &&
+                !canRenameWorkspace &&
+                !canManageWatchlist)
                 ? "hidden"
                 : ""
             }
@@ -299,7 +351,11 @@ export function WorkspaceSwitcher({
 
           <DropdownMenuGroup>
             <DropdownMenuItem
-              className={canCreateWorkspace ? "gap-2 p-2" : "hidden"}
+              className={
+                canShowWorkspaceActions && canCreateWorkspace
+                  ? "gap-2 p-2"
+                  : "hidden"
+              }
               closeOnClick={false}
               onClick={() => {
                 setIsCreateOpen(true)
@@ -309,7 +365,11 @@ export function WorkspaceSwitcher({
               {dictionary.workspace.createAction}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className={canRenameWorkspace ? "gap-2 p-2" : "hidden"}
+              className={
+                canShowWorkspaceActions && canRenameWorkspace
+                  ? "gap-2 p-2"
+                  : "hidden"
+              }
               disabled={!canRenameWorkspace || !currentWorkspace}
               closeOnClick={false}
               onClick={() => {
@@ -335,7 +395,7 @@ export function WorkspaceSwitcher({
       </DropdownMenu>
 
       <WorkspaceFormDialog
-        open={canCreateWorkspace && isCreateOpen}
+        open={canShowWorkspaceActions && canCreateWorkspace && isCreateOpen}
         title={dictionary.workspace.createTitle}
         description={dictionary.workspace.createDescription}
         name={createName}
@@ -347,7 +407,7 @@ export function WorkspaceSwitcher({
       />
 
       <WorkspaceFormDialog
-        open={canRenameWorkspace && isRenameOpen}
+        open={canShowWorkspaceActions && canRenameWorkspace && isRenameOpen}
         title={dictionary.workspace.renameTitle}
         description={dictionary.workspace.renameDescription}
         name={renameName}
@@ -359,7 +419,7 @@ export function WorkspaceSwitcher({
       />
 
       <WorkspaceWatchlistEditor
-        open={isWatchlistOpen}
+        open={canShowWorkspaceActions && isWatchlistOpen}
         onOpenChange={setIsWatchlistOpen}
         workspace={currentWorkspace}
         canReadAsset={canReadAsset}
