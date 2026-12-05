@@ -425,6 +425,30 @@ export const vi = {
     createError: "Không thể tạo không gian làm việc.",
     updateError: "Không thể cập nhật không gian làm việc.",
     switchError: "Không thể chuyển không gian làm việc.",
+    onboarding: {
+      pageTitle: "Thiết lập không gian làm việc",
+      nameStepTitle: "Đặt tên không gian làm việc",
+      nameStepDescription:
+        "Chọn tên cho không gian làm việc dùng để sắp xếp hoạt động nghiên cứu của bạn.",
+      assetsStepTitle: "Chọn những tài sản đầu tiên",
+      assetsStepDescription:
+        "Chọn tài sản bạn muốn theo dõi. Bạn có thể thay đổi danh sách này sau.",
+      stepProgress: "Bước {step} trên 2",
+      continue: "Tiếp tục",
+      back: "Quay lại",
+      createAction: "Tạo không gian làm việc",
+      creating: "Đang tạo không gian làm việc...",
+      checkingOutcome: "Đang kiểm tra không gian làm việc đã được tạo chưa...",
+      retryOutcomeCheck: "Kiểm tra lại",
+      workspaceChanged:
+        "Danh sách không gian làm việc đã thay đổi trong lúc thiết lập. Hãy tải lại để kiểm tra không gian hiện tại.",
+      permissionTitle: "Không thể thiết lập không gian làm việc",
+      permissionDescription:
+        "Tài khoản chưa có đủ quyền để tạo không gian làm việc và danh sách tài sản theo dõi đầu tiên.",
+      connectionTitle: "Không thể tải không gian làm việc",
+      connectionDescription:
+        "Chưa thể xác nhận danh sách không gian làm việc. Hãy thử lại để tiếp tục thiết lập an toàn.",
+    },
   },
   watchlist: {
     title: "Quản lý tài sản theo dõi",
@@ -553,6 +577,8 @@ export const vi = {
         "Tài khoản cần quyền đọc sự kiện, danh sách theo dõi và tài sản để xem module này.",
       errorTitle: "Không thể tải dòng sự kiện",
       errorDescription: "Dòng sự kiện hiện không khả dụng.",
+      retry: "Thử lại",
+      retrying: "Đang thử lại...",
       invalidDate: "Thời gian không hợp lệ",
     },
     assetsInFocus: {

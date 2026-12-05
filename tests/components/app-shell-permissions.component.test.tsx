@@ -10,6 +10,9 @@ const state = vi.hoisted(() => ({
 }))
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn(), currentUser: vi.fn() }))
+vi.mock("@clerk/nextjs", () => ({
+  SignOutButton: ({ children }: { children: ReactNode }) => children,
+}))
 vi.mock("next/headers", () => ({
   cookies: async () => ({ get: () => undefined }),
 }))
@@ -82,21 +85,52 @@ import Layout from "@/app/[lang]/(main)/layout"
 
 describe("app shell permissions", () => {
   beforeEach(() => {
-    state.getWorkspaces.mockReset().mockResolvedValue({ content: [] })
+    state.getWorkspaces.mockReset().mockImplementation(async () => {
+      if (!state.permissions.includes("workspace:read")) {
+        return {
+          content: [],
+          number: 0,
+          size: 2000,
+          totalElements: 0,
+          totalPages: 0,
+          last: true,
+          first: true,
+          empty: true,
+        }
+      }
+
+      return {
+        content: [
+          {
+            id: 1,
+            name: "Research",
+            currentWorkspace: true,
+            createdDate: "2026-01-01T00:00:00Z",
+            lastModifiedDate: "2026-01-01T00:00:00Z",
+          },
+        ],
+        number: 0,
+        size: 2000,
+        totalElements: 1,
+        totalPages: 1,
+        last: true,
+        first: true,
+        empty: false,
+      }
+    })
   })
   afterEach(cleanup)
 
   it.each([
     { permissions: [], workspace: false, notes: false },
     { permissions: ["workspace:read"], workspace: true, notes: false },
-    { permissions: ["personal-note:read"], workspace: false, notes: true },
     {
       permissions: ["workspace:read", "personal-note:read"],
       workspace: true,
       notes: true,
     },
   ])(
-    "renders independent controls for $permissions with no workspace",
+    "renders independent controls for $permissions",
     async ({ permissions, workspace, notes }) => {
       state.permissions = permissions
       render(await Layout({ children: <div>Page</div> }))
@@ -105,6 +139,12 @@ describe("app shell permissions", () => {
       )
       expect(!!screen.queryByRole("button", { name: "Notes" })).toBe(notes)
       expect(state.getWorkspaces).toHaveBeenCalledTimes(workspace ? 1 : 0)
+      if (workspace) {
+        expect(screen.getByText("Page")).toBeInTheDocument()
+      } else {
+        expect(screen.getByRole("button", { name: "Sign out" })).toBeVisible()
+        expect(screen.queryByText("Page")).not.toBeInTheDocument()
+      }
     }
   )
 })

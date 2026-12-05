@@ -80,6 +80,7 @@ interface AssetSelectionGridProps {
   canAdd: boolean
   canRemove: boolean
   disabled?: boolean
+  scrollAreaClassName?: string
 }
 
 function mergeUniqueAssets(
@@ -125,6 +126,7 @@ export function AssetSelectionGrid({
   canAdd,
   canRemove,
   disabled = false,
+  scrollAreaClassName,
 }: AssetSelectionGridProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const inputId = "asset-selection-search-" + React.useId().replace(/:/g, "")
@@ -395,7 +397,10 @@ export function AssetSelectionGrid({
         aria-label={dictionary.assets.resultsLabel}
         aria-busy={isCatalogBusy}
         tabIndex={0}
-        className="max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          scrollAreaClassName
+        )}
       >
         {!canReadCatalog ? (
           <Empty className="min-h-36">

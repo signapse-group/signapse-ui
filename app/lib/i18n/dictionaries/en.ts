@@ -430,6 +430,30 @@ export const en: Dictionary = {
     createError: "Could not create workspace.",
     updateError: "Could not update workspace.",
     switchError: "Could not switch workspace.",
+    onboarding: {
+      pageTitle: "Set up your workspace",
+      nameStepTitle: "Name your workspace",
+      nameStepDescription:
+        "Choose a name for the workspace you will use to organize your research.",
+      assetsStepTitle: "Choose your first assets",
+      assetsStepDescription:
+        "Select the assets you want to follow. You can change this list later.",
+      stepProgress: "Step {step} of 2",
+      continue: "Continue",
+      back: "Back",
+      createAction: "Create workspace",
+      creating: "Creating workspace...",
+      checkingOutcome: "Checking whether your workspace was created...",
+      retryOutcomeCheck: "Check again",
+      workspaceChanged:
+        "Your workspace list changed during setup. Refresh to review the current workspace.",
+      permissionTitle: "Workspace setup is unavailable",
+      permissionDescription:
+        "Your account does not have all the access needed to create a workspace and its first tracked-asset list.",
+      connectionTitle: "Could not load your workspaces",
+      connectionDescription:
+        "Your workspace list could not be confirmed. Retry to continue setup safely.",
+    },
   },
   watchlist: {
     title: "Manage tracked assets",
@@ -553,6 +577,8 @@ export const en: Dictionary = {
         "The account needs event read, watchlist read, and asset read permissions to view this module.",
       errorTitle: "Could not load the event timeline",
       errorDescription: "The event timeline is currently unavailable.",
+      retry: "Try again",
+      retrying: "Retrying...",
       invalidDate: "Invalid time",
     },
     assetsInFocus: {
