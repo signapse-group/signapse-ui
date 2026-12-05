@@ -115,11 +115,7 @@ describe("WorkspaceOnboardingScreen", () => {
       const user = userEvent.setup()
       const input = screen.getByLabelText(dictionary.workspace.nameLabel)
       await user.type(input, "   ")
-      await user.click(
-        screen.getByRole("button", {
-          name: dictionary.workspace.onboarding.continue,
-        })
-      )
+      await user.keyboard("{Enter}")
 
       expect(
         screen.getByText(dictionary.workspace.nameRequired)
@@ -141,11 +137,15 @@ describe("WorkspaceOnboardingScreen", () => {
     const user = userEvent.setup()
     const nameInput = screen.getByLabelText(enDictionary.workspace.nameLabel)
     await user.type(nameInput, "  Research  ")
-    await user.click(
-      screen.getByRole("button", {
-        name: enDictionary.workspace.onboarding.continue,
-      })
-    )
+    await user.keyboard("{Enter}")
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", {
+          level: 2,
+          name: enDictionary.workspace.onboarding.assetsStepTitle,
+        })
+      ).toHaveFocus()
+    })
     await user.click(screen.getByRole("button", { name: "Select BTC" }))
     expect(screen.getByLabelText("selected assets")).toHaveTextContent("BTC")
 
@@ -154,6 +154,14 @@ describe("WorkspaceOnboardingScreen", () => {
         name: enDictionary.workspace.onboarding.back,
       })
     )
+    await waitFor(() => {
+      expect(
+        screen.getByRole("heading", {
+          level: 2,
+          name: enDictionary.workspace.onboarding.nameStepTitle,
+        })
+      ).toHaveFocus()
+    })
     expect(screen.getByLabelText(enDictionary.workspace.nameLabel)).toHaveValue(
       "  Research  "
     )
