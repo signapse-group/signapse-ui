@@ -5,9 +5,9 @@ import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { queryParamsToString } from "@/app/lib/utils"
 import {
-  BulkCreateWorkspaceWatchlistAssetsRequest,
-  BulkCreateWorkspaceWatchlistAssetsResponse,
-  WorkspaceWatchlistAssetListItemResponse,
+  saveWorkspaceWatchlistChangesRequestSchema,
+  type SaveWorkspaceWatchlistChangesRequest,
+  type WorkspaceWatchlistAssetListItemResponse,
 } from "@/app/lib/watchlists/definitions"
 
 export async function getWorkspaceWatchlistAssets(
@@ -35,41 +35,27 @@ export async function getAllWorkspaceWatchlistAssets(
   return assets
 }
 
-export async function addAssetsToWorkspaceWatchlist(
-  request: BulkCreateWorkspaceWatchlistAssetsRequest
-): Promise<ActionResult<BulkCreateWorkspaceWatchlistAssetsResponse>> {
-  try {
-    const watchlistAssets =
-      await fetchAuthenticated<BulkCreateWorkspaceWatchlistAssetsResponse>(
-        "/watchlists/assets",
-        {
-          method: "POST",
-          body: JSON.stringify(request),
-        }
-      )
-
-    return { success: true, data: watchlistAssets }
-  } catch (error: unknown) {
-    const dictionary = await getServerDictionary()
-    const errorMessage =
-      error instanceof Error ? error.message : dictionary.watchlist.addError
-    return { success: false, error: errorMessage }
-  }
-}
-
-export async function removeAssetFromWorkspaceWatchlist(
-  assetId: number
+export async function saveWorkspaceWatchlistChanges(
+  request: SaveWorkspaceWatchlistChangesRequest
 ): Promise<ActionResult> {
+  const dictionary = await getServerDictionary()
+  const parsedRequest =
+    saveWorkspaceWatchlistChangesRequestSchema.safeParse(request)
+
+  if (!parsedRequest.success) {
+    return { success: false, error: dictionary.watchlist.invalidChanges }
+  }
+
   try {
-    await fetchAuthenticated<void>(`/watchlists/assets/${assetId}`, {
-      method: "DELETE",
+    await fetchAuthenticated<void>("/watchlists/assets", {
+      method: "PUT",
+      body: JSON.stringify(parsedRequest.data),
     })
 
     return { success: true, data: undefined }
   } catch (error: unknown) {
-    const dictionary = await getServerDictionary()
     const errorMessage =
-      error instanceof Error ? error.message : dictionary.watchlist.removeError
+      error instanceof Error ? error.message : dictionary.watchlist.saveError
     return { success: false, error: errorMessage }
   }
 }

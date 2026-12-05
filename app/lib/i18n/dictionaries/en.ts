@@ -433,30 +433,49 @@ export const en: Dictionary = {
   },
   watchlist: {
     title: "Manage tracked assets",
-    description: "This list is saved to the active workspace: {name}.",
+    description: "This list is saved to {name}.",
+    recoveryTitle: "Add assets to {name}",
+    recoveryDescription: "Choose at least one asset to continue your research.",
     noWorkspaceName: "no workspace",
     noWorkspaceTitle: "No active workspace",
     noWorkspaceDescription:
       "Choose a workspace before managing tracked assets.",
     permissionTitle: "You cannot manage tracked assets yet",
     permissionDescription:
-      "The current account needs permission to read, add, and remove assets in this workspace watchlist.",
+      "The current account needs watchlist:read permission to view this workspace watchlist.",
+    viewOnly: "You can view this watchlist, but cannot add or remove assets.",
+    addPermissionRequired:
+      "You can remove assets, but need watchlist:create permission to add them.",
+    removePermissionRequired:
+      "You can add assets, but need watchlist:delete permission to remove them.",
+    createPermissionRequired:
+      "You need watchlist:create permission to add assets to this workspace.",
     helper:
-      "Search assets by name or symbol. Changes sync with the tracked asset list of the current workspace.",
+      "Search the supported asset catalog by name or symbol. Changes stay in this draft until you save.",
     loadErrorTitle: "Could not load current tracked assets",
     loadErrorFallback: "Could not load tracked assets.",
+    limitLoadError: "Could not load the watchlist limit. Retry before editing.",
+    workspaceChangedWhileLoading:
+      "The current workspace changed before its saved list finished loading. Close and reopen this editor to continue.",
+    saveError: "Could not save these tracked-asset changes.",
+    invalidChanges: "Review the tracked-asset changes and try again.",
     limitExceeded: "Your watchlist selection cannot exceed {limit} assets.",
-    addError: "Could not add asset to the watchlist.",
-    removeError: "Could not remove asset from the watchlist.",
-    noChanges: "There are no changes to save.",
-    partialFailure:
-      "Some tracked-asset changes could not be saved. Review the draft and try again.",
     updated: 'Updated tracked assets for "{name}".',
     loading: "Loading tracked assets...",
+    loadingLimit: "Loading the workspace asset limit...",
     selectedCount: "{count} assets selected for this workspace.",
+    selectedQuota: "Selected {count} of {limit} assets.",
+    emptySelectionNotice: "Choose at least one asset before saving.",
+    tooManyChanges: "Save at most 100 additions and 100 removals at a time.",
+    atLimitNotice:
+      "The watchlist is at its {limit}-asset limit. Remove one before adding another.",
+    overLimitNotice:
+      "This workspace is above the {limit}-asset limit. Remove assets before adding any.",
+    reducedOverLimit:
+      "Reduced from {initialCount} assets to {count}. You can save this change or remove more assets.",
     blockedSummary:
       "Tracked assets can only be managed after a suitable workspace is selected.",
-    saveList: "Save list",
+    saveList: "Save changes",
     saving: "Saving...",
     discardTitle: "Discard unsaved changes?",
     discardDescription:
@@ -692,12 +711,28 @@ export const en: Dictionary = {
     searchPlaceholder: "Search by asset name or symbol",
     library: "Asset library",
     loadError: "Could not load assets",
+    catalogReadDeniedTitle: "Asset catalog access required",
+    catalogReadDeniedDescription:
+      "You need asset:read permission to search and select assets.",
     searchLoading: "Searching assets...",
     retrySearch: "Retry search",
     loadMore: "Load more assets",
     loadingMore: "Loading more...",
     removeSelected: "Remove {symbol} from selected assets",
-    emptySearch: "No matching assets found.",
+    emptySearchTitle: "No matching assets",
+    emptySearchDescription: "Try a different asset name or symbol.",
+    clearSearch: "Clear search",
+    loadMoreError: "Could not load more assets.",
+    selectAsset: "Select {symbol}",
+    resultsLabel: "Asset catalog results",
+    groups: {
+      forex: "Forex",
+      fundsAndIndices: "ETFs and indices",
+      commodities: "Commodities",
+      equities: "Equities",
+      crypto: "Cryptocurrencies",
+      other: "Other assets",
+    },
     emptyTracked: "This workspace has no assets in the tracked list yet.",
   },
   blogs: {
