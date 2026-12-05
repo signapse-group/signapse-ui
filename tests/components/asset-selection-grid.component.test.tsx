@@ -99,12 +99,28 @@ describe("AssetSelectionGrid", () => {
     vi.clearAllMocks()
   })
 
+  it("shows a loading state while the initial catalog request is pending", () => {
+    getAssets.mockReturnValue(new Promise(() => undefined))
+    render(<SelectionHarness />)
+
+    const loadingMessage = screen.getByText(viDictionary.assets.searchLoading)
+    expect(loadingMessage).toBeVisible()
+    expect(loadingMessage.closest('[role="status"]')).toHaveAttribute(
+      "aria-live",
+      "polite"
+    )
+    expect(
+      screen.queryByText(viDictionary.assets.emptySearchTitle)
+    ).not.toBeInTheDocument()
+  })
+
   it("searches again from page zero, keeps selected assets, and clears no-result queries", async () => {
     const selected = asset(1, "Bitcoin", "BTC")
     const user = userEvent.setup()
     render(<SelectionHarness initial={[selected]} />)
 
     const input = screen.getByLabelText(viDictionary.assets.searchLabel)
+    expect(input).toHaveAttribute("type", "search")
     await user.type(input, "missing")
     expect(
       await screen.findByText(viDictionary.assets.emptySearchTitle)

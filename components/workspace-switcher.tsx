@@ -98,10 +98,7 @@ export function WorkspaceSwitcher({
     workspaceContext.status !== "error" && workspaceContext.status !== "denied"
 
   const canOpenWatchlist =
-    canShowWorkspaceActions &&
-    !!currentWorkspace &&
-    canReadAsset &&
-    canReadWatchlist
+    canShowWorkspaceActions && !!currentWorkspace && canReadWatchlist
 
   async function handleSwitchWorkspace(workspace: WorkspaceResponse) {
     if (!canSwitchCurrentWorkspace || workspace.id === currentWorkspace?.id) {

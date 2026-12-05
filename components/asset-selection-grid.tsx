@@ -132,7 +132,7 @@ export function AssetSelectionGrid({
   const [assets, setAssets] = React.useState<AssetListResponse[]>([])
   const [page, setPage] = React.useState(0)
   const [hasMore, setHasMore] = React.useState(false)
-  const [isLoading, setIsLoading] = React.useState(false)
+  const [isLoading, setIsLoading] = React.useState(canReadCatalog)
   const [isLoadingMore, setIsLoadingMore] = React.useState(false)
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [failedPage, setFailedPage] = React.useState<number | null>(null)
@@ -353,6 +353,7 @@ export function AssetSelectionGrid({
     isOverLimit &&
     selectedAssets.length < initialCount &&
     selectedAssets.length > limit
+  const isCatalogBusy = canReadCatalog && (isLoading || isLoadingMore)
   const isInitialLoadError =
     loadError !== null && (failedPage === null || failedPage === 0)
 
@@ -364,7 +365,7 @@ export function AssetSelectionGrid({
         </label>
         <InputGroup>
           <InputGroupAddon>
-            {isLoading ? (
+            {isCatalogBusy ? (
               <Spinner aria-hidden="true" />
             ) : (
               <SearchIcon aria-hidden="true" />
@@ -372,6 +373,7 @@ export function AssetSelectionGrid({
           </InputGroupAddon>
           <InputGroupInput
             id={inputId}
+            type="search"
             value={searchTerm}
             placeholder={dictionary.assets.searchPlaceholder}
             aria-describedby={inputId + "-description"}
@@ -391,7 +393,7 @@ export function AssetSelectionGrid({
         ref={scrollAreaRef}
         role="region"
         aria-label={dictionary.assets.resultsLabel}
-        aria-busy={isLoading || isLoadingMore}
+        aria-busy={isCatalogBusy}
         tabIndex={0}
         className="max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
@@ -427,7 +429,7 @@ export function AssetSelectionGrid({
               {dictionary.assets.retrySearch}
             </Button>
           </div>
-        ) : isLoading && assets.length === 0 ? (
+        ) : isCatalogBusy && assets.length === 0 ? (
           <div
             role="status"
             aria-live="polite"

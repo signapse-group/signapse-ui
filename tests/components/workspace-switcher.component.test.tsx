@@ -151,6 +151,25 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     ).toBeVisible()
   })
 
+  it("allows watchlist readers to open Manage without catalog access", async () => {
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher(undefined, {
+      canReadAsset: false,
+      canReadWatchlist: true,
+      canCreateWatchlist: false,
+      canDeleteWatchlist: false,
+    })
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    const menu = await screen.findByRole("menu")
+    const manageWatchlist = within(menu).getByRole("menuitem", {
+      name: viDictionary.workspace.manageWatchlist,
+    })
+
+    expect(manageWatchlist).not.toHaveClass("hidden")
+    expect(manageWatchlist).toBeEnabled()
+  })
+
   it("exposes complete names for workspaces with the same long prefix", async () => {
     const user = userEvent.setup()
     const names = [
