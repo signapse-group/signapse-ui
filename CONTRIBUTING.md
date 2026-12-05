@@ -114,6 +114,8 @@ For an impediment in assigned work, name the affected output and continue meanin
 | Vận hành (Operations) | Retry temporary runner contention and continue independent work. Escalate missing access, credentials, services, runners, deployed instructions or recovery outside the grant to the operator. The coordinator handles new authority. |
 | Dependency            | Required producer output still missing or incorrect: give the producer the specific gap and link its record if available. Check native dependency direction.                                                                          |
 
+If Preview or a render script fails to show a required UI state, try rendering the candidate component locally with representative fixtures at the affected viewport sizes. If the local attempt fails, record the error and which observation is still missing.
+
 State observed symptoms, evidence and next check when the mechanism is unknown. Name one owner and specific action per point; if unassigned, ask the coordinator to identify the owner. Distinguish the owner of the output from the operator or other actor who must intervene.
 
 Apply all of these conditions before moving an assigned Subtask to Blocked:
