@@ -340,12 +340,30 @@ describe("MarketConversationAssistant submission contract", () => {
       visibleFrom: "2026-11-29T08:00:00Z",
       visibleTo: "2026-11-29T14:00:00Z",
     }
+    const initialDrawingContext = {
+      visibleDrawingReferences: [
+        { drawingId: "00000000-0000-4000-8000-000000000021", version: 1 },
+        { drawingId: "00000000-0000-4000-8000-000000000022", version: 3 },
+        { drawingId: "00000000-0000-4000-8000-000000000023", version: 2 },
+      ],
+      selectedDrawingReference: {
+        drawingId: "00000000-0000-4000-8000-000000000022",
+        version: 3,
+      },
+      mostRecentHandDrawnReference: {
+        drawingId: "00000000-0000-4000-8000-000000000023",
+        version: 2,
+      },
+      drawingSetRevision: 9,
+    }
+    const drawingContext = initialDrawingContext
     let visibleRange = initialRange
     const context = {
       workspaceId: 7,
       assetId: 11,
       assetSymbol: "BTC",
       timeframe: "1h",
+      sourceTabId: "chart-tab-a",
       ...initialRange,
     }
 
@@ -356,6 +374,7 @@ describe("MarketConversationAssistant submission contract", () => {
             action: "open",
             context,
             getVisibleTimeRange: () => visibleRange,
+            getDrawingContext: () => drawingContext,
           },
         })
       )
@@ -381,9 +400,25 @@ describe("MarketConversationAssistant submission contract", () => {
         workspaceId: 7,
         assetId: 11,
         timeframe: "1h",
+        sourceTabId: "chart-tab-a",
         ...pannedRange,
+        ...initialDrawingContext,
       },
     })
+
+    visibleRange = initialRange
+    drawingContext.visibleDrawingReferences[0]!.version = 9
+    drawingContext.drawingSetRevision = 10
+    await user.click(send)
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[1]).toEqual(
+      submitMarketConversationMessage.mock.calls[0]?.[1]
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[2]).toBe(
+      submitMarketConversationMessage.mock.calls[0]?.[2]
+    )
   })
 
   it("keeps chart-originated Send disabled until a visible range is available", async () => {

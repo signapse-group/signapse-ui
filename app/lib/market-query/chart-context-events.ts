@@ -1,5 +1,6 @@
 import type {
   MarketConversationChartContext,
+  MarketConversationDrawingSnapshot,
   MarketConversationDrawingResult,
 } from "@/app/lib/market-query/definitions"
 
@@ -22,6 +23,7 @@ export type MarketChartAskContextEventDetail =
       action: "open" | "update"
       context: MarketChartAskContext
       getVisibleTimeRange?: () => MarketChartVisibleTimeRange | null
+      getDrawingContext?: () => MarketConversationDrawingSnapshot | null
     }
   | { action: "pending" }
 
