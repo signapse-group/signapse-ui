@@ -97,13 +97,11 @@ export function WorkspaceSwitcher({
   const canShowWorkspaceActions =
     workspaceContext.status !== "error" && workspaceContext.status !== "denied"
 
-  const canManageWatchlist =
+  const canOpenWatchlist =
     canShowWorkspaceActions &&
     !!currentWorkspace &&
     canReadAsset &&
-    canReadWatchlist &&
-    canCreateWatchlist &&
-    canDeleteWatchlist
+    canReadWatchlist
 
   async function handleSwitchWorkspace(workspace: WorkspaceResponse) {
     if (!canSwitchCurrentWorkspace || workspace.id === currentWorkspace?.id) {
@@ -341,9 +339,7 @@ export function WorkspaceSwitcher({
           <DropdownMenuSeparator
             className={
               !canShowWorkspaceActions ||
-              (!canCreateWorkspace &&
-                !canRenameWorkspace &&
-                !canManageWatchlist)
+              (!canCreateWorkspace && !canRenameWorkspace && !canOpenWatchlist)
                 ? "hidden"
                 : ""
             }
@@ -380,8 +376,8 @@ export function WorkspaceSwitcher({
               {dictionary.workspace.renameAction}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className={canManageWatchlist ? "gap-2 p-2" : "hidden"}
-              disabled={!canManageWatchlist}
+              className={canOpenWatchlist ? "gap-2 p-2" : "hidden"}
+              disabled={!canOpenWatchlist}
               closeOnClick={false}
               onClick={() => {
                 setIsWatchlistOpen(true)

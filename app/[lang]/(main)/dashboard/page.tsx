@@ -72,6 +72,7 @@ import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
 import { WorkspaceOverviewActions } from "../workspace-overview-actions"
 import { WorkspaceSelectionRequired } from "./workspace-selection-required"
 import { AssetCatalogLookup } from "./asset-catalog-lookup"
+import { WorkspaceWatchlistRecovery } from "@/components/workspace-watchlist-recovery"
 
 const PAGE_SIZE = 2000
 
@@ -230,6 +231,26 @@ async function loadWorkspaceOverview(
       }
       watchlist = { assets: [], error: scopeError, total: null }
     }
+  }
+
+  if (
+    workspaceContext.status === "ready" &&
+    currentWorkspace &&
+    canReadAsset &&
+    canReadWatchlist &&
+    !scopeChanged &&
+    !watchlist.error &&
+    watchlist.total === 0
+  ) {
+    return (
+      <WorkspaceOverviewShell>
+        <WorkspaceWatchlistRecovery
+          key={currentWorkspace.id}
+          workspace={currentWorkspace}
+          canCreateWatchlist={canCreateWatchlist}
+        />
+      </WorkspaceOverviewShell>
+    )
   }
 
   const canShowWorkspaceData =
@@ -526,8 +547,6 @@ function WorkspaceOverviewPanel({
   locale: AppLocale
 }) {
   const canReadTrackedAssets = canReadAsset && canReadWatchlist
-  const canManageTrackedAssets =
-    canReadTrackedAssets && canCreateWatchlist && canDeleteWatchlist
   const hasAssets = watchlist.assets.length > 0
 
   return (
@@ -541,7 +560,7 @@ function WorkspaceOverviewPanel({
         <CardDescription>
           {dictionary.workspaceOverview.description}
         </CardDescription>
-        {canManageTrackedAssets ? (
+        {canReadTrackedAssets ? (
           <CardAction className="max-md:col-start-1 max-md:row-span-1 max-md:row-start-3 max-md:justify-self-start">
             <WorkspaceOverviewActions
               workspace={workspace}

@@ -12,46 +12,42 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const {
-  addAssetsToWorkspaceWatchlist,
   getAssets,
+  getUsageLimits,
   getWorkspaceWatchlistAssets,
-  removeAssetFromWorkspaceWatchlist,
   routerRefresh,
+  saveWorkspaceWatchlistChanges,
   toastError,
   toastSuccess,
 } = vi.hoisted(() => ({
-  addAssetsToWorkspaceWatchlist: vi.fn(),
   getAssets: vi.fn(),
+  getUsageLimits: vi.fn(),
   getWorkspaceWatchlistAssets: vi.fn(),
-  removeAssetFromWorkspaceWatchlist: vi.fn(),
   routerRefresh: vi.fn(),
+  saveWorkspaceWatchlistChanges: vi.fn(),
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
 }))
 
-vi.mock("@/app/api/assets/action", () => ({
-  getAssets,
-}))
-
+vi.mock("@/app/api/assets/action", () => ({ getAssets }))
+vi.mock("@/app/api/usage-limits/action", () => ({ getUsageLimits }))
 vi.mock("@/app/api/watchlists/action", () => ({
-  addAssetsToWorkspaceWatchlist,
   getWorkspaceWatchlistAssets,
-  removeAssetFromWorkspaceWatchlist,
+  saveWorkspaceWatchlistChanges,
 }))
-
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: routerRefresh }),
 }))
-
 vi.mock("sonner", () => ({
   toast: { error: toastError, success: toastSuccess },
 }))
 
+import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
-import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import type { Page } from "@/app/lib/definitions"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
+import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
 import {
   WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
   type WorkspaceWatchlistAssetRemovalRequest,
@@ -76,39 +72,55 @@ function asset(
   return { id, name, symbol, type }
 }
 
+function page<T>(
+  content: T[],
+  number: number,
+  totalPages: number,
+  totalElements: number,
+  pageSize = 200
+): Page<T> {
+  return {
+    content,
+    pageable: {
+      pageNumber: number,
+      pageSize,
+      offset: number * pageSize,
+      paged: true,
+      unpaged: false,
+    },
+    last: number === totalPages - 1,
+    totalElements,
+    totalPages,
+    size: pageSize,
+    number,
+    first: number === 0,
+    numberOfElements: content.length,
+    empty: content.length === 0,
+  }
+}
+
 function watchlistPage(
   assets: AssetListResponse[],
   pageNumber: number,
-  totalPages: number
+  totalPages: number,
+  totalElements = assets.length
 ): Page<{
   assetId: number
   assetName: string
   assetSymbol: string
   assetType: string
 }> {
-  return {
-    content: assets.map((item) => ({
+  return page(
+    assets.map((item) => ({
       assetId: item.id,
       assetName: item.name,
       assetSymbol: item.symbol,
       assetType: item.type,
     })),
-    pageable: {
-      pageNumber,
-      pageSize: 200,
-      offset: pageNumber * 200,
-      paged: true,
-      unpaged: false,
-    },
-    last: pageNumber === totalPages - 1,
-    totalElements: assets.length,
+    pageNumber,
     totalPages,
-    size: 200,
-    number: pageNumber,
-    first: pageNumber === 0,
-    numberOfElements: assets.length,
-    empty: assets.length === 0,
-  }
+    totalElements
+  )
 }
 
 function assetPage(
@@ -116,43 +128,47 @@ function assetPage(
   pageNumber: number,
   totalPages: number
 ): Page<AssetListResponse> {
-  return {
-    content: assets,
-    pageable: {
-      pageNumber,
-      pageSize: 20,
-      offset: pageNumber * 20,
-      paged: true,
-      unpaged: false,
-    },
-    last: pageNumber === totalPages - 1,
-    totalElements: totalPages * 20,
-    totalPages,
-    size: 20,
-    number: pageNumber,
-    first: pageNumber === 0,
-    numberOfElements: assets.length,
-    empty: assets.length === 0,
-  }
+  return page(assets, pageNumber, totalPages, totalPages * 20, 20)
 }
 
-function renderEditor(
-  onOpenChange: (open: boolean) => void = vi.fn(),
-  open = true
+interface EditorProps {
+  workspace?: Pick<WorkspaceResponse, "id" | "name"> | null
+  canReadAsset?: boolean
+  canReadWatchlist?: boolean
+  canCreateWatchlist?: boolean
+  canDeleteWatchlist?: boolean
+}
+
+function editorTree(
+  props: EditorProps = {},
+  onOpenChange: (open: boolean) => void = vi.fn()
 ) {
-  return render(
+  return (
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <WorkspaceWatchlistEditor
-        open={open}
+        open
         onOpenChange={onOpenChange}
-        workspace={workspace}
-        canReadAsset
-        canReadWatchlist
-        canCreateWatchlist
-        canDeleteWatchlist
+        workspace={props.workspace ?? workspace}
+        canReadAsset={props.canReadAsset ?? true}
+        canReadWatchlist={props.canReadWatchlist ?? true}
+        canCreateWatchlist={props.canCreateWatchlist ?? true}
+        canDeleteWatchlist={props.canDeleteWatchlist ?? true}
       />
     </LocalizationProvider>
   )
+}
+
+function renderEditor(
+  props: EditorProps = {},
+  onOpenChange: (open: boolean) => void = vi.fn()
+) {
+  const view = render(editorTree(props, onOpenChange))
+  return {
+    ...view,
+    rerenderEditor(nextProps: EditorProps) {
+      view.rerender(editorTree(nextProps, onOpenChange))
+    },
+  }
 }
 
 function renderOverviewActions(targetWorkspace: WorkspaceResponse) {
@@ -162,28 +178,31 @@ function renderOverviewActions(targetWorkspace: WorkspaceResponse) {
         workspace={targetWorkspace}
         canReadAsset
         canReadWatchlist
-        canCreateWatchlist
-        canDeleteWatchlist
+        canCreateWatchlist={false}
+        canDeleteWatchlist={false}
       />
     </LocalizationProvider>
   )
 }
 
-describe("WorkspaceWatchlistEditor dialog contract", () => {
+function selectedQuotaText(count: number, limit = 3) {
+  return viDictionary.watchlist.selectedQuota
+    .replace("{count}", String(count))
+    .replace("{limit}", String(limit))
+}
+
+describe("WorkspaceWatchlistEditor", () => {
   beforeEach(() => {
+    if (!window.PointerEvent) {
+      Object.defineProperty(window, "PointerEvent", { value: MouseEvent })
+    }
     getAssets.mockResolvedValue(assetPage([], 0, 1))
+    getUsageLimits.mockResolvedValue({ watchlist: { limit: 3 } })
     getWorkspaceWatchlistAssets.mockResolvedValue(watchlistPage([], 0, 1))
-    addAssetsToWorkspaceWatchlist.mockResolvedValue({
-      success: true,
-      data: { items: [], createdAssetIds: [], existingAssetIds: [] },
-    })
-    removeAssetFromWorkspaceWatchlist.mockResolvedValue({
+    saveWorkspaceWatchlistChanges.mockResolvedValue({
       success: true,
       data: undefined,
     })
-    routerRefresh.mockReset()
-    toastError.mockReset()
-    toastSuccess.mockReset()
   })
 
   afterEach(() => {
@@ -191,20 +210,20 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
     vi.clearAllMocks()
   })
 
-  it("loads every watchlist page before showing the editable selection", async () => {
-    const firstAsset = asset(1, "Bitcoin", "BTC/USDT")
-    const secondAsset = asset(2, "Ethereum", "ETH/USDT")
+  it("loads every saved-list page before showing the shared selection grid", async () => {
+    const first = asset(1, "Bitcoin", "BTC")
+    const second = asset(2, "Ethereum", "ETH")
     getWorkspaceWatchlistAssets
-      .mockResolvedValueOnce(watchlistPage([firstAsset], 0, 2))
-      .mockResolvedValueOnce(watchlistPage([secondAsset], 1, 2))
+      .mockResolvedValueOnce(watchlistPage([first], 0, 2, 2))
+      .mockResolvedValueOnce(watchlistPage([second], 1, 2, 2))
 
     renderEditor()
 
     expect(
-      await screen.findByText(viDictionary.assets.searchLabel)
+      await screen.findByLabelText(viDictionary.assets.searchLabel)
     ).toBeVisible()
-    expect(await screen.findByText(firstAsset.symbol)).toBeVisible()
-    expect(await screen.findByText(secondAsset.symbol)).toBeVisible()
+    expect(await screen.findByRole("button", { name: /BTC/ })).toBeVisible()
+    expect(await screen.findByRole("button", { name: /ETH/ })).toBeVisible()
     expect(getWorkspaceWatchlistAssets).toHaveBeenNthCalledWith(2, {
       filter: "",
       page: 1,
@@ -213,12 +232,8 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
     })
   })
 
-  it("opens the selected empty workspace in the add-assets step without widening its scope", async () => {
-    const emptyWorkspace = {
-      ...workspace,
-      id: 8,
-      name: "Older empty workspace",
-    }
+  it("opens a selected empty workspace in the editor without changing its target", async () => {
+    const emptyWorkspace = { ...workspace, id: 8, name: "Older workspace" }
     const user = userEvent.setup()
     renderOverviewActions(emptyWorkspace)
 
@@ -230,9 +245,6 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
 
     const dialog = await screen.findByRole("dialog")
     expect(
-      within(dialog).getByLabelText(viDictionary.assets.searchLabel)
-    ).toBeVisible()
-    expect(
       within(dialog).getByText(
         viDictionary.watchlist.description.replace(
           "{name}",
@@ -240,11 +252,7 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
         )
       )
     ).toBeVisible()
-    expect(
-      within(dialog).getByText(
-        viDictionary.watchlist.selectedCount.replace("{count}", "0")
-      )
-    ).toBeVisible()
+    expect(await within(dialog).findByText(selectedQuotaText(0))).toBeVisible()
     await waitFor(() =>
       expect(getWorkspaceWatchlistAssets).toHaveBeenCalledWith({
         filter: "",
@@ -253,150 +261,66 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
         sort: [{ field: "createdDate", direction: "desc" }],
       })
     )
-    expect(addAssetsToWorkspaceWatchlist).not.toHaveBeenCalled()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
   })
 
-  it("debounces server search, loads more results, and keeps selected chips", async () => {
-    const selected = asset(1, "Bitcoin", "BTC/USDT")
-    const searchResult = asset(2, "Ethereum", "ETH/USDT")
-    const nextResult = asset(3, "Litecoin", "LTCUSD")
+  it("shows read-only saved assets and keeps the overview entry available", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
     getWorkspaceWatchlistAssets.mockResolvedValue(
       watchlistPage([selected], 0, 1)
     )
-    getAssets
-      .mockResolvedValueOnce(assetPage([], 0, 1))
-      .mockResolvedValueOnce(assetPage([searchResult], 0, 2))
-      .mockResolvedValueOnce(assetPage([nextResult], 1, 2))
-
     const user = userEvent.setup()
-    renderEditor()
-
-    const input = await screen.findByRole("combobox")
-    await user.click(input)
-    await waitFor(() => expect(getAssets).toHaveBeenCalledTimes(1))
-
-    await user.type(input, "eth")
-    await waitFor(() => {
-      expect(getAssets).toHaveBeenCalledWith({
-        filter: expect.stringContaining("eth"),
-        page: 0,
-        size: 20,
-        sort: [{ field: "name", direction: "asc" }],
-      })
-    })
+    renderOverviewActions(workspace)
 
     await user.click(
-      await screen.findByRole("option", { name: /Ethereum.*ETH\/USDT/i })
-    )
-    expect(screen.getByText(selected.symbol)).toBeVisible()
-    expect(
       screen.getByRole("button", {
+        name: viDictionary.workspaceOverview.manageTrackedAssets,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    expect(within(dialog).getByText(selected.symbol)).toBeVisible()
+    expect(
+      within(dialog).getByText(viDictionary.watchlist.viewOnly)
+    ).toBeVisible()
+    expect(
+      within(dialog).queryByRole("button", {
+        name: viDictionary.watchlist.saveList,
+      })
+    ).not.toBeInTheDocument()
+    expect(
+      within(dialog).queryByRole("button", {
         name: viDictionary.assets.removeSelected.replace(
           "{symbol}",
-          searchResult.symbol
+          selected.symbol
         ),
       })
-    ).toBeVisible()
-
-    await user.click(
-      screen.getByRole("button", { name: viDictionary.assets.loadMore })
-    )
-    await waitFor(() => expect(getAssets).toHaveBeenCalledTimes(3))
-    expect(screen.getByText(nextResult.symbol)).toBeVisible()
+    ).not.toBeInTheDocument()
   })
 
-  it("opens a discard confirmation for a dirty Cancel dismissal", async () => {
-    const selected = asset(1, "Bitcoin", "BTC/USDT")
-    const added = asset(2, "Ethereum", "ETH/USDT")
-    getWorkspaceWatchlistAssets.mockResolvedValue(
-      watchlistPage([selected], 0, 1)
-    )
-    getAssets.mockResolvedValue(assetPage([added], 0, 1))
-
-    const onOpenChange = vi.fn()
-    const user = userEvent.setup()
-    renderEditor(onOpenChange)
-
-    const input = await screen.findByRole("combobox")
-    await user.click(input)
-    await user.click(
-      await screen.findByRole("option", { name: /Ethereum.*ETH\/USDT/i })
-    )
-    await user.keyboard("{Escape}")
-    await user.click(
-      screen.getByRole("button", { name: viDictionary.common.cancel })
-    )
-
-    const discardDialog = await screen.findByRole("alertdialog")
-    expect(
-      within(discardDialog).getByText(viDictionary.watchlist.discardTitle)
-    ).toBeVisible()
-    expect(onOpenChange).not.toHaveBeenCalledWith(false)
-  })
-
-  it("blocks a save that would exceed the watchlist limit", async () => {
-    const first = asset(1, "Bitcoin", "BTC/USDT")
-    const second = asset(2, "Ethereum", "ETH/USDT")
-    const third = asset(3, "Litecoin", "LTCUSD")
-    const fourth = asset(4, "Solana", "SOLUSD")
-    getWorkspaceWatchlistAssets.mockResolvedValue(
-      watchlistPage([first, second, third], 0, 1)
-    )
-    getAssets.mockResolvedValue(assetPage([fourth], 0, 1))
-
-    const onOpenChange = vi.fn()
-    const user = userEvent.setup()
-    renderEditor(onOpenChange)
-
-    await screen.findByText(third.symbol)
-    const input = screen.getByRole("combobox")
-    await user.click(input)
-    await user.click(
-      await screen.findByRole("option", { name: /Solana.*SOLUSD/i })
-    )
-    await user.keyboard("{Escape}")
-    await user.click(
-      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
-    )
-
-    const limitMessage = viDictionary.watchlist.limitExceeded.replace(
-      "{limit}",
-      "3"
-    )
-    expect(await screen.findByText(limitMessage)).toBeVisible()
-    expect(removeAssetFromWorkspaceWatchlist).not.toHaveBeenCalled()
-    expect(addAssetsToWorkspaceWatchlist).not.toHaveBeenCalled()
-    expect(onOpenChange).not.toHaveBeenCalledWith(false)
-    expect(toastError).toHaveBeenCalledWith(limitMessage)
-    expect(toastSuccess).not.toHaveBeenCalled()
-  })
-
-  it("replaces an asset at the limit by removing before adding", async () => {
-    const first = asset(1, "Bitcoin", "BTC/USDT")
-    const second = asset(2, "Ethereum", "ETH/USDT")
-    const replaced = asset(3, "Litecoin", "LTCUSD")
-    const replacement = asset(4, "Solana", "SOLUSD")
+  it("replaces an asset at quota with one PUT containing both deltas", async () => {
+    const first = asset(1, "Bitcoin", "BTC")
+    const second = asset(2, "Ethereum", "ETH")
+    const replaced = asset(3, "Litecoin", "LTC")
+    const replacement = asset(4, "Solana", "SOL")
     getWorkspaceWatchlistAssets.mockResolvedValue(
       watchlistPage([first, second, replaced], 0, 1)
     )
-    getAssets.mockResolvedValue(assetPage([replacement], 0, 1))
-
-    let finishRemoval: (() => void) | undefined
-    const removalFinished = new Promise<{
-      success: true
-      data: undefined
-    }>((resolve) => {
-      finishRemoval = () => resolve({ success: true, data: undefined })
-    })
-    removeAssetFromWorkspaceWatchlist.mockImplementationOnce(
-      () => removalFinished
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes("SOL") ? [replacement] : [], 0, 1)
     )
 
     const onOpenChange = vi.fn()
     const user = userEvent.setup()
-    renderEditor(onOpenChange)
+    renderEditor({}, onOpenChange)
+    await screen.findByRole("button", {
+      name: viDictionary.assets.removeSelected.replace(
+        "{symbol}",
+        replaced.symbol
+      ),
+    })
+    await screen.findByText(selectedQuotaText(3))
 
-    await screen.findByText(replaced.symbol)
     await user.click(
       screen.getByRole("button", {
         name: viDictionary.assets.removeSelected.replace(
@@ -405,65 +329,115 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
         ),
       })
     )
-    const input = screen.getByRole("combobox")
-    await user.click(input)
-    await user.click(
-      await screen.findByRole("option", { name: /Solana.*SOLUSD/i })
+    await user.type(
+      await screen.findByLabelText(viDictionary.assets.searchLabel),
+      "SOL"
     )
-    await user.keyboard("{Escape}")
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace(
+          "{symbol}",
+          replacement.symbol
+        ),
+      })
+    )
     await user.click(
       screen.getByRole("button", { name: viDictionary.watchlist.saveList })
     )
 
     await waitFor(() =>
-      expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledWith(
-        replaced.id
-      )
-    )
-    expect(addAssetsToWorkspaceWatchlist).not.toHaveBeenCalled()
-
-    finishRemoval?.()
-    await waitFor(() =>
-      expect(addAssetsToWorkspaceWatchlist).toHaveBeenCalledWith({
-        assetIds: [replacement.id],
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledWith({
+        workspaceId: workspace.id,
+        addAssetIds: [replacement.id],
+        removeAssetIds: [replaced.id],
       })
     )
-    expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledWith(replaced.id)
-    expect(
-      removeAssetFromWorkspaceWatchlist.mock.invocationCallOrder[0]
-    ).toBeLessThan(addAssetsToWorkspaceWatchlist.mock.invocationCallOrder[0])
+    expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledOnce()
     expect(onOpenChange).toHaveBeenCalledWith(false)
     expect(toastSuccess).toHaveBeenCalledWith(
       viDictionary.watchlist.updated.replace("{name}", workspace.name)
     )
   })
 
-  it("waits for chart leave approval before removing an asset and runs the mutation once", async () => {
-    const selected = asset(1, "Bitcoin", "BTC/USDT")
-    getWorkspaceWatchlistAssets.mockResolvedValue(
-      watchlistPage([selected], 0, 1)
+  it("allows a grandfathered list to reduce from five assets to four at quota three", async () => {
+    const assets = Array.from({ length: 5 }, (_, index) =>
+      asset(index + 1, `Asset ${index + 1}`, `A${index + 1}`)
     )
-
-    const requestRef: {
-      current: CustomEvent<WorkspaceWatchlistAssetRemovalRequest> | null
-    } = { current: null }
-    window.addEventListener(
-      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
-      (event) => {
-        event.preventDefault()
-        requestRef.current =
-          event as CustomEvent<WorkspaceWatchlistAssetRemovalRequest>
-      },
-      { once: true }
-    )
-
+    getWorkspaceWatchlistAssets.mockResolvedValue(watchlistPage(assets, 0, 1))
     const user = userEvent.setup()
-    const onOpenChange = vi.fn()
-    renderEditor(onOpenChange)
-    await screen.findByText(selected.symbol)
+    renderEditor()
 
+    await screen.findByRole("button", {
+      name: viDictionary.assets.removeSelected.replace("{symbol}", "A5"),
+    })
     await user.click(
       screen.getByRole("button", {
+        name: viDictionary.assets.removeSelected.replace("{symbol}", "A5"),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    )
+
+    await waitFor(() =>
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledWith({
+        workspaceId: workspace.id,
+        addAssetIds: [],
+        removeAssetIds: [5],
+      })
+    )
+  })
+
+  it("keeps additions available when delete permission is missing", async () => {
+    const added = asset(2, "Ethereum", "ETH")
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    )
+    const user = userEvent.setup()
+    renderEditor({ canDeleteWatchlist: false })
+    await screen.findByText(selectedQuotaText(0))
+
+    await user.type(
+      await screen.findByLabelText(viDictionary.assets.searchLabel),
+      "ETH"
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    )
+
+    await waitFor(() =>
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledWith({
+        workspaceId: workspace.id,
+        addAssetIds: [added.id],
+        removeAssetIds: [],
+      })
+    )
+    expect(
+      screen.queryByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          added.symbol
+        ),
+      })
+    ).not.toBeInTheDocument()
+  })
+
+  it("keeps removals available when create permission is missing", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
+    const retained = asset(2, "Ethereum", "ETH")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([selected, retained], 0, 1)
+    )
+    const user = userEvent.setup()
+    renderEditor({ canCreateWatchlist: false })
+
+    await user.click(
+      await screen.findByRole("button", {
         name: viDictionary.assets.removeSelected.replace(
           "{symbol}",
           selected.symbol
@@ -474,78 +448,235 @@ describe("WorkspaceWatchlistEditor dialog contract", () => {
       screen.getByRole("button", { name: viDictionary.watchlist.saveList })
     )
 
-    expect(removeAssetFromWorkspaceWatchlist).not.toHaveBeenCalled()
-    const request = requestRef.current
-    if (!request) throw new Error("Chart leave request was not dispatched")
-    expect(request.detail).toMatchObject({
-      workspaceId: workspace.id,
-      assetIds: [selected.id],
-    })
-
-    act(() => {
-      request.detail.proceed()
-      request.detail.proceed()
-    })
     await waitFor(() =>
-      expect(removeAssetFromWorkspaceWatchlist).toHaveBeenCalledOnce()
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledWith({
+        workspaceId: workspace.id,
+        addAssetIds: [],
+        removeAssetIds: [selected.id],
+      })
     )
-    expect(routerRefresh).toHaveBeenCalledOnce()
-    expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
-  it("reloads the actual watchlist after a backend quota rejection", async () => {
-    const first = asset(1, "Bitcoin", "BTC/USDT")
-    const second = asset(2, "Ethereum", "ETH/USDT")
-    const removed = asset(3, "Litecoin", "LTCUSD")
-    const selected = asset(4, "Solana", "SOLUSD")
-    const concurrent = asset(5, "Cardano", "ADAUSD")
-    getWorkspaceWatchlistAssets
-      .mockResolvedValueOnce(watchlistPage([first, second, removed], 0, 1))
-      .mockResolvedValueOnce(watchlistPage([first, second, concurrent], 0, 1))
-    getAssets.mockResolvedValue(assetPage([selected], 0, 1))
-    addAssetsToWorkspaceWatchlist.mockResolvedValue({
+  it("prevents saving an empty final watchlist", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([selected], 0, 1)
+    )
+    const user = userEvent.setup()
+    renderEditor()
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          selected.symbol
+        ),
+      })
+    )
+
+    expect(
+      screen.getByText(viDictionary.watchlist.emptySelectionNotice)
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    ).toBeDisabled()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
+  })
+
+  it("preserves the draft and shows an error when the atomic save fails", async () => {
+    const original = asset(1, "Bitcoin", "BTC")
+    const added = asset(2, "Ethereum", "ETH")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([original], 0, 1)
+    )
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    )
+    saveWorkspaceWatchlistChanges.mockResolvedValue({
       success: false,
       error: "Watchlist quota exceeded",
     })
 
     const onOpenChange = vi.fn()
     const user = userEvent.setup()
-    renderEditor(onOpenChange)
-
-    await screen.findByText(removed.symbol)
+    renderEditor({}, onOpenChange)
+    await screen.findByText(selectedQuotaText(1))
+    await user.type(
+      await screen.findByLabelText(viDictionary.assets.searchLabel),
+      "ETH"
+    )
     await user.click(
-      screen.getByRole("button", {
-        name: viDictionary.assets.removeSelected.replace(
-          "{symbol}",
-          removed.symbol
-        ),
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
       })
     )
-    const input = screen.getByRole("combobox")
-    await user.click(input)
-    await user.click(
-      await screen.findByRole("option", { name: /Solana.*SOLUSD/i })
-    )
-    await user.keyboard("{Escape}")
     await user.click(
       screen.getByRole("button", { name: viDictionary.watchlist.saveList })
     )
 
     expect(await screen.findByText("Watchlist quota exceeded")).toBeVisible()
-    expect(await screen.findByText(concurrent.symbol)).toBeVisible()
     expect(
-      screen.queryByRole("button", {
+      screen.getByRole("button", {
         name: viDictionary.assets.removeSelected.replace(
           "{symbol}",
-          removed.symbol
+          added.symbol
         ),
       })
-    ).not.toBeInTheDocument()
+    ).toBeVisible()
+    expect(getWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
     expect(onOpenChange).not.toHaveBeenCalledWith(false)
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(toastError).toHaveBeenCalledWith("Watchlist quota exceeded")
+  })
+
+  it("saves to the workspace captured at open after current workspace changes", async () => {
+    const added = asset(2, "Ethereum", "ETH")
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    )
+    const user = userEvent.setup()
+    const view = renderEditor()
+    await screen.findByLabelText(viDictionary.assets.searchLabel)
+    await screen.findByText(selectedQuotaText(0))
+
+    view.rerenderEditor({ workspace: { id: 9, name: "New current workspace" } })
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 9 },
+        })
+      )
+    })
+    await user.type(
+      screen.getByLabelText(viDictionary.assets.searchLabel),
+      "ETH"
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    )
+
+    await waitFor(() =>
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledWith({
+        workspaceId: workspace.id,
+        addAssetIds: [added.id],
+        removeAssetIds: [],
+      })
+    )
+  })
+
+  it("rejects a load that was still in flight when current workspace changed", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
+    let finishLoad: ((value: ReturnType<typeof watchlistPage>) => void) | null =
+      null
+    const loading = new Promise<ReturnType<typeof watchlistPage>>((resolve) => {
+      finishLoad = resolve
+    })
+    getWorkspaceWatchlistAssets.mockReturnValueOnce(loading)
+    const view = renderEditor()
+
+    await waitFor(() =>
+      expect(getWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
+    )
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: 9 },
+        })
+      )
+    })
+    view.rerenderEditor({ workspace: { id: 9, name: "New current workspace" } })
+    await act(async () => finishLoad?.(watchlistPage([selected], 0, 1)))
+
     expect(
-      screen.queryByRole("button", { name: viDictionary.common.retry })
-    ).not.toBeInTheDocument()
+      await screen.findByText(
+        viDictionary.watchlist.workspaceChangedWhileLoading
+      )
+    ).toBeVisible()
+    expect(screen.queryByText(selected.symbol)).not.toBeInTheDocument()
+  })
+
+  it("waits for chart leave approval before saving and submits once", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
+    const retained = asset(2, "Ethereum", "ETH")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([selected, retained], 0, 1)
+    )
+    const requestRef: {
+      current: CustomEvent<WorkspaceWatchlistAssetRemovalRequest> | null
+    } = { current: null }
+    const listener = (event: Event) => {
+      event.preventDefault()
+      requestRef.current =
+        event as CustomEvent<WorkspaceWatchlistAssetRemovalRequest>
+    }
+    window.addEventListener(
+      WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
+      listener,
+      { once: true }
+    )
+
+    const user = userEvent.setup()
+    renderEditor()
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          selected.symbol
+        ),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.watchlist.saveList })
+    )
+
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
+    const request = requestRef.current
+    if (!request) throw new Error("Chart leave request was not dispatched")
+    expect(request.detail).toMatchObject({
+      workspaceId: workspace.id,
+      assetIds: [selected.id],
+    })
+    act(() => {
+      request?.detail.proceed()
+      request?.detail.proceed()
+    })
+    await waitFor(() =>
+      expect(saveWorkspaceWatchlistChanges).toHaveBeenCalledOnce()
+    )
+  })
+
+  it("keeps dirty edits behind a Cancel confirmation", async () => {
+    const added = asset(2, "Ethereum", "ETH")
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    )
+    const onOpenChange = vi.fn()
+    const user = userEvent.setup()
+    renderEditor({}, onOpenChange)
+    await screen.findByText(selectedQuotaText(0))
+
+    await user.type(
+      screen.getByLabelText(viDictionary.assets.searchLabel),
+      "ETH"
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
+      })
+    )
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.common.cancel })
+    )
+
+    const discardDialog = await screen.findByRole("alertdialog")
+    expect(
+      within(discardDialog).getByText(viDictionary.watchlist.discardTitle)
+    ).toBeVisible()
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
   })
 })

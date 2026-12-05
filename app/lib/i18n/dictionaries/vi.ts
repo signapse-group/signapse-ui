@@ -428,32 +428,52 @@ export const vi = {
   },
   watchlist: {
     title: "Quản lý tài sản theo dõi",
-    description:
-      "Danh sách này được lưu theo không gian làm việc đang hoạt động: {name}.",
+    description: "Danh sách này được lưu cho {name}.",
+    recoveryTitle: "Thêm tài sản vào {name}",
+    recoveryDescription: "Hãy chọn ít nhất một tài sản để tiếp tục nghiên cứu.",
     noWorkspaceName: "chưa có không gian làm việc",
     noWorkspaceTitle: "Chưa có không gian làm việc đang hoạt động",
     noWorkspaceDescription:
       "Hãy chọn một không gian làm việc trước khi quản lý tài sản theo dõi.",
     permissionTitle: "Bạn chưa có quyền quản lý tài sản theo dõi",
     permissionDescription:
-      "Tài khoản hiện tại cần quyền đọc, thêm và gỡ tài sản trong danh sách theo dõi của không gian làm việc này.",
+      "Tài khoản hiện tại cần quyền asset:read và watchlist:read để xem danh sách theo dõi của workspace này.",
+    viewOnly:
+      "Bạn có thể xem danh sách nhưng chưa có quyền thêm hoặc gỡ tài sản.",
+    addPermissionRequired:
+      "Bạn có thể gỡ tài sản nhưng cần quyền watchlist:create để thêm tài sản.",
+    removePermissionRequired:
+      "Bạn có thể thêm tài sản nhưng cần quyền watchlist:delete để gỡ tài sản.",
+    createPermissionRequired:
+      "Bạn cần quyền watchlist:create để thêm tài sản vào workspace này.",
     helper:
-      "Tìm tài sản theo tên hoặc mã. Mọi thay đổi sẽ được đồng bộ với danh sách tài sản theo dõi của không gian làm việc hiện tại.",
+      "Tìm trong danh mục tài sản được hỗ trợ theo tên hoặc mã. Thay đổi được giữ trong bản nháp cho đến khi lưu.",
     loadErrorTitle: "Không thể tải tài sản theo dõi hiện tại",
     loadErrorFallback: "Không thể tải tài sản theo dõi.",
+    limitLoadError:
+      "Không thể tải hạn mức watchlist. Hãy thử lại trước khi chỉnh sửa.",
+    workspaceChangedWhileLoading:
+      "Workspace hiện tại đã thay đổi trước khi tải xong danh sách. Hãy đóng rồi mở lại trình chỉnh sửa để tiếp tục.",
+    saveError: "Không thể lưu các thay đổi tài sản theo dõi.",
+    invalidChanges: "Hãy kiểm tra các thay đổi tài sản theo dõi rồi thử lại.",
     limitExceeded:
       "Lựa chọn tài sản theo dõi không được vượt quá {limit} tài sản.",
-    addError: "Không thể thêm tài sản vào danh sách theo dõi.",
-    removeError: "Không thể gỡ tài sản khỏi danh sách theo dõi.",
-    noChanges: "Không có thay đổi để lưu.",
-    partialFailure:
-      "Một số thay đổi tài sản theo dõi chưa được lưu. Hãy kiểm tra bản nháp và thử lại.",
     updated: 'Đã cập nhật tài sản theo dõi cho "{name}".',
     loading: "Đang tải tài sản theo dõi...",
+    loadingLimit: "Đang tải hạn mức tài sản của workspace...",
     selectedCount: "Đã chọn {count} tài sản cho không gian làm việc này.",
+    selectedQuota: "Đã chọn {count}/{limit} tài sản.",
+    emptySelectionNotice: "Hãy chọn ít nhất một tài sản trước khi lưu.",
+    tooManyChanges: "Mỗi lần lưu tối đa 100 tài sản thêm và 100 tài sản gỡ.",
+    atLimitNotice:
+      "Watchlist đã đạt hạn mức {limit} tài sản. Hãy gỡ một tài sản trước khi thêm mã khác.",
+    overLimitNotice:
+      "Workspace đang vượt hạn mức {limit} tài sản. Hãy gỡ tài sản trước khi thêm.",
+    reducedOverLimit:
+      "Đã giảm từ {initialCount} xuống {count} tài sản. Bạn có thể lưu thay đổi này hoặc gỡ thêm.",
     blockedSummary:
       "Chỉ có thể quản lý tài sản theo dõi khi đã chọn không gian làm việc phù hợp.",
-    saveList: "Lưu danh sách",
+    saveList: "Lưu thay đổi",
     saving: "Đang lưu...",
     discardTitle: "Bỏ thay đổi chưa lưu?",
     discardDescription:
@@ -695,7 +715,20 @@ export const vi = {
     loadMore: "Tải thêm tài sản",
     loadingMore: "Đang tải thêm...",
     removeSelected: "Gỡ {symbol} khỏi các tài sản đã chọn",
-    emptySearch: "Không tìm thấy tài sản phù hợp.",
+    emptySearchTitle: "Không tìm thấy tài sản",
+    emptySearchDescription: "Hãy thử tên hoặc mã tài sản khác.",
+    clearSearch: "Xóa từ khóa",
+    loadMoreError: "Không thể tải thêm tài sản.",
+    selectAsset: "Chọn {symbol}",
+    resultsLabel: "Kết quả danh mục tài sản",
+    groups: {
+      forex: "Ngoại hối",
+      fundsAndIndices: "ETF và chỉ số",
+      commodities: "Hàng hóa",
+      equities: "Cổ phiếu",
+      crypto: "Tiền mã hóa",
+      other: "Tài sản khác",
+    },
     emptyTracked: "Workspace này chưa có tài sản nào trong danh sách theo dõi.",
     catalogLookup: {
       title: "Danh mục tài sản được hỗ trợ",
