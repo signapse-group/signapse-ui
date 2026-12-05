@@ -35,6 +35,7 @@ import {
   deriveMarketConversationTitle,
   type IdentifiedMarketConversationSummaryResponse,
   type MarketConversationChartContext,
+  type MarketConversationDrawingSnapshot,
   type MarketConversationDrawingResult,
   type MarketConversationStoppedTurnResponse,
   type MarketConversationTurnCurrentResponse,
@@ -173,11 +174,92 @@ function getRequestChartContext(
     workspaceId: context.workspaceId,
     assetId: context.assetId,
     timeframe: context.timeframe,
+    ...(context.sourceTabId !== undefined
+      ? { sourceTabId: context.sourceTabId }
+      : {}),
     ...(context.visibleFrom && context.visibleTo
       ? {
           visibleFrom: context.visibleFrom,
           visibleTo: context.visibleTo,
         }
+      : {}),
+    ...(context.visibleDrawingReferences !== undefined
+      ? {
+          visibleDrawingReferences: context.visibleDrawingReferences?.map(
+            (reference) => ({ ...reference })
+          ),
+        }
+      : {}),
+    ...(context.selectedDrawingReference !== undefined
+      ? {
+          selectedDrawingReference: context.selectedDrawingReference
+            ? { ...context.selectedDrawingReference }
+            : null,
+        }
+      : {}),
+    ...(context.mostRecentHandDrawnReference !== undefined
+      ? {
+          mostRecentHandDrawnReference: context.mostRecentHandDrawnReference
+            ? { ...context.mostRecentHandDrawnReference }
+            : null,
+        }
+      : {}),
+    ...(context.drawingSetRevision !== undefined
+      ? { drawingSetRevision: context.drawingSetRevision }
+      : {}),
+  }
+}
+
+function getChartContextSnapshotAtSend(
+  context: MarketChartAskContext,
+  visibleRange: MarketChartVisibleTimeRange,
+  drawingContext: MarketConversationDrawingSnapshot | null,
+  captureDrawingContext: boolean
+): MarketChartAskContext {
+  const snapshot = { ...context, ...visibleRange }
+
+  if (captureDrawingContext) {
+    delete snapshot.visibleDrawingReferences
+    delete snapshot.selectedDrawingReference
+    delete snapshot.mostRecentHandDrawnReference
+    delete snapshot.drawingSetRevision
+    Object.assign(snapshot, getRequestDrawingSnapshot(drawingContext))
+  }
+
+  return snapshot
+}
+
+function getRequestDrawingSnapshot(
+  context: MarketConversationDrawingSnapshot | null
+): MarketConversationDrawingSnapshot {
+  if (!context) return {}
+
+  return {
+    ...(context.visibleDrawingReferences !== undefined
+      ? {
+          visibleDrawingReferences: context.visibleDrawingReferences
+            ? context.visibleDrawingReferences.map((reference) => ({
+                ...reference,
+              }))
+            : null,
+        }
+      : {}),
+    ...(context.selectedDrawingReference !== undefined
+      ? {
+          selectedDrawingReference: context.selectedDrawingReference
+            ? { ...context.selectedDrawingReference }
+            : null,
+        }
+      : {}),
+    ...(context.mostRecentHandDrawnReference !== undefined
+      ? {
+          mostRecentHandDrawnReference: context.mostRecentHandDrawnReference
+            ? { ...context.mostRecentHandDrawnReference }
+            : null,
+        }
+      : {}),
+    ...(context.drawingSetRevision !== undefined
+      ? { drawingSetRevision: context.drawingSetRevision }
       : {}),
   }
 }
@@ -297,6 +379,9 @@ export function MarketConversationAssistant({
   const chartContextRef = React.useRef<MarketChartAskContext | null>(null)
   const chartContextRangeCaptureRef = React.useRef<
     (() => MarketChartVisibleTimeRange | null) | null
+  >(null)
+  const chartContextDrawingCaptureRef = React.useRef<
+    (() => MarketConversationDrawingSnapshot | null) | null
   >(null)
   const chartContextModeRef = React.useRef(false)
   const [chartContext, setChartContext] =
@@ -598,6 +683,7 @@ export function MarketConversationAssistant({
 
       if (detail.action === "pending") {
         chartContextRangeCaptureRef.current = null
+        chartContextDrawingCaptureRef.current = null
         if (chartContextModeRef.current) setChartContextPending(true)
         return
       }
@@ -619,6 +705,7 @@ export function MarketConversationAssistant({
         delete nextContext.visibleTo
       }
       chartContextRangeCaptureRef.current = detail.getVisibleTimeRange ?? null
+      chartContextDrawingCaptureRef.current = detail.getDrawingContext ?? null
 
       if (detail.action === "open") {
         chartContextModeRef.current = true
@@ -1109,6 +1196,14 @@ export function MarketConversationAssistant({
               }
             : null
         : null
+    const drawingCapture = chartContextDrawingCaptureRef.current
+    const currentDrawingContext =
+      !existingIdentity &&
+      chartContextOverride === undefined &&
+      chartContextModeRef.current &&
+      !chartContextPending
+        ? (drawingCapture?.() ?? null)
+        : null
     const chartContextSnapshot =
       chartContextOverride !== undefined
         ? chartContextOverride
@@ -1116,7 +1211,12 @@ export function MarketConversationAssistant({
           ? (existingIdentity.chartContext ?? null)
           : chartContextModeRef.current && currentChartContext
             ? currentVisibleRange
-              ? { ...currentChartContext, ...currentVisibleRange }
+              ? getChartContextSnapshotAtSend(
+                  currentChartContext,
+                  currentVisibleRange,
+                  currentDrawingContext,
+                  drawingCapture !== null
+                )
               : null
             : null
 
@@ -1829,6 +1929,7 @@ export function MarketConversationAssistant({
       chartContextModeRef.current = false
       chartContextRef.current = null
       chartContextRangeCaptureRef.current = null
+      chartContextDrawingCaptureRef.current = null
       loadedChartConversationTargetRef.current = null
       setChartContext(null)
       setChartContextPending(false)

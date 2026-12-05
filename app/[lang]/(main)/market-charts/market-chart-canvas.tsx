@@ -15,12 +15,14 @@ import { ArrowDown, ArrowUp, CalendarClock } from "lucide-react"
 import {
   dispose,
   init,
+  type Bounding,
   type Chart,
   type DataLoaderGetBarsParams,
   type DataLoaderSubscribeBarParams,
   type KLineData,
   type Overlay,
   type OverlayCreate,
+  type OverlayFigure,
   type Point,
 } from "klinecharts"
 import { useTheme } from "next-themes"
@@ -32,6 +34,10 @@ import {
   getEconomicCalendarStatusVariant,
 } from "@/app/lib/economic-calendar/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import type {
+  MarketConversationDrawingReference,
+  MarketConversationDrawingSnapshot,
+} from "@/app/lib/market-query/definitions"
 import { getMarketChartCandleEndBoundary } from "@/app/lib/market-charts/candle-boundaries"
 import type {
   MarketChartAnnotationDirection,
@@ -172,6 +178,9 @@ export interface MarketChartCanvasHandle {
   setDrawingTool: (tool: MarketChartDrawingTool | null) => boolean
   setIndicators: (indicators: MarketChartIndicatorName[]) => boolean
   getVisibleTimeRange: () => { visibleFrom: string; visibleTo: string } | null
+  getDrawingContextSnapshot: (
+    savedDrawings: readonly MarketChartDrawingResponse[]
+  ) => MarketConversationDrawingSnapshot | null
   updateSelectedDrawingStyle: (
     patch: Partial<MarketChartDrawingStyle>
   ) => boolean
@@ -648,6 +657,373 @@ function hasDrawingPointCoordinate(
   )
 }
 
+interface DrawingViewportBounds {
+  left: number
+  top: number
+  right: number
+  bottom: number
+}
+
+function isPointInDrawingBounds(
+  point: MarketChartAnnotationMarkerPoint,
+  bounds: DrawingViewportBounds
+) {
+  return (
+    point.x >= bounds.left &&
+    point.x <= bounds.right &&
+    point.y >= bounds.top &&
+    point.y <= bounds.bottom
+  )
+}
+
+function doesSegmentIntersectDrawingBounds(
+  start: MarketChartAnnotationMarkerPoint,
+  end: MarketChartAnnotationMarkerPoint,
+  bounds: DrawingViewportBounds
+) {
+  const deltaX = end.x - start.x
+  const deltaY = end.y - start.y
+  let near = 0
+  let far = 1
+  const clips: [number, number][] = [
+    [-deltaX, start.x - bounds.left],
+    [deltaX, bounds.right - start.x],
+    [-deltaY, start.y - bounds.top],
+    [deltaY, bounds.bottom - start.y],
+  ]
+
+  for (const [direction, distance] of clips) {
+    if (direction === 0) {
+      if (distance < 0) return false
+      continue
+    }
+
+    const ratio = distance / direction
+    if (direction < 0) near = Math.max(near, ratio)
+    else far = Math.min(far, ratio)
+    if (near > far) return false
+  }
+
+  return true
+}
+
+function isPointInPolygon(
+  point: MarketChartAnnotationMarkerPoint,
+  polygon: MarketChartAnnotationMarkerPoint[]
+) {
+  let inside = false
+
+  for (
+    let current = 0, previous = polygon.length - 1;
+    current < polygon.length;
+    previous = current++
+  ) {
+    const currentPoint = polygon[current]!
+    const previousPoint = polygon[previous]!
+    const crosses =
+      currentPoint.y > point.y !== previousPoint.y > point.y &&
+      point.x <
+        ((previousPoint.x - currentPoint.x) * (point.y - currentPoint.y)) /
+          (previousPoint.y - currentPoint.y) +
+          currentPoint.x
+    if (crosses) inside = !inside
+  }
+
+  return inside
+}
+
+function doesPolygonIntersectDrawingBounds(
+  polygon: MarketChartAnnotationMarkerPoint[],
+  bounds: DrawingViewportBounds
+) {
+  if (polygon.some((point) => isPointInDrawingBounds(point, bounds))) {
+    return true
+  }
+
+  for (let index = 0; index < polygon.length; index += 1) {
+    const start = polygon[index]!
+    const end = polygon[(index + 1) % polygon.length]!
+    if (doesSegmentIntersectDrawingBounds(start, end, bounds)) return true
+  }
+
+  const viewportCorners = [
+    { x: bounds.left, y: bounds.top },
+    { x: bounds.right, y: bounds.top },
+    { x: bounds.right, y: bounds.bottom },
+    { x: bounds.left, y: bounds.bottom },
+  ]
+  return viewportCorners.some((corner) => isPointInPolygon(corner, polygon))
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function getFiniteDrawingCoordinate(
+  value: unknown
+): MarketChartAnnotationMarkerPoint | null {
+  if (!isRecord(value)) return null
+  return isFiniteCoordinate(value) ? { x: value.x, y: value.y } : null
+}
+
+function getFigureAttributeIntersection(
+  type: string,
+  attributes: unknown,
+  bounds: DrawingViewportBounds
+): boolean | null {
+  if (!isRecord(attributes)) return null
+
+  if (type === "line" || type === "polygon") {
+    const rawCoordinates = attributes.coordinates
+    if (!Array.isArray(rawCoordinates) || rawCoordinates.length === 0) {
+      return null
+    }
+
+    const coordinates = rawCoordinates.map(getFiniteDrawingCoordinate)
+    if (coordinates.some((point) => point === null)) return null
+    const points = coordinates as MarketChartAnnotationMarkerPoint[]
+
+    if (type === "polygon" && points.length > 2) {
+      return doesPolygonIntersectDrawingBounds(points, bounds)
+    }
+
+    if (points.some((point) => isPointInDrawingBounds(point, bounds))) {
+      return true
+    }
+    for (let index = 1; index < points.length; index += 1) {
+      if (
+        doesSegmentIntersectDrawingBounds(
+          points[index - 1]!,
+          points[index]!,
+          bounds
+        )
+      ) {
+        return true
+      }
+    }
+    return false
+  }
+
+  if (type === "rect") {
+    const { x, y, width, height } = attributes
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      typeof width !== "number" ||
+      typeof height !== "number" ||
+      ![x, y, width, height].every(Number.isFinite)
+    ) {
+      return null
+    }
+    return !(
+      Math.max(x, x + width) < bounds.left ||
+      Math.min(x, x + width) > bounds.right ||
+      Math.max(y, y + height) < bounds.top ||
+      Math.min(y, y + height) > bounds.bottom
+    )
+  }
+
+  if (type === "circle") {
+    const { x, y, r } = attributes
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      typeof r !== "number" ||
+      ![x, y, r].every(Number.isFinite)
+    ) {
+      return null
+    }
+    const nearestX = Math.max(bounds.left, Math.min(x, bounds.right))
+    const nearestY = Math.max(bounds.top, Math.min(y, bounds.bottom))
+    return (x - nearestX) ** 2 + (y - nearestY) ** 2 <= r ** 2
+  }
+
+  if (type === "text") {
+    const { x, y } = attributes
+    if (
+      typeof x !== "number" ||
+      typeof y !== "number" ||
+      !Number.isFinite(x) ||
+      !Number.isFinite(y)
+    ) {
+      return null
+    }
+    return (
+      x >= bounds.left - 24 &&
+      x <= bounds.right + 24 &&
+      y >= bounds.top - 16 &&
+      y <= bounds.bottom + 16
+    )
+  }
+
+  return null
+}
+
+function doDrawingFiguresIntersectBounds(
+  figures: OverlayFigure[],
+  bounds: DrawingViewportBounds
+): boolean | null {
+  let hasUnknownFigure = false
+
+  for (const figure of figures) {
+    const attributes = Array.isArray(figure.attrs)
+      ? figure.attrs
+      : [figure.attrs]
+    for (const item of attributes) {
+      const intersects = getFigureAttributeIntersection(
+        figure.type,
+        item,
+        bounds
+      )
+      if (intersects === true) return true
+      if (intersects === null) hasUnknownFigure = true
+    }
+  }
+
+  return hasUnknownFigure ? null : false
+}
+
+function getInfiniteLineViewportPoints(
+  first: MarketChartAnnotationMarkerPoint,
+  second: MarketChartAnnotationMarkerPoint,
+  bounds: DrawingViewportBounds
+) {
+  const deltaX = second.x - first.x
+  const deltaY = second.y - first.y
+  if (deltaX === 0 && deltaY === 0) return [first]
+
+  const points: MarketChartAnnotationMarkerPoint[] = []
+  const add = (point: MarketChartAnnotationMarkerPoint) => {
+    if (
+      point.x < bounds.left - 0.001 ||
+      point.x > bounds.right + 0.001 ||
+      point.y < bounds.top - 0.001 ||
+      point.y > bounds.bottom + 0.001 ||
+      points.some(
+        (current) =>
+          Math.abs(current.x - point.x) < 0.001 &&
+          Math.abs(current.y - point.y) < 0.001
+      )
+    ) {
+      return
+    }
+    points.push(point)
+  }
+
+  if (deltaX !== 0) {
+    for (const x of [bounds.left, bounds.right]) {
+      const progress = (x - first.x) / deltaX
+      add({ x, y: first.y + progress * deltaY })
+    }
+  }
+  if (deltaY !== 0) {
+    for (const y of [bounds.top, bounds.bottom]) {
+      const progress = (y - first.y) / deltaY
+      add({ x: first.x + progress * deltaX, y })
+    }
+  }
+
+  return points.length > 2 ? points.slice(0, 2) : points
+}
+
+function getFallbackDrawingFigures(
+  tool: MarketChartDrawingTool,
+  coordinates: MarketChartAnnotationMarkerPoint[],
+  bounds: DrawingViewportBounds
+): OverlayFigure[] {
+  const first = coordinates[0]
+  if (!first) return []
+
+  if (tool === "horizontal-line") {
+    return [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            { x: bounds.left, y: first.y },
+            { x: bounds.right, y: first.y },
+          ],
+        },
+      },
+    ]
+  }
+
+  if (tool === "price-line" || tool === "horizontal-ray") {
+    const directionLeft =
+      tool === "horizontal-ray" &&
+      coordinates[1] !== undefined &&
+      coordinates[1].x < first.x
+    return [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            first,
+            { x: directionLeft ? bounds.left : bounds.right, y: first.y },
+          ],
+        },
+      },
+    ]
+  }
+
+  if (tool === "vertical-line") {
+    return [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            { x: first.x, y: bounds.top },
+            { x: first.x, y: bounds.bottom },
+          ],
+        },
+      },
+    ]
+  }
+
+  if (tool === "vertical-ray") {
+    const directionUp =
+      coordinates[1] !== undefined && coordinates[1].y < first.y
+    return [
+      {
+        type: "line",
+        attrs: {
+          coordinates: [
+            first,
+            {
+              x: first.x,
+              y: directionUp ? bounds.top : bounds.bottom,
+            },
+          ],
+        },
+      },
+    ]
+  }
+
+  if (tool === "trend-line" && coordinates.length >= 2) {
+    return [
+      {
+        type: "line",
+        attrs: {
+          coordinates: getInfiniteLineViewportPoints(
+            coordinates[0]!,
+            coordinates[1]!,
+            bounds
+          ),
+        },
+      },
+    ]
+  }
+
+  return coordinates.length > 1
+    ? [
+        {
+          type: "line",
+          attrs: { coordinates },
+        },
+      ]
+    : []
+}
+
 function getDrawingToolForOverlay(
   overlay: Overlay<MarketChartDrawingMetadata>
 ): MarketChartDrawingTool | null {
@@ -655,6 +1031,65 @@ function getDrawingToolForOverlay(
     overlay.extendData,
     getMarketChartDrawingToolFromOverlayName(overlay.name)
   )
+}
+
+function isDrawingVisibleInViewport({
+  bounds,
+  chart,
+  overlay,
+  size,
+}: {
+  bounds: DrawingViewportBounds
+  chart: Chart
+  overlay: Overlay<MarketChartDrawingMetadata>
+  size: Bounding
+}): boolean | null {
+  const points = overlay.points.filter(hasDrawingPointCoordinate)
+  if (points.length === 0 || points.length !== overlay.points.length) {
+    return null
+  }
+
+  const pixels = chart.convertToPixel(points, {
+    paneId: overlay.paneId || CANDLE_PANE_ID,
+  })
+  const pixelList = Array.isArray(pixels) ? pixels : [pixels]
+  if (pixelList.length !== points.length) return null
+
+  const coordinates = pixelList.map(getFiniteDrawingCoordinate)
+  if (coordinates.some((coordinate) => coordinate === null)) return null
+  const finiteCoordinates = coordinates as MarketChartAnnotationMarkerPoint[]
+  const tool = getDrawingToolForOverlay(overlay)
+  if (!tool) return null
+
+  let figures: OverlayFigure[]
+  if (tool === "price-line" || !overlay.createPointFigures) {
+    figures = getFallbackDrawingFigures(tool, finiteCoordinates, bounds)
+  } else {
+    const paneId = overlay.paneId || CANDLE_PANE_ID
+    const yAxis = chart.getYAxes({ paneId })[0] ?? null
+    try {
+      const result = overlay.createPointFigures({
+        chart,
+        overlay,
+        coordinates: finiteCoordinates,
+        bounding: {
+          width: size.width,
+          height: size.height,
+          left: 0,
+          right: size.width,
+          top: 0,
+          bottom: size.height,
+        },
+        xAxis: null,
+        yAxis,
+      })
+      figures = result ? (Array.isArray(result) ? result : [result]) : []
+    } catch {
+      return null
+    }
+  }
+
+  return doDrawingFiguresIntersectBounds(figures, bounds)
 }
 
 function getDrawingSelectionAnchor({
@@ -966,6 +1401,8 @@ export const MarketChartCanvas = forwardRef<
   const chartLoadIdRef = useRef(0)
   const activeDrawingDraftIdRef = useRef<string | null>(null)
   const activeDrawingToolRef = useRef<MarketChartDrawingTool | null>(null)
+  const pendingHandDrawnOverlayIdsRef = useRef(new Set<string>())
+  const mostRecentHandDrawnDrawingIdRef = useRef<string | null>(null)
   const annotationLayerEnabledRef = useRef(annotationLayerEnabled)
   const annotationsRef = useRef(annotations)
   const annotationGroupsRef = useRef(annotationGroups)
@@ -1294,6 +1731,7 @@ export const MarketChartCanvas = forwardRef<
         }
       },
       onDrawEnd(event) {
+        pendingHandDrawnOverlayIdsRef.current.add(event.overlay.id)
         activeDrawingDraftIdRef.current = null
         activeDrawingToolRef.current = null
         if (drawingLockedRef.current) {
@@ -1325,6 +1763,7 @@ export const MarketChartCanvas = forwardRef<
       },
       onRemoved(event) {
         const wasDraft = activeDrawingDraftIdRef.current === event.overlay.id
+        pendingHandDrawnOverlayIdsRef.current.delete(event.overlay.id)
         if (wasDraft) {
           activeDrawingDraftIdRef.current = null
           activeDrawingToolRef.current = null
@@ -1335,6 +1774,16 @@ export const MarketChartCanvas = forwardRef<
 
         if (selectedDrawingIdRef.current === event.overlay.id) {
           clearDrawingSelection()
+        }
+
+        const removedMetadata = getMarketChartDrawingPersistenceMetadata(
+          event.overlay.extendData
+        )
+        if (
+          !suppressDrawingPersistenceRef.current &&
+          removedMetadata?.drawingId === mostRecentHandDrawnDrawingIdRef.current
+        ) {
+          mostRecentHandDrawnDrawingIdRef.current = null
         }
 
         if (!wasDraft && !suppressDrawingPersistenceRef.current) {
@@ -1546,6 +1995,8 @@ export const MarketChartCanvas = forwardRef<
 
     cancelActiveDrawingDraft()
     clearDrawingSelection()
+    pendingHandDrawnOverlayIdsRef.current.clear()
+    mostRecentHandDrawnDrawingIdRef.current = null
     suppressDrawingPersistenceRef.current = true
     chart.removeOverlay({ groupId: drawingGroupIdRef.current })
     suppressDrawingPersistenceRef.current = false
@@ -1562,7 +2013,7 @@ export const MarketChartCanvas = forwardRef<
 
     if (!chart || !overlay || !tool) return false
 
-    return chart.overrideOverlay({
+    const updated = chart.overrideOverlay({
       id: overlayId,
       extendData: mergeMarketChartDrawingMetadata(overlay.extendData, {
         drawingId: metadata.drawingId,
@@ -1571,6 +2022,10 @@ export const MarketChartCanvas = forwardRef<
         version: metadata.version,
       }),
     })
+    if (updated && pendingHandDrawnOverlayIdsRef.current.delete(overlayId)) {
+      mostRecentHandDrawnDrawingIdRef.current = metadata.drawingId
+    }
+    return updated
   }
 
   function replaceDrawing(
@@ -1717,6 +2172,146 @@ export const MarketChartCanvas = forwardRef<
     }
   }
 
+  function getDrawingContextSnapshot(
+    savedDrawings: readonly MarketChartDrawingResponse[]
+  ): MarketConversationDrawingSnapshot | null {
+    const chart = chartRef.current
+    if (!chart) return null
+
+    const paneId = CANDLE_PANE_ID
+    const size = chart.getSize(paneId, "main")
+    if (
+      !size ||
+      !Number.isFinite(size.width) ||
+      !Number.isFinite(size.height) ||
+      size.width <= 0 ||
+      size.height <= 0
+    ) {
+      return null
+    }
+
+    const expectedByDrawingId = new Map(
+      savedDrawings.map((drawing) => [drawing.id, drawing.version])
+    )
+    if (expectedByDrawingId.size !== savedDrawings.length) return null
+
+    const overlaysByDrawingId = new Map<
+      string,
+      Overlay<MarketChartDrawingMetadata>
+    >()
+    const overlaysByOverlayId = new Map<
+      string,
+      Overlay<MarketChartDrawingMetadata>
+    >()
+    const overlays = chart.getOverlays({
+      groupId: drawingGroupIdRef.current,
+    }) as Overlay<MarketChartDrawingMetadata>[]
+
+    for (const overlay of overlays) {
+      const metadata = getMarketChartDrawingPersistenceMetadata(
+        overlay.extendData
+      )
+      if (!metadata) continue
+
+      if (
+        expectedByDrawingId.get(metadata.drawingId) !== metadata.version ||
+        overlaysByDrawingId.has(metadata.drawingId)
+      ) {
+        return null
+      }
+      overlaysByDrawingId.set(metadata.drawingId, overlay)
+      overlaysByOverlayId.set(overlay.id, overlay)
+    }
+
+    if (overlaysByDrawingId.size !== expectedByDrawingId.size) return null
+    for (const drawingId of expectedByDrawingId.keys()) {
+      if (!overlaysByDrawingId.has(drawingId)) return null
+    }
+
+    let visibleDrawingReferences: MarketConversationDrawingReference[] | null =
+      null
+    if (!drawingVisibleRef.current) {
+      visibleDrawingReferences = []
+    } else {
+      const bounds = {
+        left: 0,
+        top: 0,
+        right: size.width,
+        bottom: size.height,
+      }
+      const visibleReferences: MarketConversationDrawingReference[] = []
+      let visibilityKnown = true
+
+      for (const [drawingId, overlay] of overlaysByDrawingId) {
+        if (!overlay.visible) continue
+
+        const visible = isDrawingVisibleInViewport({
+          bounds,
+          chart,
+          overlay,
+          size,
+        })
+        if (visible === null) {
+          visibilityKnown = false
+          break
+        }
+        if (visible) {
+          const metadata = getMarketChartDrawingPersistenceMetadata(
+            overlay.extendData
+          )
+          if (!metadata) return null
+          visibleReferences.push({
+            drawingId,
+            version: metadata.version,
+          })
+        }
+      }
+
+      if (visibilityKnown && visibleReferences.length <= 200) {
+        visibleDrawingReferences = visibleReferences
+      }
+    }
+
+    const selectedOverlayId = selectedDrawingIdRef.current
+    const selectedOverlay = selectedOverlayId
+      ? overlaysByOverlayId.get(selectedOverlayId)
+      : undefined
+    const selectedMetadata = selectedOverlay
+      ? getMarketChartDrawingPersistenceMetadata(selectedOverlay.extendData)
+      : null
+    const mostRecentHandDrawnId = mostRecentHandDrawnDrawingIdRef.current
+    const mostRecentHandDrawnOverlay = mostRecentHandDrawnId
+      ? overlaysByDrawingId.get(mostRecentHandDrawnId)
+      : undefined
+    const mostRecentHandDrawnMetadata = mostRecentHandDrawnOverlay
+      ? getMarketChartDrawingPersistenceMetadata(
+          mostRecentHandDrawnOverlay.extendData
+        )
+      : null
+
+    return {
+      ...(visibleDrawingReferences !== null
+        ? { visibleDrawingReferences }
+        : {}),
+      ...(selectedMetadata
+        ? {
+            selectedDrawingReference: {
+              drawingId: selectedMetadata.drawingId,
+              version: selectedMetadata.version,
+            },
+          }
+        : {}),
+      ...(mostRecentHandDrawnMetadata
+        ? {
+            mostRecentHandDrawnReference: {
+              drawingId: mostRecentHandDrawnMetadata.drawingId,
+              version: mostRecentHandDrawnMetadata.version,
+            },
+          }
+        : {}),
+    }
+  }
+
   useEffect(() => {
     syncSavedDrawingsRef.current = syncSavedDrawings
   })
@@ -1727,6 +2322,7 @@ export const MarketChartCanvas = forwardRef<
       return chartRef.current?.getConvertPictureUrl(true, "png") ?? null
     },
     deleteSelectedDrawing,
+    getDrawingContextSnapshot,
     getVisibleTimeRange,
     replaceDrawing,
     syncSavedDrawings,
@@ -2259,6 +2855,8 @@ export const MarketChartCanvas = forwardRef<
     if (oldKey !== newKey) {
       // Clear the previous context without persisting its removals.
       const hadDraft = !!activeDrawingToolRef.current
+      pendingHandDrawnOverlayIdsRef.current.clear()
+      mostRecentHandDrawnDrawingIdRef.current = null
       suppressDrawingPersistenceRef.current = true
       chart.removeOverlay({ groupId: oldKey })
       suppressDrawingPersistenceRef.current = false

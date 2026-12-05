@@ -1028,10 +1028,17 @@ describe("Market chart quote-driven candle flow", () => {
           },
         },
       })
-      expect(
-        (events.at(-1)?.detail as { getVisibleTimeRange?: unknown })
-          .getVisibleTimeRange
-      ).toBeTypeOf("function")
+      const detail = events.at(-1)?.detail as {
+        context: { sourceTabId?: string }
+        getDrawingContext?: () => Record<string, unknown> | null
+        getVisibleTimeRange?: unknown
+      }
+      expect(detail.context.sourceTabId).toMatch(
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+      )
+      expect(detail.getVisibleTimeRange).toBeTypeOf("function")
+      expect(detail.getDrawingContext).toBeTypeOf("function")
+      expect(detail.getDrawingContext?.()).toEqual({ drawingSetRevision: 0 })
     } finally {
       window.removeEventListener(MARKET_CHART_ASK_CONTEXT_EVENT, listener)
     }

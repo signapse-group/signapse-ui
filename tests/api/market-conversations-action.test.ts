@@ -142,8 +142,23 @@ describe("market conversation async submit action", () => {
       workspaceId: 7,
       assetId: 11,
       timeframe: "1h",
+      sourceTabId: "chart-tab-a",
       visibleFrom: "2026-11-30T08:00:00Z",
       visibleTo: "2026-11-30T14:00:00Z",
+      visibleDrawingReferences: [
+        { drawingId: "00000000-0000-4000-8000-000000000021", version: 1 },
+        { drawingId: "00000000-0000-4000-8000-000000000022", version: 3 },
+        { drawingId: "00000000-0000-4000-8000-000000000023", version: 2 },
+      ],
+      selectedDrawingReference: {
+        drawingId: "00000000-0000-4000-8000-000000000022",
+        version: 3,
+      },
+      mostRecentHandDrawnReference: {
+        drawingId: "00000000-0000-4000-8000-000000000023",
+        version: 2,
+      },
+      drawingSetRevision: 9,
     }
 
     await submitMarketConversationMessage(
@@ -155,9 +170,13 @@ describe("market conversation async submit action", () => {
     expect(fetchAuthenticated).toHaveBeenCalledWith(
       "/market-conversations/42/messages/async",
       expect.objectContaining({
-        body: JSON.stringify({ message: "Draw support", chartContext }),
+        headers: { "Idempotency-Key": "chart-key" },
+        method: "POST",
       })
     )
+    expect(
+      JSON.parse(String(vi.mocked(fetchAuthenticated).mock.calls[0]?.[1]?.body))
+    ).toEqual({ message: "Draw support", chartContext })
   })
 
   it("requires the visible chart interval to be supplied as a pair", () => {
@@ -189,6 +208,39 @@ describe("market conversation async submit action", () => {
         },
       })
     ).toMatchObject({ success: true })
+  })
+
+  it("preserves unknown and known-empty visible drawing sets distinctly", () => {
+    const schema = getSubmitMarketConversationMessageSchema(
+      testDictionary as unknown as Dictionary
+    )
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+    }
+
+    expect(
+      schema.safeParse({ message: "Draw support", chartContext })
+    ).toMatchObject({ success: true })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: { ...chartContext, visibleDrawingReferences: [] },
+      })
+    ).toMatchObject({ success: true })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleDrawingReferences: Array.from({ length: 201 }, () => ({
+            drawingId: "00000000-0000-4000-8000-000000000021",
+            version: 1,
+          })),
+        },
+      })
+    ).toMatchObject({ success: false })
   })
 
   it("accepts committed drawings as optional final-turn metadata", () => {

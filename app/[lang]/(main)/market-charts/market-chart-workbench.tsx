@@ -1358,7 +1358,9 @@ function MarketChartTopToolbar({
                       size="sm"
                       disabled={chartCommandsDisabled}
                       onClick={onAskAboutChart}
-                      aria-label={dictionary.marketCharts.controls.askAboutChart}
+                      aria-label={
+                        dictionary.marketCharts.controls.askAboutChart
+                      }
                       className="min-[1440px]:px-2"
                     />
                   }
@@ -1652,6 +1654,7 @@ function ChartSurface({
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
+  const sourceTabIdRef = useRef<string | null>(null)
   const drawingContext = useMemo(
     () => ({
       workspaceId: workspaceId ?? 0,
@@ -1699,6 +1702,31 @@ function ChartSurface({
 
       const getVisibleTimeRange = () =>
         chartCanvasRef.current?.getVisibleTimeRange() ?? null
+      if (!sourceTabIdRef.current) {
+        sourceTabIdRef.current = crypto.randomUUID()
+      }
+      const getDrawingContext = () => {
+        const snapshot = drawingQueue.getSnapshot()
+        if (
+          !drawingContextKey ||
+          snapshot.contextKey !== drawingContextKey ||
+          snapshot.loadState !== "ready"
+        ) {
+          return null
+        }
+
+        const drawingContext =
+          chartCanvasRef.current?.getDrawingContextSnapshot(
+            snapshot.drawings
+          ) ?? null
+
+        return {
+          ...(drawingContext ?? {}),
+          ...(snapshot.revision !== null
+            ? { drawingSetRevision: snapshot.revision }
+            : {}),
+        }
+      }
       const visibleRange = getVisibleTimeRange()
       dispatchMarketChartAskContext({
         action,
@@ -1707,12 +1735,21 @@ function ChartSurface({
           assetId: selectedAsset.assetId,
           assetSymbol: selectedAsset.assetSymbol,
           timeframe: selection.timeframe,
+          sourceTabId: sourceTabIdRef.current,
           ...(visibleRange ?? {}),
         },
         getVisibleTimeRange,
+        getDrawingContext,
       })
     },
-    [hasCurrentAskChart, selectedAsset, selection.timeframe, workspaceId]
+    [
+      drawingContextKey,
+      drawingQueue,
+      hasCurrentAskChart,
+      selectedAsset,
+      selection.timeframe,
+      workspaceId,
+    ]
   )
   const handleVisibleRangeChange = useCallback(() => {
     publishAskChartContext("update")
@@ -1895,7 +1932,9 @@ function ChartSurface({
         return
       }
 
-      void drawingQueue.refreshFromConversationResult(drawingResult.savedDrawings)
+      void drawingQueue.refreshFromConversationResult(
+        drawingResult.savedDrawings
+      )
     }
 
     window.addEventListener(

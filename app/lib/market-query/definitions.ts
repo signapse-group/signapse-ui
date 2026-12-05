@@ -98,7 +98,41 @@ export interface MarketConversationChartContext {
   timeframe: string
   visibleFrom?: string | null
   visibleTo?: string | null
+  sourceTabId?: string | null
+  visibleDrawingReferences?: MarketConversationDrawingReference[] | null
+  selectedDrawingReference?: MarketConversationDrawingReference | null
+  mostRecentHandDrawnReference?: MarketConversationDrawingReference | null
+  drawingSetRevision?: number | null
 }
+
+export interface MarketConversationDrawingReference {
+  drawingId: string
+  version: number
+}
+
+export type MarketConversationDrawingSnapshot = Pick<
+  MarketConversationChartContext,
+  | "visibleDrawingReferences"
+  | "selectedDrawingReference"
+  | "mostRecentHandDrawnReference"
+  | "drawingSetRevision"
+>
+
+export const marketConversationDrawingReferenceSchema = z.object({
+  drawingId: z.string().uuid(),
+  version: z.number().int().positive(),
+}) satisfies z.ZodType<MarketConversationDrawingReference>
+
+export const marketConversationDrawingSnapshotSchema = z.object({
+  visibleDrawingReferences: z
+    .array(marketConversationDrawingReferenceSchema)
+    .max(200)
+    .nullish(),
+  selectedDrawingReference: marketConversationDrawingReferenceSchema.nullish(),
+  mostRecentHandDrawnReference:
+    marketConversationDrawingReferenceSchema.nullish(),
+  drawingSetRevision: z.number().int().nonnegative().nullish(),
+}) satisfies z.ZodType<MarketConversationDrawingSnapshot>
 
 export interface MarketConversationTargetChart {
   workspaceId: number
@@ -282,6 +316,8 @@ export const marketConversationChartContextSchema = z.object({
   timeframe: z.string().min(1),
   visibleFrom: z.string().datetime({ offset: true }).nullish(),
   visibleTo: z.string().datetime({ offset: true }).nullish(),
+  sourceTabId: z.string().max(128).nullish(),
+  ...marketConversationDrawingSnapshotSchema.shape,
 }) satisfies z.ZodType<MarketConversationChartContext>
 
 export const marketConversationDrawingResultSchema = z.object({

@@ -10,6 +10,14 @@ const chartFixture = vi.hoisted(() => {
   let nextId = 0
   const getDataList = vi.fn<() => { timestamp: number }[]>(() => [])
   const getVisibleRange = vi.fn(() => ({ realFrom: 0, realTo: 0 }))
+  const convertToPixel = vi.fn((points: unknown) => {
+    const convert = (point: unknown) => {
+      if (!point || typeof point !== "object") return { x: NaN, y: NaN }
+      const value = point as { timestamp?: unknown; value?: unknown }
+      return { x: value.timestamp, y: value.value }
+    }
+    return Array.isArray(points) ? points.map(convert) : convert(points)
+  })
   const overrideOverlay = vi.fn((patch: Record<string, unknown>) => {
     const targets = overlays.filter(
       (overlay) =>
@@ -36,6 +44,15 @@ const chartFixture = vi.hoisted(() => {
       )
     ),
     getVisibleRange,
+    getSize: vi.fn(() => ({
+      width: 100,
+      height: 100,
+      left: 0,
+      right: 100,
+      top: 0,
+      bottom: 100,
+    })),
+    getYAxes: vi.fn(() => []),
     overrideOverlay,
     removeOverlay: vi.fn((filter: Record<string, unknown>) => {
       const before = overlays.length
@@ -52,7 +69,7 @@ const chartFixture = vi.hoisted(() => {
       return overlays.length < before
     }),
     convertFromPixel: vi.fn(() => []),
-    convertToPixel: vi.fn(() => ({ x: 0, y: 0 })),
+    convertToPixel,
     getBarSpace: vi.fn(() => 8),
     resize: vi.fn(),
     setDataLoader: vi.fn(),
@@ -78,6 +95,7 @@ const chartFixture = vi.hoisted(() => {
     root,
     getDataList,
     getVisibleRange,
+    convertToPixel,
   }
 })
 
@@ -397,6 +415,137 @@ describe("MarketChartCanvas saved drawing sync", () => {
     act(() => ref.current!.syncSavedDrawings([updatedRemoteDrawing]))
 
     expect(onDrawingSelectionChange).not.toHaveBeenCalled()
+  })
+
+  it("captures only saved drawings whose rendered geometry intersects the viewport", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    const drawings: MarketChartDrawingResponse[] = [
+      {
+        ...savedDrawing,
+        data: {
+          ...savedDrawing.data,
+          tool: "horizontal-line",
+          points: [{ timestamp: -10, price: 50 }],
+        },
+      },
+      {
+        ...savedDrawing,
+        id: "00000000-0000-4000-8000-000000000022",
+        data: {
+          ...savedDrawing.data,
+          tool: "trend-line",
+          points: [
+            { timestamp: -10, price: -10 },
+            { timestamp: 110, price: 110 },
+          ],
+        },
+      },
+      {
+        ...savedDrawing,
+        id: "00000000-0000-4000-8000-000000000023",
+        data: {
+          ...savedDrawing.data,
+          tool: "vertical-line",
+          points: [{ timestamp: 50, price: -10 }],
+        },
+      },
+      ...[120, -20, 140, -40, 160].map((price, index) => ({
+        ...savedDrawing,
+        id: `00000000-0000-4000-8000-${String(index + 24).padStart(12, "0")}`,
+        data: {
+          ...savedDrawing.data,
+          tool: "horizontal-line" as const,
+          points: [{ timestamp: -10, price }],
+        },
+      })),
+    ]
+    render(renderCanvas(ref, drawings, 1, vi.fn(), vi.fn()))
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    const selectedOverlay = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        "drawingId" in overlay.extendData &&
+        overlay.extendData.drawingId === drawings[0]?.id
+    )
+    const onSelected = selectedOverlay?.onSelected as
+      ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+    act(() =>
+      onSelected?.({ chart: chartFixture.chart, overlay: selectedOverlay })
+    )
+
+    expect(ref.current!.getDrawingContextSnapshot(drawings)).toEqual({
+      visibleDrawingReferences: drawings.slice(0, 3).map(({ id, version }) => ({
+        drawingId: id,
+        version,
+      })),
+      selectedDrawingReference: {
+        drawingId: drawings[0]!.id,
+        version: drawings[0]!.version,
+      },
+    })
+
+    act(() => ref.current!.setDrawingsVisible(false))
+    expect(ref.current!.getDrawingContextSnapshot(drawings)).toMatchObject({
+      visibleDrawingReferences: [],
+    })
+  })
+
+  it("reports the most recent hand-drawn drawing only after local persistence", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    render(renderCanvas(ref, [], 0, vi.fn(), vi.fn()))
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.setDrawingTool("horizontal-line"))
+    const draft = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        !("drawingId" in overlay.extendData)
+    )
+    expect(draft).toBeDefined()
+    act(() => {
+      chartFixture.overrideOverlay({
+        id: draft!.id,
+        points: [{ timestamp: 50, value: 50 }],
+      })
+      const onDrawEnd = draft?.onDrawEnd as
+        ((event: { chart: unknown; overlay: unknown }) => void) | undefined
+      onDrawEnd?.({ chart: chartFixture.chart, overlay: draft })
+    })
+    expect(ref.current!.getDrawingContextSnapshot([])).toEqual({
+      visibleDrawingReferences: [],
+    })
+
+    act(() =>
+      ref.current!.setDrawingPersistenceMetadata(draft!.id as string, {
+        drawingId: savedDrawing.id,
+        version: savedDrawing.version,
+      })
+    )
+    expect(
+      ref.current!.getDrawingContextSnapshot([savedDrawing])
+    ).toMatchObject({
+      mostRecentHandDrawnReference: {
+        drawingId: savedDrawing.id,
+        version: savedDrawing.version,
+      },
+    })
+
+    const receivedInAnotherTab = {
+      ...savedDrawing,
+      id: "00000000-0000-4000-8000-000000000024",
+    }
+    act(() => {
+      ref.current!.clearDrawings()
+      ref.current!.syncSavedDrawings([receivedInAnotherTab])
+    })
+    expect(
+      ref.current!.getDrawingContextSnapshot([receivedInAnotherTab])
+    ).not.toHaveProperty("mostRecentHandDrawnReference")
   })
 
   it.each(["local", "remote"] as const)(
