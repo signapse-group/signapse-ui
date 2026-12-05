@@ -443,6 +443,7 @@ export const en: Dictionary = {
       back: "Back",
       createAction: "Create workspace",
       creating: "Creating workspace...",
+      checking: "Checking...",
       checkingOutcome: "Checking whether your workspace was created...",
       retryOutcomeCheck: "Check again",
       workspaceChanged:

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import userEvent from "@testing-library/user-event"
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { ReactNode } from "react"
 
@@ -65,6 +65,7 @@ vi.mock("@/components/logo", () => ({
 }))
 
 import { WorkspaceOnboardingScreen } from "@/components/workspace-onboarding-screen"
+import { WorkspaceCreationForm } from "@/components/workspace-creation-form"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -237,5 +238,98 @@ describe("WorkspaceOnboardingScreen", () => {
     expect(
       screen.getByRole("button", { name: viDictionary.common.retry })
     ).toBeEnabled()
+  })
+
+  it("shows localized progress while checking an uncertain create", async () => {
+    let finishReconciliation:
+      ((result: { status: "uncertain" }) => void) | undefined
+    const reconciliation = new Promise<{ status: "uncertain" }>((resolve) => {
+      finishReconciliation = resolve
+    })
+    createInitialWorkspace.mockResolvedValueOnce({ status: "uncertain" })
+    reconcileInitialWorkspaceCreation.mockReturnValueOnce(reconciliation)
+    renderOnboarding("en")
+
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByLabelText(enDictionary.workspace.nameLabel),
+      "Research"
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.continue,
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "Select BTC" }))
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.createAction,
+      })
+    )
+
+    expect(
+      await screen.findByText(enDictionary.workspace.onboarding.checkingOutcome)
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.checking,
+      })
+    ).toBeDisabled()
+
+    await act(async () => {
+      finishReconciliation?.({ status: "uncertain" })
+      await reconciliation
+    })
+
+    expect(
+      await screen.findByRole("button", {
+        name: enDictionary.workspace.onboarding.retryOutcomeCheck,
+      })
+    ).toBeInTheDocument()
+  })
+
+  it("uses injected actions so another workspace entry point can reuse the form", async () => {
+    const createWorkspace = vi.fn().mockResolvedValue({
+      status: "created",
+      workspace,
+    })
+    const reconcileWorkspaceCreation = vi.fn()
+    const onCreated = vi.fn()
+
+    render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <WorkspaceCreationForm
+          canReadAssets
+          createWorkspace={createWorkspace}
+          reconcileWorkspaceCreation={reconcileWorkspaceCreation}
+          onCreated={onCreated}
+        />
+      </LocalizationProvider>
+    )
+
+    const user = userEvent.setup()
+    await user.type(
+      screen.getByLabelText(enDictionary.workspace.nameLabel),
+      "Research"
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.continue,
+      })
+    )
+    await user.click(screen.getByRole("button", { name: "Select BTC" }))
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.createAction,
+      })
+    )
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(workspace))
+    expect(createWorkspace).toHaveBeenCalledWith({
+      name: "Research",
+      assetIds: [5],
+      requestId: "66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+    })
+    expect(reconcileWorkspaceCreation).not.toHaveBeenCalled()
   })
 })

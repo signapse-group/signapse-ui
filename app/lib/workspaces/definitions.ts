@@ -2,7 +2,7 @@ export interface WorkspaceCreateRequest {
   name: string
 }
 
-export interface InitialWorkspaceCreateRequest {
+export interface WorkspaceCreationRequest {
   name: string
   assetIds: number[]
   requestId: string
@@ -20,8 +20,11 @@ export interface WorkspaceResponse {
   lastModifiedDate: string
 }
 
-export type InitialWorkspaceCreateResult =
+export type WorkspaceCreationResult =
   | { status: "created"; workspace: WorkspaceResponse }
   | { status: "failed"; error: string }
   | { status: "uncertain" }
   | { status: "workspace-exists"; error: string }
+
+export type InitialWorkspaceCreateRequest = WorkspaceCreationRequest
+export type InitialWorkspaceCreateResult = WorkspaceCreationResult

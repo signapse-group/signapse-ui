@@ -438,6 +438,7 @@ export const vi = {
       back: "Quay lại",
       createAction: "Tạo không gian làm việc",
       creating: "Đang tạo không gian làm việc...",
+      checking: "Đang kiểm tra...",
       checkingOutcome: "Đang kiểm tra không gian làm việc đã được tạo chưa...",
       retryOutcomeCheck: "Kiểm tra lại",
       workspaceChanged:
