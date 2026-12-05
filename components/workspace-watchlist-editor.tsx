@@ -5,6 +5,7 @@ import { FolderOpenIcon, RefreshCwIcon, ShieldAlertIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { getMe } from "@/app/api/user/action"
 import {
   getWorkspaceWatchlistAssets,
   saveWorkspaceWatchlistChanges,
@@ -209,6 +210,18 @@ export function WorkspaceWatchlistEditor({
 
       if (totalElements === null || loadedAssets.length !== totalElements) {
         throw new Error(watchlistLoadErrorFallback)
+      }
+
+      // `/watchlists` is current-scoped; verify its origin after every page is read.
+      let currentWorkspaceId: number | null
+      try {
+        currentWorkspaceId = (await getMe()).currentWorkspace?.id ?? null
+      } catch {
+        throw new Error(watchlistLoadErrorFallback)
+      }
+      if (requestId !== loadRequestIdRef.current) return
+      if (currentWorkspaceId !== targetWorkspace.id) {
+        throw new Error(dictionary.watchlist.workspaceChangedWhileLoading)
       }
 
       const assets = mergeUniqueAssets([], loadedAssets)

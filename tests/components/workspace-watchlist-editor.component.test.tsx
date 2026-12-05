@@ -13,6 +13,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const {
   getAssets,
+  getMe,
   getUsageLimits,
   getWorkspaceWatchlistAssets,
   routerRefresh,
@@ -21,6 +22,7 @@ const {
   toastSuccess,
 } = vi.hoisted(() => ({
   getAssets: vi.fn(),
+  getMe: vi.fn(),
   getUsageLimits: vi.fn(),
   getWorkspaceWatchlistAssets: vi.fn(),
   routerRefresh: vi.fn(),
@@ -30,6 +32,7 @@ const {
 }))
 
 vi.mock("@/app/api/assets/action", () => ({ getAssets }))
+vi.mock("@/app/api/user/action", () => ({ getMe }))
 vi.mock("@/app/api/usage-limits/action", () => ({ getUsageLimits }))
 vi.mock("@/app/api/watchlists/action", () => ({
   getWorkspaceWatchlistAssets,
@@ -200,6 +203,9 @@ describe("WorkspaceWatchlistEditor", () => {
       Object.defineProperty(window, "PointerEvent", { value: MouseEvent })
     }
     getAssets.mockResolvedValue(assetPage([], 0, 1))
+    getMe.mockResolvedValue({
+      currentWorkspace: { id: workspace.id, name: workspace.name },
+    })
     getUsageLimits.mockResolvedValue({ watchlist: { limit: 3 } })
     getWorkspaceWatchlistAssets.mockResolvedValue(watchlistPage([], 0, 1))
     saveWorkspaceWatchlistChanges.mockResolvedValue({
@@ -237,6 +243,12 @@ describe("WorkspaceWatchlistEditor", () => {
 
   it("opens a selected empty workspace in the editor without changing its target", async () => {
     const emptyWorkspace = { ...workspace, id: 8, name: "Older workspace" }
+    getMe.mockResolvedValueOnce({
+      currentWorkspace: {
+        id: emptyWorkspace.id,
+        name: emptyWorkspace.name,
+      },
+    })
     const user = userEvent.setup()
     renderOverviewActions(emptyWorkspace)
 
@@ -656,6 +668,28 @@ describe("WorkspaceWatchlistEditor", () => {
       )
     ).toBeVisible()
     expect(screen.queryByText(selected.symbol)).not.toBeInTheDocument()
+  })
+
+  it("rejects a current-workspace response before the change event arrives", async () => {
+    const otherWorkspaceAsset = asset(9, "Solana", "SOL")
+    getWorkspaceWatchlistAssets.mockResolvedValueOnce(
+      watchlistPage([otherWorkspaceAsset], 0, 1)
+    )
+    getMe.mockResolvedValueOnce({
+      currentWorkspace: { id: 9, name: "New current workspace" },
+    })
+
+    renderEditor()
+
+    expect(
+      await screen.findByText(
+        viDictionary.watchlist.workspaceChangedWhileLoading
+      )
+    ).toBeVisible()
+    expect(
+      screen.queryByText(otherWorkspaceAsset.symbol)
+    ).not.toBeInTheDocument()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
   })
 
   it("waits for chart leave approval before saving and submits once", async () => {

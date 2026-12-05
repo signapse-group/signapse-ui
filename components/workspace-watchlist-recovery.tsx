@@ -94,7 +94,7 @@ export function WorkspaceWatchlistRecovery({
   }
 
   return (
-    <Card className="mx-auto w-full max-w-4xl">
+    <Card className="mx-auto w-full max-w-[45rem]">
       <CardHeader>
         <CardTitle>
           <h2 className="text-2xl font-semibold tracking-tight">
