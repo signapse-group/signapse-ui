@@ -156,7 +156,7 @@ describe("AssetCatalogLookup", () => {
       viDictionary.assets.catalogLookup.loading
     )
 
-    await new Promise((resolve) => setTimeout(resolve, 350))
+    await screen.findByText(gold.name)
 
     expect(mocks.getAssets).toHaveBeenCalledWith({
       filter:
