@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { createRef } from "react"
+import { createRef, useSyncExternalStore } from "react"
 import { act, cleanup, render, waitFor } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
@@ -398,6 +398,55 @@ describe("MarketChartCanvas saved drawing sync", () => {
 
     expect(onDrawingSelectionChange).not.toHaveBeenCalled()
   })
+
+  it.each(["local", "remote"] as const)(
+    "removes saved overlays after a %s clear",
+    async (source) => {
+      vi.stubGlobal("ResizeObserver", TestResizeObserver)
+      const context = { workspaceId: 7, assetId: 11, timeframe: "1h" as const }
+      const queue = new MarketChartDrawingPersistenceQueue(context, {
+        load: vi
+          .fn<MarketChartDrawingPersistenceActions["load"]>()
+          .mockResolvedValueOnce({
+            success: true,
+            data: { revision: 1, drawings: [savedDrawing] },
+          })
+          .mockResolvedValue({
+            success: true,
+            data: { revision: 2, drawings: [] },
+          }),
+        clear: vi
+          .fn()
+          .mockResolvedValue({ success: true, data: { revision: 2 } }),
+        create: vi.fn(),
+        update: vi.fn(),
+        delete: vi.fn(),
+      })
+      const ref = createRef<MarketChartCanvasHandle>()
+      function Chart() {
+        const { drawings, hydrationVersion } = useSyncExternalStore(
+          queue.subscribe,
+          queue.getSnapshot
+        )
+        return renderCanvas(ref, drawings, hydrationVersion, vi.fn(), vi.fn())
+      }
+      render(<Chart />)
+      await act(async () => {
+        await queue.load()
+      })
+      expect(getSavedOverlayIds()).toEqual([savedDrawing.id])
+
+      await act(async () => {
+        if (source === "local") {
+          expect(await queue.clearAll()).toEqual({ status: "saved" })
+        } else {
+          queue.acceptChangedDrawing({ ...context, revision: 2 })
+        }
+      })
+      expect(getSavedOverlayIds()).toEqual([])
+      queue.dispose()
+    }
+  )
 
   it.each(["update", "delete"] as const)(
     "keeps a locally dragged drawing when a remote %s arrives before release",
