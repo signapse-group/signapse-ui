@@ -640,7 +640,6 @@ export class MarketChartDrawingPersistenceQueue {
       this.reconciledRevision = result.data.revision
       this.update({
         revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
-        drawings: [],
         clearError: null,
         clearNeedsReload: false,
         clearNeedsReconfirmation: false,
