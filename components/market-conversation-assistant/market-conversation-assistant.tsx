@@ -2232,6 +2232,13 @@ export function MarketConversationAssistant({
                               }
                               labels={labels}
                               message={message}
+                              showFailure={
+                                renderableMessages[index - 1]?.role !==
+                                  "USER" ||
+                                turnProgressByMessageId[
+                                  renderableMessages[index - 1].id
+                                ]?.status !== "failed"
+                              }
                               chartContext={
                                 chartContextByMessageIdRef.current.get(
                                   message.id
@@ -2679,6 +2686,7 @@ function DemoMessage({
   chartContext,
   labels,
   message,
+  showFailure,
   turnProgress,
   onReconnectTurn,
   onVerifyTurn,
@@ -2689,6 +2697,7 @@ function DemoMessage({
   chartContext?: MarketChartAskContext
   labels: DemoConversationLabels
   message: MarketChatMessageResponse
+  showFailure: boolean
   turnProgress?: TurnProgressViewState
   onReconnectTurn?: () => void
   onVerifyTurn?: () => void
@@ -2707,7 +2716,7 @@ function DemoMessage({
   )
   const failureText = isStoppedAssistant
     ? labels.turnStopped
-    : message.failureReason?.trim() || labels.messageFailed
+    : labels.messageFailed
   const hasContent = text.trim().length > 0
   const hasStableAssistantContent =
     message.role === "ASSISTANT" &&
@@ -2819,7 +2828,7 @@ function DemoMessage({
               </BubbleContent>
             </Bubble>
           ) : null}
-          {isFailedAssistant ? (
+          {isFailedAssistant && (isStoppedAssistant || showFailure) ? (
             <Marker
               role={isStoppedAssistant ? "status" : "alert"}
               aria-live={isStoppedAssistant ? "polite" : undefined}

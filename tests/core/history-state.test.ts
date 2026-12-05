@@ -89,7 +89,13 @@ describe("conversation history behavior", () => {
   })
 
   it("renders only meaningful messages and reveals assistant responses deterministically", () => {
-    const failed = message(3, "ASSISTANT", null, "FAILED", "Analysis failed")
+    const failed = message(
+      3,
+      "ASSISTANT",
+      null,
+      "FAILED",
+      "message.market-conversation-response-failed"
+    )
     const messages = [
       message(1, "USER", "Question"),
       message(2, "ASSISTANT", "Answer"),
@@ -100,7 +106,7 @@ describe("conversation history behavior", () => {
     expect(
       getRenderableConversationMessages(messages).map(({ id }) => id)
     ).toEqual([1, 2, 3])
-    expect(getMessagePreviewText(failed, "Fallback")).toBe("Analysis failed")
+    expect(getMessagePreviewText(failed, "Fallback")).toBe("Fallback")
     expect(
       getMessagePreviewText(message(5, "ASSISTANT", null, "FAILED"), "Fallback")
     ).toBe("Fallback")
