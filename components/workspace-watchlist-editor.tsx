@@ -5,20 +5,21 @@ import { FolderOpenIcon, RefreshCwIcon, ShieldAlertIcon } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { getMe } from "@/app/api/user/action"
 import {
-  addAssetsToWorkspaceWatchlist,
   getWorkspaceWatchlistAssets,
-  removeAssetFromWorkspaceWatchlist,
+  saveWorkspaceWatchlistChanges,
 } from "@/app/api/watchlists/action"
-import { AssetListResponse } from "@/app/lib/assets/definitions"
+import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
+import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import {
   WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
   type WorkspaceWatchlistAssetRemovalRequest,
 } from "@/app/lib/watchlists/events"
-import { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
+import { AlertDialog } from "@/components/ui/alert-dialog"
 import {
-  AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
   AlertDialogContent,
@@ -46,20 +47,21 @@ import {
 } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
 
-import { AssetMultiSelectCombobox } from "./asset-multi-select-combobox"
+import { AssetSelectionGrid } from "./asset-selection-grid"
+import { useWatchlistLimit } from "./use-watchlist-limit"
 
-const WATCHLIST_BULK_ADD_LIMIT = 100
-const WATCHLIST_ASSET_LIMIT = 3
 const WATCHLIST_PAGE_SIZE = 200
 
 type DialogOpenChangeDetails = Parameters<
   NonNullable<React.ComponentProps<typeof Dialog>["onOpenChange"]>
 >[1]
 
+type WorkspaceTarget = Pick<WorkspaceResponse, "id" | "name">
+
 interface WorkspaceWatchlistEditorProps {
   open: boolean
   onOpenChange: (open: boolean) => void
-  workspace: Pick<WorkspaceResponse, "id" | "name"> | null
+  workspace: WorkspaceTarget | null
   canReadAsset: boolean
   canReadWatchlist: boolean
   canCreateWatchlist: boolean
@@ -84,26 +86,8 @@ function mergeUniqueAssets(
   const assetsById = new Map(
     currentAssets.map((asset) => [asset.id, asset] as const)
   )
-
-  nextAssets.forEach((asset) => {
-    assetsById.set(asset.id, asset)
-  })
-
+  nextAssets.forEach((asset) => assetsById.set(asset.id, asset))
   return Array.from(assetsById.values())
-}
-
-function chunkAssets(assets: AssetListResponse[]) {
-  const chunks: AssetListResponse[][] = []
-
-  for (
-    let index = 0;
-    index < assets.length;
-    index += WATCHLIST_BULK_ADD_LIMIT
-  ) {
-    chunks.push(assets.slice(index, index + WATCHLIST_BULK_ADD_LIMIT))
-  }
-
-  return chunks
 }
 
 function getErrorMessage(error: unknown, fallback: string) {
@@ -120,13 +104,18 @@ export function WorkspaceWatchlistEditor({
   canDeleteWatchlist,
 }: WorkspaceWatchlistEditorProps) {
   const router = useRouter()
-  const { dictionary, formatMessage } = useLocalization()
+  const { dictionary, formatMessage, formatNumber } = useLocalization()
   const watchlistLoadErrorFallback = dictionary.watchlist.loadErrorFallback
   const [isPending, startTransition] = React.useTransition()
   const [isLoading, setIsLoading] = React.useState(false)
   const [loadError, setLoadError] = React.useState<string | null>(null)
   const [saveError, setSaveError] = React.useState<string | null>(null)
   const [discardOpen, setDiscardOpen] = React.useState(false)
+  const [targetWorkspace, setTargetWorkspace] =
+    React.useState<WorkspaceTarget | null>(null)
+  const [loadedWorkspaceId, setLoadedWorkspaceId] = React.useState<
+    number | null
+  >(null)
   const [initialAssets, setInitialAssets] = React.useState<AssetListResponse[]>(
     []
   )
@@ -134,23 +123,45 @@ export function WorkspaceWatchlistEditor({
     AssetListResponse[]
   >([])
   const loadRequestIdRef = React.useRef(0)
+  const loadedWorkspaceIdRef = React.useRef<number | null>(null)
+  const wasOpenRef = React.useRef(false)
 
-  const canReadWorkspaceWatchlist =
-    !!workspace && canReadAsset && canReadWatchlist
-  const canManageWorkspaceWatchlist =
-    canReadWorkspaceWatchlist && canCreateWatchlist && canDeleteWatchlist
-
+  const canReadWorkspaceWatchlist = !!targetWorkspace && canReadWatchlist
   const isDirty = React.useMemo(() => {
-    if (initialAssets.length !== selectedAssets.length) {
-      return true
-    }
-
+    if (initialAssets.length !== selectedAssets.length) return true
     const initialIds = new Set(initialAssets.map((asset) => asset.id))
     return selectedAssets.some((asset) => !initialIds.has(asset.id))
   }, [initialAssets, selectedAssets])
+  const watchlistLimit = useWatchlistLimit(open && canReadWorkspaceWatchlist)
+
+  React.useEffect(() => {
+    if (!open) {
+      wasOpenRef.current = false
+      return
+    }
+    if (wasOpenRef.current) return
+
+    wasOpenRef.current = true
+    loadRequestIdRef.current += 1
+    loadedWorkspaceIdRef.current = null
+    setLoadedWorkspaceId(null)
+    setTargetWorkspace(
+      workspace ? { id: workspace.id, name: workspace.name } : null
+    )
+    setInitialAssets([])
+    setSelectedAssets([])
+    setLoadError(null)
+    setSaveError(null)
+  }, [open, workspace])
 
   const loadWorkspaceWatchlistState = React.useCallback(async () => {
-    if (!workspace || !canReadWorkspaceWatchlist) {
+    if (!targetWorkspace || !canReadWorkspaceWatchlist) return
+    if (
+      loadedWorkspaceIdRef.current !== targetWorkspace.id &&
+      workspace?.id !== targetWorkspace.id
+    ) {
+      setLoadError(dictionary.watchlist.workspaceChangedWhileLoading)
+      setIsLoading(false)
       return
     }
 
@@ -162,60 +173,128 @@ export function WorkspaceWatchlistEditor({
     try {
       const loadedAssets: AssetListResponse[] = []
       let page = 0
+      let totalPages = 1
+      let totalElements: number | null = null
 
-      while (true) {
+      while (page < totalPages) {
         const response = await getWorkspaceWatchlistAssets({
           filter: "",
           page,
           size: WATCHLIST_PAGE_SIZE,
           sort: [{ field: "createdDate", direction: "desc" }],
         })
+        if (requestId !== loadRequestIdRef.current) return
 
-        if (requestId !== loadRequestIdRef.current) {
-          return
+        if (
+          !Array.isArray(response?.content) ||
+          !Number.isInteger(response.totalPages) ||
+          response.totalPages < 0 ||
+          !Number.isInteger(response.totalElements) ||
+          response.totalElements < 0 ||
+          typeof response.last !== "boolean" ||
+          (totalElements !== null && totalElements !== response.totalElements)
+        ) {
+          throw new Error(watchlistLoadErrorFallback)
         }
 
+        totalElements ??= response.totalElements
+        totalPages = response.totalPages
         loadedAssets.push(...mapWorkspaceWatchlistAssets(response.content))
 
-        if (response.last || page + 1 >= response.totalPages) {
-          break
+        if (response.last) break
+        if (response.content.length === 0 || page + 1 >= totalPages) {
+          throw new Error(watchlistLoadErrorFallback)
         }
-
         page += 1
       }
 
+      if (totalElements === null || loadedAssets.length !== totalElements) {
+        throw new Error(watchlistLoadErrorFallback)
+      }
+
+      // `/watchlists` is current-scoped; verify its origin after every page is read.
+      let currentWorkspaceId: number | null
+      try {
+        currentWorkspaceId = (await getMe()).currentWorkspace?.id ?? null
+      } catch {
+        throw new Error(watchlistLoadErrorFallback)
+      }
+      if (requestId !== loadRequestIdRef.current) return
+      if (currentWorkspaceId !== targetWorkspace.id) {
+        throw new Error(dictionary.watchlist.workspaceChangedWhileLoading)
+      }
+
       const assets = mergeUniqueAssets([], loadedAssets)
+      loadedWorkspaceIdRef.current = targetWorkspace.id
+      setLoadedWorkspaceId(targetWorkspace.id)
       setInitialAssets(assets)
       setSelectedAssets(assets)
     } catch (error: unknown) {
-      if (requestId !== loadRequestIdRef.current) {
-        return
-      }
-
+      if (requestId !== loadRequestIdRef.current) return
       setLoadError(getErrorMessage(error, watchlistLoadErrorFallback))
       setInitialAssets([])
       setSelectedAssets([])
     } finally {
-      if (requestId === loadRequestIdRef.current) {
-        setIsLoading(false)
-      }
+      if (requestId === loadRequestIdRef.current) setIsLoading(false)
     }
-  }, [canReadWorkspaceWatchlist, watchlistLoadErrorFallback, workspace])
+  }, [
+    canReadWorkspaceWatchlist,
+    dictionary.watchlist.workspaceChangedWhileLoading,
+    targetWorkspace,
+    watchlistLoadErrorFallback,
+    workspace?.id,
+  ])
 
   React.useEffect(() => {
-    if (!open || !canReadWorkspaceWatchlist) {
-      return
-    }
-
+    if (!open || !canReadWorkspaceWatchlist || !targetWorkspace) return
     const timeoutId = window.setTimeout(() => {
-      void loadWorkspaceWatchlistState()
+      if (loadedWorkspaceIdRef.current !== targetWorkspace.id) {
+        void loadWorkspaceWatchlistState()
+      }
     })
 
     return () => {
       window.clearTimeout(timeoutId)
-      loadRequestIdRef.current += 1
     }
-  }, [canReadWorkspaceWatchlist, loadWorkspaceWatchlistState, open])
+  }, [
+    canReadWorkspaceWatchlist,
+    loadWorkspaceWatchlistState,
+    open,
+    targetWorkspace,
+  ])
+
+  React.useEffect(() => {
+    if (!open || !targetWorkspace) return
+
+    const handleWorkspaceChanged = (event: Event) => {
+      const { workspaceId } = (event as CustomEvent<{ workspaceId: number }>)
+        .detail
+      if (
+        workspaceId !== targetWorkspace.id &&
+        loadedWorkspaceIdRef.current !== targetWorkspace.id &&
+        isLoading
+      ) {
+        loadRequestIdRef.current += 1
+        setIsLoading(false)
+        setLoadError(dictionary.watchlist.workspaceChangedWhileLoading)
+      }
+    }
+
+    window.addEventListener(
+      CURRENT_WORKSPACE_CHANGED_EVENT,
+      handleWorkspaceChanged
+    )
+    return () =>
+      window.removeEventListener(
+        CURRENT_WORKSPACE_CHANGED_EVENT,
+        handleWorkspaceChanged
+      )
+  }, [
+    dictionary.watchlist.workspaceChangedWhileLoading,
+    isLoading,
+    open,
+    targetWorkspace,
+  ])
 
   function handleDialogOpenChange(
     nextOpen: boolean,
@@ -226,21 +305,10 @@ export function WorkspaceWatchlistEditor({
       return
     }
 
-    const target = eventDetails?.event?.target
-    if (
-      eventDetails?.reason === "outside-press" &&
-      target instanceof Element &&
-      target.closest('[data-slot="combobox-content"]')
-    ) {
-      eventDetails.cancel()
-      return
-    }
-
     if (isPending) {
       eventDetails?.cancel()
       return
     }
-
     if (isDirty) {
       eventDetails?.cancel()
       setDiscardOpen(true)
@@ -264,32 +332,55 @@ export function WorkspaceWatchlistEditor({
   }
 
   function handleSave() {
-    if (!workspace || !canManageWorkspaceWatchlist || isPending) {
+    if (
+      !targetWorkspace ||
+      !canReadWorkspaceWatchlist ||
+      loadedWorkspaceIdRef.current !== targetWorkspace.id ||
+      isPending
+    ) {
       return
     }
 
     const initialIds = new Set(initialAssets.map((asset) => asset.id))
     const selectedIds = new Set(selectedAssets.map((asset) => asset.id))
-    const assetsToRemove = initialAssets.filter(
-      (asset) => !selectedIds.has(asset.id)
-    )
-    const assetsToAdd = selectedAssets.filter(
-      (asset) => !initialIds.has(asset.id)
-    )
+    const removeAssetIds = initialAssets
+      .filter((asset) => !selectedIds.has(asset.id))
+      .map((asset) => asset.id)
+    const addAssetIds = selectedAssets
+      .filter((asset) => !initialIds.has(asset.id))
+      .map((asset) => asset.id)
 
-    if (assetsToRemove.length === 0 && assetsToAdd.length === 0) {
-      setSaveError(null)
-      toast.success(dictionary.watchlist.noChanges)
-      onOpenChange(false)
+    if (addAssetIds.length === 0 && removeAssetIds.length === 0) return
+    if (
+      (addAssetIds.length > 0 && !canCreateWatchlist) ||
+      (removeAssetIds.length > 0 && !canDeleteWatchlist)
+    ) {
+      return
+    }
+    if (selectedAssets.length === 0) {
+      setSaveError(dictionary.watchlist.emptySelectionNotice)
+      return
+    }
+    if (addAssetIds.length > 100 || removeAssetIds.length > 100) {
+      setSaveError(dictionary.watchlist.tooManyChanges)
       return
     }
 
-    if (selectedIds.size > WATCHLIST_ASSET_LIMIT) {
-      const message = formatMessage(dictionary.watchlist.limitExceeded, {
-        limit: WATCHLIST_ASSET_LIMIT,
-      })
-      setSaveError(message)
-      toast.error(message)
+    const limit = watchlistLimit.limit
+    if (
+      addAssetIds.length > 0 &&
+      limit !== null &&
+      selectedAssets.length > limit
+    ) {
+      setSaveError(
+        formatMessage(dictionary.watchlist.limitExceeded, {
+          limit: formatNumber(limit),
+        })
+      )
+      return
+    }
+    if (addAssetIds.length > 0 && limit === null) {
+      setSaveError(dictionary.watchlist.limitLoadError)
       return
     }
 
@@ -298,71 +389,45 @@ export function WorkspaceWatchlistEditor({
     const proceed = () => {
       if (saveStarted) return
       saveStarted = true
-
       startTransition(async () => {
-        let failureMessage: string | null = null
-
-        for (const asset of assetsToRemove) {
-          try {
-            const result = await removeAssetFromWorkspaceWatchlist(asset.id)
-            if (!result.success) {
-              failureMessage = result.error
-              break
-            }
-          } catch (error: unknown) {
-            failureMessage = getErrorMessage(
-              error,
-              dictionary.watchlist.removeError
-            )
-            break
+        try {
+          const result = await saveWorkspaceWatchlistChanges({
+            workspaceId: targetWorkspace.id,
+            addAssetIds,
+            removeAssetIds,
+          })
+          if (!result.success) {
+            setSaveError(result.error)
+            toast.error(result.error)
+            return
           }
-        }
 
-        if (!failureMessage) {
-          for (const assets of chunkAssets(assetsToAdd)) {
-            try {
-              const result = await addAssetsToWorkspaceWatchlist({
-                assetIds: assets.map((asset) => asset.id),
-              })
-              if (!result.success) {
-                failureMessage = result.error
-                break
-              }
-            } catch (error: unknown) {
-              failureMessage = getErrorMessage(
-                error,
-                dictionary.watchlist.addError
-              )
-              break
-            }
-          }
-        }
-
-        if (failureMessage) {
-          await loadWorkspaceWatchlistState()
-          setSaveError(failureMessage)
-          toast.error(failureMessage)
+          setSaveError(null)
+          toast.success(
+            formatMessage(dictionary.watchlist.updated, {
+              name: targetWorkspace.name,
+            })
+          )
+          onOpenChange(false)
           router.refresh()
-          return
+        } catch (error: unknown) {
+          const message = getErrorMessage(error, dictionary.watchlist.saveError)
+          setSaveError(message)
+          toast.error(message)
+        } finally {
+          saveStarted = false
         }
-
-        setSaveError(null)
-        toast.success(
-          formatMessage(dictionary.watchlist.updated, { name: workspace.name })
-        )
-        onOpenChange(false)
-        router.refresh()
       })
     }
 
-    if (assetsToRemove.length > 0) {
+    if (removeAssetIds.length > 0) {
       const request = new CustomEvent<WorkspaceWatchlistAssetRemovalRequest>(
         WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT,
         {
           cancelable: true,
           detail: {
-            workspaceId: workspace.id,
-            assetIds: assetsToRemove.map((asset) => asset.id),
+            workspaceId: targetWorkspace.id,
+            assetIds: removeAssetIds,
             proceed,
           },
         }
@@ -374,9 +439,41 @@ export function WorkspaceWatchlistEditor({
     proceed()
   }
 
-  const isMissingWorkspace = !workspace
-  const isBlockedByPermissions = !!workspace && !canManageWorkspaceWatchlist
-  const canShowEditorBody = !isMissingWorkspace && !isBlockedByPermissions
+  const isMissingWorkspace = open && !targetWorkspace
+  const isBlockedByPermissions = !!targetWorkspace && !canReadWorkspaceWatchlist
+  const canEdit = canCreateWatchlist || canDeleteWatchlist
+  const canShowEditorBody = !!targetWorkspace && canReadWorkspaceWatchlist
+  const initialIds = new Set(initialAssets.map((asset) => asset.id))
+  const selectedIds = new Set(selectedAssets.map((asset) => asset.id))
+  const hasAdditions = selectedAssets.some((asset) => !initialIds.has(asset.id))
+  const hasRemovals = initialAssets.some((asset) => !selectedIds.has(asset.id))
+  const additionsCount = selectedAssets.filter(
+    (asset) => !initialIds.has(asset.id)
+  ).length
+  const removalsCount = initialAssets.filter(
+    (asset) => !selectedIds.has(asset.id)
+  ).length
+  const hasLoadedTarget =
+    !!targetWorkspace && loadedWorkspaceId === targetWorkspace.id
+  const currentWorkspaceMatchesTarget =
+    !!targetWorkspace && workspace?.id === targetWorkspace.id
+  const limit = watchlistLimit.limit
+  const finalSelectionFitsQuota =
+    limit === null ||
+    selectedAssets.length <= limit ||
+    (initialAssets.length > limit &&
+      selectedAssets.length < initialAssets.length &&
+      !hasAdditions)
+  const canSave =
+    isDirty &&
+    hasLoadedTarget &&
+    selectedAssets.length > 0 &&
+    (!hasAdditions || (canCreateWatchlist && limit !== null)) &&
+    (!hasRemovals || canDeleteWatchlist) &&
+    finalSelectionFitsQuota &&
+    additionsCount <= 100 &&
+    removalsCount <= 100 &&
+    !isPending
 
   return (
     <>
@@ -388,18 +485,19 @@ export function WorkspaceWatchlistEditor({
       >
         <DialogContent
           showCloseButton={false}
-          className="max-h-[min(90vh,48rem)] overflow-y-auto sm:max-w-2xl"
+          className="max-h-[min(92vh,56rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[44rem]"
         >
           <DialogHeader>
             <DialogTitle>{dictionary.watchlist.title}</DialogTitle>
             <DialogDescription>
               {formatMessage(dictionary.watchlist.description, {
-                name: workspace?.name ?? dictionary.watchlist.noWorkspaceName,
+                name:
+                  targetWorkspace?.name ?? dictionary.watchlist.noWorkspaceName,
               })}
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex min-w-0 flex-col gap-4">
+          <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
             {isMissingWorkspace ? (
               <Empty className="min-h-64 border">
                 <EmptyHeader>
@@ -434,6 +532,46 @@ export function WorkspaceWatchlistEditor({
 
             {canShowEditorBody ? (
               <>
+                {!canEdit ? (
+                  <p className="text-sm text-muted-foreground">
+                    {dictionary.watchlist.viewOnly}
+                  </p>
+                ) : null}
+                {canDeleteWatchlist && !canCreateWatchlist ? (
+                  <p className="text-sm text-muted-foreground">
+                    {dictionary.watchlist.addPermissionRequired}
+                  </p>
+                ) : null}
+                {canCreateWatchlist && !canDeleteWatchlist ? (
+                  <p className="text-sm text-muted-foreground">
+                    {dictionary.watchlist.removePermissionRequired}
+                  </p>
+                ) : null}
+                {canCreateWatchlist && limit === null ? (
+                  <div
+                    role={watchlistLimit.error ? "alert" : "status"}
+                    className="flex items-center justify-between gap-3 rounded-lg border p-3 text-sm"
+                  >
+                    <span className="text-muted-foreground">
+                      {watchlistLimit.error ??
+                        dictionary.watchlist.loadingLimit}
+                    </span>
+                    {watchlistLimit.error ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={watchlistLimit.retry}
+                      >
+                        <RefreshCwIcon data-icon="inline-start" />
+                        {dictionary.common.retry}
+                      </Button>
+                    ) : (
+                      <Spinner />
+                    )}
+                  </div>
+                ) : null}
+
                 {loadError ? (
                   <div
                     role="alert"
@@ -449,7 +587,11 @@ export function WorkspaceWatchlistEditor({
                       <Button
                         type="button"
                         variant="outline"
-                        disabled={isLoading}
+                        disabled={
+                          isLoading ||
+                          !currentWorkspaceMatchesTarget ||
+                          loadedWorkspaceId === targetWorkspace?.id
+                        }
                         onClick={() => void loadWorkspaceWatchlistState()}
                       >
                         {isLoading ? (
@@ -474,13 +616,19 @@ export function WorkspaceWatchlistEditor({
                       {dictionary.watchlist.loading}
                     </div>
                   </div>
-                ) : (
-                  <AssetMultiSelectCombobox
+                ) : hasLoadedTarget && !loadError ? (
+                  <AssetSelectionGrid
                     selectedAssets={selectedAssets}
                     onSelectedAssetsChange={handleSelectedAssetsChange}
-                    disabled={isPending || !!loadError}
+                    initialAssetIds={initialAssets.map((asset) => asset.id)}
+                    initialCount={initialAssets.length}
+                    limit={limit}
+                    canReadCatalog={canReadAsset}
+                    canAdd={canCreateWatchlist && limit !== null}
+                    canRemove={canDeleteWatchlist}
+                    disabled={isPending}
                   />
-                )}
+                ) : null}
 
                 {saveError ? (
                   <div
@@ -493,7 +641,7 @@ export function WorkspaceWatchlistEditor({
                         type="button"
                         size="sm"
                         variant="outline"
-                        disabled={isPending}
+                        disabled={isPending || !canSave}
                         onClick={handleSave}
                       >
                         {dictionary.common.retry}
@@ -515,12 +663,8 @@ export function WorkspaceWatchlistEditor({
                 ? dictionary.common.cancel
                 : dictionary.common.close}
             </DialogClose>
-            {canManageWorkspaceWatchlist ? (
-              <Button
-                type="button"
-                disabled={isPending || isLoading || !!loadError}
-                onClick={handleSave}
-              >
+            {canShowEditorBody && canEdit ? (
+              <Button type="button" disabled={!canSave} onClick={handleSave}>
                 {isPending ? (
                   <>
                     <Spinner data-icon="inline-start" />

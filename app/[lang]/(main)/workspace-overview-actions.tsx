@@ -28,10 +28,9 @@ export function WorkspaceOverviewActions({
   const { dictionary } = useLocalization()
   const [isWatchlistOpen, setIsWatchlistOpen] = React.useState(false)
 
-  const canManageTrackedAssets =
-    canReadAsset && canReadWatchlist && canCreateWatchlist && canDeleteWatchlist
+  const canOpenTrackedAssets = canReadWatchlist
 
-  if (!canManageTrackedAssets) {
+  if (!canOpenTrackedAssets) {
     return null
   }
 

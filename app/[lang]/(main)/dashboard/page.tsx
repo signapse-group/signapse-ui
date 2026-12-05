@@ -71,6 +71,7 @@ import { MarketNarratives, MarketNarrativesSkeleton } from "./market-narratives"
 import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
 import { WorkspaceOverviewActions } from "../workspace-overview-actions"
 import { WorkspaceSelectionRequired } from "./workspace-selection-required"
+import { WorkspaceWatchlistRecovery } from "@/components/workspace-watchlist-recovery"
 
 const PAGE_SIZE = 2000
 
@@ -189,7 +190,7 @@ async function loadWorkspaceOverview(
       canReadWorkspace,
       () =>
         Promise.all([
-          loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
+          loadWorkspaceWatchlist(canReadWatchlist, dictionary),
           loadDashboardSummary(currentWorkspace.id, dictionary),
         ])
     )
@@ -201,7 +202,6 @@ async function loadWorkspaceOverview(
       const summaryWatchlistCount =
         summaryResult.summary?.scope.watchlistAssetCount ?? null
       const watchlistScopeMismatch =
-        canReadAsset &&
         canReadWatchlist &&
         !watchlistResult.error &&
         summaryWatchlistCount !== null &&
@@ -223,6 +223,26 @@ async function loadWorkspaceOverview(
       }
       watchlist = { assets: [], error: scopeError, total: null }
     }
+  }
+
+  if (
+    workspaceContext.status === "ready" &&
+    currentWorkspace &&
+    canReadWatchlist &&
+    !scopeChanged &&
+    !watchlist.error &&
+    watchlist.total === 0
+  ) {
+    return (
+      <WorkspaceOverviewShell>
+        <WorkspaceWatchlistRecovery
+          key={currentWorkspace.id}
+          workspace={currentWorkspace}
+          canReadAsset={canReadAsset}
+          canCreateWatchlist={canCreateWatchlist}
+        />
+      </WorkspaceOverviewShell>
+    )
   }
 
   const canShowWorkspaceData =
@@ -517,9 +537,7 @@ function WorkspaceOverviewPanel({
   dictionary: Dictionary
   locale: AppLocale
 }) {
-  const canReadTrackedAssets = canReadAsset && canReadWatchlist
-  const canManageTrackedAssets =
-    canReadTrackedAssets && canCreateWatchlist && canDeleteWatchlist
+  const canReadTrackedAssets = canReadWatchlist
   const hasAssets = watchlist.assets.length > 0
 
   return (
@@ -533,7 +551,7 @@ function WorkspaceOverviewPanel({
         <CardDescription>
           {dictionary.workspaceOverview.description}
         </CardDescription>
-        {canManageTrackedAssets ? (
+        {canReadTrackedAssets ? (
           <CardAction className="max-md:col-start-1 max-md:row-span-1 max-md:row-start-3 max-md:justify-self-start">
             <WorkspaceOverviewActions
               workspace={workspace}
