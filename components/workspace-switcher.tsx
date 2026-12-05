@@ -88,17 +88,7 @@ export function WorkspaceSwitcher({
   const [createName, setCreateName] = React.useState("")
   const [renameName, setRenameName] = React.useState("")
   const [switchError, setSwitchError] = React.useState<string | null>(null)
-  const [confirmedCurrentSelection, setConfirmedCurrentSelection] =
-    React.useState<{
-      workspace: WorkspaceResponse
-      fromWorkspaceId: number | null
-    } | null>(null)
-  const serverCurrentWorkspaceId = workspaceContext.currentWorkspace?.id ?? null
-  const currentWorkspace =
-    confirmedCurrentSelection &&
-    serverCurrentWorkspaceId === confirmedCurrentSelection.fromWorkspaceId
-      ? confirmedCurrentSelection.workspace
-      : workspaceContext.currentWorkspace
+  const currentWorkspace = workspaceContext.currentWorkspace
   const workspaces = workspaceContext.workspaces
   const canSwitchCurrentWorkspace =
     canReadWorkspace &&
@@ -134,10 +124,6 @@ export function WorkspaceSwitcher({
           return
         }
 
-        setConfirmedCurrentSelection({
-          workspace: result.data,
-          fromWorkspaceId: serverCurrentWorkspaceId,
-        })
         window.dispatchEvent(
           new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
             detail: { workspaceId: workspace.id },

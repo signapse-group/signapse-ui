@@ -170,21 +170,24 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     expect(within(menu).getByText(viDictionary.workspace.active)).toBeVisible()
   })
 
-  it("allows a read-only account to switch and shows the confirmed workspace", async () => {
+  it("keeps the old scope label until the refreshed context confirms the new workspace", async () => {
     const setWorkspace = vi.mocked(setCurrentWorkspace)
     setWorkspace.mockResolvedValue({
       success: true,
       data: confirmedSecondaryWorkspace,
     })
     const user = userEvent.setup()
-    renderWorkspaceSwitcher([currentWorkspace, secondaryWorkspace], {
-      canCreateWorkspace: false,
-      canRenameWorkspace: false,
-      canReadAsset: false,
-      canReadWatchlist: false,
-      canCreateWatchlist: false,
-      canDeleteWatchlist: false,
-    })
+    const view = renderWorkspaceSwitcher(
+      [currentWorkspace, secondaryWorkspace],
+      {
+        canCreateWorkspace: false,
+        canRenameWorkspace: false,
+        canReadAsset: false,
+        canReadWatchlist: false,
+        canCreateWatchlist: false,
+        canDeleteWatchlist: false,
+      }
+    )
 
     await user.click(screen.getByRole("button", { name: "Workspace" }))
     const menu = await screen.findByRole("menu")
@@ -205,11 +208,34 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
     await user.click(researchOption)
 
-    await waitFor(() => {
-      expect(screen.getByRole("button", { name: "Research" })).toBeVisible()
-    })
+    await waitFor(() => expect(routerRefresh).toHaveBeenCalledOnce())
+    expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Research" })).toBeNull()
+
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <WorkspaceSwitcher
+          workspaceContext={{
+            status: "ready",
+            workspaces: [
+              { ...currentWorkspace, currentWorkspace: false },
+              confirmedSecondaryWorkspace,
+            ],
+            currentWorkspace: confirmedSecondaryWorkspace,
+          }}
+          canReadWorkspace
+          canCreateWorkspace={false}
+          canRenameWorkspace={false}
+          canReadAsset={false}
+          canReadWatchlist={false}
+          canCreateWatchlist={false}
+          canDeleteWatchlist={false}
+        />
+      </LocalizationProvider>
+    )
+
+    expect(screen.getByRole("button", { name: "Research" })).toBeVisible()
     expect(setWorkspace).toHaveBeenCalledWith(secondaryWorkspace.id)
-    expect(routerRefresh).toHaveBeenCalledOnce()
   })
 
   it.each(["vi", "en"] as const)(
