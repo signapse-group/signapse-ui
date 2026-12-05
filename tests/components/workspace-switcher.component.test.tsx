@@ -189,7 +189,8 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
       }
     )
 
-    await user.click(screen.getByRole("button", { name: "Workspace" }))
+    const trigger = screen.getByRole("button", { name: "Workspace" })
+    await user.click(trigger)
     const menu = await screen.findByRole("menu")
     const researchOption = within(menu).getByRole("menuitem", {
       name: /Research/,
@@ -209,7 +210,8 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     await user.click(researchOption)
 
     await waitFor(() => expect(routerRefresh).toHaveBeenCalledOnce())
-    expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible()
+    expect(trigger).toBeVisible()
+    expect(trigger).toHaveTextContent(/^Workspace$/)
     expect(screen.queryByRole("button", { name: "Research" })).toBeNull()
 
     view.rerender(
@@ -250,7 +252,8 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
       const user = userEvent.setup()
       renderWorkspaceSwitcher(undefined, { locale })
 
-      await user.click(screen.getByRole("button", { name: "Workspace" }))
+      const trigger = screen.getByRole("button", { name: "Workspace" })
+      await user.click(trigger)
       const menu = await screen.findByRole("menu")
       await user.click(within(menu).getByRole("menuitem", { name: /Research/ }))
 
@@ -262,7 +265,8 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
         within(menu).getByRole("menuitem", { name: /Workspace/ })
       ).toHaveAttribute("aria-disabled", "true")
       expect(toast.error).not.toHaveBeenCalled()
-      expect(screen.getByRole("button", { name: "Workspace" })).toBeVisible()
+      expect(trigger).toBeVisible()
+      expect(trigger).toHaveTextContent(/^Workspace$/)
       expect(menu).toBeVisible()
       expect(routerRefresh).not.toHaveBeenCalled()
     }
