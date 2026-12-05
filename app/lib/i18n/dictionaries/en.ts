@@ -699,6 +699,28 @@ export const en: Dictionary = {
     removeSelected: "Remove {symbol} from selected assets",
     emptySearch: "No matching assets found.",
     emptyTracked: "This workspace has no assets in the tracked list yet.",
+    catalogLookup: {
+      title: "Supported asset catalog",
+      description:
+        "Search the Signapse catalog by asset name or symbol. Lookup is read-only and does not depend on a workspace or watchlist.",
+      searchLabel: "Search catalog by name or symbol",
+      placeholder: "Enter an asset name or symbol",
+      idle: "Enter a name or symbol to search the supported catalog.",
+      loading: "Searching the asset catalog...",
+      noMatch: "No matching assets found.",
+      noMatchDescription: "Try a different name or symbol.",
+      resultsFound: "Found {count} matching assets.",
+      deniedTitle: "Catalog access denied",
+      deniedDescription:
+        "You need the asset:read permission to search the supported asset catalog.",
+      errorTitle: "Could not search the asset catalog",
+      errorDescription: "The catalog could not be loaded. Try again.",
+      retry: "Try again",
+      resultsLabel: "Catalog search results",
+      idLabel: "Asset ID",
+      typeLabel: "Type",
+      refineSearch: "Refine your search to see more than 2,000 matches.",
+    },
   },
   blogs: {
     readDenied: "You do not have permission to view the blog list.",
