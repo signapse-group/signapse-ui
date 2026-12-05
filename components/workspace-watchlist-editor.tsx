@@ -125,8 +125,7 @@ export function WorkspaceWatchlistEditor({
   const loadedWorkspaceIdRef = React.useRef<number | null>(null)
   const wasOpenRef = React.useRef(false)
 
-  const canReadWorkspaceWatchlist =
-    !!targetWorkspace && canReadAsset && canReadWatchlist
+  const canReadWorkspaceWatchlist = !!targetWorkspace && canReadWatchlist
   const isDirty = React.useMemo(() => {
     if (initialAssets.length !== selectedAssets.length) return true
     const initialIds = new Set(initialAssets.map((asset) => asset.id))
@@ -608,8 +607,10 @@ export function WorkspaceWatchlistEditor({
                   <AssetSelectionGrid
                     selectedAssets={selectedAssets}
                     onSelectedAssetsChange={handleSelectedAssetsChange}
+                    initialAssetIds={initialAssets.map((asset) => asset.id)}
                     initialCount={initialAssets.length}
                     limit={limit}
+                    canReadCatalog={canReadAsset}
                     canAdd={canCreateWatchlist && limit !== null}
                     canRemove={canDeleteWatchlist}
                     disabled={isPending}

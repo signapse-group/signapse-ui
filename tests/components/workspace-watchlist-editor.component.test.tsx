@@ -171,12 +171,15 @@ function renderEditor(
   }
 }
 
-function renderOverviewActions(targetWorkspace: WorkspaceResponse) {
+function renderOverviewActions(
+  targetWorkspace: WorkspaceResponse,
+  canReadAsset = true
+) {
   return render(
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <WorkspaceOverviewActions
         workspace={targetWorkspace}
-        canReadAsset
+        canReadAsset={canReadAsset}
         canReadWatchlist
         canCreateWatchlist={false}
         canDeleteWatchlist={false}
@@ -270,7 +273,7 @@ describe("WorkspaceWatchlistEditor", () => {
       watchlistPage([selected], 0, 1)
     )
     const user = userEvent.setup()
-    renderOverviewActions(workspace)
+    renderOverviewActions(workspace, false)
 
     await user.click(
       screen.getByRole("button", {
@@ -283,6 +286,11 @@ describe("WorkspaceWatchlistEditor", () => {
     expect(
       within(dialog).getByText(viDictionary.watchlist.viewOnly)
     ).toBeVisible()
+    expect(
+      within(dialog).getByText(viDictionary.assets.catalogReadDeniedTitle)
+    ).toBeVisible()
+    expect(getWorkspaceWatchlistAssets).toHaveBeenCalled()
+    expect(getAssets).not.toHaveBeenCalled()
     expect(
       within(dialog).queryByRole("button", {
         name: viDictionary.watchlist.saveList,
@@ -417,14 +425,6 @@ describe("WorkspaceWatchlistEditor", () => {
         removeAssetIds: [],
       })
     )
-    expect(
-      screen.queryByRole("button", {
-        name: viDictionary.assets.removeSelected.replace(
-          "{symbol}",
-          added.symbol
-        ),
-      })
-    ).not.toBeInTheDocument()
   })
 
   it("keeps removals available when create permission is missing", async () => {
@@ -455,6 +455,64 @@ describe("WorkspaceWatchlistEditor", () => {
         removeAssetIds: [selected.id],
       })
     )
+  })
+
+  it("lets create-only users undo a draft addition without delete permission", async () => {
+    const added = asset(3, "Solana", "SOL")
+    getAssets.mockResolvedValue(assetPage([added], 0, 1))
+    const user = userEvent.setup()
+    renderEditor({ canDeleteWatchlist: false })
+
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
+      })
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          added.symbol
+        ),
+      })
+    )
+
+    expect(screen.getByText(selectedQuotaText(0))).toBeVisible()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
+  })
+
+  it("lets delete-only users restore a saved asset without add permission", async () => {
+    const saved = asset(1, "Bitcoin", "BTC")
+    const retained = asset(2, "Ethereum", "ETH")
+    getWorkspaceWatchlistAssets.mockResolvedValue(
+      watchlistPage([saved, retained], 0, 1)
+    )
+    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
+      assetPage(filter.includes(saved.symbol) ? [saved] : [], 0, 1)
+    )
+    const user = userEvent.setup()
+    renderEditor({ canCreateWatchlist: false })
+
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          saved.symbol
+        ),
+      })
+    )
+    await user.type(
+      await screen.findByLabelText(viDictionary.assets.searchLabel),
+      saved.symbol
+    )
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", saved.symbol),
+      })
+    )
+
+    expect(screen.getByText(selectedQuotaText(2))).toBeVisible()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
   })
 
   it("prevents saving an empty final watchlist", async () => {

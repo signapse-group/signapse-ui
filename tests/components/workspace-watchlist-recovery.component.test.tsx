@@ -68,11 +68,12 @@ function assetPage(assets: AssetListResponse[]): Page<AssetListResponse> {
   }
 }
 
-function renderRecovery(canCreateWatchlist = true) {
+function renderRecovery(canCreateWatchlist = true, canReadAsset = true) {
   return render(
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <WorkspaceWatchlistRecovery
         workspace={workspace}
+        canReadAsset={canReadAsset}
         canCreateWatchlist={canCreateWatchlist}
       />
     </LocalizationProvider>
@@ -161,6 +162,48 @@ describe("WorkspaceWatchlistRecovery", () => {
     expect(routerRefresh).not.toHaveBeenCalled()
     expect(toastSuccess).not.toHaveBeenCalled()
     expect(toastError).toHaveBeenCalledWith("Access denied")
+  })
+
+  it("lets users undo a recovery draft addition without delete permission", async () => {
+    const selected = { id: 31, name: "Apple", symbol: "AAPL", type: "EQUITY" }
+    getAssets.mockResolvedValue(assetPage([selected]))
+    const user = userEvent.setup()
+    renderRecovery()
+
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace(
+          "{symbol}",
+          selected.symbol
+        ),
+      })
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          selected.symbol
+        ),
+      })
+    )
+
+    expect(
+      screen.getByText(
+        viDictionary.watchlist.selectedQuota
+          .replace("{count}", "0")
+          .replace("{limit}", "3")
+      )
+    ).toBeVisible()
+    expect(saveWorkspaceWatchlistChanges).not.toHaveBeenCalled()
+  })
+
+  it("shows catalog access denial in recovery without attempting a lookup", async () => {
+    renderRecovery(true, false)
+
+    expect(
+      await screen.findByText(viDictionary.assets.catalogReadDeniedTitle)
+    ).toBeVisible()
+    expect(getAssets).not.toHaveBeenCalled()
   })
 
   it("does not show an add flow without create permission", () => {

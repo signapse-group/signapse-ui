@@ -442,7 +442,7 @@ export const en: Dictionary = {
       "Choose a workspace before managing tracked assets.",
     permissionTitle: "You cannot manage tracked assets yet",
     permissionDescription:
-      "The current account needs asset:read and watchlist:read permission to view this workspace watchlist.",
+      "The current account needs watchlist:read permission to view this workspace watchlist.",
     viewOnly: "You can view this watchlist, but cannot add or remove assets.",
     addPermissionRequired:
       "You can remove assets, but need watchlist:create permission to add them.",
@@ -711,6 +711,9 @@ export const en: Dictionary = {
     searchPlaceholder: "Search by asset name or symbol",
     library: "Asset library",
     loadError: "Could not load assets",
+    catalogReadDeniedTitle: "Asset catalog access required",
+    catalogReadDeniedDescription:
+      "You need asset:read permission to search and select assets.",
     searchLoading: "Searching assets...",
     retrySearch: "Retry search",
     loadMore: "Load more assets",

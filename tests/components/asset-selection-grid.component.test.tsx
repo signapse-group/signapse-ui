@@ -48,16 +48,25 @@ function assetPage(
 
 function SelectionHarness({
   initial = [],
+  savedAssets,
   onChange = vi.fn(),
   locale = "vi",
   dictionary = viDictionary,
+  canReadCatalog = true,
+  canAdd = true,
+  canRemove = true,
 }: {
   initial?: AssetListResponse[]
+  savedAssets?: AssetListResponse[]
   onChange?: (assets: AssetListResponse[]) => void
   locale?: "en" | "vi"
   dictionary?: Dictionary
+  canReadCatalog?: boolean
+  canAdd?: boolean
+  canRemove?: boolean
 }) {
   const [selectedAssets, setSelectedAssets] = React.useState(initial)
+  const initialAssets = savedAssets ?? initial
   return (
     <LocalizationProvider locale={locale} dictionary={dictionary}>
       <AssetSelectionGrid
@@ -66,10 +75,12 @@ function SelectionHarness({
           setSelectedAssets(assets)
           onChange(assets)
         }}
-        initialCount={initial.length}
+        initialAssetIds={initialAssets.map((asset) => asset.id)}
+        initialCount={initialAssets.length}
         limit={3}
-        canAdd
-        canRemove
+        canReadCatalog={canReadCatalog}
+        canAdd={canAdd}
+        canRemove={canRemove}
       />
     </LocalizationProvider>
   )
@@ -196,5 +207,72 @@ describe("AssetSelectionGrid", () => {
           .replace("{limit}", "3")
       )
     ).toBeVisible()
+  })
+
+  it("lets users undo a draft addition without delete permission", async () => {
+    const added = asset(4, "Tesla", "TSLA")
+    getAssets.mockResolvedValue(assetPage([added], 0, 1))
+    const user = userEvent.setup()
+    render(<SelectionHarness canRemove={false} />)
+
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", added.symbol),
+      })
+    )
+    await user.click(
+      await screen.findByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          added.symbol
+        ),
+      })
+    )
+
+    expect(
+      screen.getByText(
+        viDictionary.watchlist.selectedQuota
+          .replace("{count}", "0")
+          .replace("{limit}", "3")
+      )
+    ).toBeVisible()
+  })
+
+  it("lets users restore a saved asset without add permission", async () => {
+    const saved = asset(1, "Bitcoin", "BTC")
+    getAssets.mockResolvedValue(assetPage([saved], 0, 1))
+    const onChange = vi.fn()
+    const user = userEvent.setup()
+    render(
+      <SelectionHarness
+        savedAssets={[saved]}
+        initial={[]}
+        canAdd={false}
+        canRemove
+        onChange={onChange}
+      />
+    )
+
+    await user.click(
+      await screen.findByRole("checkbox", {
+        name: viDictionary.assets.selectAsset.replace("{symbol}", saved.symbol),
+      })
+    )
+
+    expect(onChange).toHaveBeenCalledWith([saved])
+  })
+
+  it("shows catalog permission denial separately and keeps selected assets visible", async () => {
+    const selected = asset(1, "Bitcoin", "BTC")
+    render(<SelectionHarness initial={[selected]} canReadCatalog={false} />)
+
+    expect(
+      await screen.findByText(viDictionary.assets.catalogReadDeniedTitle)
+    ).toBeVisible()
+    expect(screen.getByText(selected.symbol)).toBeVisible()
+    expect(
+      screen.getByLabelText(viDictionary.assets.searchLabel)
+    ).toBeDisabled()
+    expect(getAssets).not.toHaveBeenCalled()
   })
 })

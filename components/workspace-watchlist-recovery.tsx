@@ -25,11 +25,13 @@ import { useWatchlistLimit } from "./use-watchlist-limit"
 
 interface WorkspaceWatchlistRecoveryProps {
   workspace: Pick<WorkspaceResponse, "id" | "name">
+  canReadAsset: boolean
   canCreateWatchlist: boolean
 }
 
 export function WorkspaceWatchlistRecovery({
   workspace,
+  canReadAsset,
   canCreateWatchlist,
 }: WorkspaceWatchlistRecoveryProps) {
   const router = useRouter()
@@ -143,8 +145,10 @@ export function WorkspaceWatchlistRecovery({
               setSelectedAssets(assets)
               setSaveError(null)
             }}
+            initialAssetIds={[]}
             initialCount={0}
             limit={watchlistLimit.limit}
+            canReadCatalog={canReadAsset}
             canAdd
             canRemove={false}
             disabled={isPending}

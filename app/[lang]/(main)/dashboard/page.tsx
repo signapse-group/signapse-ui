@@ -190,7 +190,7 @@ async function loadWorkspaceOverview(
       canReadWorkspace,
       () =>
         Promise.all([
-          loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
+          loadWorkspaceWatchlist(canReadWatchlist, dictionary),
           loadDashboardSummary(currentWorkspace.id, dictionary),
         ])
     )
@@ -202,7 +202,6 @@ async function loadWorkspaceOverview(
       const summaryWatchlistCount =
         summaryResult.summary?.scope.watchlistAssetCount ?? null
       const watchlistScopeMismatch =
-        canReadAsset &&
         canReadWatchlist &&
         !watchlistResult.error &&
         summaryWatchlistCount !== null &&
@@ -229,7 +228,6 @@ async function loadWorkspaceOverview(
   if (
     workspaceContext.status === "ready" &&
     currentWorkspace &&
-    canReadAsset &&
     canReadWatchlist &&
     !scopeChanged &&
     !watchlist.error &&
@@ -240,6 +238,7 @@ async function loadWorkspaceOverview(
         <WorkspaceWatchlistRecovery
           key={currentWorkspace.id}
           workspace={currentWorkspace}
+          canReadAsset={canReadAsset}
           canCreateWatchlist={canCreateWatchlist}
         />
       </WorkspaceOverviewShell>
@@ -538,7 +537,7 @@ function WorkspaceOverviewPanel({
   dictionary: Dictionary
   locale: AppLocale
 }) {
-  const canReadTrackedAssets = canReadAsset && canReadWatchlist
+  const canReadTrackedAssets = canReadWatchlist
   const hasAssets = watchlist.assets.length > 0
 
   return (

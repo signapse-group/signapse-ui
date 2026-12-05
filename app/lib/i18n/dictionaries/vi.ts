@@ -437,7 +437,7 @@ export const vi = {
       "Hãy chọn một không gian làm việc trước khi quản lý tài sản theo dõi.",
     permissionTitle: "Bạn chưa có quyền quản lý tài sản theo dõi",
     permissionDescription:
-      "Tài khoản hiện tại cần quyền asset:read và watchlist:read để xem danh sách theo dõi của workspace này.",
+      "Tài khoản hiện tại cần quyền watchlist:read để xem danh sách theo dõi của workspace này.",
     viewOnly:
       "Bạn có thể xem danh sách nhưng chưa có quyền thêm hoặc gỡ tài sản.",
     addPermissionRequired:
@@ -710,6 +710,9 @@ export const vi = {
     searchPlaceholder: "Tìm theo tên hoặc mã tài sản",
     library: "Kho tài sản",
     loadError: "Không thể tải danh sách tài sản",
+    catalogReadDeniedTitle: "Chưa có quyền tra cứu danh mục tài sản",
+    catalogReadDeniedDescription:
+      "Bạn cần quyền asset:read để tìm và chọn tài sản.",
     searchLoading: "Đang tìm tài sản...",
     retrySearch: "Thử lại tìm kiếm",
     loadMore: "Tải thêm tài sản",

@@ -11,6 +11,7 @@ import {
   RotateCwIcon,
   SearchIcon,
   SearchXIcon,
+  ShieldAlertIcon,
   TagIcon,
   XIcon,
   type LucideIcon,
@@ -72,8 +73,10 @@ const ASSET_GROUPS: {
 interface AssetSelectionGridProps {
   selectedAssets: AssetListResponse[]
   onSelectedAssetsChange: (assets: AssetListResponse[]) => void
+  initialAssetIds: number[]
   initialCount: number
   limit: number | null
+  canReadCatalog: boolean
   canAdd: boolean
   canRemove: boolean
   disabled?: boolean
@@ -115,8 +118,10 @@ function getAssetGroupKey(type: string): AssetGroupKey {
 export function AssetSelectionGrid({
   selectedAssets,
   onSelectedAssetsChange,
+  initialAssetIds,
   initialCount,
   limit,
+  canReadCatalog,
   canAdd,
   canRemove,
   disabled = false,
@@ -137,10 +142,14 @@ export function AssetSelectionGrid({
   const scrollAreaRef = React.useRef<HTMLDivElement>(null)
   const loadMoreRef = React.useRef<HTMLDivElement>(null)
   const assetLoadErrorFallback = dictionary.assets.loadError
+  const initialIds = React.useMemo(
+    () => new Set(initialAssetIds),
+    [initialAssetIds]
+  )
 
   const loadAssetsPage = React.useCallback(
     async (nextPage: number, query: string, append: boolean) => {
-      if (append && loadingMoreRef.current) return
+      if (!canReadCatalog || (append && loadingMoreRef.current)) return
       const requestId = ++requestIdRef.current
       setLoadError(null)
       setFailedPage(null)
@@ -150,6 +159,7 @@ export function AssetSelectionGrid({
       } else {
         loadingMoreRef.current = false
         setIsLoading(true)
+        setIsLoadingMore(false)
         setAssets([])
         setPage(0)
         setHasMore(false)
@@ -189,10 +199,16 @@ export function AssetSelectionGrid({
         }
       }
     },
-    [assetLoadErrorFallback]
+    [assetLoadErrorFallback, canReadCatalog]
   )
 
   React.useEffect(() => {
+    if (!canReadCatalog) {
+      requestIdRef.current += 1
+      loadingMoreRef.current = false
+      return
+    }
+
     const timer = window.setTimeout(() => {
       void loadAssetsPage(0, "", false)
     })
@@ -201,7 +217,7 @@ export function AssetSelectionGrid({
       window.clearTimeout(timer)
       requestIdRef.current += 1
     }
-  }, [loadAssetsPage])
+  }, [canReadCatalog, loadAssetsPage])
 
   React.useEffect(
     () => () => {
@@ -260,6 +276,7 @@ export function AssetSelectionGrid({
   }, [hasMore, isLoading, isLoadingMore, loadError, loadMore])
 
   function handleSearchChange(value: string) {
+    if (!canReadCatalog) return
     setSearchTerm(value)
     requestIdRef.current += 1
     loadingMoreRef.current = false
@@ -289,10 +306,22 @@ export function AssetSelectionGrid({
     const isSelected = selectedAssets.some(
       (selected) => selected.id === asset.id
     )
-    if (checked && !isSelected && canAdd && !disabled) {
-      if (limit !== null && selectedAssets.length >= limit) return
+    const isInitiallySelected = initialIds.has(asset.id)
+
+    if (checked && !isSelected && !disabled) {
+      if (
+        !isInitiallySelected &&
+        (!canAdd || (limit !== null && selectedAssets.length >= limit))
+      ) {
+        return
+      }
       onSelectedAssetsChange([...selectedAssets, asset])
-    } else if (!checked && isSelected && canRemove && !disabled) {
+    } else if (
+      !checked &&
+      isSelected &&
+      (!isInitiallySelected || canRemove) &&
+      !disabled
+    ) {
       onSelectedAssetsChange(
         selectedAssets.filter((selected) => selected.id !== asset.id)
       )
@@ -314,6 +343,11 @@ export function AssetSelectionGrid({
 
   const selectedIds = new Set(selectedAssets.map((asset) => asset.id))
   const isFull = limit !== null && selectedAssets.length >= limit
+  const canToggleAsset = (assetId: number, selected: boolean) => {
+    const isInitiallySelected = initialIds.has(assetId)
+    if (selected) return !isInitiallySelected || canRemove
+    return isInitiallySelected || (canAdd && !isFull)
+  }
   const isOverLimit = limit !== null && initialCount > limit
   const isReducedOverLimit =
     isOverLimit &&
@@ -341,7 +375,7 @@ export function AssetSelectionGrid({
             value={searchTerm}
             placeholder={dictionary.assets.searchPlaceholder}
             aria-describedby={inputId + "-description"}
-            disabled={disabled}
+            disabled={disabled || !canReadCatalog}
             onChange={(event) => handleSearchChange(event.target.value)}
           />
         </InputGroup>
@@ -361,7 +395,21 @@ export function AssetSelectionGrid({
         tabIndex={0}
         className="max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
-        {isInitialLoadError ? (
+        {!canReadCatalog ? (
+          <Empty className="min-h-36">
+            <EmptyHeader>
+              <EmptyMedia variant="icon">
+                <ShieldAlertIcon />
+              </EmptyMedia>
+              <EmptyTitle>
+                {dictionary.assets.catalogReadDeniedTitle}
+              </EmptyTitle>
+              <EmptyDescription>
+                {dictionary.assets.catalogReadDeniedDescription}
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        ) : isInitialLoadError ? (
           <div
             role="alert"
             className="flex flex-col gap-3 rounded-md border border-destructive/30 bg-destructive/5 p-3 text-sm"
@@ -448,7 +496,7 @@ export function AssetSelectionGrid({
                 <ItemGroup className="grid grid-cols-2 gap-2 md:grid-cols-3">
                   {group.map((asset) => {
                     const selected = selectedIds.has(asset.id)
-                    const canToggle = selected ? canRemove : canAdd && !isFull
+                    const canToggle = canToggleAsset(asset.id, selected)
 
                     return (
                       <Item
@@ -559,7 +607,7 @@ export function AssetSelectionGrid({
             {selectedAssets.map((asset) => (
               <Badge key={asset.id} variant="secondary" className="gap-1">
                 {asset.symbol}
-                {canRemove ? (
+                {canToggleAsset(asset.id, true) ? (
                   <button
                     type="button"
                     aria-label={formatMessage(
