@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   fetchCatalog: vi.fn(),
   replace: vi.fn(),
 }))
+const originalFetch = globalThis.fetch
 
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en/dashboard",
@@ -110,7 +111,7 @@ describe("AssetCatalogLookup", () => {
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
-    vi.unstubAllGlobals()
+    globalThis.fetch = originalFetch
     vi.clearAllMocks()
   })
 
