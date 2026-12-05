@@ -2,6 +2,7 @@ import { cache } from "react"
 
 import { getMyWorkspaces } from "@/app/api/workspaces/action"
 import {
+  matchesCurrentWorkspace,
   resolveWorkspaceContext,
   type WorkspaceContext,
 } from "@/app/lib/workspaces/active"
@@ -138,6 +139,19 @@ export async function readWorkspaceContext(
 }
 
 export const getWorkspaceContext = cache(readWorkspaceContext)
+
+export async function loadWorkspaceDataForCurrentContext<T>(
+  workspaceId: number,
+  canReadWorkspace: boolean,
+  loadData: () => Promise<T>
+): Promise<{ status: "current"; data: T } | { status: "changed" }> {
+  const data = await loadData()
+  const latestContext = await readWorkspaceContext(canReadWorkspace)
+
+  return matchesCurrentWorkspace(latestContext, workspaceId)
+    ? { status: "current", data }
+    : { status: "changed" }
+}
 
 export async function getActiveWorkspaceForCurrentUser(): Promise<WorkspaceResponse | null> {
   const context = await getWorkspaceContext(true)

@@ -28,10 +28,9 @@ import type { NewsArticleListResponse } from "@/app/lib/news-articles/definition
 import { canReadNewsArticles } from "@/app/lib/news-articles/permissions"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { matchesCurrentWorkspace } from "@/app/lib/workspaces/active"
 import {
   getWorkspaceContext,
-  readWorkspaceContext,
+  loadWorkspaceDataForCurrentContext,
 } from "@/app/lib/workspaces/current"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
@@ -185,24 +184,35 @@ async function loadWorkspaceOverview(
   } else if (!currentWorkspace) {
     dashboardSummary.error = dictionary.workspaceOverview.workspaceLoadError
   } else {
-    const [watchlistResult, summaryResult] = await Promise.all([
-      loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
-      loadDashboardSummary(currentWorkspace.id, dictionary),
-    ])
-    const currentWorkspaceAfterLoad =
-      await readWorkspaceContext(canReadWorkspace)
-    const summaryWatchlistCount =
-      summaryResult.summary?.scope.watchlistAssetCount ?? null
-    const watchlistScopeMismatch =
-      canReadAsset &&
-      canReadWatchlist &&
-      !watchlistResult.error &&
-      summaryWatchlistCount !== null &&
-      summaryWatchlistCount !== watchlistResult.total
-    scopeChanged =
-      summaryResult.scopeMismatch ||
-      watchlistScopeMismatch ||
-      !matchesCurrentWorkspace(currentWorkspaceAfterLoad, currentWorkspace.id)
+    const scopedData = await loadWorkspaceDataForCurrentContext(
+      currentWorkspace.id,
+      canReadWorkspace,
+      () =>
+        Promise.all([
+          loadWorkspaceWatchlist(canReadAsset && canReadWatchlist, dictionary),
+          loadDashboardSummary(currentWorkspace.id, dictionary),
+        ])
+    )
+
+    if (scopedData.status === "changed") {
+      scopeChanged = true
+    } else {
+      const [watchlistResult, summaryResult] = scopedData.data
+      const summaryWatchlistCount =
+        summaryResult.summary?.scope.watchlistAssetCount ?? null
+      const watchlistScopeMismatch =
+        canReadAsset &&
+        canReadWatchlist &&
+        !watchlistResult.error &&
+        summaryWatchlistCount !== null &&
+        summaryWatchlistCount !== watchlistResult.total
+      scopeChanged = summaryResult.scopeMismatch || watchlistScopeMismatch
+
+      if (!scopeChanged) {
+        watchlist = watchlistResult
+        dashboardSummary = summaryResult
+      }
+    }
 
     if (scopeChanged) {
       const scopeError = dictionary.workspaceOverview.scopeChangedDescription
@@ -212,9 +222,6 @@ async function loadWorkspaceOverview(
         scopeMismatch: true,
       }
       watchlist = { assets: [], error: scopeError, total: null }
-    } else {
-      watchlist = watchlistResult
-      dashboardSummary = summaryResult
     }
   }
 

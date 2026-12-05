@@ -5,8 +5,12 @@ const { getMyWorkspaces } = vi.hoisted(() => ({ getMyWorkspaces: vi.fn() }))
 vi.mock("@/app/api/workspaces/action", () => ({ getMyWorkspaces }))
 
 import type { Page } from "@/app/lib/definitions"
+import { resolveWorkspaceContext } from "@/app/lib/workspaces/active"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
-import { readWorkspaceContext } from "@/app/lib/workspaces/current"
+import {
+  loadWorkspaceDataForCurrentContext,
+  readWorkspaceContext,
+} from "@/app/lib/workspaces/current"
 
 const firstWorkspace: WorkspaceResponse = {
   id: 1,
@@ -54,6 +58,14 @@ function workspacePage(
     numberOfElements: content.length,
     empty: content.length === 0,
   }
+}
+
+function deferred<T>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+  return { promise, resolve }
 }
 
 describe("readWorkspaceContext", () => {
@@ -176,5 +188,39 @@ describe("readWorkspaceContext", () => {
 
     expect(firstRead.currentWorkspace?.id).toBe(firstWorkspace.id)
     expect(secondRead.currentWorkspace?.id).toBe(secondWorkspace.id)
+  })
+
+  it("drops an A-scoped response that finishes after the current workspace changes to B", async () => {
+    const initialContext = resolveWorkspaceContext([
+      firstWorkspace,
+      secondWorkspace,
+    ])
+    expect(initialContext.currentWorkspace?.id).toBe(firstWorkspace.id)
+
+    const lateResponse = deferred<{ workspaceId: number; summary: string }>()
+    const loadData = vi.fn(() => lateResponse.promise)
+    let latestWorkspaces = [firstWorkspace, secondWorkspace]
+    getMyWorkspaces.mockImplementation(async () =>
+      workspacePage(latestWorkspaces)
+    )
+
+    const resultPromise = loadWorkspaceDataForCurrentContext(
+      firstWorkspace.id,
+      true,
+      loadData
+    )
+
+    expect(getMyWorkspaces).not.toHaveBeenCalled()
+    latestWorkspaces = [
+      { ...firstWorkspace, currentWorkspace: false },
+      { ...secondWorkspace, currentWorkspace: true },
+    ]
+    lateResponse.resolve({
+      workspaceId: firstWorkspace.id,
+      summary: "Private data for workspace A",
+    })
+
+    await expect(resultPromise).resolves.toEqual({ status: "changed" })
+    expect(getMyWorkspaces).toHaveBeenCalledOnce()
   })
 })
