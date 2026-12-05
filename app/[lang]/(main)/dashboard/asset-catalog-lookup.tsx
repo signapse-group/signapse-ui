@@ -6,12 +6,11 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useDebouncedCallback } from "use-debounce"
 import { useTransition } from "react"
 
-import { getAssets } from "@/app/api/assets/action"
 import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import { buildFilterQuery } from "@/app/lib/utils"
-import { Button } from "@/components/ui/button"
+import { LocalizedLink as Link } from "@/components/localized-link"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { AssetCategoryBadge } from "@/components/asset-category-badge"
 import {
   Empty,
@@ -44,23 +43,15 @@ import { Spinner } from "@/components/ui/spinner"
 
 const SEARCH_PARAM = "assetCatalogQuery"
 const SEARCH_INPUT_ID = "asset-catalog-search"
-const PAGE_SIZE = 2000
 
-type ResultStatus = "results" | "empty" | "denied" | "error"
+type ResultStatus =
+  "results" | "empty" | "authentication-required" | "denied" | "error"
 
 interface LookupResult {
   query: string
   assets: AssetListResponse[]
   status: ResultStatus
   moreAvailable: boolean
-}
-
-function getHttpStatus(error: unknown): number | undefined {
-  if (typeof error !== "object" || error === null || !("status" in error)) {
-    return undefined
-  }
-
-  return typeof error.status === "number" ? error.status : undefined
 }
 
 export function AssetCatalogLookup({
@@ -85,33 +76,48 @@ export function AssetCatalogLookup({
   const loadAssets = React.useCallback(
     async (query: string, requestId: number) => {
       try {
-        const response: Page<AssetListResponse> = await getAssets({
-          filter: buildFilterQuery({
-            "name[containsIgnoreCase],symbol[containsIgnoreCase]": query,
-          }),
-          page: 0,
-          size: PAGE_SIZE,
-          sort: [{ field: "name", direction: "asc" }],
+        const params = new URLSearchParams({ query })
+        const response = await fetch(`/api/assets?${params.toString()}`, {
+          cache: "no-store",
         })
 
         if (requestId !== requestIdRef.current) return
 
+        if (!response.ok) {
+          const nextResult: LookupResult = {
+            query,
+            assets: [],
+            status:
+              response.status === 401
+                ? "authentication-required"
+                : response.status === 403
+                  ? "denied"
+                  : "error",
+            moreAvailable: false,
+          }
+          resultRef.current = nextResult
+          setResult(nextResult)
+          return
+        }
+
+        const page: Page<AssetListResponse> = await response.json()
+        if (requestId !== requestIdRef.current) return
+
         const nextResult: LookupResult = {
           query,
-          assets: response.content,
-          status: response.content.length > 0 ? "results" : "empty",
-          moreAvailable: !response.last,
+          assets: page.content,
+          status: page.content.length > 0 ? "results" : "empty",
+          moreAvailable: !page.last,
         }
         resultRef.current = nextResult
         setResult(nextResult)
-      } catch (error) {
+      } catch {
         if (requestId !== requestIdRef.current) return
 
-        const status = getHttpStatus(error)
         const nextResult: LookupResult = {
           query,
           assets: [],
-          status: status === 401 || status === 403 ? "denied" : "error",
+          status: "error",
           moreAvailable: false,
         }
         resultRef.current = nextResult
@@ -308,6 +314,37 @@ export function AssetCatalogLookup({
               </div>
             ) : null}
 
+            {lookupState === "authentication-required" ? (
+              <div
+                role="alert"
+                className="flex items-start gap-3 rounded-lg border p-4"
+              >
+                <ShieldAlertIcon
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                />
+                <div className="min-w-0 space-y-2">
+                  <div className="space-y-1">
+                    <h3 className="text-sm font-medium">
+                      {copy.authenticationRequiredTitle}
+                    </h3>
+                    <p className="text-sm text-muted-foreground">
+                      {copy.authenticationRequiredDescription}
+                    </p>
+                  </div>
+                  <Link
+                    href="/sign-in"
+                    className={buttonVariants({
+                      size: "sm",
+                      variant: "outline",
+                    })}
+                  >
+                    {copy.signIn}
+                  </Link>
+                </div>
+              </div>
+            ) : null}
+
             {lookupState === "error" ? (
               <div
                 role="alert"
@@ -353,7 +390,7 @@ export function AssetCatalogLookup({
                         <bdi className="font-mono">{asset.symbol}</bdi>
                       </ItemDescription>
                     </ItemContent>
-                    <ItemActions className="flex-wrap justify-start gap-2 sm:justify-end">
+                    <ItemActions className="basis-full flex-wrap justify-start gap-2 sm:basis-auto sm:justify-end">
                       <span className="text-xs text-muted-foreground">
                         {copy.typeLabel}:
                       </span>

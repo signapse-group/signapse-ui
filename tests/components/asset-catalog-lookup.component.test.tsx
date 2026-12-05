@@ -6,11 +6,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const mocks = vi.hoisted(() => ({
   currentSearch: "",
-  getAssets: vi.fn(),
+  fetchCatalog: vi.fn(),
   replace: vi.fn(),
 }))
 
-vi.mock("@/app/api/assets/action", () => ({ getAssets: mocks.getAssets }))
 vi.mock("next/navigation", () => ({
   usePathname: () => "/en/dashboard",
   useRouter: () => ({
@@ -57,6 +56,14 @@ function assetPage(
   }
 }
 
+function catalogResponse(page: Page<AssetListResponse>, status = 200) {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: vi.fn().mockResolvedValue(page),
+  }
+}
+
 function deferred<T>() {
   let resolve!: (value: T) => void
   let reject!: (reason?: unknown) => void
@@ -94,14 +101,16 @@ describe("AssetCatalogLookup", () => {
   beforeEach(() => {
     vi.useFakeTimers()
     mocks.currentSearch = ""
-    mocks.getAssets.mockReset()
+    mocks.fetchCatalog.mockReset()
     mocks.replace.mockReset()
-    mocks.getAssets.mockResolvedValue(assetPage([]))
+    mocks.fetchCatalog.mockResolvedValue(catalogResponse(assetPage([])))
+    vi.stubGlobal("fetch", mocks.fetchCatalog)
   })
 
   afterEach(() => {
     cleanup()
     vi.useRealTimers()
+    vi.unstubAllGlobals()
     vi.clearAllMocks()
   })
 
@@ -129,7 +138,7 @@ describe("AssetCatalogLookup", () => {
       expect(screen.getByRole("alert").textContent).toContain(
         dictionary.assets.catalogLookup.deniedTitle
       )
-      expect(mocks.getAssets).not.toHaveBeenCalled()
+      expect(mocks.fetchCatalog).not.toHaveBeenCalled()
     }
   )
 
@@ -141,7 +150,7 @@ describe("AssetCatalogLookup", () => {
       symbol: "GC=F",
       type: "COMMODITY",
     }
-    mocks.getAssets.mockResolvedValue(assetPage([gold]))
+    mocks.fetchCatalog.mockResolvedValue(catalogResponse(assetPage([gold])))
     renderLookup({ locale: "vi" })
 
     const search = screen.getByRole("searchbox", {
@@ -158,12 +167,8 @@ describe("AssetCatalogLookup", () => {
 
     await screen.findByText(gold.name)
 
-    expect(mocks.getAssets).toHaveBeenCalledWith({
-      filter:
-        "(containsIgnoreCase(name,'Gold') or containsIgnoreCase(symbol,'Gold'))",
-      page: 0,
-      size: 2000,
-      sort: [{ field: "name", direction: "asc" }],
+    expect(mocks.fetchCatalog).toHaveBeenCalledWith("/api/assets?query=Gold", {
+      cache: "no-store",
     })
     expect(mocks.replace).toHaveBeenCalledWith(
       "/en/dashboard?assetCatalogQuery=Gold",
@@ -179,7 +184,7 @@ describe("AssetCatalogLookup", () => {
   })
 
   it("distinguishes an empty result from loading", async () => {
-    mocks.getAssets.mockResolvedValue(assetPage([]))
+    mocks.fetchCatalog.mockResolvedValue(catalogResponse(assetPage([])))
     renderLookup()
 
     fireEvent.change(
@@ -199,8 +204,9 @@ describe("AssetCatalogLookup", () => {
   })
 
   it("distinguishes a permission denial from an API error", async () => {
-    const denied = Object.assign(new Error("Forbidden"), { status: 403 })
-    mocks.getAssets.mockRejectedValueOnce(denied)
+    mocks.fetchCatalog.mockResolvedValueOnce(
+      catalogResponse(assetPage([]), 403)
+    )
     renderLookup()
 
     const search = screen.getByRole("searchbox", {
@@ -214,8 +220,8 @@ describe("AssetCatalogLookup", () => {
     )
 
     cleanup()
-    mocks.getAssets.mockRejectedValueOnce(
-      Object.assign(new Error("Service unavailable"), { status: 503 })
+    mocks.fetchCatalog.mockResolvedValueOnce(
+      catalogResponse(assetPage([]), 503)
     )
     renderLookup()
     fireEvent.change(
@@ -234,10 +240,45 @@ describe("AssetCatalogLookup", () => {
     ).not.toBeInTheDocument()
   })
 
+  it.each([
+    ["en", "Sign in to search the catalog", "/en/sign-in"],
+    ["vi", "Hãy đăng nhập để tra cứu danh mục tài sản", "/vi/sign-in"],
+  ] as const)(
+    "offers localized sign-in recovery after HTTP 401 in %s",
+    async (locale, title, signInHref) => {
+      mocks.fetchCatalog.mockResolvedValueOnce(
+        catalogResponse(assetPage([]), 401)
+      )
+      renderLookup({ locale })
+
+      fireEvent.change(
+        screen.getByRole("searchbox", {
+          name:
+            locale === "vi"
+              ? viDictionary.assets.catalogLookup.searchLabel
+              : enDictionary.assets.catalogLookup.searchLabel,
+        }),
+        { target: { value: "gold" } }
+      )
+      await advanceSearchDebounce()
+
+      const alert = screen.getByRole("alert")
+      expect(alert).toHaveTextContent(title)
+      expect(alert).not.toHaveTextContent(
+        enDictionary.assets.catalogLookup.deniedTitle
+      )
+      expect(
+        screen.getByRole("link", {
+          name: locale === "vi" ? "Đăng nhập" : "Sign in",
+        })
+      ).toHaveAttribute("href", signInHref)
+    }
+  )
+
   it("does not let an earlier search replace a newer query result", async () => {
-    const oldRequest = deferred<Page<AssetListResponse>>()
-    const newRequest = deferred<Page<AssetListResponse>>()
-    mocks.getAssets
+    const oldRequest = deferred<ReturnType<typeof catalogResponse>>()
+    const newRequest = deferred<ReturnType<typeof catalogResponse>>()
+    mocks.fetchCatalog
       .mockReturnValueOnce(oldRequest.promise)
       .mockReturnValueOnce(newRequest.promise)
     renderLookup()
@@ -248,7 +289,7 @@ describe("AssetCatalogLookup", () => {
     fireEvent.change(search, { target: { value: "old" } })
     await advanceSearchDebounce()
 
-    expect(mocks.getAssets).toHaveBeenCalledTimes(1)
+    expect(mocks.fetchCatalog).toHaveBeenCalledTimes(1)
     fireEvent.change(
       screen.getByRole("searchbox", {
         name: enDictionary.assets.catalogLookup.searchLabel,
@@ -257,7 +298,11 @@ describe("AssetCatalogLookup", () => {
     )
     await act(async () => {
       oldRequest.resolve(
-        assetPage([{ id: 1, name: "Old result", symbol: "OLD", type: "INDEX" }])
+        catalogResponse(
+          assetPage([
+            { id: 1, name: "Old result", symbol: "OLD", type: "INDEX" },
+          ])
+        )
       )
       await oldRequest.promise
     })
@@ -267,7 +312,11 @@ describe("AssetCatalogLookup", () => {
     await advanceSearchDebounce()
     await act(async () => {
       newRequest.resolve(
-        assetPage([{ id: 2, name: "New result", symbol: "NEW", type: "INDEX" }])
+        catalogResponse(
+          assetPage([
+            { id: 2, name: "New result", symbol: "NEW", type: "INDEX" },
+          ])
+        )
       )
       await newRequest.promise
     })

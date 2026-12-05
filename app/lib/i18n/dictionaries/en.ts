@@ -710,6 +710,10 @@ export const en: Dictionary = {
       noMatch: "No matching assets found.",
       noMatchDescription: "Try a different name or symbol.",
       resultsFound: "Found {count} matching assets.",
+      authenticationRequiredTitle: "Sign in to search the catalog",
+      authenticationRequiredDescription:
+        "We couldn't verify your session. Sign in again, then retry your catalog search.",
+      signIn: "Sign in",
       deniedTitle: "Catalog access denied",
       deniedDescription:
         "You need the asset:read permission to search the supported asset catalog.",

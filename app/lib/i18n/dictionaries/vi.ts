@@ -708,6 +708,10 @@ export const vi = {
       noMatch: "Không tìm thấy tài sản phù hợp.",
       noMatchDescription: "Hãy thử một tên hoặc mã khác.",
       resultsFound: "Tìm thấy {count} tài sản phù hợp.",
+      authenticationRequiredTitle: "Hãy đăng nhập để tra cứu danh mục tài sản",
+      authenticationRequiredDescription:
+        "Không thể xác thực phiên đăng nhập. Hãy đăng nhập lại rồi thử tra cứu danh mục.",
+      signIn: "Đăng nhập",
       deniedTitle: "Không có quyền tra cứu danh mục tài sản",
       deniedDescription:
         "Tài khoản cần quyền asset:read để tra cứu danh mục tài sản được hỗ trợ.",
