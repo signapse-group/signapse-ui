@@ -333,10 +333,9 @@ async function loadWorkspaceOverview(
             <div className="min-w-0 min-[1440px]:col-span-8">
               <EventTimeline
                 denied={!canReadEventData}
-                dictionary={dictionary}
                 error={eventTimelineError}
-                locale={locale}
                 metric={dashboardSummary.summary?.recentEvents ?? null}
+                workspaceId={currentWorkspace?.id ?? null}
               />
             </div>
             <div className="min-w-0 min-[1440px]:col-span-4">

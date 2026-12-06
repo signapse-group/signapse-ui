@@ -23,6 +23,7 @@ import { DashboardEntryBoundary } from "@/components/dashboard-entry-boundary"
 import { PermissionProvider } from "@/components/permission-provider"
 import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet"
 import { ProtectedAiAssistant } from "@/components/protected-ai-assistant"
+import { WorkspaceOnboardingScreen } from "@/components/workspace-onboarding-screen"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
 import { SignalEngineSendProvider } from "./market-charts/signal-engine-send-context"
@@ -114,6 +115,73 @@ export default async function Layout({
   const canReadWorkspace = hasPermission(permissions, "workspace:read")
   const canReadNotes = hasPermission(permissions, PERSONAL_NOTE_READ_PERMISSION)
   const workspaceContext = await getWorkspaceContext(canReadWorkspace)
+
+  if (workspaceContext.status === "error") {
+    return (
+      <DashboardEntryBoundary
+        state="connection-error"
+        signInHref={signInHref}
+        copy={{
+          ...entryCopy,
+          connectionError: {
+            title: dictionary.workspace.onboarding.connectionTitle,
+            description: dictionary.workspace.onboarding.connectionDescription,
+          },
+        }}
+      />
+    )
+  }
+
+  if (workspaceContext.status === "denied") {
+    return (
+      <DashboardEntryBoundary
+        state="access-error"
+        signInHref={signInHref}
+        copy={{
+          ...entryCopy,
+          accessError: {
+            title: dictionary.workspaceOverview.noReadTitle,
+            description: dictionary.workspaceOverview.noReadDescription,
+          },
+        }}
+      />
+    )
+  }
+
+  if (workspaceContext.status === "empty") {
+    const canReadAssets = hasPermission(permissions, "asset:read")
+    const canReadWatchlist = hasPermission(permissions, "watchlist:read")
+    const canCreateInitialWorkspace =
+      hasPermission(permissions, "workspace:create") &&
+      hasPermission(permissions, "watchlist:create") &&
+      canReadWatchlist &&
+      canReadAssets
+
+    if (!canCreateInitialWorkspace) {
+      return (
+        <DashboardEntryBoundary
+          state="access-error"
+          signInHref={signInHref}
+          copy={{
+            ...entryCopy,
+            accessError: {
+              title: dictionary.workspace.onboarding.permissionTitle,
+              description:
+                dictionary.workspace.onboarding.permissionDescription,
+            },
+          }}
+        />
+      )
+    }
+
+    return (
+      <WorkspaceOnboardingScreen
+        signInHref={signInHref}
+        canReadAssets={canReadAssets}
+      />
+    )
+  }
+
   const currentWorkspace = workspaceContext.currentWorkspace
   const assistantDisplayName =
     simpleUser?.fullName ?? simpleUser?.username ?? null
@@ -136,34 +204,32 @@ export default async function Layout({
             <AppHeader
               toggleLabel={dictionary.navigation.toggleSidebar}
               workspace={
-                workspaceContext.status !== "denied" ? (
-                  <WorkspaceSwitcher
-                    workspaceContext={workspaceContext}
-                    canReadWorkspace={canReadWorkspace}
-                    canCreateWorkspace={hasPermission(
-                      permissions,
-                      "workspace:create"
-                    )}
-                    canRenameWorkspace={hasPermission(
-                      permissions,
-                      "workspace:update"
-                    )}
-                    canReadAsset={hasPermission(permissions, "asset:read")}
-                    canReadWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:read"
-                    )}
-                    canCreateWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:create"
-                    )}
-                    canDeleteWatchlist={hasPermission(
-                      permissions,
-                      "watchlist:delete"
-                    )}
-                    className="w-full min-w-0 md:w-auto"
-                  />
-                ) : null
+                <WorkspaceSwitcher
+                  workspaceContext={workspaceContext}
+                  canReadWorkspace={canReadWorkspace}
+                  canCreateWorkspace={hasPermission(
+                    permissions,
+                    "workspace:create"
+                  )}
+                  canRenameWorkspace={hasPermission(
+                    permissions,
+                    "workspace:update"
+                  )}
+                  canReadAsset={hasPermission(permissions, "asset:read")}
+                  canReadWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:read"
+                  )}
+                  canCreateWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:create"
+                  )}
+                  canDeleteWatchlist={hasPermission(
+                    permissions,
+                    "watchlist:delete"
+                  )}
+                  className="w-full min-w-0 md:w-auto"
+                />
               }
               notes={canReadNotes ? <PersonalNotesQuickSheet /> : null}
             />
