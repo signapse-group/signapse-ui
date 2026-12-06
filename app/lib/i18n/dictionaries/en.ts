@@ -432,6 +432,8 @@ export const en: Dictionary = {
     switchError: "Could not switch workspace.",
     onboarding: {
       pageTitle: "Set up your workspace",
+      nameStepLabel: "Workspace name",
+      assetsStepLabel: "Tracked assets",
       nameStepTitle: "Name your workspace",
       nameStepDescription:
         "Choose a name for the workspace you will use to organize your research.",

@@ -28,7 +28,12 @@ export function WorkspaceOnboardingScreen({
   return (
     <div className="flex min-h-svh w-full flex-col bg-background">
       <header className="flex h-16 shrink-0 items-center justify-between px-4 sm:px-8">
-        <Logo width={36} height={36} />
+        <div className="flex items-center gap-2">
+          <Logo width={36} height={36} />
+          <span className="text-sm font-medium">
+            {dictionary.common.appName}
+          </span>
+        </div>
         <SignOutButton redirectUrl={signInHref}>
           <Button type="button" variant="outline" className="min-h-11">
             {dictionary.auth.signOut}

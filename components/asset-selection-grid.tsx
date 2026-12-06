@@ -80,6 +80,7 @@ interface AssetSelectionGridProps {
   canAdd: boolean
   canRemove: boolean
   disabled?: boolean
+  compactSearch?: boolean
   scrollAreaClassName?: string
 }
 
@@ -126,6 +127,7 @@ export function AssetSelectionGrid({
   canAdd,
   canRemove,
   disabled = false,
+  compactSearch = false,
   scrollAreaClassName,
 }: AssetSelectionGridProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
@@ -361,8 +363,11 @@ export function AssetSelectionGrid({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <label htmlFor={inputId} className="text-sm font-medium">
+      <div className={cn("flex flex-col gap-2", compactSearch && "gap-0")}>
+        <label
+          htmlFor={inputId}
+          className={cn("text-sm font-medium", compactSearch && "sr-only")}
+        >
           {dictionary.assets.searchLabel}
         </label>
         <InputGroup>
@@ -385,7 +390,10 @@ export function AssetSelectionGrid({
         </InputGroup>
         <p
           id={inputId + "-description"}
-          className="text-sm text-muted-foreground"
+          className={cn(
+            "text-sm text-muted-foreground",
+            compactSearch && "sr-only"
+          )}
         >
           {dictionary.watchlist.helper}
         </p>

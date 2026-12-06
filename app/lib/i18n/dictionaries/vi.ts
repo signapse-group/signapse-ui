@@ -427,6 +427,8 @@ export const vi = {
     switchError: "Không thể chuyển không gian làm việc.",
     onboarding: {
       pageTitle: "Thiết lập không gian làm việc",
+      nameStepLabel: "Tên không gian làm việc",
+      assetsStepLabel: "Tài sản theo dõi",
       nameStepTitle: "Đặt tên không gian làm việc",
       nameStepDescription:
         "Chọn tên cho không gian làm việc dùng để sắp xếp hoạt động nghiên cứu của bạn.",

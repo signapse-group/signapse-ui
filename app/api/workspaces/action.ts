@@ -61,6 +61,11 @@ function getHttpStatus(error: unknown): number | undefined {
   return typeof error.status === "number" ? error.status : undefined
 }
 
+type InitialWorkspaceRequestResult =
+  | { status: "response"; workspace: WorkspaceResponse }
+  | { status: "failed"; error: string }
+  | { status: "uncertain" }
+
 async function canCreateInitialWorkspace(): Promise<boolean> {
   const entry = await getCurrentDashboardEntry()
   if (entry.kind !== "ready" && entry.kind !== "dev-bypass") return false
@@ -79,9 +84,9 @@ async function canCreateInitialWorkspace(): Promise<boolean> {
   )
 }
 
-async function createInitialWorkspaceRequest(
+async function requestInitialWorkspaceCreation(
   request: InitialWorkspaceCreateRequest
-): Promise<InitialWorkspaceCreateResult> {
+): Promise<InitialWorkspaceRequestResult> {
   const dictionary = await getServerDictionary()
 
   try {
@@ -96,16 +101,11 @@ async function createInitialWorkspaceRequest(
       }
     )
 
-    if (
-      !isWorkspaceResponse(workspace) ||
-      !workspace.currentWorkspace ||
-      workspace.name !== request.name
-    ) {
+    if (!isWorkspaceResponse(workspace) || workspace.name !== request.name) {
       return { status: "uncertain" }
     }
 
-    revalidatePath("/", "layout")
-    return { status: "created", workspace }
+    return { status: "response", workspace }
   } catch (error: unknown) {
     const status = getHttpStatus(error)
     if (status === undefined || status >= 500) {
@@ -122,49 +122,80 @@ async function createInitialWorkspaceRequest(
   }
 }
 
+async function createInitialWorkspaceRequest(
+  request: InitialWorkspaceCreateRequest
+): Promise<InitialWorkspaceCreateResult> {
+  const result = await requestInitialWorkspaceCreation(request)
+  if (result.status !== "response") return result
+  if (!result.workspace.currentWorkspace) return { status: "uncertain" }
+
+  revalidatePath("/", "layout")
+  return { status: "created", workspace: result.workspace }
+}
+
 function sameAssetIds(first: number[], second: number[]): boolean {
   if (first.length !== second.length) return false
   const secondIds = new Set(second)
   return first.every((id) => secondIds.has(id))
 }
 
-async function matchesCurrentWorkspaceCreation(
-  request: InitialWorkspaceCreateRequest
-): Promise<WorkspaceResponse | null> {
-  const context = await readWorkspaceContext(true)
-  const currentWorkspace = context.currentWorkspace
-  if (
-    context.status !== "ready" ||
-    !currentWorkspace ||
-    currentWorkspace.name !== request.name
-  ) {
-    return null
-  }
+async function verifyReconciledWorkspaceCreation(
+  request: InitialWorkspaceCreateRequest,
+  workspace: WorkspaceResponse,
+  workspaceChangedError: string
+): Promise<InitialWorkspaceCreateResult> {
+  try {
+    const context = await readWorkspaceContext(true)
+    if (context.status === "error" || context.status === "denied") {
+      return { status: "uncertain" }
+    }
+    if (context.status === "empty") return { status: "uncertain" }
+    if (
+      context.status !== "ready" ||
+      context.currentWorkspace?.id !== workspace.id ||
+      context.currentWorkspace.name !== request.name
+    ) {
+      return { status: "workspace-exists", error: workspaceChangedError }
+    }
 
-  const assets = await getAllWorkspaceWatchlistAssets(INITIAL_WATCHLIST_SEARCH)
-  if (
-    !Array.isArray(assets) ||
-    !assets.every(
-      (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+    const assets = await getAllWorkspaceWatchlistAssets(
+      INITIAL_WATCHLIST_SEARCH
     )
-  ) {
-    throw new Error("Watchlist response did not match the published contract")
-  }
+    if (
+      !Array.isArray(assets) ||
+      !assets.every(
+        (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+      )
+    ) {
+      return { status: "uncertain" }
+    }
 
-  const latestContext = await readWorkspaceContext(true)
-  if (
-    latestContext.status !== "ready" ||
-    latestContext.currentWorkspace?.id !== currentWorkspace.id
-  ) {
-    return null
-  }
+    const latestContext = await readWorkspaceContext(true)
+    if (latestContext.status === "error" || latestContext.status === "denied") {
+      return { status: "uncertain" }
+    }
+    if (latestContext.status === "empty") return { status: "uncertain" }
+    if (
+      latestContext.status !== "ready" ||
+      latestContext.currentWorkspace?.id !== workspace.id ||
+      latestContext.currentWorkspace.name !== request.name
+    ) {
+      return { status: "workspace-exists", error: workspaceChangedError }
+    }
+    if (
+      !sameAssetIds(
+        request.assetIds,
+        assets.map((asset) => asset.assetId)
+      )
+    ) {
+      return { status: "uncertain" }
+    }
 
-  return sameAssetIds(
-    request.assetIds,
-    assets.map((asset) => asset.assetId)
-  )
-    ? currentWorkspace
-    : null
+    revalidatePath("/", "layout")
+    return { status: "created", workspace: latestContext.currentWorkspace }
+  } catch {
+    return { status: "uncertain" }
+  }
 }
 
 export async function createInitialWorkspace(
@@ -225,29 +256,14 @@ export async function reconcileInitialWorkspaceCreation(
     }
   }
 
-  try {
-    const matchingWorkspace =
-      await matchesCurrentWorkspaceCreation(validRequest)
-    if (matchingWorkspace) {
-      revalidatePath("/", "layout")
-      return { status: "created", workspace: matchingWorkspace }
-    }
-  } catch {
-    return { status: "uncertain" }
-  }
+  const replay = await requestInitialWorkspaceCreation(validRequest)
+  if (replay.status !== "response") return replay
 
-  const context = await readWorkspaceContext(true)
-  if (context.status === "error" || context.status === "denied") {
-    return { status: "uncertain" }
-  }
-  if (context.status !== "empty") {
-    return {
-      status: "workspace-exists",
-      error: dictionary.workspace.onboarding.workspaceChanged,
-    }
-  }
-
-  return createInitialWorkspaceRequest(validRequest)
+  return verifyReconciledWorkspaceCreation(
+    validRequest,
+    replay.workspace,
+    dictionary.workspace.onboarding.workspaceChanged
+  )
 }
 
 export async function getMyWorkspaces(

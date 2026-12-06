@@ -167,8 +167,8 @@ export function WorkspaceCreationForm({
   })
   const shellClassName =
     step === 1
-      ? "flex max-h-[calc(100svh-5rem)] flex-col"
-      : "flex max-h-[calc(100svh-5rem)] min-h-[min(32rem,calc(100svh-6rem))] flex-col"
+      ? "flex max-h-[calc(100svh-5rem)] flex-col [&>header]:!p-0"
+      : "flex max-h-[calc(100svh-5rem)] min-h-[min(32rem,calc(100svh-6rem))] flex-col [&>header]:!p-0"
 
   return (
     <AppFormShell
@@ -179,32 +179,42 @@ export function WorkspaceCreationForm({
     >
       <div className="px-6 pt-5">
         <div
-          className="mb-4 flex items-center gap-3"
+          className="relative mb-4 grid grid-cols-2"
           aria-label={progressLabel}
           role="group"
         >
           <span
-            aria-current={step === 1 ? "step" : undefined}
-            className="flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-          >
-            1
-          </span>
-          <span
             aria-hidden="true"
-            className={
-              step === 2 ? "h-px flex-1 bg-primary" : "h-px flex-1 bg-border"
-            }
+            className={`absolute inset-x-1/4 top-4 h-px ${
+              step === 2 ? "bg-primary" : "bg-border"
+            }`}
           />
-          <span
-            aria-current={step === 2 ? "step" : undefined}
-            className={
-              step === 2
-                ? "flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-                : "flex size-8 items-center justify-center rounded-full border bg-background text-sm font-semibold text-muted-foreground"
-            }
-          >
-            2
-          </span>
+          <div className="flex flex-col items-center gap-2 text-center">
+            <span
+              aria-current={step === 1 ? "step" : undefined}
+              className="relative z-10 flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+            >
+              1
+            </span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              {t.nameStepLabel}
+            </span>
+          </div>
+          <div className="flex flex-col items-center gap-2 text-center">
+            <span
+              aria-current={step === 2 ? "step" : undefined}
+              className={
+                step === 2
+                  ? "relative z-10 flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+                  : "relative z-10 flex size-8 items-center justify-center rounded-full border bg-background text-sm font-semibold text-muted-foreground"
+              }
+            >
+              2
+            </span>
+            <span className="text-xs leading-4 text-muted-foreground">
+              {t.assetsStepLabel}
+            </span>
+          </div>
         </div>
         <h2
           ref={stepHeadingRef}
@@ -226,7 +236,7 @@ export function WorkspaceCreationForm({
           onSubmit={continueToAssets}
           className="flex min-h-0 flex-1 flex-col"
         >
-          <AppFormShellBody className="flex flex-1 flex-col gap-3">
+          <AppFormShellBody className="flex flex-1 flex-col gap-3 py-4">
             <label htmlFor={nameId} className="text-sm font-medium">
               {dictionary.workspace.nameLabel}
             </label>
@@ -252,7 +262,7 @@ export function WorkspaceCreationForm({
               </p>
             ) : null}
           </AppFormShellBody>
-          <AppFormShellFooter>
+          <AppFormShellFooter className="py-3">
             <Button type="submit" className="min-h-11 w-full sm:w-auto">
               {t.continue}
             </Button>
@@ -295,7 +305,8 @@ export function WorkspaceCreationForm({
                 canAdd
                 canRemove={false}
                 disabled={isLocked}
-                scrollAreaClassName="max-h-[min(34svh,20rem)] min-h-32 md:max-h-[min(42svh,25rem)]"
+                compactSearch
+                scrollAreaClassName="max-h-[min(34svh,20rem)] min-h-32 md:max-h-[min(46svh,28rem)]"
               />
             ) : null}
 

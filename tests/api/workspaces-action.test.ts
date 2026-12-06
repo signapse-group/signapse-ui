@@ -176,33 +176,13 @@ describe("initial workspace creation action", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it("reads the workspace list before retrying with the same request identity", async () => {
+  it("replays the same request identity before reading back its created workspace", async () => {
     fetchAuthenticated.mockResolvedValueOnce(workspace)
-
-    await expect(reconcileInitialWorkspaceCreation(request)).resolves.toEqual({
-      status: "created",
-      workspace,
-    })
-
-    expect(readWorkspaceContext).toHaveBeenCalledTimes(2)
-    expect(readWorkspaceContext).toHaveBeenNthCalledWith(1, true)
-    expect(readWorkspaceContext).toHaveBeenNthCalledWith(2, true)
-    expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
-      {
-        method: "POST",
-        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
-      }
-    )
-  })
-
-  it("accepts the matching current workspace and saved assets without reposting", async () => {
-    const readyContext = {
+    readWorkspaceContext.mockResolvedValue({
       status: "ready",
       workspaces: [workspace],
       currentWorkspace: workspace,
-    }
-    readWorkspaceContext.mockResolvedValue(readyContext)
+    })
     getAllWorkspaceWatchlistAssets.mockResolvedValue([
       { assetId: 5 },
       { assetId: 12 },
@@ -213,9 +193,89 @@ describe("initial workspace creation action", () => {
       workspace,
     })
 
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(2)
+    expect(readWorkspaceContext).toHaveBeenNthCalledWith(1, true)
+    expect(readWorkspaceContext).toHaveBeenNthCalledWith(2, true)
     expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledTimes(1)
-    expect(fetchAuthenticated).not.toHaveBeenCalled()
-    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+  })
+
+  it("does not match a different workspace by the same name and assets after a lost replay", async () => {
+    const otherWorkspace = { ...workspace, id: 9 }
+    readWorkspaceContext.mockResolvedValue({
+      status: "ready",
+      workspaces: [otherWorkspace],
+      currentWorkspace: otherWorkspace,
+    })
+    getAllWorkspaceWatchlistAssets.mockResolvedValue([
+      { assetId: 5 },
+      { assetId: 12 },
+    ])
+    fetchAuthenticated.mockRejectedValueOnce(new TypeError("Network lost"))
+
+    await expect(reconcileInitialWorkspaceCreation(request)).resolves.toEqual({
+      status: "uncertain",
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("does not report success when the replayed workspace stops being current during readback", async () => {
+    const otherWorkspace = { ...workspace, id: 9, name: "Other" }
+    fetchAuthenticated.mockResolvedValueOnce(workspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce({
+        status: "ready",
+        workspaces: [workspace, otherWorkspace],
+        currentWorkspace: workspace,
+      })
+      .mockResolvedValueOnce({
+        status: "ready",
+        workspaces: [workspace, otherWorkspace],
+        currentWorkspace: otherWorkspace,
+      })
+    getAllWorkspaceWatchlistAssets.mockResolvedValue([
+      { assetId: 5 },
+      { assetId: 12 },
+    ])
+
+    await expect(reconcileInitialWorkspaceCreation(request)).resolves.toEqual({
+      status: "workspace-exists",
+      error: "The workspace list changed.",
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(1)
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("keeps the outcome uncertain when the identified workspace has a different saved watchlist", async () => {
+    fetchAuthenticated.mockResolvedValueOnce(workspace)
+    readWorkspaceContext.mockResolvedValue({
+      status: "ready",
+      workspaces: [workspace],
+      currentWorkspace: workspace,
+    })
+    getAllWorkspaceWatchlistAssets.mockResolvedValue([{ assetId: 5 }])
+
+    await expect(reconcileInitialWorkspaceCreation(request)).resolves.toEqual({
+      status: "uncertain",
+    })
+
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(2)
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   it("does not send a create request when a required permission is missing", async () => {

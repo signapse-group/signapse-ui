@@ -125,6 +125,12 @@ describe("WorkspaceOnboardingScreen", () => {
       expect(
         screen.getByRole("button", { name: dictionary.auth.signOut })
       ).toBeInTheDocument()
+      expect(
+        screen.getByText(dictionary.workspace.onboarding.nameStepLabel)
+      ).toBeInTheDocument()
+      expect(
+        screen.getByText(dictionary.workspace.onboarding.assetsStepLabel)
+      ).toBeInTheDocument()
     }
   )
 
