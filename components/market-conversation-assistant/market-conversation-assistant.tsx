@@ -11,6 +11,7 @@ import {
   ChevronDownIcon,
   CopyIcon,
   ClockIcon,
+  EllipsisIcon,
   HistoryIcon,
   MaximizeIcon,
   MinimizeIcon,
@@ -111,6 +112,13 @@ import {
 } from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import {
+  DropdownMenu,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
+import { DropdownMenuContentInOverlay } from "@/components/ui/dropdown-menu-content-in-overlay"
+import {
   SIDEBAR_WIDTH,
   SIDEBAR_WIDTH_ICON,
   useSidebar,
@@ -121,7 +129,12 @@ import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import { cn } from "@/lib/utils"
 
-import { AssistantLauncher } from "./assistant-launcher"
+import {
+  AssistantLauncher,
+  getAssistantLauncherPosition,
+  storeAssistantLauncherPosition,
+  type LauncherPosition,
+} from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
   buildConversationHistoryFilter,
@@ -376,6 +389,23 @@ export function MarketConversationAssistant({
   const canReadWatchlist = useHasPermission("watchlist:read")
   const labels = dictionary.demoConversation
   const [open, setOpen] = React.useState(false)
+  const [launcherPosition, setLauncherPosition] = React.useState(
+    getAssistantLauncherPosition
+  )
+  const [placingLauncher, setPlacingLauncher] = React.useState(false)
+  const launcherPlacementRequested = React.useRef(false)
+  const launcherOnLeft = launcherPosition.x < 0.5
+  const sidebarWidth = isMobile
+    ? "0px"
+    : isSidebarOpen
+      ? SIDEBAR_WIDTH
+      : SIDEBAR_WIDTH_ICON
+
+  function moveLauncher(position: LauncherPosition) {
+    setLauncherPosition(position)
+    storeAssistantLauncherPosition(position)
+    setPlacingLauncher(false)
+  }
   const chartContextRef = React.useRef<MarketChartAskContext | null>(null)
   const chartContextRangeCaptureRef = React.useRef<
     (() => MarketChartVisibleTimeRange | null) | null
@@ -1926,6 +1956,8 @@ export function MarketConversationAssistant({
 
   function setAssistantOpen(nextOpen: boolean) {
     if (nextOpen) {
+      setPlacingLauncher(false)
+      launcherPlacementRequested.current = false
       chartContextModeRef.current = false
       chartContextRef.current = null
       chartContextRangeCaptureRef.current = null
@@ -1973,6 +2005,36 @@ export function MarketConversationAssistant({
     setIsExpanded((current) => !current)
   }
 
+  const launcherOptions = (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            className="max-md:size-11"
+            aria-label={dictionary.aiAssistant.options}
+          />
+        }
+      >
+        <EllipsisIcon data-icon="inline-start" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContentInOverlay align="end">
+        <DropdownMenuGroup>
+          <DropdownMenuItem
+            onClick={() => {
+              launcherPlacementRequested.current = true
+              setAssistantOpen(false)
+            }}
+          >
+            {dictionary.aiAssistant.moveLauncher}
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContentInOverlay>
+    </DropdownMenu>
+  )
+
   return (
     <Popover
       modal={isMobile}
@@ -1980,14 +2042,27 @@ export function MarketConversationAssistant({
       onOpenChange={setAssistantOpen}
       onOpenChangeComplete={(nextOpen) => {
         if (nextOpen && !isMobile) composerRef.current?.focus()
+        if (!nextOpen && launcherPlacementRequested.current) {
+          launcherPlacementRequested.current = false
+          setPlacingLauncher(true)
+        }
       }}
     >
-      <AssistantLauncher label={dictionary.aiAssistant.launcher} open={open} />
+      <AssistantLauncher
+        label={dictionary.aiAssistant.launcher}
+        open={open}
+        position={launcherPosition}
+        placing={placingLauncher}
+        placementLabel={dictionary.aiAssistant.placementTarget}
+        sidebarWidth={sidebarWidth}
+        onPositionChange={moveLauncher}
+        onCancelPlacement={() => setPlacingLauncher(false)}
+      />
       <PopoverContentInOverlay
         keepMounted
         ref={sizeMobilePopup}
         side="top"
-        align="end"
+        align={launcherOnLeft ? "start" : "end"}
         sideOffset={12}
         collisionPadding={16}
         positionMethod="fixed"
@@ -1996,16 +2071,13 @@ export function MarketConversationAssistant({
             ? styles.mobilePositioner
             : isFullMode
               ? styles.fullModePositioner
-              : styles.compactModePositioner
+              : cn(
+                  styles.compactModePositioner,
+                  launcherOnLeft && styles.compactModePositionerLeft
+                )
         }
         positionerStyle={
-          isFullMode && !isMobile
-            ? ({
-                "--assistant-sidebar-width": isSidebarOpen
-                  ? SIDEBAR_WIDTH
-                  : SIDEBAR_WIDTH_ICON,
-              } as React.CSSProperties)
-            : undefined
+          { "--assistant-sidebar-width": sidebarWidth } as React.CSSProperties
         }
         aria-label={currentTitle}
         className={cn(
@@ -2188,6 +2260,7 @@ export function MarketConversationAssistant({
                     </PopoverTitle>
                   </div>
                   <div className="flex items-center gap-1">
+                    {!isMobile && launcherOptions}
                     <Button
                       type="button"
                       variant="ghost"
@@ -2563,9 +2636,16 @@ export function MarketConversationAssistant({
                       </InputGroupAddon>
                     </InputGroup>
                   </form>
-                  <p className="py-1 text-center text-xs leading-3.5 text-muted-foreground">
-                    {labels.aiNotice}
-                  </p>
+                  <div
+                    className={cn(
+                      isMobile && "grid grid-cols-[1fr_auto] items-center"
+                    )}
+                  >
+                    <p className="py-1 text-center text-xs leading-3.5 text-muted-foreground">
+                      {labels.aiNotice}
+                    </p>
+                    {isMobile && launcherOptions}
+                  </div>
                 </footer>
               </div>
             </div>

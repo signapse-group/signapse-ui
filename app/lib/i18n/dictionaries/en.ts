@@ -1912,6 +1912,9 @@ export const en: Dictionary = {
   aiAssistant: {
     open: "Open AI assistant",
     launcher: "Ask Signapse",
+    options: "Chat options",
+    moveLauncher: "Choose button position",
+    placementTarget: "Click where you want to place the Ask Signapse button",
     loading: "Loading AI assistant",
     error: "The AI assistant could not be loaded.",
   },
@@ -2078,6 +2081,8 @@ export const en: Dictionary = {
       sell: "Sell",
       scoredAt: "Scored at",
       scoreExplanation: "Score explanation",
+      movePanel:
+        "Move panel. Drag, use the arrow keys, or click to pick a position.",
       analyzing: "Analyzing",
       updating: "Updating",
       insufficientData: "Insufficient data for analysis",

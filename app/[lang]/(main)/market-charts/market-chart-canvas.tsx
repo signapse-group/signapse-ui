@@ -253,6 +253,7 @@ interface MarketChartCanvasProps {
 }
 
 export interface CandlePaneLayout {
+  element: HTMLElement
   rightInset: number
   height: number
 }
@@ -2819,6 +2820,7 @@ export const MarketChartCanvas = forwardRef<
       if (!paneBounds.width || !paneBounds.height) return
 
       const layout = {
+        element: candlePane,
         rightInset: Math.max(
           0,
           Math.ceil(container.getBoundingClientRect().right - paneBounds.right)

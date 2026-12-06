@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type CSSProperties } from "react"
 import {
   Activity,
   ChevronDown,
+  Grip,
   Info,
   Pencil,
   TrendingDown,
@@ -42,6 +43,7 @@ import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-over
 import { cn } from "@/lib/utils"
 import type { CandlePaneLayout } from "./market-chart-canvas"
 import { requestSignalEngineAssessment } from "./signal-engine-client"
+import { useSignalEnginePosition } from "./use-signal-engine-position"
 import {
   createSignalDraft,
   signalDraftEdit,
@@ -208,6 +210,10 @@ export function SignalEnginePanel({
   const { dictionary, formatDateTime, formatNumber, formatMessage, locale } =
     useLocalization()
   const labels = dictionary.marketCharts.signalEngine
+  const { panelRef, area, x, y, bindDrag, setPosition } =
+    useSignalEnginePosition(candlePaneLayout?.element)
+  const [placingPanel, setPlacingPanel] = useState(false)
+  const dragHandle = bindDrag()
   const {
     states,
     drafts,
@@ -403,17 +409,30 @@ export function SignalEnginePanel({
       ? labels.scoreExplanation
       : null
 
-  return (
+  const card = (
     <Card
+      ref={panelRef}
       size="sm"
-      className="[--positive-action:#0c796e] max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:top-2 md:right-[calc(var(--signal-axis-inset,0px)+0.5rem)] md:z-30 md:max-h-[calc(var(--signal-pane-height,100%)-1rem)] md:w-80 md:max-w-[calc(100%-var(--signal-axis-inset,0px)-1rem)] md:gap-2 md:py-2 md:shadow-lg"
+      className={cn(
+        "[--positive-action:#0c796e] max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:z-30 md:w-80 md:gap-2 md:py-2 md:shadow-lg",
+        area
+          ? "md:top-(--signal-top) md:left-(--signal-left) md:max-h-(--signal-height) md:max-w-(--signal-width)"
+          : "md:top-2 md:right-[calc(var(--signal-axis-inset,0px)+0.5rem)] md:max-h-[calc(var(--signal-pane-height,100%)-1rem)] md:max-w-[calc(100%-var(--signal-axis-inset,0px)-1rem)]"
+      )}
       style={
-        candlePaneLayout
+        area
           ? ({
-              "--signal-axis-inset": `${candlePaneLayout.rightInset}px`,
-              "--signal-pane-height": `${candlePaneLayout.height}px`,
+              "--signal-top": `${area.top + y}px`,
+              "--signal-left": `${area.left + x}px`,
+              "--signal-height": `${area.height}px`,
+              "--signal-width": `${area.width}px`,
             } as CSSProperties)
-          : undefined
+          : candlePaneLayout
+            ? ({
+                "--signal-axis-inset": `${candlePaneLayout.rightInset}px`,
+                "--signal-pane-height": `${candlePaneLayout.height}px`,
+              } as CSSProperties)
+            : undefined
       }
       aria-label={labels.title}
       role="region"
@@ -426,6 +445,30 @@ export function SignalEnginePanel({
             infoTitle && "md:pr-8"
           )}
         >
+          {area ? (
+            <Button
+              {...dragHandle}
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              className="hidden shrink-0 cursor-grab touch-none text-muted-foreground select-none active:cursor-grabbing md:inline-flex"
+              aria-label={labels.movePanel}
+              aria-pressed={placingPanel}
+              title={labels.movePanel}
+              onClick={() => setPlacingPanel((previous) => !previous)}
+              onBlur={() => setPlacingPanel(false)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && placingPanel) {
+                  event.stopPropagation()
+                  setPlacingPanel(false)
+                  return
+                }
+                dragHandle.onKeyDown?.(event)
+              }}
+            >
+              <Grip data-icon="inline-start" aria-hidden="true" />
+            </Button>
+          ) : null}
           <div
             aria-hidden="true"
             className="relative grid size-8 shrink-0 place-items-center rounded-lg bg-background max-md:size-7"
@@ -624,5 +667,37 @@ export function SignalEnginePanel({
         triggerRef={draft?.direction === "SELL" ? sellEditRef : buyEditRef}
       />
     </Card>
+  )
+
+  return (
+    <>
+      {area && placingPanel ? (
+        <button
+          type="button"
+          tabIndex={-1}
+          aria-hidden="true"
+          className="absolute z-[29] hidden cursor-crosshair bg-background/15 ring-1 ring-ring ring-inset md:block"
+          style={{
+            left: area.left,
+            top: area.top,
+            width: area.width,
+            height: area.height,
+          }}
+          onPointerDown={(event) => event.preventDefault()}
+          onClick={(event) => {
+            const rect = event.currentTarget.getBoundingClientRect()
+            const panel = panelRef.current
+            if (panel) {
+              setPosition([
+                event.clientX - rect.left - panel.offsetWidth / 2,
+                event.clientY - rect.top - panel.offsetHeight / 2,
+              ])
+            }
+            setPlacingPanel(false)
+          }}
+        />
+      ) : null}
+      {card}
+    </>
   )
 }

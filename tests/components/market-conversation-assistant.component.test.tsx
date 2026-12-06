@@ -206,6 +206,7 @@ describe("MarketConversationAssistant submission contract", () => {
     cleanup()
     mobileViewport = false
     window.localStorage.removeItem("signapse.assistant-launcher-side")
+    window.localStorage.removeItem("signapse.assistant-launcher-position")
     vi.unstubAllGlobals()
   })
 
@@ -218,9 +219,11 @@ describe("MarketConversationAssistant submission contract", () => {
     })
 
     expect(launcher).toHaveAccessibleName("Ask Signapse")
+    expect(launcher.parentElement?.style.getPropertyValue("--launcher-x")).toBe(
+      "0"
+    )
     launcher.focus()
     await user.keyboard("{Enter}")
-    expect(screen.queryByRole("button", { name: "Tùy chọn chat" })).toBeNull()
     expect(
       screen.getByText(
         "AI can make mistakes. Please verify important information.",
@@ -228,9 +231,26 @@ describe("MarketConversationAssistant submission contract", () => {
       )
     ).toBeVisible()
     await user.click(
-      screen.getByRole("button", { name: viDictionary.demoConversation.close })
+      screen.getByRole("button", { name: viDictionary.aiAssistant.options })
     )
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.aiAssistant.moveLauncher,
+      })
+    )
+    const placement = await screen.findByRole("button", {
+      name: viDictionary.aiAssistant.placementTarget,
+    })
     await waitFor(() => expect(launcher).toHaveFocus())
+    vi.spyOn(placement, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 0, 248, 248)
+    )
+    fireEvent.click(placement, { clientX: 84, clientY: 104 })
+    expect(
+      window.localStorage.getItem("signapse.assistant-launcher-position")
+    ).toBe(JSON.stringify({ x: 0.3, y: 0.4 }))
+    await user.click(launcher)
+    expect(await screen.findByRole("dialog")).toBeVisible()
   })
 
   it("keeps chart context immutable for retries and omits it from global sends", async () => {

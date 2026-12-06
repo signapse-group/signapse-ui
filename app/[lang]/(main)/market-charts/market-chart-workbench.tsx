@@ -2436,7 +2436,9 @@ function ChartSurface({
               timeframe={selection.timeframe}
               workspaceId={workspaceId}
               isFullscreen={isFullscreen}
-              candlePaneLayout={candlePaneLayout}
+              candlePaneLayout={
+                phase === "success" && hasCandles ? candlePaneLayout : undefined
+              }
             />
           ) : null}
           {(drawingContextKey && drawingSnapshot.loadState === "error") ||
