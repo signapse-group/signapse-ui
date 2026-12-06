@@ -178,6 +178,7 @@ vi.mock(
         liveQuote,
         liveQuoteIsLive,
         activeIndicators,
+        nextEventBadge,
         savedDrawings,
         savedDrawingsContextKey,
         onDrawingChange,
@@ -191,6 +192,7 @@ vi.mock(
         liveQuote: { assetId: number; price: number } | null
         liveQuoteIsLive: boolean
         activeIndicators: string[]
+        nextEventBadge?: React.ReactNode
         savedDrawings: Array<{ id: string; version: number }>
         savedDrawingsContextKey: string | null
         onDrawingChange: (change: MarketChartDrawingChange) => void
@@ -210,6 +212,7 @@ vi.mock(
         return React.createElement(
           React.Fragment,
           null,
+          nextEventBadge,
           React.createElement(
             "output",
             { "data-testid": "chart-rest-candles" },
@@ -3158,6 +3161,7 @@ describe("Market chart quote-driven candle flow", () => {
     const plot = screen.getByTestId("market-chart-plot")
     const badge = screen.getByTestId("market-chart-next-event-badge")
     expect(plot).toContainElement(badge)
+    expect(plot.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(screen.getByTestId("market-chart-toolbar")).not.toContainElement(
       badge
     )
@@ -3167,6 +3171,10 @@ describe("Market chart quote-driven candle flow", () => {
     ).toHaveTextContent("151:US Natural Gas Storage")
 
     await act(async () => resolveCandleRequest())
+    expect(plot.previousElementSibling).toHaveAttribute(
+      "aria-label",
+      viDictionary.marketCharts.drawings.toolbarLabel
+    )
   })
 
   it("opens a valid Next event when its optional API id is missing", async () => {

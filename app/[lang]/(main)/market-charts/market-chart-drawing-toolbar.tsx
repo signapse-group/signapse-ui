@@ -238,14 +238,14 @@ export function MarketChartDrawingToolbar({
                   <Button
                     type="button"
                     variant={selectedToolIsActive ? "secondary" : "ghost"}
-                    size="sm"
+                    size="icon-xs"
                     disabled={disabled}
                     aria-label={`${labels.palettes[palette]}: ${labels.tools[selectedTool]}`}
                     aria-pressed={selectedToolIsActive}
                   />
                 }
               >
-                <TriggerIcon />
+                <TriggerIcon aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="right" align="start" className="w-56">
                 <DropdownMenuGroup>
@@ -275,6 +275,7 @@ export function MarketChartDrawingToolbar({
       <ToggleGroup
         multiple
         orientation="vertical"
+        size="sm"
         spacing={1}
         value={getDrawingStateToggleValues(state)}
         aria-label={labels.stateControlsLabel}
@@ -290,29 +291,37 @@ export function MarketChartDrawingToolbar({
       >
         <ToggleGroupItem
           value="magnet"
-          size="sm"
+          className="size-6 min-w-0 p-0"
           disabled={disabled}
           aria-label={labels.magnet}
         >
-          <Magnet />
+          <Magnet aria-hidden="true" />
         </ToggleGroupItem>
 
         <ToggleGroupItem
           value="locked"
-          size="sm"
+          className="size-6 min-w-0 p-0"
           disabled={disabled}
           aria-label={state.isLocked ? labels.unlock : labels.lock}
         >
-          {state.isLocked ? <Lock /> : <Unlock />}
+          {state.isLocked ? (
+            <Lock aria-hidden="true" />
+          ) : (
+            <Unlock aria-hidden="true" />
+          )}
         </ToggleGroupItem>
 
         <ToggleGroupItem
           value="visible"
-          size="sm"
+          className="size-6 min-w-0 p-0"
           disabled={disabled}
           aria-label={state.isVisible ? labels.hide : labels.show}
         >
-          {state.isVisible ? <Eye /> : <EyeOff />}
+          {state.isVisible ? (
+            <Eye aria-hidden="true" />
+          ) : (
+            <EyeOff aria-hidden="true" />
+          )}
         </ToggleGroupItem>
       </ToggleGroup>
 
@@ -320,12 +329,12 @@ export function MarketChartDrawingToolbar({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-xs"
         disabled={disabled || !state.hasSelectedDrawing}
         aria-label={labels.deleteSelected}
         onClick={onDeleteSelected}
       >
-        <Eraser />
+        <Eraser aria-hidden="true" />
       </Button>
 
       <AlertDialog
@@ -340,7 +349,7 @@ export function MarketChartDrawingToolbar({
         <Button
           type="button"
           variant="ghost"
-          size="sm"
+          size="icon-xs"
           disabled={disabled || clearAllDisabled}
           aria-label={labels.clearAll}
           onClick={() => {
@@ -349,7 +358,7 @@ export function MarketChartDrawingToolbar({
             setClearAllOpen(true)
           }}
         >
-          <Trash2 />
+          <Trash2 aria-hidden="true" />
         </Button>
         <AlertDialogContentInOverlay className="max-w-lg">
           <AlertDialogHeader>
