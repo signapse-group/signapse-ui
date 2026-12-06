@@ -88,6 +88,41 @@ function makeQueue(
 }
 
 describe("market chart drawing save queue", () => {
+  it("hydrates the active queue when the mount effect is cleaned up and replayed", async () => {
+    const older =
+      deferred<MarketChartDrawingActionResult<MarketChartDrawingSetResponse>>()
+    const drawing = makeDrawing("drawing-1", 1)
+    const { queue } = makeQueue({
+      load: vi
+        .fn()
+        .mockReturnValueOnce(older.promise)
+        .mockResolvedValueOnce({ success: true, data: makeSet(2, [drawing]) }),
+    })
+
+    const firstLoad = queue.load()
+    queue.dispose()
+    queue.activate()
+    await queue.load()
+
+    older.resolve({ success: true, data: makeSet(1) })
+    await firstLoad
+    expect(queue.getSnapshot()).toMatchObject({
+      loadState: "ready",
+      revision: 2,
+      drawings: [drawing],
+      hydrationVersion: 1,
+      hasSavedChanges: false,
+    })
+
+    queue.save("new-overlay", data, null)
+    await vi.waitFor(() =>
+      expect(queue.getSnapshot()).toMatchObject({
+        hasSavedChanges: true,
+        isSaving: false,
+      })
+    )
+  })
+
   it("keeps chart loading independent from a failed drawing load and retries it", async () => {
     const load = vi
       .fn()
