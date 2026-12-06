@@ -26,7 +26,7 @@ export function WorkspaceOnboardingScreen({
   const { locale, dictionary } = useLocalization()
 
   return (
-    <div className="flex min-h-svh w-full flex-col bg-background">
+    <div className="flex h-svh min-h-svh w-full flex-col bg-background">
       <header className="flex h-16 shrink-0 items-center justify-between px-4 sm:px-8">
         <div className="flex items-center gap-2">
           <Logo width={36} height={36} />
@@ -41,7 +41,7 @@ export function WorkspaceOnboardingScreen({
         </SignOutButton>
       </header>
 
-      <main className="flex min-h-0 flex-1 items-center justify-center px-3 pb-4 sm:px-6 sm:pb-6">
+      <main className="flex min-h-0 flex-1 items-center justify-center px-3 py-4 sm:px-6 sm:py-6">
         <WorkspaceCreationForm
           canReadAssets={canReadAssets}
           createWorkspace={createInitialWorkspace}
