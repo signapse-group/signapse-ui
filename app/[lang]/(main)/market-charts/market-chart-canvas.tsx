@@ -229,6 +229,7 @@ interface MarketChartCanvasProps {
   className?: string
   drawingToolActive?: boolean
   drawingStatus?: React.ReactNode
+  onCandlePaneLayoutChange?: (layout: CandlePaneLayout) => void
   savedDrawings?: MarketChartDrawingResponse[]
   savedDrawingsContextKey?: string | null
   savedDrawingsVersion?: number
@@ -248,6 +249,11 @@ interface MarketChartCanvasProps {
   onLoadOlderCandles: (
     request: MarketChartCandleRequest
   ) => Promise<ActionResult<MarketChartLoadedData>>
+}
+
+export interface CandlePaneLayout {
+  rightInset: number
+  height: number
 }
 
 interface MarkerPosition {
@@ -1229,6 +1235,7 @@ export const MarketChartCanvas = forwardRef<
     className,
     drawingToolActive = false,
     drawingStatus,
+    onCandlePaneLayoutChange,
     savedDrawings = [],
     savedDrawingsContextKey = null,
     savedDrawingsVersion = 0,
@@ -2772,6 +2779,40 @@ export const MarketChartCanvas = forwardRef<
       dispose(chart)
     }
   }, [])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !candlePane || !onCandlePaneLayoutChange) return
+
+    let previousLayout: CandlePaneLayout | undefined
+    const publishLayout = () => {
+      const paneBounds = candlePane.getBoundingClientRect()
+      if (!paneBounds.width || !paneBounds.height) return
+
+      const layout = {
+        rightInset: Math.max(
+          0,
+          Math.ceil(container.getBoundingClientRect().right - paneBounds.right)
+        ),
+        height: Math.floor(paneBounds.height),
+      }
+      if (
+        layout.rightInset === previousLayout?.rightInset &&
+        layout.height === previousLayout.height
+      ) {
+        return
+      }
+
+      previousLayout = layout
+      onCandlePaneLayoutChange(layout)
+    }
+
+    const observer = new ResizeObserver(publishLayout)
+    observer.observe(candlePane)
+    observer.observe(container)
+    publishLayout()
+    return () => observer.disconnect()
+  }, [candlePane, onCandlePaneLayoutChange])
 
   // ── Sync: theme styles — klinecharts native ──
   useEffect(() => {

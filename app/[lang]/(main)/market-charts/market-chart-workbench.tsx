@@ -225,6 +225,7 @@ import {
   MARKET_CHART_INDICATORS,
   MarketChartCalendarEventList,
   MarketChartCanvas,
+  type CandlePaneLayout,
   type MarketChartCanvasHandle,
   type MarketChartDrawingSelection,
   type MarketChartIndicatorName,
@@ -1653,6 +1654,7 @@ function ChartSurface({
   )
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
+  const [candlePaneLayout, setCandlePaneLayout] = useState<CandlePaneLayout>()
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
   const sourceTabIdRef = useRef<string | null>(null)
   const drawingContext = useMemo(
@@ -2436,6 +2438,7 @@ function ChartSurface({
               timeframe={selection.timeframe}
               workspaceId={workspaceId}
               isFullscreen={isFullscreen}
+              candlePaneLayout={candlePaneLayout}
             />
           ) : null}
           {(drawingContextKey && drawingSnapshot.loadState === "error") ||
@@ -2529,6 +2532,7 @@ function ChartSurface({
                           className="h-full min-h-0"
                           drawingToolActive={!!drawingState.activeTool}
                           drawingStatus={drawingStatus}
+                          onCandlePaneLayoutChange={setCandlePaneLayout}
                           savedDrawings={
                             drawingContextKey === drawingSnapshot.contextKey
                               ? drawingSnapshot.drawings

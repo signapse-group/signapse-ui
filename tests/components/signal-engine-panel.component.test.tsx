@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@/app/[lang]/(main)/market-charts/signal-engine-client", () => ({
@@ -78,6 +79,11 @@ describe("Signal Engine panel", () => {
       "0/100"
     )
     expect(buy.getByText("Entry zone")).toBeInTheDocument()
+    const zonePrices = buy.getByText("Entry zone").nextElementSibling!
+    expect(
+      Array.from(zonePrices.children, (price) => price.textContent)
+    ).toEqual(["100", "105"])
+    expect(zonePrices).toHaveTextContent(/^100105$/)
     expect(buy.getByText("TP")).toBeVisible()
     expect(buy.queryByText("Enter at support")).not.toBeInTheDocument()
     const buyConditions = buy.getByRole("button", {
@@ -174,8 +180,7 @@ describe("Signal Engine panel", () => {
     const explanationButton = screen.getByRole("button", {
       name: dictionary.marketCharts.signalEngine.scoreExplanation,
     })
-    fireEvent.focus(explanationButton)
-    await act(async () => vi.advanceTimersByTimeAsync(600))
+    fireEvent.click(explanationButton)
     const localized = screen.getByText(pair.vietnamese.summary)
     expect(localized).not.toHaveClass("overflow-y-auto")
 
@@ -185,12 +190,11 @@ describe("Signal Engine panel", () => {
       "65/100"
     )
     expect(requestSignalEngineAssessment).toHaveBeenCalledTimes(1)
-    fireEvent.focus(
+    fireEvent.click(
       screen.getByRole("button", {
         name: englishDictionary.marketCharts.signalEngine.scoreExplanation,
       })
     )
-    await act(async () => vi.advanceTimersByTimeAsync(600))
     fireEvent.click(
       screen.getByRole("button", {
         name: englishDictionary.marketCharts.signalEngine.buyConditions,
@@ -202,6 +206,7 @@ describe("Signal Engine panel", () => {
   })
 
   it("opens the full score explanation when the info button is hovered", async () => {
+    vi.useRealTimers()
     const response = signalEngineResponse()
     response.assessment!.pair.summary =
       "Buy is stronger because of support. Sellers have not invalidated the zone."
@@ -211,11 +216,10 @@ describe("Signal Engine panel", () => {
     const trigger = screen.getByRole("button", {
       name: dictionary.marketCharts.signalEngine.scoreExplanation,
     })
-    fireEvent.mouseEnter(trigger)
-    await act(async () => vi.advanceTimersByTimeAsync(600))
+    await userEvent.hover(trigger)
     expect(
-      screen.getByText(response.assessment!.pair.summary)
-    ).toBeInTheDocument()
+      await screen.findByText(response.assessment!.pair.summary)
+    ).toBeVisible()
   })
 
   it("shows a shared score explanation only for the displayed assessment", async () => {
@@ -240,8 +244,7 @@ describe("Signal Engine panel", () => {
     const name = dictionary.marketCharts.signalEngine.scoreExplanation
     expect(screen.queryByRole("button", { name })).not.toBeInTheDocument()
     await act(async () => vi.advanceTimersByTimeAsync(60_000))
-    fireEvent.focus(screen.getByRole("button", { name }))
-    await act(async () => vi.advanceTimersByTimeAsync(600))
+    fireEvent.click(screen.getByRole("button", { name }))
     const popup = screen.getByText(
       current.assessment!.pair.summary
     ).parentElement!
@@ -261,6 +264,8 @@ describe("Signal Engine panel", () => {
   it("polls immediately and every 60 seconds, keeps the completed pair through pending, missing and error states, then replaces it", async () => {
     const initial = deferred<SignalEnginePollResponse>()
     const ready = signalEngineResponse()
+    const summary = "The assessment shows support for Buy."
+    ready.assessment!.pair.summary = summary
     const updated = signalEngineResponse()
     updated.assessment!.pair.buy.score = 77
     updated.assessment!.pair.sell.score = 33
@@ -320,6 +325,9 @@ describe("Signal Engine panel", () => {
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
       "0/100"
     )
+    const infoTrigger = screen.getByRole("button", {
+      name: dictionary.marketCharts.signalEngine.scoreExplanation,
+    })
     await act(async () => {
       await vi.advanceTimersByTimeAsync(60_000)
     })
@@ -333,16 +341,23 @@ describe("Signal Engine panel", () => {
     const previousAssessment = screen.getByRole("button", {
       name: dictionary.marketCharts.signalEngine.lastAssessment,
     })
+    expect(previousAssessment).toBe(infoTrigger)
     expect(previousAssessment).toBeVisible()
+    expect(previousAssessment).toHaveTextContent(/^$/)
     expect(
       screen.queryByText(/Thiếu dữ liệu.*TICK_SIZE/)
     ).not.toBeInTheDocument()
     fireEvent.click(previousAssessment)
-    expect(
-      screen.getByRole("dialog", {
-        name: dictionary.marketCharts.signalEngine.lastAssessment,
-      })
-    ).toHaveTextContent(/Thiếu dữ liệu.*TICK_SIZE/)
+    const previousDetails = screen.getByRole("dialog", {
+      name: dictionary.marketCharts.signalEngine.scoreExplanation,
+    })
+    expect(previousDetails).toHaveTextContent(/Thiếu dữ liệu.*TICK_SIZE/)
+    expect(previousDetails).toHaveTextContent(summary)
+    expect(previousDetails.textContent!.indexOf(summary)).toBeLessThan(
+      previousDetails.textContent!.indexOf(
+        dictionary.marketCharts.signalEngine.lastAssessment
+      )
+    )
     expect(screen.getByRole("region", { name: "Sell" })).toHaveTextContent(
       "65/100"
     )
@@ -351,7 +366,7 @@ describe("Signal Engine panel", () => {
     })
     expect(
       screen.getByRole("dialog", {
-        name: dictionary.marketCharts.signalEngine.lastAssessment,
+        name: dictionary.marketCharts.signalEngine.scoreExplanation,
       })
     ).toHaveTextContent(dictionary.marketCharts.signalEngine.error)
     expect(screen.getByRole("region", { name: "Buy" })).toHaveTextContent(
