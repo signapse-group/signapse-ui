@@ -2376,10 +2376,7 @@ export const vi = {
       noEvents: "Chưa có sự kiện lịch kinh tế trong khoảng hiện tại.",
       noSelectedImpacts: "Hãy chọn ít nhất một mức ảnh hưởng.",
       nextEvent: "Sự kiện tiếp theo",
-      noNextEvent:
-        "Chưa có sự kiện phù hợp trong dữ liệu lịch đã đồng bộ trong 7 ngày tới.",
-      noNextEventCompact: "Chưa có sự kiện phù hợp trong 7 ngày tới",
-      remainingLabel: "Còn lại",
+      noNextEvent: "Chưa có sự kiện phù hợp · 7 ngày tới",
       openMany: "Mở {count} sự kiện lịch kinh tế",
       openOne: "Mở sự kiện lịch kinh tế {title}",
       previous: "Trước đó",

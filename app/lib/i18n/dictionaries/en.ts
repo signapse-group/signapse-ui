@@ -2398,10 +2398,7 @@ export const en: Dictionary = {
       noEvents: "No calendar events in the current range.",
       noSelectedImpacts: "Select at least one impact level.",
       nextEvent: "Next event",
-      noNextEvent:
-        "No matching event in the synced calendar data for the next 7 days.",
-      noNextEventCompact: "No matching events in the next 7 days",
-      remainingLabel: "Remaining",
+      noNextEvent: "No matching events · Next 7 days",
       openMany: "Open {count} calendar events",
       openOne: "Open calendar event {title}",
       previous: "Previous",
