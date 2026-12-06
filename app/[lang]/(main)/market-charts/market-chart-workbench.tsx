@@ -1687,6 +1687,28 @@ function ChartSurface({
           timeframe: selection.timeframe,
         })
       : null
+  let drawingStatus: React.ReactNode
+  if (drawingContextKey && drawingSnapshot.loadState === "loading") {
+    drawingStatus = (
+      <Badge variant="secondary">
+        {dictionary.marketCharts.drawings.loading}
+      </Badge>
+    )
+  } else if (drawingSnapshot.isSaving) {
+    drawingStatus = (
+      <Badge variant="secondary">
+        {dictionary.marketCharts.drawings.saving}
+      </Badge>
+    )
+  } else if (
+    drawingSnapshot.loadState === "ready" &&
+    drawingSnapshot.hasSavedChanges &&
+    !drawingSnapshot.hasUnsavedChanges
+  ) {
+    drawingStatus = (
+      <Badge variant="success">{dictionary.marketCharts.drawings.saved}</Badge>
+    )
+  }
   const lastAskContextKeyRef = useRef<string | null>(null)
   const hasCurrentAskChart =
     !!workspaceId &&
@@ -1876,6 +1898,7 @@ function ChartSurface({
   useEffect(() => {
     if (!canLoadDrawingSet) return
 
+    drawingQueue.activate()
     void drawingQueue.load()
     return () => drawingQueue.dispose()
   }, [canLoadDrawingSet, drawingQueue])
@@ -2505,6 +2528,7 @@ function ChartSurface({
                           liveQuoteIsLive={liveQuoteIsLive}
                           className="h-full min-h-0"
                           drawingToolActive={!!drawingState.activeTool}
+                          drawingStatus={drawingStatus}
                           savedDrawings={
                             drawingContextKey === drawingSnapshot.contextKey
                               ? drawingSnapshot.drawings
@@ -2573,29 +2597,6 @@ function ChartSurface({
                           onLoadedDataChange={onLoadedDataChange}
                           onLoadOlderCandles={onLoadOlderCandles}
                         />
-                        {drawingContextKey &&
-                        drawingSnapshot.loadState === "loading" ? (
-                          <div className="pointer-events-none absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.loading}
-                            </Badge>
-                          </div>
-                        ) : null}
-                        {drawingSnapshot.isSaving ? (
-                          <div className="absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.saving}
-                            </Badge>
-                          </div>
-                        ) : drawingSnapshot.loadState === "ready" &&
-                          drawingSnapshot.hydrationVersion > 0 &&
-                          !drawingSnapshot.hasUnsavedChanges ? (
-                          <div className="absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.saved}
-                            </Badge>
-                          </div>
-                        ) : null}
                         {drawingSnapshot.conflict ? (
                           <div className="absolute top-2 right-2 z-30">
                             <Button

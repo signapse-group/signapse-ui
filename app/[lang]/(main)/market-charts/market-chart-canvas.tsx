@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 import { ArrowDown, ArrowUp, CalendarClock } from "lucide-react"
 import {
   dispose,
@@ -227,6 +228,7 @@ interface MarketChartCanvasProps {
   activeIndicators?: MarketChartIndicatorName[]
   className?: string
   drawingToolActive?: boolean
+  drawingStatus?: React.ReactNode
   savedDrawings?: MarketChartDrawingResponse[]
   savedDrawingsContextKey?: string | null
   savedDrawingsVersion?: number
@@ -1226,6 +1228,7 @@ export const MarketChartCanvas = forwardRef<
     liveCandle = null,
     className,
     drawingToolActive = false,
+    drawingStatus,
     savedDrawings = [],
     savedDrawingsContextKey = null,
     savedDrawingsVersion = 0,
@@ -1450,6 +1453,7 @@ export const MarketChartCanvas = forwardRef<
     loadId: 0,
     state: "idle",
   })
+  const [candlePane, setCandlePane] = useState<HTMLElement | null>(null)
   const [markerPositions, setMarkerPositions] = useState<MarkerPosition[]>([])
   const [calendarMarkerPositions, setCalendarMarkerPositions] = useState<
     CalendarMarkerPosition[]
@@ -2376,6 +2380,7 @@ export const MarketChartCanvas = forwardRef<
     }
 
     chartRef.current = chart
+    setCandlePane(chart.getDom(CANDLE_PANE_ID, "main"))
     chart.setOffsetRightDistance(DEFAULT_MARKET_CHART_RIGHT_OFFSET)
     chart.setLeftMinVisibleBarCount(8)
     chart.setRightMinVisibleBarCount(8)
@@ -3181,6 +3186,17 @@ export const MarketChartCanvas = forwardRef<
           showCalendarLane ? "bottom-7" : "bottom-0"
         )}
       />
+      {candlePane && drawingStatus
+        ? createPortal(
+            <div
+              role="status"
+              className="pointer-events-none absolute right-2 bottom-2 z-[3]"
+            >
+              {drawingStatus}
+            </div>,
+            candlePane
+          )
+        : null}
       {activeCalendarGuideX !== null ? (
         <div
           className={cn(
