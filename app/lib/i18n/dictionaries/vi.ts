@@ -75,6 +75,7 @@ export const vi = {
     breadcrumb: "Đường dẫn điều hướng",
     feedbackReview: "Duyệt phản hồi",
     contactRequests: "Yêu cầu liên hệ",
+    currentSidebarPage: "Trang hiện tại: {page}",
     skipToMainContent: "Bỏ qua điều hướng, đến nội dung chính",
   },
   feedback: {

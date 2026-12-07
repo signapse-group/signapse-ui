@@ -57,6 +57,7 @@ function routeFocusManagerTree() {
 describe("RouteFocusManager", () => {
   beforeEach(() => {
     navigation.pathname = "/vi"
+    window.history.replaceState(null, "", "/vi")
     mockUseIsMobile.mockReturnValue(false)
   })
 
@@ -72,6 +73,30 @@ describe("RouteFocusManager", () => {
     rerender(routeFocusManagerTree())
 
     expect(main).toHaveFocus()
+  })
+
+  it("restores main focus after a history traversal drops focus", () => {
+    const { rerender } = render(routeFocusManagerTree())
+
+    window.history.replaceState(null, "", "/vi/roles")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    navigation.pathname = "/vi/roles"
+    rerender(routeFocusManagerTree())
+
+    expect(screen.getByRole("main")).toHaveFocus()
+  })
+
+  it("preserves existing focus after history navigation", () => {
+    const { rerender } = render(routeFocusManagerTree())
+    const link = screen.getByRole("link", { name: "In-page Roles" })
+    link.focus()
+
+    window.history.replaceState(null, "", "/vi/roles")
+    window.dispatchEvent(new PopStateEvent("popstate"))
+    navigation.pathname = "/vi/roles"
+    rerender(routeFocusManagerTree())
+
+    expect(link).toHaveFocus()
   })
 
   it("leaves focus alone for links inside page content", async () => {

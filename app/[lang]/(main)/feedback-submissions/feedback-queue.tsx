@@ -98,7 +98,7 @@ export function FeedbackQueuePage({
   }, [query.search])
 
   React.useEffect(() => {
-    if (searchParams.toString() !== canonicalQuery) {
+    if (searchParams.size > 0 && searchParams.toString() !== canonicalQuery) {
       router.replace(`${pathname}?${canonicalQuery}`)
     }
   }, [canonicalQuery, pathname, router, searchParams])

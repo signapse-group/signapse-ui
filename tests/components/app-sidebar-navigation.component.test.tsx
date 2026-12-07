@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const navigation = vi.hoisted(() => ({ pathname: "/vi" }))
@@ -38,10 +39,10 @@ const sections = [
   },
 ] satisfies NavSection[]
 
-function navigationTree() {
+function navigationTree(defaultOpen = true) {
   return (
     <LocalizationProvider locale="en" dictionary={en}>
-      <SidebarProvider defaultOpen>
+      <SidebarProvider defaultOpen={defaultOpen}>
         <NavMain sections={sections} />
       </SidebarProvider>
     </LocalizationProvider>
@@ -69,5 +70,25 @@ describe("sidebar grouped navigation", () => {
     expect(activeLink).toHaveAttribute("aria-current", "page")
     expect(activeLink).toBeVisible()
     expect(screen.getAllByRole("link", { current: "page" })).toHaveLength(1)
+  })
+
+  it("identifies the current child while the collapsed group menu is closed", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(navigationTree(false))
+    const group = screen.getByRole("button", { name: "User management" })
+    expect(group).not.toHaveAttribute("data-active")
+
+    navigation.pathname = "/vi/contact-requests"
+    rerender(navigationTree(false))
+
+    expect(group).toHaveAttribute("data-active")
+    expect(group).toHaveAccessibleDescription("Current page: Contact requests")
+    expect(group).not.toHaveAttribute("aria-current")
+    expect(screen.queryByRole("menu")).not.toBeInTheDocument()
+
+    await user.click(group)
+    expect(
+      screen.getByRole("menuitem", { name: "Contact requests" })
+    ).toHaveAttribute("aria-current", "page")
   })
 })

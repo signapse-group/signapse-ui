@@ -14,6 +14,7 @@ export function RouteFocusManager() {
   const { isMobile, openMobile, setOpenMobile } = useSidebar()
   const previousPathname = useRef(pathname)
   const pendingSidebarPath = useRef<string | null>(null)
+  const pendingHistoryPath = useRef<string | null>(null)
   const pendingMobileFocus = useRef(false)
 
   useEffect(() => {
@@ -39,17 +40,33 @@ export function RouteFocusManager() {
           : null
     }
 
+    function recordHistoryNavigation() {
+      pendingSidebarPath.current = null
+      const destination = window.location.pathname
+      pendingHistoryPath.current =
+        destination === previousPathname.current ? null : destination
+    }
+
     document.addEventListener("click", recordSidebarNavigation, true)
-    return () =>
+    window.addEventListener("popstate", recordHistoryNavigation, true)
+    return () => {
       document.removeEventListener("click", recordSidebarNavigation, true)
+      window.removeEventListener("popstate", recordHistoryNavigation, true)
+    }
   }, [])
 
   useEffect(() => {
     if (previousPathname.current === pathname) return
 
     previousPathname.current = pathname
-    const shouldFocusMain = pendingSidebarPath.current === pathname
+    // Keep focus already restored by the browser or destination itself.
+    const historyFocusWasLost =
+      pendingHistoryPath.current === pathname &&
+      (document.activeElement === document.body || (isMobile && openMobile))
+    const shouldFocusMain =
+      pendingSidebarPath.current === pathname || historyFocusWasLost
     pendingSidebarPath.current = null
+    pendingHistoryPath.current = null
 
     if (isMobile && openMobile) {
       pendingMobileFocus.current = shouldFocusMain
