@@ -652,6 +652,9 @@ describe("WorkspaceWatchlistEditor", () => {
     await waitFor(() =>
       expect(getWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
     )
+    expect(
+      await screen.findByText(viDictionary.watchlist.loading)
+    ).toBeVisible()
     act(() => {
       window.dispatchEvent(
         new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
