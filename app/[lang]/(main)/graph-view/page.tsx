@@ -1,29 +1,29 @@
 import { isP0FixtureModeEnabled } from "@/app/lib/dev-auth-mode"
-import { Suspense } from "react"
 import type { ReactNode } from "react"
+import { Suspense } from "react"
+import { SigmaGraphViewSkeleton } from "./page-skeleton"
 
 import { getGraphView } from "@/app/api/graph-view/action"
-import type { GraphViewResponse } from "@/app/lib/graph-view/definitions"
 import { getMe } from "@/app/api/user/action"
 import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
+import type { GraphViewResponse } from "@/app/lib/graph-view/definitions"
 import type { BackendMeResponse } from "@/app/lib/users/definitions"
 import {
   Empty,
+  EmptyDescription,
   EmptyHeader,
   EmptyTitle,
-  EmptyDescription,
 } from "@/components/ui/empty"
 
-import { getServerDictionary } from "@/app/lib/i18n/server"
 import { getGraphViewDemoEdgeCount } from "@/app/lib/graph-view/demo-fixture"
 import { GRAPH_VIEW_READ_PERMISSIONS } from "@/app/lib/graph-view/permissions"
+import { getServerDictionary } from "@/app/lib/i18n/server"
 import { hasAnyPermission, hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import { AccessDenied } from "@/components/access-denied"
-import { Skeleton } from "@/components/ui/skeleton"
 
-import { GraphViewStateActions } from "./graph-view-state-actions"
 import { GraphViewPanel } from "./graph-view-panel"
+import { GraphViewStateActions } from "./graph-view-state-actions"
 import { SigmaGraphViewEntry } from "./sigma-graph-view-entry"
 
 type DemoPageProps = {
@@ -277,13 +277,5 @@ function GraphState({
         {action}
       </Empty>
     </section>
-  )
-}
-
-function SigmaGraphViewSkeleton() {
-  return (
-    <div className="relative -m-5 h-[calc(100svh-5.75rem)] min-h-[24rem] w-[calc(100%+2.5rem)] overflow-hidden bg-card min-[1440px]:m-0 min-[1440px]:h-[calc(100svh-6.5rem)] min-[1440px]:min-h-[36rem] min-[1440px]:w-full min-[1440px]:rounded-xl min-[1440px]:border min-[1440px]:shadow-sm md:max-[1440px]:h-[calc(100svh-3rem)]">
-      <Skeleton className="absolute inset-6 rounded-xl" />
-    </div>
   )
 }

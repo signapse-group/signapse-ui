@@ -1,14 +1,4 @@
-import { Suspense } from "react"
-
-import { getNewsOutlets } from "@/app/api/news-outlets/action"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
-import { getServerDictionary } from "@/app/lib/i18n/server"
-import { parsePaginationQuery } from "@/app/lib/pagination/query"
-import { hasPermission } from "@/app/lib/permissions"
-import { NEWS_OUTLET_READ_PERMISSION } from "@/app/lib/news-outlets/permissions"
-import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { buildFilterQuery, buildSortQuery } from "@/app/lib/utils"
-import { AccessDenied } from "@/components/access-denied"
 import {
   AppListTable,
   AppListTableHead,
@@ -24,81 +14,7 @@ import {
   TableRow,
 } from "@/components/ui/table"
 
-import { NewsOutletListPage } from "./news-outlet-list"
-
-interface PageProps {
-  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}
-
-export default async function NewsOutletsPage({ searchParams }: PageProps) {
-  const permissions = await getCurrentPermissions()
-  const dictionary = await getServerDictionary()
-
-  if (!hasPermission(permissions, NEWS_OUTLET_READ_PERMISSION)) {
-    return (
-      <AccessDenied
-        description={dictionary.newsOutlets.readDenied}
-        permission={NEWS_OUTLET_READ_PERMISSION}
-      />
-    )
-  }
-
-  return (
-    <Suspense fallback={<ListSkeleton dictionary={dictionary} />}>
-      <NewsOutletContent
-        dictionary={dictionary}
-        searchParamsPromise={searchParams}
-      />
-    </Suspense>
-  )
-}
-
-async function NewsOutletContent({
-  dictionary,
-  searchParamsPromise,
-}: {
-  dictionary: Dictionary
-  searchParamsPromise: Promise<{ [key: string]: string | string[] | undefined }>
-}) {
-  const resolvedParams = await searchParamsPromise
-  const {
-    page: pageParam,
-    size: sizeParam,
-    sort = "id_desc",
-    ...filterParams
-  } = resolvedParams
-  const { page, size } = parsePaginationQuery({
-    page: pageParam,
-    size: sizeParam,
-  })
-  const filter = buildFilterQuery(filterParams)
-  const sortQuery = buildSortQuery(sort as string)
-
-  let newsOutletPage: Awaited<ReturnType<typeof getNewsOutlets>>
-  try {
-    newsOutletPage = await getNewsOutlets({
-      page: page - 1,
-      size,
-      sort: sortQuery,
-      filter,
-    })
-  } catch (error) {
-    if (error instanceof Error && "status" in error && error.status === 403) {
-      return (
-        <AccessDenied
-          description={dictionary.newsOutlets.readDenied}
-          permission={NEWS_OUTLET_READ_PERMISSION}
-        />
-      )
-    }
-
-    throw error
-  }
-
-  return <NewsOutletListPage newsOutletPage={newsOutletPage} />
-}
-
-function ListSkeleton({ dictionary }: { dictionary: Dictionary }) {
+export function ListSkeleton({ dictionary }: { dictionary: Dictionary }) {
   return (
     <div className="flex flex-col">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">

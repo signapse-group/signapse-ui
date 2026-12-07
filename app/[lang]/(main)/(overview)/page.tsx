@@ -1,4 +1,3 @@
-import { Suspense, type ReactNode } from "react"
 import {
   CalendarClockIcon,
   CircleSlashIcon,
@@ -7,15 +6,20 @@ import {
   TargetIcon,
   type LucideIcon,
 } from "lucide-react"
+import { Suspense } from "react"
+import {
+  WorkspaceOverviewShell,
+  WorkspaceOverviewSkeleton,
+} from "./page-skeleton"
 
 import { getDashboardSummary } from "@/app/api/dashboard/action"
 import { getNewsArticles } from "@/app/api/news-articles/action"
 import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import type { DashboardSummaryResponse } from "@/app/lib/dashboard/definitions"
+import { canReadGraphView } from "@/app/lib/graph-view/permissions"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
-import { canReadGraphView } from "@/app/lib/graph-view/permissions"
 import {
   formatDateTime as formatLocalizedDateTime,
   formatNumber,
@@ -23,17 +27,17 @@ import {
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import { getRequestTimeZone } from "@/app/lib/i18n/time-zone-server"
 import { canAccessMarketChartWorkbench } from "@/app/lib/market-charts/permissions"
-import { observeDashboardLoad } from "@/app/lib/observability/journeys"
 import type { NewsArticleListResponse } from "@/app/lib/news-articles/definitions"
 import { canReadNewsArticles } from "@/app/lib/news-articles/permissions"
+import { observeDashboardLoad } from "@/app/lib/observability/journeys"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
+import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import {
   getWorkspaceContext,
   loadWorkspaceDataForCurrentContext,
 } from "@/app/lib/workspaces/current"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
-import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { AssetCategoryBadge } from "@/components/asset-category-badge"
 import { Badge } from "@/components/ui/badge"
@@ -60,18 +64,17 @@ import {
   ItemGroup,
   ItemTitle,
 } from "@/components/ui/item"
-import { Skeleton } from "@/components/ui/skeleton"
 
-import { TradingSnapshot, TradingSnapshotSkeleton } from "./dashboard/trading-snapshot"
-import { AssetsInFocus, AssetsInFocusSkeleton } from "./dashboard/assets-in-focus"
-import { EventTimeline, EventTimelineSkeleton } from "./dashboard/event-timeline"
-import { LatestNews, LatestNewsSkeleton } from "./dashboard/latest-news"
 import { AppTimeZoneSync } from "@/components/app-time-zone-sync"
-import { MarketNarratives, MarketNarrativesSkeleton } from "./dashboard/market-narratives"
-import { DashboardQuickDetailProvider } from "./dashboard/dashboard-quick-detail"
-import { WorkspaceOverviewActions } from "./workspace-overview-actions"
-import { WorkspaceSelectionRequired } from "./dashboard/workspace-selection-required"
 import { WorkspaceWatchlistRecovery } from "@/components/workspace-watchlist-recovery"
+import { AssetsInFocus } from "../dashboard/assets-in-focus"
+import { DashboardQuickDetailProvider } from "../dashboard/dashboard-quick-detail"
+import { EventTimeline } from "../dashboard/event-timeline"
+import { LatestNews, LatestNewsSkeleton } from "../dashboard/latest-news"
+import { MarketNarratives } from "../dashboard/market-narratives"
+import { TradingSnapshot } from "../dashboard/trading-snapshot"
+import { WorkspaceSelectionRequired } from "../dashboard/workspace-selection-required"
+import { WorkspaceOverviewActions } from "../workspace-overview-actions"
 
 const PAGE_SIZE = 2000
 
@@ -514,10 +517,6 @@ async function loadLatestNews(
   }
 }
 
-function WorkspaceOverviewShell({ children }: { children: ReactNode }) {
-  return <div className="flex min-w-0 flex-col gap-4 sm:gap-6">{children}</div>
-}
-
 function WorkspaceOverviewPanel({
   workspace,
   watchlist,
@@ -672,59 +671,6 @@ function WorkspaceOverviewPanel({
         </div>
       </CardContent>
     </Card>
-  )
-}
-
-function WorkspaceOverviewSkeleton() {
-  return (
-    <WorkspaceOverviewShell>
-      <>
-        <Card size="sm">
-          <CardHeader>
-            <CardTitle>
-              <Skeleton className="h-7 w-full max-w-md" />
-            </CardTitle>
-            <CardDescription>
-              <Skeleton className="h-4 w-full max-w-3xl" />
-            </CardDescription>
-            <CardAction>
-              <Skeleton className="h-9 w-44" />
-            </CardAction>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-col gap-2">
-              <Skeleton className="h-4 w-48" />
-              <div className="flex flex-col gap-1">
-                <Skeleton className="h-5 w-40" />
-                <Skeleton className="h-4 w-full max-w-lg" />
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-                {Array.from({ length: 8 }).map((_, index) => (
-                  <Skeleton key={index} className="h-16 rounded-lg" />
-                ))}
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <TradingSnapshotSkeleton />
-        <div className="grid min-w-0 gap-4 min-[1440px]:grid-cols-12">
-          <div className="min-w-0 min-[1440px]:col-span-8">
-            <EventTimelineSkeleton />
-          </div>
-          <div className="min-w-0 min-[1440px]:col-span-4">
-            <LatestNewsSkeleton />
-          </div>
-        </div>
-        <div className="grid min-w-0 gap-4 min-[1440px]:grid-cols-12">
-          <div className="min-w-0 min-[1440px]:col-span-7">
-            <AssetsInFocusSkeleton />
-          </div>
-          <div className="min-w-0 min-[1440px]:col-span-5">
-            <MarketNarrativesSkeleton />
-          </div>
-        </div>
-      </>
-    </WorkspaceOverviewShell>
   )
 }
 

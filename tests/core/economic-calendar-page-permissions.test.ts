@@ -19,7 +19,7 @@ vi.mock("@/app/api/economic-calendar/action", () => ({
 
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { AccessDenied } from "@/components/access-denied"
-import EconomicCalendarPage from "@/app/[lang]/(main)/economic-calendar/page"
+import EconomicCalendarPage from "@/app/[lang]/(main)/economic-calendar/(list)/page"
 
 describe("economic calendar page permission boundary", () => {
   it("returns the localized access-denied view without requesting calendar entries", async () => {

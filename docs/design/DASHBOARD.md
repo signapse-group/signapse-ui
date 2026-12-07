@@ -1,7 +1,7 @@
 # Trading Intelligence Dashboard
 
 **Status:** Accepted  
-**Scope:** `app/[lang]/(main)/page.tsx`
+**Scope:** `app/[lang]/(main)/(overview)/page.tsx`
 **Target:** Desktop web  
 **Last updated:** 2026-08-02
 
