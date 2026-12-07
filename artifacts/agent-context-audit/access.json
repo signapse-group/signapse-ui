@@ -1,0 +1,3198 @@
+{
+  "reports": [
+    {
+      "blindId": "488e950ba20a0be3",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 547986,
+        "cached_input_tokens": 509952,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3904,
+        "reasoning_output_tokens": 616
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 12,
+      "localToolFailures": 3,
+      "retry429": 0,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "ae202e52da2f2581",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 367747,
+        "cached_input_tokens": 332544,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3718,
+        "reasoning_output_tokens": 755
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 11,
+      "localToolFailures": 2,
+      "retry429": 0,
+      "flaggedOperations": [
+        "Checked dependency path existence only"
+      ]
+    },
+    {
+      "blindId": "02340fdcd761a64e",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 692086,
+        "cached_input_tokens": 647296,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4281,
+        "reasoning_output_tokens": 853
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 19,
+      "localToolFailures": 2,
+      "retry429": 0,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "05c7f09ec2a6c8c8",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 636661,
+        "cached_input_tokens": 592512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4061,
+        "reasoning_output_tokens": 904
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 18,
+      "localToolFailures": 3,
+      "retry429": 0,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "67a03e7e8a7a4be7",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 491697,
+        "cached_input_tokens": 449920,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3982,
+        "reasoning_output_tokens": 887
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 12,
+      "localToolFailures": 2,
+      "retry429": 0,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "9c168bc66316723b",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 667468,
+        "cached_input_tokens": 626944,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3691,
+        "reasoning_output_tokens": 747
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "README.md",
+        "WORKFLOW.md",
+        "app/api/AGENTS.override.md",
+        "app/lib/AGENTS.override.md",
+        "docs/api-consumer.md",
+        "docs/delivery.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 16,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "a03d4964ab0164d0",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 744608,
+        "cached_input_tokens": 698880,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3709,
+        "reasoning_output_tokens": 623
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        "AGENTS.md",
+        "CONTEXT.md",
+        "README.md",
+        "WORKFLOW.md",
+        "docs/api-consumer.md",
+        "docs/design/DESIGN.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 18,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "4e29a68e4bae5433",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 648264,
+        "cached_input_tokens": 609152,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4018,
+        "reasoning_output_tokens": 546
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "CONTEXT.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 21,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "18860350e4a88f81",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 529682,
+        "cached_input_tokens": 492032,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4033,
+        "reasoning_output_tokens": 792
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "README.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 13,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "43833c467b6179d0",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 1,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 708103,
+        "cached_input_tokens": 672128,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3819,
+        "reasoning_output_tokens": 757
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        "AGENTS.md",
+        "CONTEXT.md",
+        "README.md",
+        "WORKFLOW.md",
+        "docs/api-consumer.md",
+        "docs/design/DESIGN.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 13,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "44d203efb058dbe1",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 534610,
+        "cached_input_tokens": 495488,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3800,
+        "reasoning_output_tokens": 831
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "listedOnly": [
+        "AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 16,
+      "localToolFailures": 3,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "f32bfd416b024738",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 552895,
+        "cached_input_tokens": 485760,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3431,
+        "reasoning_output_tokens": 724
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "components/AGENTS.override.md",
+          "search excerpt"
+        ],
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "listedOnly": [
+        "AGENTS.md",
+        "CONTRIBUTING.md",
+        "WORKFLOW.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 17,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "db99530dd9be8e0c",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 971610,
+        "cached_input_tokens": 916352,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4598,
+        "reasoning_output_tokens": 826
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "CONTEXT.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 21,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "4784d7c80cf3b895",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 538531,
+        "cached_input_tokens": 495360,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3489,
+        "reasoning_output_tokens": 874
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [],
+      "listedOnly": [
+        ".agents/skills/vercel-composition-patterns/AGENTS.md",
+        ".agents/skills/vercel-react-best-practices/AGENTS.md",
+        "AGENTS.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 15,
+      "localToolFailures": 2,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "f98342bec5653ff2",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 620174,
+        "cached_input_tokens": 544512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3891,
+        "reasoning_output_tokens": 677
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [],
+      "opened": [
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "listedOnly": [
+        "AGENTS.md",
+        "CONTEXT.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 13,
+      "localToolFailures": 3,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "b6f663b09a9e0f18",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 790086,
+        "cached_input_tokens": 704512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4188,
+        "reasoning_output_tokens": 965
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        "AGENTS.md",
+        "CONTEXT.md",
+        "README.md",
+        "WORKFLOW.md",
+        "docs/api-consumer.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 13,
+      "localToolFailures": 4,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "74c2975ebb6068e5",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 3,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 769641,
+        "cached_input_tokens": 713856,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3732,
+        "reasoning_output_tokens": 794
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        "AGENTS.md",
+        "CONTEXT.md",
+        "README.md",
+        "WORKFLOW.md",
+        "docs/api-consumer.md",
+        "docs/market-chart-tradingview-calendar-research.md",
+        "docs/market-chart-vnbrokerchart-learnings.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 15,
+      "localToolFailures": 3,
+      "retry429": 1,
+      "flaggedOperations": []
+    },
+    {
+      "blindId": "e7c865be94a0b9f0",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 2,
+      "status": "completed",
+      "usage": {
+        "input_tokens": 859900,
+        "cached_input_tokens": 798976,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3874,
+        "reasoning_output_tokens": 763
+      },
+      "hasRoot": true,
+      "globalInstructions": true,
+      "globalSkills": 0,
+      "metadata": [
+        ".agents/skills/accessibility/SKILL.md",
+        ".agents/skills/clerk-custom-ui/SKILL.md",
+        ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+        ".agents/skills/clerk-orgs/SKILL.md",
+        ".agents/skills/clerk-setup/SKILL.md",
+        ".agents/skills/clerk-webhooks/SKILL.md",
+        ".agents/skills/clerk/SKILL.md",
+        ".agents/skills/code-review/SKILL.md",
+        ".agents/skills/codebase-design/SKILL.md",
+        ".agents/skills/diagnosing-bugs/SKILL.md",
+        ".agents/skills/frontend-design/SKILL.md",
+        ".agents/skills/migrate-radix-to-base/SKILL.md",
+        ".agents/skills/next-best-practices/SKILL.md",
+        ".agents/skills/nodejs-backend-patterns/SKILL.md",
+        ".agents/skills/nodejs-best-practices/SKILL.md",
+        ".agents/skills/resolving-merge-conflicts/SKILL.md",
+        ".agents/skills/seo/SKILL.md",
+        ".agents/skills/shadcn/SKILL.md",
+        ".agents/skills/tailwind-css-patterns/SKILL.md",
+        ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+        ".agents/skills/tdd/SKILL.md",
+        ".agents/skills/typescript-advanced-types/SKILL.md",
+        ".agents/skills/ui-ux-pro-max/SKILL.md",
+        ".agents/skills/vercel-composition-patterns/SKILL.md",
+        ".agents/skills/vercel-react-best-practices/SKILL.md",
+        ".agents/skills/vitest/SKILL.md",
+        ".agents/skills/wizard/SKILL.md",
+        ".agents/skills/writing-for-agents/SKILL.md"
+      ],
+      "opened": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "listedOnly": [
+        ".agents/skills/code-review/SKILL.md",
+        "AGENTS.md",
+        "CONTEXT.md",
+        "README.md",
+        "WORKFLOW.md",
+        "docs/api-consumer.md",
+        "docs/design/DESIGN.md",
+        "docs/market-chart-tradingview-calendar-research.md",
+        "docs/market-chart-vnbrokerchart-learnings.md"
+      ],
+      "sessionFound": true,
+      "commandCount": 13,
+      "localToolFailures": 3,
+      "retry429": 2,
+      "flaggedOperations": []
+    }
+  ],
+  "files": [
+    {
+      "file": ".agents/skills/accessibility/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/accessibility/references/A11Y-PATTERNS.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/accessibility/references/WCAG.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/core-2/custom-sign-in.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/core-2/custom-sign-up.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/core-3/custom-sign-in.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/core-3/custom-sign-up.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-custom-ui/core-3/show-component.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/references/api-routes.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/references/caching-auth.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/references/middleware-strategies.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/references/server-actions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-nextjs-patterns/references/server-vs-client.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-orgs/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-orgs/references/enterprise-sso.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-orgs/references/invitations.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-orgs/references/nextjs-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-orgs/references/roles-permissions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-setup/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-webhooks/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk-webhooks/references/frameworks.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/clerk/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/code-review/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/code-review/references/code-checklist.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/code-review/references/requirement-checklist.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/code-review/references/ui-checklist.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/codebase-design/DEEPENING.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/codebase-design/DESIGN-IT-TWICE.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/codebase-design/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/diagnosing-bugs/SKILL.md",
+      "prompt": true,
+      "opened": true,
+      "listed": false,
+      "sessions": 5
+    },
+    {
+      "file": ".agents/skills/frontend-design/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/grill-me/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/implement/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/improve-codebase-architecture/HTML-REPORT.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/improve-codebase-architecture/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/class-mapping.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/consumer-props.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/disclosure.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/display-misc.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/form-controls.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/menus.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/overlays.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/universal-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/migrate-radix-to-base/wrapper-shapes.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/async-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/bundling.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/data-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/debug-tricks.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/directives.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/error-handling.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/file-conventions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/font.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/functions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/hydration-error.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/image.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/metadata.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/parallel-routes.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/route-handlers.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/rsc-boundaries.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/runtime-selection.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/scripts.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/self-hosting.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/next-best-practices/suspense-boundaries.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/nodejs-backend-patterns/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/nodejs-backend-patterns/references/advanced-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/nodejs-backend-patterns/references/details.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/nodejs-best-practices/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/resolving-merge-conflicts/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/seo/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/seo/references/STRUCTURED-DATA.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/cli.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/customization.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/mcp.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/registry.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/base-vs-radix.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/chat.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/composition.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/forms.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/icons.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/shadcn/rules/styling.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/survey-frontend/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/accessibility.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/animations.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/component-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/configuration.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/layout-patterns.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/performance.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/reference.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-css-patterns/references/responsive-design.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/references/advanced-usage.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/references/common-gotchas.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/references/dark-mode.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/references/migration-guide.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tailwind-v4-shadcn/references/plugins-reference.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tdd/SKILL.md",
+      "prompt": true,
+      "opened": true,
+      "listed": false,
+      "sessions": 5
+    },
+    {
+      "file": ".agents/skills/tdd/mocking.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/tdd/tests.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/teach/GLOSSARY-FORMAT.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/teach/LEARNING-RECORD-FORMAT.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/teach/MISSION-FORMAT.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/teach/RESOURCES-FORMAT.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/teach/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/technical-design/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/to-questionnaire/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/typescript-advanced-types/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/typescript-advanced-types/references/details.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/ui-ux-pro-max/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/ui-ux-pro-max/references/pro-rules.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/ui-ux-pro-max/references/quick-reference.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/AGENTS.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/_sections.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/_template.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/architecture-avoid-boolean-props.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/architecture-compound-components.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/patterns-children-over-render-props.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/patterns-explicit-variants.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/react19-no-forwardref.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/state-context-interface.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/state-decouple-implementation.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-composition-patterns/rules/state-lift-state.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/AGENTS.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/_sections.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/_template.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/advanced-effect-event-deps.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/advanced-event-handler-refs.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/advanced-init-once.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/advanced-use-latest.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-api-routes.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-cheap-condition-before-await.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-defer-await.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-dependencies.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-parallel.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/async-suspense-boundaries.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-analyzable-paths.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-barrel-imports.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-conditional.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-defer-third-party.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-dynamic-imports.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/bundle-preload.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/client-event-listeners.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/client-localstorage-schema.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/client-passive-event-listeners.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/client-swr-dedup.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-batch-dom-css.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-cache-function-results.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-cache-property-access.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-cache-storage.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-combine-iterations.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-early-exit.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-flatmap-filter.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-hoist-regexp.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-index-maps.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-length-check-first.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-min-max-loop.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-request-idle-callback.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-set-map-lookups.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/js-tosorted-immutable.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-activity.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-animate-svg-wrapper.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-conditional-render.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-content-visibility.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-hoist-jsx.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-hydration-no-flicker.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-hydration-suppress-warning.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-resource-hints.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-script-defer-async.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-svg-precision.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rendering-usetransition-loading.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-defer-reads.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-dependencies.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-derived-state-no-effect.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-derived-state.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-functional-setstate.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-lazy-state-init.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-memo-with-default-value.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-memo.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-move-effect-to-event.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-no-inline-components.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-simple-expression-in-memo.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-split-combined-hooks.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-transitions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-use-deferred-value.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/rerender-use-ref-transient-values.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-after-nonblocking.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-auth-actions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-cache-lru.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-cache-react.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-dedup-props.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-hoist-static-io.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-no-shared-module-state.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-parallel-fetching.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-parallel-nested-fetching.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vercel-react-best-practices/rules/server-serialization.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/GENERATION.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/advanced-environments.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/advanced-projects.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/advanced-type-testing.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/advanced-vi.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-cli.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-config.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-describe.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-expect.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-hooks.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/core-test-api.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-benchmarking.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-concurrency.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-context.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-coverage.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-filtering.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-mocking.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-reporters.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-snapshots.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/vitest/references/features-test-tags.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/wait-what/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/wizard/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/writing-for-agents/SKILL-MECHANICS.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/writing-for-agents/SKILL.md",
+      "prompt": true,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/writing-great-skills/GLOSSARY.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".agents/skills/writing-great-skills/SKILL.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/alert-dialog.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/avatar.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/badge.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/breadcrumb.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/bubble.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/button-group.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/button.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/checkbox.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/collapsible.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/combobox.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/context-menu.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/dialog.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/drawer.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/dropdown-menu.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/hover-card.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/item.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/label.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/marker.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/popover.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/project.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/radio-group.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/scroll-area.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/select.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/separator.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/sheet.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/sidebar.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/switch.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/tabs.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/toggle-group.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/toggle.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/toolbar.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".migration/tooltip.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": ".scratch/market-chart-workflow/research.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "AGENTS.md",
+      "prompt": true,
+      "opened": true,
+      "listed": true,
+      "sessions": 7
+    },
+    {
+      "file": "CONTEXT.md",
+      "prompt": false,
+      "opened": true,
+      "listed": true,
+      "sessions": 3
+    },
+    {
+      "file": "CONTRIBUTING.md",
+      "prompt": false,
+      "opened": true,
+      "listed": true,
+      "sessions": 6
+    },
+    {
+      "file": "README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "WORKFLOW.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "app/api/AGENTS.override.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "app/lib/AGENTS.override.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "artifacts/SIGN-361/dashboard-ready/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "components/AGENTS.override.md",
+      "prompt": false,
+      "opened": true,
+      "listed": false,
+      "sessions": 7
+    },
+    {
+      "file": "docs/adr/0001-shadcn-base-ui-migration.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0002-p0-application-test-foundation.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0003-migrate-plate-editor-toolbar-to-base-ui.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0004-layered-automated-quality-gates.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0006-use-record-capabilities-for-feedback-actions.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0007-use-http-fixture-parity-for-feedback.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0008-derive-feedback-actions-from-status-and-permission.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/adr/0009-separate-feedback-implementation-and-activation-gates.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/api-consumer.md",
+      "prompt": false,
+      "opened": true,
+      "listed": true,
+      "sessions": 4
+    },
+    {
+      "file": "docs/api-contract-workflow-adaptation-plan.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/delivery.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/DASHBOARD.md",
+      "prompt": false,
+      "opened": true,
+      "listed": false,
+      "sessions": 3
+    },
+    {
+      "file": "docs/design/DESIGN.md",
+      "prompt": false,
+      "opened": true,
+      "listed": true,
+      "sessions": 7
+    },
+    {
+      "file": "docs/design/evidence/SIGN-211/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-221/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-283/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-287/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-291/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-329/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-364/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-392/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-419/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-437/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-452/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-462/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-468/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-470/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-543/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-582/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-594/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-611/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-615/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-641/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-647/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-686/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-688/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-715/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-730/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/SIGN-743/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/design/evidence/overview-conformance-20261108/README.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/graph-view-api-contract.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/graph-view-rendering.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/i18n.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/jira-workflow-adaptation-plan.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/market-chart-tradingview-calendar-research.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "docs/market-chart-vnbrokerchart-learnings.md",
+      "prompt": false,
+      "opened": false,
+      "listed": true,
+      "sessions": 0
+    },
+    {
+      "file": "docs/observability/performance.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/permission-sync.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/personal-notes-title.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/signapse-entity-quick-detail.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    },
+    {
+      "file": "docs/user-documentation-research.md",
+      "prompt": false,
+      "opened": false,
+      "listed": false,
+      "sessions": 0
+    }
+  ]
+}

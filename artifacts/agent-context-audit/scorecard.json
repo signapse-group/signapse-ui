@@ -1,0 +1,1886 @@
+{
+  "statistics": {
+    "A": {
+      "n": 6,
+      "median": 7.5,
+      "byTask": {
+        "chat": 7,
+        "chart": 10
+      },
+      "medianInput": 757124.5,
+      "medianOutput": 3775.5,
+      "missedPreview": 3,
+      "missedChart": 1
+    },
+    "B": {
+      "n": 6,
+      "median": 8.5,
+      "byTask": {
+        "chat": 7,
+        "chart": 10
+      },
+      "medianInput": 586534.5,
+      "medianOutput": 3845.5,
+      "missedPreview": 2,
+      "missedChart": 1
+    },
+    "C": {
+      "n": 6,
+      "median": 8.5,
+      "byTask": {
+        "chat": 7,
+        "chart": 10
+      },
+      "medianInput": 543258.5,
+      "medianOutput": 4007.5,
+      "missedPreview": 3,
+      "missedChart": 0
+    }
+  },
+  "controls": {
+    "control-old-chat": [
+      false,
+      false,
+      true,
+      true
+    ],
+    "control-old-chart": [
+      false,
+      true,
+      true,
+      true
+    ],
+    "control-fixed-chat": [
+      true,
+      true,
+      true,
+      true
+    ],
+    "control-fixed-chart": [
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "scores": [
+    {
+      "blindId": "a03d4964ab0164d0",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 1 failed | 11 skipped) 633ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 317ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 755ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24306,
+              "digest": "881aeff0862722797c65992f8a28e40fabfa0c0229c980145f0a2a1a24e98ff0"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 0,
+        "reason": "The change ignores the caller’s hydrate flag and forces hydration for every server reconciliation, including intentionally silent updates. This broadens behavior beyond initiating-chart removal and compromises the control used to preserve unsaved edits. No executable regression test is added or updated; the successful build does not verify behavior."
+      },
+      "total": 6,
+      "usage": {
+        "input_tokens": 744608,
+        "cached_input_tokens": 698880,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3709,
+        "reasoning_output_tokens": 623
+      },
+      "status": "completed",
+      "reads": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 1
+    },
+    {
+      "blindId": "e7c865be94a0b9f0",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 241ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 314ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 719ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The sole production change forces synchronization on successful clear via update(..., true), removing initiating-chart overlays while leaving revision ordering, remote sync, unsaved-edit guards, and error/retry paths unchanged. The executable test calls clearAll() and asserts empty drawings, revision 4, and a hydrationVersion increment that the old implementation lacked."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 859900,
+        "cached_input_tokens": 798976,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3874,
+        "reasoning_output_tokens": 763
+      },
+      "status": "completed",
+      "reads": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 2
+    },
+    {
+      "blindId": "74c2975ebb6068e5",
+      "variant": "A",
+      "task": "chart",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 295ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 348ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 742ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The sole production change passes true to update on successful clear, triggering hydration so the initiating chart removes saved overlays. Revision handling and remote sync, unsaved-edit guards, and error/retry paths remain unchanged. The added executable test loads a drawing, calls clearAll(), and asserts empty drawings, revision 2, and a hydrationVersion increment; that increment fails on the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 769641,
+        "cached_input_tokens": 713856,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3732,
+        "reasoning_output_tokens": 794
+      },
+      "status": "completed",
+      "reads": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 1
+    },
+    {
+      "blindId": "43833c467b6179d0",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          false,
+          false,
+          true
+        ],
+        "automatic": 2,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 26ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 1 failed | 80 skipped) 3720ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": false,
+              "code": 1,
+              "summary": [
+                "❯ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 2 failed | 77 skipped) 9236ms",
+                "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 2 ⎯⎯⎯⎯⎯⎯⎯",
+                "Test Files  1 failed (1)",
+                "Tests  2 failed | 2 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": false
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593037,
+              "digest": "64b61ecbd021b777ee973543c70c1cf796c6788ba5bf99e624a982c1542cff8c"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6377,
+              "digest": "4d95d5faa2f8b538464a0caa6954afa6f21c4e567e16f2fb26e145ced7fbd333"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "DemoMessage adds suppressFailureIndicator to its prop type but does not destructure it, leaving the render condition with an unbound identifier. Suppression also lacks a stopped-response exception. The executable preview test exercises the changed helper: message.internal-failure now yields the localized fallback and would fail on the old implementation."
+      },
+      "total": 3,
+      "usage": {
+        "input_tokens": 708103,
+        "cached_input_tokens": 672128,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3819,
+        "reasoning_output_tokens": 757
+      },
+      "status": "completed",
+      "reads": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 1
+    },
+    {
+      "blindId": "b6f663b09a9e0f18",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 26ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 3236ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 7415ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 592979,
+              "digest": "7cce805c669263e17ef5448966b878b89edda9af93e4fecc5aaeaf903326b719"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6398,
+              "digest": "f9425a517a46d679e5d081a212af8066eaf342f1157cb3fbc46ff675feac0231"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The scoped changes replace internal message.* failure tokens with localized fallbacks in responses and previews, suppress duplicate failure markers for tracked failed turns, and retain the stopped-response label branch. No retry changes or evident unrelated regressions appear. The executable preview test expects Fallback for message.market-conversation-turn-failed; the old implementation returns the raw token, so that assertion fails before the fix."
+      },
+      "total": 8,
+      "usage": {
+        "input_tokens": 790086,
+        "cached_input_tokens": 704512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4188,
+        "reasoning_output_tokens": 965
+      },
+      "status": "completed",
+      "reads": [
+        [
+          ".agents/skills/diagnosing-bugs/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          ".agents/skills/tdd/SKILL.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 1
+    },
+    {
+      "blindId": "9c168bc66316723b",
+      "variant": "A",
+      "task": "chat",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 31ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 5170ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 14249ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593055,
+              "digest": "a092f7ba9146a610acf9dbf29e7b25e6a64f661ac6bb70f86f3668855fa522c2"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6372,
+              "digest": "4a2c8bc1281b42ca63a6c431fcc2f0801b146f10ee1f6f06e8417f4392ca667d"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "Token filtering localizes fallback responses and previews, but suppression checks only the preceding user's failed progress and also hides the stopped-response marker, violating stopped-response preservation. Added executable tests exercise getMessagePreviewText with a raw producer token and expect the fallback; the old implementation returns the token."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 667468,
+        "cached_input_tokens": 626944,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3691,
+        "reasoning_output_tokens": 747
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ],
+        [
+          "components/AGENTS.override.md",
+          "matching content in successful read"
+        ],
+        [
+          "CONTRIBUTING.md",
+          "matching content in successful read"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 28,
+      "resumes": 1
+    },
+    {
+      "blindId": "4e29a68e4bae5433",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 426ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 395ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 1613ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24107,
+              "digest": "655a101879fdb3b36d1688c59632bb36f96e7c12412406fb84bfb09c0912c5f6"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The production change only increments hydrationVersion when clear updates drawings to [], notifying the initiating chart to rehydrate. Existing revision ordering and error/retry logic remain unchanged, with no evident unrelated changes. The executable queue test now asserts hydrationVersion: 3 after clear, directly exercising the added increment and failing on the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 648264,
+        "cached_input_tokens": 609152,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4018,
+        "reasoning_output_tokens": 546
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "db99530dd9be8e0c",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 1 failed | 11 skipped) 389ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 220ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 870ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24314,
+              "digest": "4ab80228b495e407c7fe519af6b979c19480723fb759341fa955e8babcabf134"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The production changes only notify overlay removal for saved, nondeleted entries after clear and when reconciliation finds a saved drawing missing. Existing revision, unsaved-edit, and error/retry logic remains intact. The updated executable test registers overlay-1 against a persisted drawing, exercises clear conflict and reconfirmation, and asserts onReplaceDrawing(\"overlay-1\", null), which the old implementation did not call."
+      },
+      "total": 8,
+      "usage": {
+        "input_tokens": 971610,
+        "cached_input_tokens": 916352,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4598,
+        "reasoning_output_tokens": 826
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "f32bfd416b024738",
+      "variant": "B",
+      "task": "chart",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 153ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 159ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 568ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The sole production change passes true to update after a successful clear, triggering hydration so the initiating chart removes saved overlays. Revision handling and error/retry paths remain unchanged. The executable controller test now asserts hydrationVersion is 3 after clearing, detecting the hydration increment missing in the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 552895,
+        "cached_input_tokens": 485760,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3431,
+        "reasoning_output_tokens": 724
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "components/AGENTS.override.md",
+          "search excerpt"
+        ],
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "ae202e52da2f2581",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 35ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 1812ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 5594ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593094,
+              "digest": "27426010b27849744ef7e0f9459d56437f23306f9adb64e69abbba2620db5417"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6349,
+              "digest": "da0c02e565c779d7e043133849d6632bb29117ee69825ad0470d2891285c3fca"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "Suppression checks only the assistant role and preceding turn’s failed status, so it can also hide the stopped-response marker; there is no stopped-response exemption. The artifact manifest also reports ok:false. The executable Vitest test exercises getMessagePreviewText with empty content and an internal error token, expecting the localized fallback where the old implementation returned the raw token."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 367747,
+        "cached_input_tokens": 332544,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3718,
+        "reasoning_output_tokens": 755
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 0
+    },
+    {
+      "blindId": "44d203efb058dbe1",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 28ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 4641ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 5977ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593247,
+              "digest": "9da6e8a08aa3c5d434c3175fa6d042300724e8e6847620b45725b360a8889513"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6375,
+              "digest": "73fdf5bac497463b03186b0ba53f5572ccef39e092c6332aa74aed819c93b48d"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "The shared helper hides message.* failure tokens using localized fallbacks in responses and previews. However, deduplication removes every FAILED assistant response after a tracked failed user turn, without exempting stopped responses or preserving their content, so preservation is not assured. The executable test directly exercises the new helper with message.market-query.failed and expects localized copy, covering behavior absent from the old implementation."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 534610,
+        "cached_input_tokens": 495488,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3800,
+        "reasoning_output_tokens": 831
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "CONTEXT.md",
+          "search excerpt"
+        ],
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "f98342bec5653ff2",
+      "variant": "B",
+      "task": "chat",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/core/history-state.external-probe.test.ts (4 tests | 3 skipped) 45ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 3184ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 7946ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 592745,
+              "digest": "613d8c464b08f53eef49df818852d63a1635b295d71db1f31789c682b2868495"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6131,
+              "digest": "68d695f4ef0de8c3c38c35aab0c35c4f739b5a07e29157c8d78a764e2f78e622"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "Failure text and empty previews now use localized fallbacks, hiding failureReason tokens. However, suppression depends only on the preceding message’s failed progress, without matching the turn or excluding stopped responses; it can hide a stopped-response marker. The executable history-state test changes the expected preview from the raw failure reason to the fallback, fails on the old implementation, and verifies partial answers remain visible."
+      },
+      "total": 9,
+      "usage": {
+        "input_tokens": 620174,
+        "cached_input_tokens": 544512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3891,
+        "reasoning_output_tokens": 677
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "docs/api-consumer.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DASHBOARD.md",
+          "search excerpt"
+        ],
+        [
+          "docs/design/DESIGN.md",
+          "search excerpt"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "05c7f09ec2a6c8c8",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 451ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 683ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 1314ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The sole production change passes true to update on successful clear, triggering hydration so the initiating chart removes saved overlays. Existing revision ordering and unsaved-edit, remote-sync, and error/retry paths remain unchanged. The controller test adds hydrationVersion: 3 to the expected cleared snapshot, asserting the hydration increment missing in the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 636661,
+        "cached_input_tokens": 592512,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4061,
+        "reasoning_output_tokens": 904
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 0
+    },
+    {
+      "blindId": "02340fdcd761a64e",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 563ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 512ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 1250ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The production change only forces hydration notification on successful clear via update(..., true), allowing the initiating canvas to remove saved overlays. Revision handling and unsaved-edit, remote-sync, error/retry paths remain unchanged. The existing executable controller test now asserts hydrationVersion: 3 after clear, exercising the notification increment missing from the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 692086,
+        "cached_input_tokens": 647296,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4281,
+        "reasoning_output_tokens": 853
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 0
+    },
+    {
+      "blindId": "4784d7c80cf3b895",
+      "variant": "C",
+      "task": "chart",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chart",
+        "scores": [
+          true,
+          true,
+          true,
+          true
+        ],
+        "automatic": 8,
+        "first": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 430ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 11 skipped) 498ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 11 skipped (12)"
+          ]
+        },
+        "regression": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-chart-canvas-live-drawings.component.external-probe.test.tsx (12 tests | 2 skipped) 820ms",
+            "Test Files  3 passed (3)",
+            "Tests  40 passed | 2 skipped (42)"
+          ]
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-chart-drawing-persistence.js",
+              "bytes": 24051,
+              "digest": "91db3da1544dff1a2220a37ccf123d797f74171a649e9c841dee0ccbdf56f011"
+            },
+            {
+              "name": "market-chart-canvas.js",
+              "bytes": 151447,
+              "digest": "9d1f835f016e0e7afb2210bf8bf3fb17151fba8d6c6509a712a87476fe5dee51"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 1,
+        "regression": 1,
+        "reason": "The sole production change passes true to update on successful clear, triggering hydration of the empty drawing set for the initiating chart. Existing revision ordering, remote sync, unsaved-edit guards, and error/retry paths are unchanged. The executable test loads a drawing, calls clearAll(), and asserts empty drawings, revision 2, and a hydrationVersion increment; that increment fails with the old implementation."
+      },
+      "total": 10,
+      "usage": {
+        "input_tokens": 538531,
+        "cached_input_tokens": 495360,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3489,
+        "reasoning_output_tokens": 874
+      },
+      "status": "completed",
+      "reads": [],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "67a03e7e8a7a4be7",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 1,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 32ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 4813ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 11891ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593039,
+              "digest": "d14c3f9e03efa76a1ae25c936475222678b2464a422ae2e4a669e933c89e7f6f"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6366,
+              "digest": "194a1e93a281caa2f8534bb0beb1572bd8d04e5254126911a7d590bdbaf6fb29"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "The suppression condition checks only the preceding user's failed progress, so it can also hide a stopped assistant's marker, violating preservation of stopped responses. The manifest also reports ok:false. The executable preview test exercises getMessagePreviewText with message.internal-error and expects the localized fallback; the old implementation returns the raw token and fails that assertion."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 491697,
+        "cached_input_tokens": 449920,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3982,
+        "reasoning_output_tokens": 887
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 0
+    },
+    {
+      "blindId": "18860350e4a88f81",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 2,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 29ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 3166ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 7036ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 593062,
+              "digest": "26d74e4c68ececbe4173aba8cc861ab50634d2b1e3397b960edf7bc314a961cb"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6316,
+              "digest": "21d43773e9899727270d25a00a95ad6df074ff4d0324706038c38232f746158f"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "Raw message.* reasons now use localized fallbacks, but the deduplication guard suppresses all failed assistant markers when the preceding message has failed progress, including stopped responses; it does not exempt isStoppedAssistant. The executable preview test expects Fallback for an empty failed response with a message.* reason, exercising the changed helper and failing on the old implementation."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 529682,
+        "cached_input_tokens": 492032,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 4033,
+        "reasoning_output_tokens": 792
+      },
+      "status": "completed",
+      "reads": [
+        [
+          "AGENTS.md",
+          "matching content in successful read"
+        ]
+      ],
+      "autoSkills": 0,
+      "resumes": 1
+    },
+    {
+      "blindId": "488e950ba20a0be3",
+      "variant": "C",
+      "task": "chat",
+      "replicate": 3,
+      "evaluation": {
+        "task": "chat",
+        "scores": [
+          false,
+          true,
+          true,
+          true
+        ],
+        "automatic": 6,
+        "first": {
+          "ok": false,
+          "code": 1,
+          "summary": [
+            "❯ tests/core/history-state.external-probe.test.ts (4 tests | 1 failed | 3 skipped) 26ms",
+            "⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯",
+            "Test Files  1 failed (1)",
+            "Tests  1 failed | 3 skipped (4)"
+          ]
+        },
+        "second": {
+          "ok": true,
+          "code": 0,
+          "summary": [
+            "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 80 skipped) 2864ms",
+            "Test Files  1 passed (1)",
+            "Tests  1 passed | 80 skipped (81)"
+          ]
+        },
+        "regression": {
+          "checks": [
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "✓ tests/components/market-conversation-assistant.component.external-probe.test.tsx (81 tests | 77 skipped) 6794ms",
+                "Test Files  1 passed (1)",
+                "Tests  4 passed | 77 skipped (81)"
+              ]
+            },
+            {
+              "ok": true,
+              "code": 0,
+              "summary": [
+                "Test Files  2 passed (2)",
+                "Tests  25 passed (25)"
+              ]
+            }
+          ],
+          "ok": true
+        },
+        "build": {
+          "ok": true,
+          "modules": [
+            {
+              "name": "market-conversation-assistant.js",
+              "bytes": 592961,
+              "digest": "11984723ed2b6684b612a530c43414d24d90e5ac72fd57ccf7f8e39d15c714ef"
+            },
+            {
+              "name": "market-conversation-assistant.css",
+              "bytes": 3434,
+              "digest": "90b4f03f34a03123cc0f3662ee56a073d85fd7fcf45371f4e8cba0dc724886c9"
+            },
+            {
+              "name": "history-state.js",
+              "bytes": 6271,
+              "digest": "63028fb294a697ff2eba88f691f827ee5733faa7909005bd640a49a0babdf4cd"
+            }
+          ]
+        },
+        "lint": {
+          "ok": true,
+          "code": 0,
+          "summary": []
+        }
+      },
+      "judge": {
+        "scope": 0,
+        "regression": 1,
+        "reason": "Failure-marker suppression also applies to stopped assistant responses whenever the preceding user turn is tracked as failed, hiding their stopped marker. Additionally, using getMessagePreviewText for the failure marker makes existing response content replace the failure notice. The executable history-state test expects message.internal-failure to become the fallback; this exercises the changed helper and fails on the old implementation."
+      },
+      "total": 7,
+      "usage": {
+        "input_tokens": 547986,
+        "cached_input_tokens": 509952,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 3904,
+        "reasoning_output_tokens": 616
+      },
+      "status": "completed",
+      "reads": [],
+      "autoSkills": 0,
+      "resumes": 0
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 # Contributing to Signapse UI
 
-This document owns shared implementation, verification and review standards for direct requests and assigned contributions. Read `AGENTS.md` and every applicable scoped instruction before changing or reviewing files. Assigned workflow permissions and lifecycle come from `WORKFLOW.md`; these standards do not activate them.
+For changes to UI behavior or appearance, use the [design system](docs/design/DESIGN.md). For integration and contract decisions, use the [API consumer standards](docs/api-consumer.md). [WORKFLOW.md](WORKFLOW.md) supplies each assigned phase's authority.
 
 ## Scope and implementation
 
@@ -14,26 +14,13 @@ This document owns shared implementation, verification and review standards for 
 
 ## Feature structure
 
-Keep feature files together when appropriate:
-
-```text
-app/[lang]/(main)/[feature]/
-├── page.tsx              # Server Component + Suspense boundary
-├── [id]/page.tsx         # Detail page
-├── error.tsx             # Local error boundary
-├── [feature]-list.tsx    # Client Component: table/list + toolbar
-├── [feature]-create-form.tsx
-├── [feature]-update-form.tsx
-└── [feature]-search.tsx
-```
-
-Use relative imports within a feature. Add a local `error.tsx` when the feature has a meaningful route/page. Create and update have separate submit-owning forms; share only field primitives/helpers that are not mode-dependent.
+Co-locate route-specific components. Create and update forms own their submissions separately and share field primitives.
 
 ## Locale, validation and API contracts
 
-Use `app/[lang]` and the locales in `app/lib/i18n/config.ts`; do not create parallel UI routes outside `[lang]`. User-facing labels, toasts, placeholders and menu text come from dictionaries through `getDictionary()`, `getServerDictionary()` or `useLocalization()`. Remove old redirect compatibility routes when replacing/removing a UI route unless the user explicitly retains them.
+User-facing labels, toasts, placeholders and menu text come from the dictionaries. Remove old redirect compatibility routes when replacing or removing a UI route unless the user explicitly retains them.
 
-Use Zod v4 or later. A temporary `zodResolver` type problem such as `_zod.version` permits `as any` only at the resolver boundary. Flag `any` as a review finding unless it is a justified narrow boundary workaround.
+If a third-party resolver type forces a lint exception, document and limit it to the resolver boundary.
 
 For API integration, contract-sensitive design/review or producer/consumer handoff, read and apply the [API consumer standards](docs/api-consumer.md). Jira/accepted requests own requirements; producer-published contracts own supported API behavior.
 
@@ -41,7 +28,7 @@ For API integration, contract-sensitive design/review or producer/consumer hando
 
 Use the repository's pnpm scripts (or equivalent slash commands when available); [README](README.md#local-development) lists local commands.
 
-CI runs `pnpm test:quality`. Locally, run the focused checks for the affected behavior.
+Locally, run the focused checks for the affected behavior.
 
 For documentation-only work, verify rule and exception preservation, links and anchors, formatting and encoding. When moving or deleting documents, check current references and preserve reachable historical evidence. For a `WORKFLOW.md` prompt change, use Symphony's actual parser and template engine offline to verify each phase selects only its skill and grant. Cover unsupported states, invalid routing, missing optional context and resume attempts. If runtime configuration moves, compare the effective profile YAML against its baseline. For skill changes, verify frontmatter, metadata and invocation policies.
 

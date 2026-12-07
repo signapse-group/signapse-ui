@@ -27,7 +27,10 @@ import {
   getPersonalNotes,
   updatePersonalNote,
 } from "@/app/api/personal-notes/action"
-import type { PersonalNoteMutationRequest } from "@/app/lib/personal-notes/definitions"
+import {
+  personalNoteMutationSchema,
+  type PersonalNoteMutationRequest,
+} from "@/app/lib/personal-notes/definitions"
 
 const noteContent: PersonalNoteMutationRequest["content"] = [
   { type: "p", children: [{ text: "Track gold" }] },
@@ -68,6 +71,24 @@ describe("Personal Notes actions", () => {
 
     await getPersonalNote(3)
     expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3")
+  })
+
+  it("requires an explicit nullable title and sends null without substituting UI copy", async () => {
+    const noteWithoutTitle = { content: noteContent, contentSchemaVersion: 1 }
+    expect(personalNoteMutationSchema.safeParse(noteWithoutTitle).success).toBe(false)
+
+    const untitled = { ...noteRequest, title: null }
+    vi.mocked(fetchAuthenticated).mockResolvedValue({ ...noteResponse, title: null })
+    await expect(createPersonalNote(untitled)).resolves.toMatchObject({ success: true })
+    await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({ success: true })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(1, "/me/notes", {
+      method: "POST",
+      body: JSON.stringify(untitled),
+    })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(2, "/me/notes/3", {
+      method: "PUT",
+      body: JSON.stringify(untitled),
+    })
   })
 
   it("creates, updates, and deletes valid notes", async () => {

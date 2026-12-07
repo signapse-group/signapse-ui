@@ -108,6 +108,18 @@ describe("conversation history behavior", () => {
     ).toEqual([1, 2, 3])
     expect(getMessagePreviewText(failed, "Fallback")).toBe("Fallback")
     expect(
+      getMessagePreviewText(
+        message(6, "ASSISTANT", null, "FAILED", "UPSTREAM_INVARIANT_124"),
+        "Lượt trả lời thất bại"
+      )
+    ).toBe("Lượt trả lời thất bại")
+    expect(
+      getMessagePreviewText(
+        message(7, "ASSISTANT", "Partial answer", "FAILED", "UPSTREAM_INVARIANT_124"),
+        "Fallback"
+      )
+    ).toBe("Partial answer")
+    expect(
       getMessagePreviewText(message(5, "ASSISTANT", null, "FAILED"), "Fallback")
     ).toBe("Fallback")
     expect(shouldRenderAssistantMarkdown(messages[0], false)).toBe(false)
