@@ -64,6 +64,11 @@ vi.mock("sonner", () => ({
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import {
+  dispatchMarketChartAskContext,
+  MARKET_CHART_ASK_CONTEXT_EVENT,
+  MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+} from "@/app/lib/market-query/chart-context-events"
 import { PermissionProvider } from "@/components/permission-provider"
 import { SidebarProvider } from "@/components/ui/sidebar"
 import { MarketConversationAssistant } from "@/components/market-conversation-assistant/market-conversation-assistant"
@@ -98,6 +103,45 @@ const successfulTurn = {
     content: "Gold moved **higher** after the report.",
     failureReason: null,
   },
+}
+
+const chartInspectionResult = {
+  targetChart: {
+    workspaceId: 7,
+    assetId: 11,
+    assetSymbol: "BTC",
+    timeframe: "1h",
+  },
+  drawingSetRevision: 12,
+  status: "MATCHED" as const,
+  selection: "ALL" as const,
+  candidates: [
+    {
+      label: "A",
+      drawingId: "3a73cfd5-d888-4eae-8c92-32be12932ef8",
+      version: 1,
+      drawingType: "horizontal-line",
+      anchors: [{ timestamp: 1796403600000, price: 90000 }],
+      style: { color: "blue" as const, size: 1 },
+      source: "USER_DRAWN" as const,
+      priceAtTime: null,
+    },
+    {
+      label: "B",
+      drawingId: "91b21382-55fe-4824-83be-cb619544f37d",
+      version: 2,
+      drawingType: "horizontal-line",
+      anchors: [{ timestamp: 1796403600000, price: 90000 }],
+      style: { color: "blue" as const, size: 1 },
+      source: "USER_DRAWN" as const,
+      priceAtTime: null,
+    },
+  ],
+  selectedCandidateLabel: null,
+  totalCount: 2,
+  unreadCount: 0,
+  deletedLabels: [],
+  nextOffset: null,
 }
 
 const stoppedTurn = {
@@ -201,6 +245,7 @@ describe("MarketConversationAssistant submission contract", () => {
     cleanup()
     mobileViewport = false
     window.localStorage.removeItem("signapse.assistant-launcher-side")
+    window.localStorage.removeItem("signapse.assistant-launcher-position")
     vi.unstubAllGlobals()
   })
 
@@ -213,19 +258,709 @@ describe("MarketConversationAssistant submission contract", () => {
     })
 
     expect(launcher).toHaveAccessibleName("Ask Signapse")
+    expect(launcher.parentElement?.style.getPropertyValue("--launcher-x")).toBe(
+      "0"
+    )
     launcher.focus()
     await user.keyboard("{Enter}")
-    expect(screen.queryByRole("button", { name: "Tùy chọn chat" })).toBeNull()
     expect(
       screen.getByText(
         "AI can make mistakes. Please verify important information.",
         { exact: true }
       )
     ).toBeVisible()
+    expect(screen.queryByRole("button", { name: "Tùy chọn chat" })).toBeNull()
+    await user.keyboard("{Escape}")
+    await waitFor(() => expect(launcher).toHaveFocus())
+    await user.click(launcher)
+    expect(await screen.findByRole("dialog")).toBeVisible()
+  })
+
+  it("keeps chart context immutable for retries", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    const firstContext = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    const updatedContext = {
+      ...firstContext,
+      timeframe: "4h",
+      visibleFrom: "2026-11-20T00:00:00Z",
+      visibleTo: "2026-11-30T00:00:00Z",
+    }
+
+    act(() =>
+      dispatchMarketChartAskContext({ action: "open", context: firstContext })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    expect(await screen.findByText("Biểu đồ: BTC · 1h")).toBeVisible()
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+    )
+
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "update",
+        context: updatedContext,
+      })
+    )
+    expect(await screen.findByText("Biểu đồ: BTC · 4h")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+
+    expect(submitMarketConversationMessage.mock.calls[0]?.[1]).toEqual({
+      message: "Vẽ vùng hỗ trợ",
+      chartContext: {
+        workspaceId: 7,
+        assetId: 11,
+        timeframe: "1h",
+        visibleFrom: "2026-11-30T08:00:00Z",
+        visibleTo: "2026-11-30T14:00:00Z",
+      },
+    })
+    expect(submitMarketConversationMessage.mock.calls[1]?.[1]).toEqual(
+      submitMarketConversationMessage.mock.calls[0]?.[1]
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[2]).toBe(
+      submitMarketConversationMessage.mock.calls[0]?.[2]
+    )
+  })
+
+  it("captures the visible chart range at Send time after an immediate pan or zoom", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    const initialRange = {
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    const pannedRange = {
+      visibleFrom: "2026-11-29T08:00:00Z",
+      visibleTo: "2026-11-29T14:00:00Z",
+    }
+    const initialDrawingContext = {
+      visibleDrawingReferences: [
+        { drawingId: "00000000-0000-4000-8000-000000000021", version: 1 },
+        { drawingId: "00000000-0000-4000-8000-000000000022", version: 3 },
+        { drawingId: "00000000-0000-4000-8000-000000000023", version: 2 },
+      ],
+      selectedDrawingReference: {
+        drawingId: "00000000-0000-4000-8000-000000000022",
+        version: 3,
+      },
+      mostRecentHandDrawnReference: {
+        drawingId: "00000000-0000-4000-8000-000000000023",
+        version: 2,
+      },
+      drawingSetRevision: 9,
+    }
+    const drawingContext = initialDrawingContext
+    let visibleRange = initialRange
+    const context = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      sourceTabId: "chart-tab-a",
+      ...initialRange,
+    }
+
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(MARKET_CHART_ASK_CONTEXT_EVENT, {
+          detail: {
+            action: "open",
+            context,
+            getVisibleTimeRange: () => visibleRange,
+            getDrawingContext: () => drawingContext,
+          },
+        })
+      )
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    const send = screen.getByRole("button", {
+      name: viDictionary.demoConversation.send,
+    })
+    await waitFor(() => expect(send).toBeEnabled())
+
+    visibleRange = pannedRange
+    await user.click(send)
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+    )
+    expect(submitMarketConversationMessage.mock.calls[0]?.[1]).toEqual({
+      message: "Vẽ vùng hỗ trợ",
+      chartContext: {
+        workspaceId: 7,
+        assetId: 11,
+        timeframe: "1h",
+        sourceTabId: "chart-tab-a",
+        ...pannedRange,
+        ...initialDrawingContext,
+      },
+    })
+
+    visibleRange = initialRange
+    drawingContext.visibleDrawingReferences[0]!.version = 9
+    drawingContext.drawingSetRevision = 10
+    await user.click(send)
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[1]).toEqual(
+      submitMarketConversationMessage.mock.calls[0]?.[1]
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[2]).toBe(
+      submitMarketConversationMessage.mock.calls[0]?.[2]
+    )
+  })
+
+  it("keeps chart-originated Send disabled until a visible range is available", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    const context = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+    }
+    let visibleRange: {
+      visibleFrom: string
+      visibleTo: string
+    } | null = null
+    const getVisibleTimeRange = () => visibleRange
+
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(MARKET_CHART_ASK_CONTEXT_EVENT, {
+          detail: { action: "open", context, getVisibleTimeRange },
+        })
+      )
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    const send = screen.getByRole("button", {
+      name: viDictionary.demoConversation.send,
+    })
+    await waitFor(() => expect(send).toBeDisabled())
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+
+    visibleRange = {
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    act(() =>
+      window.dispatchEvent(
+        new CustomEvent(MARKET_CHART_ASK_CONTEXT_EVENT, {
+          detail: { action: "update", context, getVisibleTimeRange },
+        })
+      )
+    )
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    await user.click(send)
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+    )
+    expect(submitMarketConversationMessage.mock.calls[0]?.[1]).toMatchObject({
+      chartContext: { ...visibleRange },
+    })
+  })
+
+  it("retries chart history lookup before creating a conversation after a lookup failure", async () => {
+    let resolveRetry!: (value: { content: never[]; last: boolean }) => void
+    const retryLookup = new Promise<{ content: never[]; last: boolean }>(
+      (resolve) => {
+        resolveRetry = resolve
+      }
+    )
+    getMarketConversations
+      .mockRejectedValueOnce(new Error("History lookup failed"))
+      .mockReturnValueOnce(retryLookup)
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC",
+          timeframe: "1h",
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.send,
+      })
+    )
+
+    await waitFor(() => expect(getMarketConversations).toHaveBeenCalledTimes(2))
+    expect(createMarketConversation).not.toHaveBeenCalled()
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+
+    await act(async () => resolveRetry({ content: [], last: true }))
+    await waitFor(() => expect(createMarketConversation).toHaveBeenCalledOnce())
+    expect(submitMarketConversationMessage).toHaveBeenCalledOnce()
+  })
+
+  it("submits into the existing chart conversation found on lookup retry", async () => {
+    const existing = { ...conversation, id: 77, assetId: 11 }
+    getMarketConversations
+      .mockRejectedValueOnce(new Error("History lookup failed"))
+      .mockResolvedValueOnce({ content: [existing], last: true })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      hasMore: false,
+      stoppedTurns: [],
+    })
+    getCurrentMarketConversationTurn.mockResolvedValue(null)
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC",
+          timeframe: "1h",
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Vẽ vùng hỗ trợ")
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.demoConversation.send })
+    )
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledOnce()
+    )
+    expect(submitMarketConversationMessage.mock.calls[0]?.[0]).toBe(existing.id)
+    expect(createMarketConversation).not.toHaveBeenCalled()
+  })
+
+  it("keeps the chart when the same chat reopens before history finishes loading", async () => {
+    let resolveHistory!: (value: { content: never[]; last: true }) => void
+    getMarketConversations.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveHistory = resolve
+      })
+    )
+    renderAssistant()
+    const user = userEvent.setup()
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context: {
+          workspaceId: 7,
+          assetId: 11,
+          assetSymbol: "BTC",
+          timeframe: "1h",
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    )
     await user.click(
       screen.getByRole("button", { name: viDictionary.demoConversation.close })
     )
-    await waitFor(() => expect(launcher).toHaveFocus())
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await act(async () => resolveHistory({ content: [], last: true }))
+
+    const composer = screen.getByRole("textbox", {
+      name: viDictionary.demoConversation.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    expect(screen.getByText("Biểu đồ: BTC · 1h")).toBeVisible()
+  })
+
+  it("sends the last visible range in the same conversation after its chart closes", async () => {
+    const existing = { ...conversation, assetId: 11 }
+    getMarketConversations.mockResolvedValue({
+      content: [existing],
+      last: true,
+    })
+    getMarketConversationMessages.mockResolvedValue({
+      content: [],
+      hasMore: false,
+    })
+    submitMarketConversationMessage.mockResolvedValue({
+      success: false,
+      error: "Network error",
+    })
+    renderAssistant()
+    const user = userEvent.setup()
+    const range = {
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    const context = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      sourceTabId: "source-chart",
+      ...range,
+    }
+    let chartOpen = true
+    act(() =>
+      dispatchMarketChartAskContext({
+        action: "open",
+        context,
+        getVisibleTimeRange: () => (chartOpen ? range : null),
+        getDrawingContext: () => ({ drawingSetRevision: 8 }),
+      })
+    )
+    const labels = viDictionary.demoConversation
+    const composer = await screen.findByRole("textbox", {
+      name: labels.persistedComposerLabel,
+    })
+    await waitFor(() => expect(composer).toBeEnabled())
+    await user.type(composer, "Đoạn vừa xem có gì?")
+    act(() => {
+      dispatchMarketChartAskContext({
+        action: "pending",
+        sourceTabId: "source-chart",
+      })
+      chartOpen = false
+      dispatchMarketChartAskContext({
+        action: "close",
+        sourceTabId: "source-chart",
+      })
+      dispatchMarketChartAskContext({
+        action: "update",
+        context: { ...context, sourceTabId: "other-chart", timeframe: "4h" },
+      })
+    })
+
+    await user.click(screen.getByRole("button", { name: labels.close }))
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    expect(await screen.findByText("Biểu đồ: BTC · 1h")).toBeVisible()
+    expect(
+      screen.getByRole("textbox", { name: labels.persistedComposerLabel })
+    ).toHaveValue("Đoạn vừa xem có gì?")
+    await user.click(screen.getByRole("button", { name: labels.send }))
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledOnce()
+    )
+    expect(submitMarketConversationMessage.mock.calls[0]?.slice(0, 2)).toEqual([
+      existing.id,
+      {
+        message: "Đoạn vừa xem có gì?",
+        chartContext: {
+          workspaceId: 7,
+          assetId: 11,
+          timeframe: "1h",
+          sourceTabId: "source-chart",
+          ...range,
+        },
+      },
+    ])
+    expect(createMarketConversation).not.toHaveBeenCalled()
+
+    await user.click(
+      screen.getByRole("button", { name: labels.newConversation })
+    )
+    expect(screen.queryByText("Biểu đồ: BTC · 1h")).not.toBeInTheDocument()
+  })
+
+  it("shows the submitted context and BE drawing target when the chart changes mid-turn", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    const chartAcceptedTurn = {
+      ...acceptedTurn,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        content: "Draw the 4h support",
+      },
+    }
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: chartAcceptedTurn,
+    })
+    const drawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "4h",
+      },
+      analysisTimeframe: "4h",
+      analysisFrom: "2026-11-20T00:00:00Z",
+      analysisTo: "2026-11-30T00:00:00Z",
+      savedDrawings: [
+        {
+          id: "3a73cfd5-d888-4eae-8c92-32be12932ef8",
+          version: 1,
+          data: {
+            tool: "horizontal-line",
+            points: [{ timestamp: 1796403600000, price: 90000 }],
+            style: { color: "blue", size: 1 },
+          },
+          createRequestId: null,
+        },
+      ],
+      notDrawn: [
+        {
+          part: "resistance",
+          reason: "No confirmed resistance level in the requested candles.",
+        },
+      ],
+    }
+    let resolveStream!: (
+      result: typeof successfulTurn & { drawingResult: typeof drawingResult }
+    ) => void
+    streamMarketConversationTurn.mockReturnValue(
+      new Promise((resolve) => {
+        resolveStream = resolve
+      })
+    )
+    const resultEvent = vi.fn()
+    window.addEventListener(
+      MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+      resultEvent
+    )
+    renderAssistant()
+    const user = userEvent.setup()
+    const sentContext = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+
+    try {
+      act(() =>
+        dispatchMarketChartAskContext({ action: "open", context: sentContext })
+      )
+      const composer = await screen.findByRole("textbox", {
+        name: viDictionary.demoConversation.persistedComposerLabel,
+      })
+      await user.type(composer, "Draw the 4h support")
+      await user.click(
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.send,
+        })
+      )
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(1)
+      )
+
+      act(() =>
+        dispatchMarketChartAskContext({
+          action: "update",
+          context: { ...sentContext, timeframe: "1d" },
+        })
+      )
+      await act(async () => resolveStream({ ...successfulTurn, drawingResult }))
+
+      expect(await screen.findByText("Biểu đồ: BTC · 1h")).toBeVisible()
+      expect(
+        await screen.findByText("Đã lưu 1 nét trên biểu đồ BTC · 4h")
+      ).toBeVisible()
+      expect(
+        await screen.findByText(
+          "Chưa vẽ resistance: No confirmed resistance level in the requested candles."
+        )
+      ).toBeVisible()
+      expect(resultEvent).toHaveBeenCalledTimes(1)
+      expect(resultEvent.mock.calls[0]?.[0]).toMatchObject({
+        type: MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+        detail: drawingResult,
+      })
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener(
+        MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+        resultEvent
+      )
+    }
+  })
+
+  it("keeps candidate B tied to its inspected drawing after another drawing is saved", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    const firstTurn = {
+      ...acceptedTurn,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        content: "Which of these lines is the support?",
+      },
+    }
+    const secondTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 503,
+        content: "B",
+      },
+    }
+    const thirdDrawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "1h",
+      },
+      analysisTimeframe: null,
+      analysisFrom: null,
+      analysisTo: null,
+      savedDrawings: [
+        {
+          id: "ada85e75-444b-4c92-8e28-a5c906220aea",
+          version: 1,
+          data: {
+            tool: "horizontal-line",
+            points: [{ timestamp: 1796403600000, price: 91000 }],
+            style: { color: "red", size: 1 },
+          },
+          createRequestId: null,
+        },
+      ],
+      notDrawn: [],
+    }
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: firstTurn })
+      .mockResolvedValueOnce({ success: true, data: secondTurn })
+    streamMarketConversationTurn
+      .mockResolvedValueOnce({
+        ...successfulTurn,
+        userMessage: firstTurn.userMessage,
+        chartInspectionResult,
+      })
+      .mockResolvedValueOnce({
+        userMessage: secondTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          id: 504,
+          content: "Candidate B is the support line.",
+        },
+        chartInspectionResult: {
+          ...chartInspectionResult,
+          candidates: [],
+          selectedCandidateLabel: "B",
+        },
+      })
+
+    renderAssistant("en")
+    const user = userEvent.setup()
+    const sentContext = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      sourceTabId: "source-chart",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    act(() =>
+      dispatchMarketChartAskContext({ action: "open", context: sentContext })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: enDictionary.demoConversation.persistedComposerLabel,
+    })
+    await user.type(composer, "Which of these lines is the support?")
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.demoConversation.send })
+    )
+
+    const candidateB = await screen.findByRole("button", {
+      name: "Choose candidate B, version 2",
+    })
+    expect(
+      screen.getByRole("button", { name: "Choose candidate A, version 1" })
+    ).toBeVisible()
+    expect(candidateB).toBeVisible()
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(MARKET_CONVERSATION_DRAWING_RESULT_EVENT, {
+          detail: thirdDrawingResult,
+        })
+      )
+      dispatchMarketChartAskContext({
+        action: "update",
+        context: { ...sentContext, timeframe: "1d" },
+      })
+    })
+    expect(candidateB).toBeEnabled()
+    await user.type(composer, "Keep this draft")
+    candidateB.focus()
+    await user.keyboard("{Enter}")
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[1]).toMatchObject({
+      message: "B",
+      chartContext: { workspaceId: 7, assetId: 11, timeframe: "1h" },
+    })
+    expect(composer).toHaveValue("Keep this draft")
+    expect(await screen.findByText("Candidate B selected")).toBeVisible()
+    await waitFor(() => expect(candidateB).toBeDisabled())
   })
 
   it("shows only the three mobile header actions and focuses the one-line composer on New", async () => {
@@ -696,7 +1431,7 @@ describe("MarketConversationAssistant submission contract", () => {
         ...successfulTurn.assistantMessage,
         status: "FAILED" as const,
         content: null,
-        failureReason: "Turn expired",
+        failureReason: "message.market-conversation-response-failed",
       },
     }
     const retryAcceptedTurn = {
@@ -725,6 +1460,12 @@ describe("MarketConversationAssistant submission contract", () => {
     renderAssistant()
     const { user } = await openAndSubmit("What moved gold today?")
     await screen.findByRole("button", { name: "Thử lại" })
+    expect(
+      screen.getAllByText(viDictionary.demoConversation.turnExpired)
+    ).toHaveLength(1)
+    expect(
+      screen.queryByText(failedTurn.assistantMessage.failureReason)
+    ).not.toBeInTheDocument()
     const firstKey = submitMarketConversationMessage.mock.calls[0]?.[2]
     const retry = screen.getByRole("button", { name: "Thử lại" })
     await user.dblClick(retry)
@@ -2096,6 +2837,7 @@ describe("MarketConversationAssistant submission contract", () => {
         ...successfulTurn.assistantMessage,
         content: "The saved **answer** is ready.",
       },
+      chartInspectionResult,
     }
     submitMarketConversationMessage.mockResolvedValue({
       success: true,
@@ -2116,6 +2858,11 @@ describe("MarketConversationAssistant submission contract", () => {
     )
 
     expect(await screen.findByText("answer")).toBeVisible()
+    expect(
+      await screen.findByRole("button", {
+        name: "Chọn ứng viên B, phiên bản 2",
+      })
+    ).toBeEnabled()
     expect(
       screen.queryByText(viDictionary.demoConversation.turnStopped)
     ).toBeNull()

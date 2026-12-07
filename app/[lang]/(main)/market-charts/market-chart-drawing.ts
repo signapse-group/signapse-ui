@@ -4,55 +4,30 @@ import {
   type OverlayCreate,
   type OverlayMode,
   type OverlayTemplate,
+  type Point,
 } from "klinecharts"
 
-import type { MarketChartTimeframe } from "@/app/lib/market-charts/definitions"
+import {
+  hasDistinctArrowMarkerAnchors,
+  MARKET_CHART_DRAWING_TOOLS,
+  type MarketChartDrawingData,
+  type MarketChartDrawingResponse,
+  type MarketChartDrawingTool,
+  type MarketChartTimeframe,
+} from "@/app/lib/market-charts/definitions"
+
+export { MARKET_CHART_DRAWING_TOOLS }
+export type { MarketChartDrawingTool }
 
 import {
   DEFAULT_MARKET_CHART_DRAWING_STYLE,
   normalizeMarketChartDrawingStyle,
+  resolveMarketChartDrawingColor,
   type MarketChartDrawingStyle,
 } from "./market-chart-drawing-style"
 
-export type MarketChartDrawingTool =
-  | "horizontal-line"
-  | "horizontal-ray"
-  | "horizontal-segment"
-  | "vertical-line"
-  | "vertical-ray"
-  | "vertical-segment"
-  | "trend-line"
-  | "ray"
-  | "segment"
-  | "arrow"
-  | "free-draw"
-  | "price-line"
-  | "price-channel-line"
-  | "parallel-line"
-  | "circle"
-  | "rectangle"
-  | "parallelogram"
-  | "triangle"
-  | "fibonacci-line"
-  | "fibonacci-segment"
-  | "fibonacci-circle"
-  | "fibonacci-spiral"
-  | "fibonacci-sector"
-  | "fibonacci-extension"
-  | "gann-box"
-  | "xabcd-pattern"
-  | "abcd-pattern"
-  | "three-waves"
-  | "five-waves"
-  | "eight-waves"
-  | "any-waves"
-
 export type MarketChartDrawingPalette =
-  | "line"
-  | "channel"
-  | "shape"
-  | "fibonacci"
-  | "pattern"
+  "line" | "channel" | "shape" | "fibonacci" | "pattern"
 
 export type MarketChartDrawingPaletteSelection = Record<
   MarketChartDrawingPalette,
@@ -69,44 +44,12 @@ export type MarketChartDrawingState = {
 }
 
 export type MarketChartDrawingMetadata = {
+  drawingId?: string
+  version?: number
   source: "signapse-market-chart"
   tool: MarketChartDrawingTool
   style: MarketChartDrawingStyle
 } & Record<string, unknown>
-
-export const MARKET_CHART_DRAWING_TOOLS: MarketChartDrawingTool[] = [
-  "horizontal-line",
-  "horizontal-ray",
-  "horizontal-segment",
-  "vertical-line",
-  "vertical-ray",
-  "vertical-segment",
-  "trend-line",
-  "ray",
-  "segment",
-  "arrow",
-  "free-draw",
-  "price-line",
-  "price-channel-line",
-  "parallel-line",
-  "circle",
-  "rectangle",
-  "parallelogram",
-  "triangle",
-  "fibonacci-line",
-  "fibonacci-segment",
-  "fibonacci-circle",
-  "fibonacci-spiral",
-  "fibonacci-sector",
-  "fibonacci-extension",
-  "gann-box",
-  "xabcd-pattern",
-  "abcd-pattern",
-  "three-waves",
-  "five-waves",
-  "eight-waves",
-  "any-waves",
-]
 
 export const MARKET_CHART_DRAWING_PALETTES: MarketChartDrawingPalette[] = [
   "line",
@@ -131,6 +74,7 @@ export const MARKET_CHART_DRAWING_PALETTE_TOOLS: Record<
     "ray",
     "segment",
     "arrow",
+    "arrow-marker",
     "free-draw",
     "price-line",
   ],
@@ -178,6 +122,7 @@ export const MARKET_CHART_DRAWING_TOOL_OVERLAYS: Record<
   ray: "rayLine",
   segment: "segment",
   arrow: "signapseArrow",
+  "arrow-marker": "signapseArrowMarker",
   "free-draw": "signapseFreeDraw",
   "price-line": "priceLine",
   "price-channel-line": "priceChannelLine",
@@ -214,11 +159,13 @@ const MARKET_CHART_DRAWING_OVERLAY_TOOLS = new Map<
 export function createMarketChartDrawingGroupId({
   assetId,
   timeframe,
+  workspaceId,
 }: {
   assetId: number
   timeframe: MarketChartTimeframe
+  workspaceId: number | null
 }) {
-  return `signapse-market-chart-drawings:${assetId}:${timeframe}`
+  return `signapse-market-chart-drawings:${workspaceId ?? "none"}:${assetId}:${timeframe}`
 }
 
 export function createMarketChartDrawingOverlay({
@@ -227,11 +174,16 @@ export function createMarketChartDrawingOverlay({
   isMagnetEnabled,
   isVisible,
   paneId,
+  drawingId,
+  version,
   styles,
   style = DEFAULT_MARKET_CHART_DRAWING_STYLE,
   tool,
+  points = [],
   onDeselected,
   onDrawEnd,
+  onPressedMoveStart,
+  onPressedMoveEnd,
   onRemoved,
   onSelected,
 }: {
@@ -241,15 +193,25 @@ export function createMarketChartDrawingOverlay({
   isVisible: boolean
   paneId: string
   styles: OverlayCreate["styles"]
+  drawingId?: string
+  version?: number
   style?: MarketChartDrawingStyle
   tool: MarketChartDrawingTool
+  points?: OverlayCreate["points"]
   onDeselected: NonNullable<OverlayCreate["onDeselected"]>
   onDrawEnd: NonNullable<OverlayCreate["onDrawEnd"]>
+  onPressedMoveStart?: OverlayCreate["onPressedMoveStart"]
+  onPressedMoveEnd?: OverlayCreate["onPressedMoveEnd"]
   onRemoved: NonNullable<OverlayCreate["onRemoved"]>
   onSelected: NonNullable<OverlayCreate["onSelected"]>
 }): OverlayCreate {
   return {
-    extendData: mergeMarketChartDrawingMetadata(null, { style, tool }),
+    extendData: mergeMarketChartDrawingMetadata(null, {
+      drawingId,
+      style,
+      tool,
+      version,
+    }),
     groupId,
     lock: isLocked,
     mode: createMarketChartDrawingMode(isMagnetEnabled),
@@ -258,9 +220,12 @@ export function createMarketChartDrawingOverlay({
     needDefaultYAxisFigure: isPriceLevelDrawingTool(tool),
     onDeselected,
     onDrawEnd,
+    onPressedMoveStart,
+    onPressedMoveEnd,
     onRemoved,
     onSelected,
     paneId,
+    points,
     styles,
     visible: isVisible,
   }
@@ -302,11 +267,15 @@ export function getMarketChartDrawingMetadataTool(
 export function mergeMarketChartDrawingMetadata(
   extendData: unknown,
   {
+    drawingId,
     style,
     tool,
+    version,
   }: {
+    drawingId?: string
     style: MarketChartDrawingStyle
     tool: MarketChartDrawingTool
+    version?: number
   }
 ): MarketChartDrawingMetadata {
   const existing =
@@ -316,16 +285,107 @@ export function mergeMarketChartDrawingMetadata(
 
   return {
     ...existing,
+    ...(drawingId ? { drawingId } : {}),
     source: "signapse-market-chart",
     style: normalizeMarketChartDrawingStyle(style),
     tool,
+    ...(typeof version === "number" ? { version } : {}),
   }
+}
+
+export function serializeMarketChartDrawingData({
+  extendData,
+  name,
+  points,
+}: {
+  extendData: unknown
+  name: string
+  points: readonly Partial<Point>[]
+}): MarketChartDrawingData | null {
+  const tool = getMarketChartDrawingMetadataTool(
+    extendData,
+    getMarketChartDrawingToolFromOverlayName(name)
+  )
+  const anchors = points.filter(isPersistableDrawingPoint)
+
+  if (!tool || anchors.length === 0 || anchors.length > 50) {
+    return null
+  }
+
+  const drawingPoints = anchors.map(({ timestamp, value }) => ({
+    timestamp,
+    price: value,
+  }))
+  if (
+    tool === "arrow-marker" &&
+    !hasDistinctArrowMarkerAnchors(drawingPoints)
+  ) {
+    return null
+  }
+
+  return {
+    tool,
+    points: drawingPoints,
+    style: getMarketChartDrawingMetadataStyle(extendData),
+  }
+}
+
+export function restoreMarketChartDrawingOverlayData(
+  drawing: MarketChartDrawingResponse
+) {
+  const style = normalizeMarketChartDrawingStyle(drawing.data.style)
+
+  return {
+    drawingId: drawing.id,
+    extendData: mergeMarketChartDrawingMetadata(null, {
+      drawingId: drawing.id,
+      style,
+      tool: drawing.data.tool,
+      version: drawing.version,
+    }),
+    name: MARKET_CHART_DRAWING_TOOL_OVERLAYS[drawing.data.tool],
+    points: drawing.data.points.map(({ price, timestamp }) => ({
+      timestamp,
+      value: price,
+    })),
+    style,
+    version: drawing.version,
+  }
+}
+
+export function getMarketChartDrawingPersistenceMetadata(
+  extendData: unknown
+): { drawingId: string; version: number } | null {
+  if (!extendData || typeof extendData !== "object") {
+    return null
+  }
+
+  const metadata = extendData as Record<string, unknown>
+
+  return typeof metadata.drawingId === "string" &&
+    typeof metadata.version === "number" &&
+    Number.isInteger(metadata.version) &&
+    metadata.version > 0
+    ? { drawingId: metadata.drawingId, version: metadata.version }
+    : null
+}
+
+function isPersistableDrawingPoint(
+  point: Partial<Point>
+): point is Pick<Point, "timestamp" | "value"> {
+  return (
+    typeof point.timestamp === "number" &&
+    Number.isInteger(point.timestamp) &&
+    Number.isFinite(point.timestamp) &&
+    typeof point.value === "number" &&
+    Number.isFinite(point.value)
+  )
 }
 
 export function isMarketChartDrawingTool(
   value: string
 ): value is MarketChartDrawingTool {
-  return (MARKET_CHART_DRAWING_TOOLS as string[]).includes(value)
+  return (MARKET_CHART_DRAWING_TOOLS as readonly string[]).includes(value)
 }
 
 export function getMarketChartDrawingToolPalette(
@@ -357,6 +417,7 @@ export function registerMarketChartDrawingOverlays() {
   }
 
   registerOverlay(createArrowOverlayTemplate())
+  registerOverlay(createArrowMarkerOverlayTemplate())
   registerOverlay(createFreeDrawOverlayTemplate())
   registerOverlay(createCircleOverlayTemplate())
   registerOverlay(createRectangleOverlayTemplate())
@@ -435,6 +496,60 @@ function createArrowOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadat
       ]
     },
   }
+}
+
+function createArrowMarkerOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadata> {
+  return {
+    name: MARKET_CHART_DRAWING_TOOL_OVERLAYS["arrow-marker"],
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 3,
+    createPointFigures: ({ coordinates: [tail, tip], overlay }) => {
+      const style = getMarketChartDrawingMetadataStyle(overlay.extendData)
+      const coordinates = createArrowMarkerCoordinates(tail, tip, style.size)
+      if (coordinates.length === 0) return []
+
+      return {
+        type: "polygon",
+        attrs: { coordinates },
+        styles: {
+          style: "fill",
+          color: resolveMarketChartDrawingColor(style.color),
+        },
+      }
+    },
+  }
+}
+
+export function createArrowMarkerCoordinates(
+  tail: Coordinate | undefined,
+  tip: Coordinate | undefined,
+  size: MarketChartDrawingStyle["size"]
+): Coordinate[] {
+  if (!tail || !tip) return []
+
+  const dx = tip.x - tail.x
+  const dy = tip.y - tail.y
+  const length = Math.hypot(dx, dy)
+  if (!Number.isFinite(length) || length === 0) return []
+
+  const direction = { x: dx / length, y: dy / length }
+  const headLength = Math.min(length * 0.26, 120)
+  const halfWidth = Math.min(length * (0.12 + size * 0.025), 56 + size * 12)
+  const fromTip = (back: number, offset: number) => ({
+    x: tip.x - direction.x * back - direction.y * offset,
+    y: tip.y - direction.y * back + direction.x * offset,
+  })
+
+  return [
+    tail,
+    fromTip(headLength * 0.78, halfWidth * 0.48),
+    fromTip(headLength, halfWidth),
+    tip,
+    fromTip(headLength, -halfWidth),
+    fromTip(headLength * 0.78, -halfWidth * 0.48),
+  ]
 }
 
 function createFreeDrawOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadata> {

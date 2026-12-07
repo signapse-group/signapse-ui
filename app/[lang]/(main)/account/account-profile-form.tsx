@@ -36,6 +36,8 @@ import {
 } from "@/components/ui/popover"
 import { Spinner } from "@/components/ui/spinner"
 
+import { ChangePasswordDialog } from "./change-password-dialog"
+
 export interface AccountProfileInitialData {
   avatarUrl: string
   avatarFallback: string
@@ -180,7 +182,12 @@ export function AccountProfileForm({ initialData }: AccountProfileFormProps) {
   }
 
   return (
-    <AppFormShell surface="plain" title={t.formTitle} width="lg">
+    <AppFormShell
+      headerAction={<ChangePasswordDialog />}
+      surface="plain"
+      title={t.formTitle}
+      width="lg"
+    >
       <form noValidate onSubmit={form.handleSubmit(onSubmit)}>
         <AppFormShellBody surface="plain">
           <FieldGroup>

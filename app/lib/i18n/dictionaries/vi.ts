@@ -75,6 +75,8 @@ export const vi = {
     breadcrumb: "Đường dẫn điều hướng",
     feedbackReview: "Duyệt phản hồi",
     contactRequests: "Yêu cầu liên hệ",
+    currentSidebarPage: "Trang hiện tại: {page}",
+    skipToMainContent: "Bỏ qua điều hướng, đến nội dung chính",
   },
   feedback: {
     composeAction: "Gửi phản hồi",
@@ -281,12 +283,49 @@ export const vi = {
   auth: {
     signInRequired: "Vui lòng đăng nhập để xem trang này.",
     signOut: "Đăng xuất",
+    provisioningPendingTitle: "Đang khởi tạo tài khoản",
+    provisioningPendingDescription:
+      "Signapse đang hoàn tất việc thiết lập tài khoản. Bạn có thể thử lại sau ít phút.",
+    provisioningChecking: "Đang kiểm tra trạng thái tài khoản.",
+    connectionErrorTitle: "Có lỗi kết nối",
+    connectionErrorDescription:
+      "Phiên đăng nhập của bạn vẫn còn hiệu lực. Kiểm tra kết nối rồi thử lại.",
+    accessErrorTitle: "Không thể xác minh quyền truy cập",
+    accessErrorDescription:
+      "Signapse không thể xác minh tài khoản này. Vui lòng đăng xuất để tiếp tục.",
+    inactiveTitle: "Không thể truy cập Signapse",
+    inactiveDescription:
+      "Tài khoản này hiện không thể truy cập Signapse. Vui lòng đăng xuất để tiếp tục.",
     account: "Tài khoản",
     notifications: "Thông báo",
   },
   accountProfile: {
     title: "Tài khoản",
     formTitle: "Thông tin cá nhân",
+    changePassword: "Đổi mật khẩu",
+    changePasswordDialogDescription:
+      "Bạn vẫn sẽ đăng nhập trong phiên này. Các phiên khác sẽ bị đăng xuất.",
+    closePasswordDialog: "Đóng hộp thoại đổi mật khẩu",
+    currentPassword: "Mật khẩu hiện tại",
+    currentPasswordPlaceholder: "Nhập mật khẩu hiện tại",
+    newPassword: "Mật khẩu mới",
+    newPasswordPlaceholder: "Nhập mật khẩu mới",
+    confirmNewPassword: "Xác nhận mật khẩu mới",
+    confirmNewPasswordPlaceholder: "Nhập lại mật khẩu mới",
+    currentPasswordRequired: "Vui lòng nhập mật khẩu hiện tại.",
+    newPasswordRequired: "Vui lòng nhập mật khẩu mới.",
+    confirmPasswordRequired: "Vui lòng xác nhận mật khẩu mới.",
+    passwordsDoNotMatch: "Mật khẩu xác nhận không khớp.",
+    passwordMustDiffer: "Mật khẩu mới phải khác mật khẩu hiện tại.",
+    currentPasswordIncorrect: "Mật khẩu hiện tại chưa đúng.",
+    passwordPermissionError:
+      "Không thể xác minh tài khoản đang hoạt động. Vui lòng đăng nhập lại hoặc liên hệ bộ phận hỗ trợ.",
+    passwordReverificationCanceled:
+      "Bạn đã hủy xác minh. Mật khẩu chưa được thay đổi.",
+    passwordChangeError:
+      "Không thể đổi mật khẩu. Hãy kiểm tra mật khẩu hiện tại và yêu cầu về mật khẩu mới rồi thử lại.",
+    passwordChangeSuccess: "Đã đổi mật khẩu thành công.",
+    changePasswordPending: "Đang đổi mật khẩu",
     avatarLabel: "Ảnh đại diện",
     avatarDescription: "Ảnh đại diện hiện tại của tài khoản.",
     firstName: "Tên",
@@ -388,35 +427,82 @@ export const vi = {
     createError: "Không thể tạo không gian làm việc.",
     updateError: "Không thể cập nhật không gian làm việc.",
     switchError: "Không thể chuyển không gian làm việc.",
+    onboarding: {
+      pageTitle: "Thiết lập không gian làm việc",
+      nameStepLabel: "Tên không gian làm việc",
+      assetsStepLabel: "Tài sản theo dõi",
+      nameStepTitle: "Đặt tên không gian làm việc",
+      nameStepDescription:
+        "Chọn tên cho không gian làm việc dùng để sắp xếp hoạt động nghiên cứu của bạn.",
+      assetsStepTitle: "Chọn những tài sản đầu tiên",
+      assetsStepDescription:
+        "Chọn tài sản bạn muốn theo dõi. Bạn có thể thay đổi danh sách này sau.",
+      stepProgress: "Bước {step} trên 2",
+      continue: "Tiếp tục",
+      back: "Quay lại",
+      createAction: "Tạo không gian làm việc",
+      creating: "Đang tạo không gian làm việc...",
+      checking: "Đang kiểm tra...",
+      checkingOutcome: "Đang kiểm tra không gian làm việc đã được tạo chưa...",
+      retryOutcomeCheck: "Kiểm tra lại",
+      workspaceChanged:
+        "Danh sách không gian làm việc đã thay đổi trong lúc thiết lập. Hãy tải lại để kiểm tra không gian hiện tại.",
+      permissionTitle: "Không thể thiết lập không gian làm việc",
+      permissionDescription:
+        "Tài khoản chưa có đủ quyền để tạo không gian làm việc và danh sách tài sản theo dõi đầu tiên.",
+      connectionTitle: "Không thể tải không gian làm việc",
+      connectionDescription:
+        "Chưa thể xác nhận danh sách không gian làm việc. Hãy thử lại để tiếp tục thiết lập an toàn.",
+    },
   },
   watchlist: {
     title: "Quản lý tài sản theo dõi",
-    description:
-      "Danh sách này được lưu theo không gian làm việc đang hoạt động: {name}.",
+    description: "Danh sách này được lưu cho {name}.",
+    recoveryTitle: "Thêm tài sản vào {name}",
+    recoveryDescription: "Hãy chọn ít nhất một tài sản để tiếp tục nghiên cứu.",
     noWorkspaceName: "chưa có không gian làm việc",
     noWorkspaceTitle: "Chưa có không gian làm việc đang hoạt động",
     noWorkspaceDescription:
       "Hãy chọn một không gian làm việc trước khi quản lý tài sản theo dõi.",
     permissionTitle: "Bạn chưa có quyền quản lý tài sản theo dõi",
     permissionDescription:
-      "Tài khoản hiện tại cần quyền đọc, thêm và gỡ tài sản trong danh sách theo dõi của không gian làm việc này.",
+      "Tài khoản hiện tại cần quyền watchlist:read để xem danh sách theo dõi của workspace này.",
+    viewOnly:
+      "Bạn có thể xem danh sách nhưng chưa có quyền thêm hoặc gỡ tài sản.",
+    addPermissionRequired:
+      "Bạn có thể gỡ tài sản nhưng cần quyền watchlist:create để thêm tài sản.",
+    removePermissionRequired:
+      "Bạn có thể thêm tài sản nhưng cần quyền watchlist:delete để gỡ tài sản.",
+    createPermissionRequired:
+      "Bạn cần quyền watchlist:create để thêm tài sản vào workspace này.",
     helper:
-      "Tìm tài sản theo tên hoặc mã. Mọi thay đổi sẽ được đồng bộ với danh sách tài sản theo dõi của không gian làm việc hiện tại.",
+      "Tìm trong danh mục tài sản được hỗ trợ theo tên hoặc mã. Thay đổi được giữ trong bản nháp cho đến khi lưu.",
     loadErrorTitle: "Không thể tải tài sản theo dõi hiện tại",
     loadErrorFallback: "Không thể tải tài sản theo dõi.",
+    limitLoadError:
+      "Không thể tải hạn mức watchlist. Hãy thử lại trước khi chỉnh sửa.",
+    workspaceChangedWhileLoading:
+      "Workspace hiện tại đã thay đổi trước khi tải xong danh sách. Hãy đóng rồi mở lại trình chỉnh sửa để tiếp tục.",
+    saveError: "Không thể lưu các thay đổi tài sản theo dõi.",
+    invalidChanges: "Hãy kiểm tra các thay đổi tài sản theo dõi rồi thử lại.",
     limitExceeded:
       "Lựa chọn tài sản theo dõi không được vượt quá {limit} tài sản.",
-    addError: "Không thể thêm tài sản vào danh sách theo dõi.",
-    removeError: "Không thể gỡ tài sản khỏi danh sách theo dõi.",
-    noChanges: "Không có thay đổi để lưu.",
-    partialFailure:
-      "Một số thay đổi tài sản theo dõi chưa được lưu. Hãy kiểm tra bản nháp và thử lại.",
     updated: 'Đã cập nhật tài sản theo dõi cho "{name}".',
     loading: "Đang tải tài sản theo dõi...",
+    loadingLimit: "Đang tải hạn mức tài sản của workspace...",
     selectedCount: "Đã chọn {count} tài sản cho không gian làm việc này.",
+    selectedQuota: "Đã chọn {count}/{limit} tài sản.",
+    emptySelectionNotice: "Hãy chọn ít nhất một tài sản trước khi lưu.",
+    tooManyChanges: "Mỗi lần lưu tối đa 100 tài sản thêm và 100 tài sản gỡ.",
+    atLimitNotice:
+      "Watchlist đã đạt hạn mức {limit} tài sản. Hãy gỡ một tài sản trước khi thêm mã khác.",
+    overLimitNotice:
+      "Workspace đang vượt hạn mức {limit} tài sản. Hãy gỡ tài sản trước khi thêm.",
+    reducedOverLimit:
+      "Đã giảm từ {initialCount} xuống {count} tài sản. Bạn có thể lưu thay đổi này hoặc gỡ thêm.",
     blockedSummary:
       "Chỉ có thể quản lý tài sản theo dõi khi đã chọn không gian làm việc phù hợp.",
-    saveList: "Lưu danh sách",
+    saveList: "Lưu thay đổi",
     saving: "Đang lưu...",
     discardTitle: "Bỏ thay đổi chưa lưu?",
     discardDescription:
@@ -429,6 +515,12 @@ export const vi = {
     noReadDescription:
       "Tài khoản hiện tại cần quyền đọc không gian làm việc để xem tổng quan và các dữ liệu theo phạm vi không gian làm việc.",
     workspaceLoadError: "Không thể tải không gian làm việc.",
+    emptyTitle: "Chưa có không gian làm việc nào",
+    emptyDescription:
+      "Hãy hoàn tất thiết lập lần đầu để tạo phạm vi nghiên cứu trước khi tiếp tục.",
+    selectionRequiredTitle: "Chọn không gian làm việc",
+    selectionRequiredDescription:
+      "Tài khoản có nhiều không gian làm việc nhưng chưa có lựa chọn hiện tại. Hãy chọn một không gian bên dưới để xem dữ liệu đúng phạm vi.",
     overviewLoadErrorTitle: "Không thể tải tổng quan không gian làm việc",
     scopeChangedTitle: "Không gian làm việc đã thay đổi khi tải",
     scopeChangedDescription:
@@ -490,6 +582,8 @@ export const vi = {
         "Tài khoản cần quyền đọc sự kiện, danh sách theo dõi và tài sản để xem module này.",
       errorTitle: "Không thể tải dòng sự kiện",
       errorDescription: "Dòng sự kiện hiện không khả dụng.",
+      retry: "Thử lại",
+      retrying: "Đang thử lại...",
       invalidDate: "Thời gian không hợp lệ",
     },
     assetsInFocus: {
@@ -647,12 +741,28 @@ export const vi = {
     searchPlaceholder: "Tìm theo tên hoặc mã tài sản",
     library: "Kho tài sản",
     loadError: "Không thể tải danh sách tài sản",
+    catalogReadDeniedTitle: "Chưa có quyền tra cứu danh mục tài sản",
+    catalogReadDeniedDescription:
+      "Bạn cần quyền asset:read để tìm và chọn tài sản.",
     searchLoading: "Đang tìm tài sản...",
     retrySearch: "Thử lại tìm kiếm",
     loadMore: "Tải thêm tài sản",
     loadingMore: "Đang tải thêm...",
     removeSelected: "Gỡ {symbol} khỏi các tài sản đã chọn",
-    emptySearch: "Không tìm thấy tài sản phù hợp.",
+    emptySearchTitle: "Không tìm thấy tài sản",
+    emptySearchDescription: "Hãy thử tên hoặc mã tài sản khác.",
+    clearSearch: "Xóa từ khóa",
+    loadMoreError: "Không thể tải thêm tài sản.",
+    selectAsset: "Chọn {symbol}",
+    resultsLabel: "Kết quả danh mục tài sản",
+    groups: {
+      forex: "Ngoại hối",
+      fundsAndIndices: "ETF và chỉ số",
+      commodities: "Hàng hóa",
+      equities: "Cổ phiếu",
+      crypto: "Tiền mã hóa",
+      other: "Tài sản khác",
+    },
     emptyTracked: "Workspace này chưa có tài sản nào trong danh sách theo dõi.",
   },
   blogs: {
@@ -1862,6 +1972,14 @@ export const vi = {
     emptyDescription: "Hôm nay chúng ta sẽ làm gì?",
     messagesLabel: "Tin nhắn",
     send: "Gửi",
+    chartContextMetadata: "Biểu đồ: {asset} · {timeframe}",
+    chartDrawingTarget: "Kết quả vẽ: {asset} · {timeframe}",
+    chartDrawingSaved: "Đã lưu {count} nét trên biểu đồ {asset} · {timeframe}",
+    chartDrawingNotDrawn: "Chưa vẽ {part}: {reason}",
+    chartCandidatesLabel: "Ứng viên nét vẽ",
+    chartCandidatesPrompt: "Chọn một nét:",
+    chartCandidateChoice: "Chọn ứng viên {label}, phiên bản {version}",
+    chartCandidateSelected: "Đã chọn ứng viên {label}",
     stop: "Dừng",
     sending: "Đang gửi",
     questionReceived: "Đã nhận",
@@ -1975,6 +2093,8 @@ export const vi = {
       sell: "Sell",
       scoredAt: "Chấm lúc",
       scoreExplanation: "Giải thích điểm",
+      movePanel:
+        "Di chuyển panel. Kéo, dùng phím mũi tên hoặc bấm để chọn vị trí.",
       analyzing: "Đang phân tích",
       updating: "Đang cập nhật",
       insufficientData: "Thiếu dữ liệu để phân tích",
@@ -2071,6 +2191,7 @@ export const vi = {
       indicatorLabel: "Chỉ báo",
       indicatorAria: "Mở tùy chọn chỉ báo",
       indicatorUnavailable: "Chưa thể cập nhật chỉ báo cho biểu đồ.",
+      askAboutChart: "Hỏi về biểu đồ này",
       screenshotLabel: "Chụp ảnh",
       screenshotAria: "Chụp ảnh biểu đồ hiện tại",
       screenshotUnavailable: "Chưa thể chụp ảnh biểu đồ lúc này.",
@@ -2123,6 +2244,36 @@ export const vi = {
       unavailable: "Chưa thể cập nhật công cụ vẽ cho biểu đồ.",
       deleteUnavailable: "Chưa thể xóa bản vẽ đang chọn.",
       clearUnavailable: "Chưa thể xóa các bản vẽ lúc này.",
+      loadError: "Chưa thể tải các nét vẽ đã lưu.",
+      responseInvalid: "Dữ liệu nét vẽ đã lưu không đúng định dạng hỗ trợ.",
+      saveError: "Chưa thể lưu nét vẽ này.",
+      deleteError: "Chưa thể xóa nét vẽ này.",
+      clearError: "Chưa thể xóa các nét vẽ đã lưu.",
+      loading: "Đang tải nét vẽ đã lưu…",
+      saving: "Đang lưu nét vẽ…",
+      saved: "Đã lưu",
+      notSaved: "Chưa lưu",
+      retry: "Thử lại",
+      conflictTitle: "Nét vẽ đã thay đổi ở nơi khác",
+      conflictDescription:
+        "Bản đã lưu vẫn an toàn. Hãy đối chiếu với thay đổi chưa lưu trước khi chọn bản cần giữ.",
+      conflictLatest: "Bản mới nhất đã lưu",
+      conflictLocal: "Bản của bạn",
+      conflictDeleted: "Nét vẽ đã bị xóa ở nơi khác.",
+      anchorCount: "{count} điểm neo",
+      geometryDescription: "Vị trí các điểm neo: {anchors}.",
+      anchorPosition: "Điểm neo {index}: {time}, giá {price}",
+      conflictKeepLocal: "Lưu bản của tôi",
+      conflictUseLatest: "Dùng bản đã lưu",
+      clearConflictTitle: "Danh sách nét vẽ đã thay đổi",
+      clearConflictDescription:
+        "Chưa có nét nào bị xóa. Tải lại nét hiện tại và xác nhận lần nữa để xóa.",
+      clearConflictReview: "Tải lại nét vẽ",
+      unsavedTitle: "Rời chart khi nét vẽ chưa lưu?",
+      unsavedDescription:
+        "Bạn có thể ở lại chart hoặc rời đi và bỏ các thay đổi chưa lưu.",
+      stay: "Ở lại chart",
+      leaveAndDiscard: "Rời đi và bỏ thay đổi",
       styleUnavailable: "Chưa thể cập nhật kiểu bản vẽ đang chọn.",
       selectedToolbarLabel: "Kiểu bản vẽ đang chọn",
       colorLabel: "Màu bản vẽ",
@@ -2162,6 +2313,7 @@ export const vi = {
         ray: "Tia xu hướng",
         segment: "Đoạn thẳng",
         arrow: "Mũi tên",
+        "arrow-marker": "Mũi tên đánh dấu",
         "free-draw": "Vẽ tự do",
         "price-line": "Đường giá",
         "price-channel-line": "Kênh giá",
@@ -2263,13 +2415,11 @@ export const vi = {
       noEvents: "Chưa có sự kiện lịch kinh tế trong khoảng hiện tại.",
       noSelectedImpacts: "Hãy chọn ít nhất một mức ảnh hưởng.",
       nextEvent: "Sự kiện tiếp theo",
-      noNextEvent:
-        "Chưa có sự kiện phù hợp trong dữ liệu lịch đã đồng bộ trong 7 ngày tới.",
-      noNextEventCompact: "Chưa có sự kiện phù hợp trong 7 ngày tới",
-      remainingLabel: "Còn lại",
+      noNextEvent: "Chưa có sự kiện phù hợp · 7 ngày tới",
       openMany: "Mở {count} sự kiện lịch kinh tế",
       openOne: "Mở sự kiện lịch kinh tế {title}",
       previous: "Trước đó",
+      remainingLabel: "Còn lại",
       responseInvalid:
         "Backend trả về sự kiện lịch kinh tế không đúng định dạng mong đợi.",
       revision: "Điều chỉnh",
@@ -2835,10 +2985,8 @@ export const vi = {
       disabledSuccess: "Đã tạm dừng định tuyến Telegram.",
       switchAria: "Bật hoặc tắt định tuyến {route}",
       languageAria: "Chọn ngôn ngữ đầu ra cho {route}",
-      defaultLanguage:
-        "Theo mặc định hệ thống",
-      languageDescription:
-        "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
+      defaultLanguage: "Theo mặc định hệ thống",
+      languageDescription: "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
       languageCatalogError:
         "Không thể tải danh sách ngôn ngữ; các thay đổi định tuyến vẫn giữ ngôn ngữ hiện tại.",
       languageUnavailable: "Ngôn ngữ hiện không còn trong danh mục hỗ trợ",

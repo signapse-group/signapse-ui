@@ -177,7 +177,9 @@ export function ProfileMenu({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuGroup>
-              <DropdownMenuLinkItem render={<Link href="/account" />}>
+              <DropdownMenuLinkItem
+                render={<Link href="/account" data-sidebar-navigation />}
+              >
                 <BadgeCheckIcon aria-hidden="true" />
                 {dictionary.auth.account}
               </DropdownMenuLinkItem>
@@ -230,7 +232,9 @@ export function ProfileMenu({
                 <MessageSquareText aria-hidden="true" />
                 {dictionary.feedback.composeAction}
               </DropdownMenuItem>
-              <DropdownMenuLinkItem render={<Link href="/feedback" />}>
+              <DropdownMenuLinkItem
+                render={<Link href="/feedback" data-sidebar-navigation />}
+              >
                 <ClipboardListIcon aria-hidden="true" />
                 {dictionary.feedback.historyAction}
               </DropdownMenuLinkItem>

@@ -4,6 +4,7 @@ import type {
   IdentifiedMarketConversationSummaryResponse,
   MarketChatMessageResponse,
 } from "@/app/lib/market-query/definitions"
+import { buildFilterQuery } from "@/app/lib/utils"
 
 export const HISTORY_PAGE_SIZE = 10
 export type DemoConversationLabels = Dictionary["demoConversation"]
@@ -15,6 +16,17 @@ export function getConversationHistoryFilterFields(query: string) {
   return {
     "title[containsIgnoreCase]": query.trim(),
   }
+}
+
+export function buildConversationHistoryFilter(
+  query: string,
+  assetId?: number | null
+) {
+  const titleFilter = buildFilterQuery(
+    getConversationHistoryFilterFields(query)
+  )
+  if (assetId == null) return titleFilter
+  return [titleFilter, `asset.id eq ${assetId}`].filter(Boolean).join(" and ")
 }
 
 export function shouldLoadConversationHistory({
@@ -92,11 +104,7 @@ export function getMessagePreviewText(
   message: MarketChatMessageResponse,
   failureFallback: string
 ) {
-  return (
-    getMessageText(message).trim() ||
-    message.failureReason?.trim() ||
-    failureFallback
-  )
+  return getMessageText(message).trim() || failureFallback
 }
 
 export function splitResponseIntoGraphemes(text: string) {

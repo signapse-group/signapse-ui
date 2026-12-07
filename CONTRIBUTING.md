@@ -61,7 +61,11 @@ Use focused Vitest unit, component and action/schema tests for changed behavior.
 
 After a fix, compare the last verified revision with the current candidate. Include affected callers, fixtures and shared components. Reuse results the diff leaves valid and rerun local checks for the affected outcomes. Widen coverage when a change or failure warrants it.
 
-For UI changes, apply the [UI design gate](docs/design/DESIGN.md#ui-design-gate). Use an accessible candidate Preview or still-valid render evidence to compare the affected UI. Record the reference, candidate revision, state and viewport. If Preview access or render evidence is unavailable, record the missing observation and hand it to the verification owner below. Proceed once the applicable FE checks pass.
+For UI changes, apply the [UI design gate](docs/design/DESIGN.md#ui-design-gate). Record the design reference, candidate revision, state and viewport for each rendered comparison.
+
+- **New or changed layout.** When adding a layout or changing how content is grouped, positioned or rearranged across viewport sizes, FE provides a render for review. Choose data, states and viewports that expose the change. Include enough of the surrounding screen to judge its effect on the user's main task. Use the candidate Preview, a local render with representative fixtures, or earlier render evidence that the candidate diff leaves valid.
+- **Before approving a layout change**, the reviewer opens the accepted reference and the render, records which layout relationships hold and identifies any discrepancies. Approve merge once the comparison confirms the accepted layout and any in-scope defects have been fixed and rechecked. If a required view is missing, identify it and keep merge pending until it can be inspected.
+- **Other UI changes.** Compare the affected UI using the candidate Preview or still-valid render evidence when available. Hand any outstanding browser observations to the verification owner below once applicable FE checks pass.
 
 QA owns browser automation on the shared runner, native zoom and other browser-dependent acceptance checks, and live UI/API feature testing. For a Task without dedicated QA, hand accepted coverage to the coordinator. In the handoff, give the state, expected result and candidate revision. FE completes its contribution when its local, review and delivery checks pass.
 
@@ -109,6 +113,8 @@ For an impediment in assigned work, name the affected output and continue meanin
 | Tooling               | Broken script, test, fixture or build tool: fix within grant or identify the tool owner.                                                                                                                                              |
 | Vận hành (Operations) | Retry temporary runner contention and continue independent work. Escalate missing access, credentials, services, runners, deployed instructions or recovery outside the grant to the operator. The coordinator handles new authority. |
 | Dependency            | Required producer output still missing or incorrect: give the producer the specific gap and link its record if available. Check native dependency direction.                                                                          |
+
+If Preview or a render script fails to show a required UI state, try rendering the candidate component locally with representative fixtures at the affected viewport sizes. If the local attempt fails, record the error and which observation is still missing.
 
 State observed symptoms, evidence and next check when the mechanism is unknown. Name one owner and specific action per point; if unassigned, ask the coordinator to identify the owner. Distinguish the owner of the output from the operator or other actor who must intervene.
 

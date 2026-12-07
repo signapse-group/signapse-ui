@@ -1,12 +1,12 @@
 # Trading Intelligence Dashboard
 
 **Status:** Accepted  
-**Scope:** `app/[lang]/(main)/dashboard`  
+**Scope:** `app/[lang]/(main)/(overview)/page.tsx`
 **Target:** Desktop web  
 **Last updated:** 2026-08-02
 
 Tài liệu này mô tả mục đích, information architecture, bố cục và content rules
-riêng cho trang `/dashboard`. Tài liệu mở rộng
+riêng cho trang `/{lang}`. Tài liệu mở rộng
 [DESIGN.md](./DESIGN.md); khi có xung đột, `DESIGN.md` vẫn là nguồn chuẩn cho
 design system, component chrome và accessibility toàn ứng dụng.
 

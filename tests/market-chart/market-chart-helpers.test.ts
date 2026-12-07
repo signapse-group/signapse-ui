@@ -509,6 +509,28 @@ describe("native market-chart last-price marker", () => {
       upColor: palette.axis,
     })
   })
+
+  it.each(["light", "dark"] as const)(
+    "matches crosshair and live price typography in %s mode",
+    (mode) => {
+      const palette = getMarketChartThemePalette(mode)
+      const styles = createChartStyles(palette, {
+        formatDateTime: (value) => String(value),
+        formatNumber: (value) => String(value),
+        notAvailable: "N/A",
+        pricePrecision: 2,
+        timeframe: "1m",
+      })
+
+      for (const { text } of Object.values(styles.crosshair)) {
+        expect(text).toMatchObject({
+          ...styles.candle.priceMark.last.text,
+          color: palette.crosshairText,
+          backgroundColor: palette.crosshairBackground,
+        })
+      }
+    }
+  )
 })
 
 describe("native market-chart readout", () => {
@@ -527,7 +549,8 @@ describe("native market-chart readout", () => {
       timestamp: 200,
       volume: 7,
     }
-    const styles = createChartStyles(getMarketChartThemePalette("light"), {
+    const palette = getMarketChartThemePalette("light")
+    const styles = createChartStyles(palette, {
       formatDateTime: (value) => `time-${value}`,
       formatNumber: (value) => String(value),
       getReadoutCandle: () => latestCandle,
@@ -560,17 +583,18 @@ describe("native market-chart readout", () => {
 
     expect(legends.map(({ title, value }) => [title, value])).toEqual([
       ["", "time-200"],
-      ["· Vol ", "7"],
-      ["O ", "5"],
-      ["H ", "6"],
-      ["L ", "4"],
-      ["C ", "5.5"],
+      ["· Vol ", { text: "7", color: palette.legend.volume }],
+      ["O ", { text: "5", color: palette.legend.price }],
+      ["H ", { text: "6", color: palette.legend.up }],
+      ["L ", { text: "4", color: palette.legend.down }],
+      ["C ", { text: "5.5", color: palette.legend.up }],
     ])
   })
 
   it("distinguishes zero volume from missing volume in the same candle", () => {
+    const palette = getMarketChartThemePalette("light")
     const createLegends = (volume?: number) => {
-      const styles = createChartStyles(getMarketChartThemePalette("light"), {
+      const styles = createChartStyles(palette, {
         formatDateTime: (value) => `time-${value}`,
         formatNumber: (value, options) =>
           new Intl.NumberFormat("en-US", options).format(value),
@@ -599,7 +623,10 @@ describe("native market-chart readout", () => {
       )
     }
 
-    expect(createLegends(0)[1]).toEqual({ title: "· Vol ", value: "0.00" })
+    expect(createLegends(0)[1]).toEqual({
+      title: "· Vol ",
+      value: { text: "0.00", color: palette.legend.volume },
+    })
     expect(createLegends()[1]).toEqual({ title: "· Vol ", value: "N/A" })
   })
 })

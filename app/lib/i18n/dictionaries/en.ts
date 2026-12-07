@@ -77,6 +77,8 @@ export const en: Dictionary = {
     breadcrumb: "Breadcrumb navigation",
     feedbackReview: "Feedback review",
     contactRequests: "Contact requests",
+    currentSidebarPage: "Current page: {page}",
+    skipToMainContent: "Skip to main content",
   },
   feedback: {
     composeAction: "Send feedback",
@@ -287,12 +289,49 @@ export const en: Dictionary = {
   auth: {
     signInRequired: "Please sign in to view this page.",
     signOut: "Sign out",
+    provisioningPendingTitle: "Your account is being set up",
+    provisioningPendingDescription:
+      "Signapse is finishing your account setup. Try again in a moment.",
+    provisioningChecking: "Checking your account status.",
+    connectionErrorTitle: "Connection problem",
+    connectionErrorDescription:
+      "Your session is still active. Check your connection and try again.",
+    accessErrorTitle: "We couldn't verify your access",
+    accessErrorDescription:
+      "Signapse couldn't verify this account. Sign out to continue.",
+    inactiveTitle: "Cannot access Signapse",
+    inactiveDescription:
+      "This account cannot access Signapse. Sign out to continue.",
     account: "Account",
     notifications: "Notifications",
   },
   accountProfile: {
     title: "Account",
     formTitle: "Personal information",
+    changePassword: "Change password",
+    changePasswordDialogDescription:
+      "You'll stay signed in here. Your other sessions will be signed out.",
+    closePasswordDialog: "Close password dialog",
+    currentPassword: "Current password",
+    currentPasswordPlaceholder: "Enter your current password",
+    newPassword: "New password",
+    newPasswordPlaceholder: "Enter a new password",
+    confirmNewPassword: "Confirm new password",
+    confirmNewPasswordPlaceholder: "Re-enter your new password",
+    currentPasswordRequired: "Please enter your current password.",
+    newPasswordRequired: "Please enter a new password.",
+    confirmPasswordRequired: "Please confirm your new password.",
+    passwordsDoNotMatch: "The passwords do not match.",
+    passwordMustDiffer: "Choose a password different from your current one.",
+    currentPasswordIncorrect: "Your current password is incorrect.",
+    passwordPermissionError:
+      "We could not verify that your account is active. Sign in again or contact support.",
+    passwordReverificationCanceled:
+      "Password change canceled. Your password was not changed.",
+    passwordChangeError:
+      "Could not change your password. Check your current password and the password requirements, then try again.",
+    passwordChangeSuccess: "Password changed successfully.",
+    changePasswordPending: "Changing password",
     avatarLabel: "Avatar",
     avatarDescription: "Current avatar for this account.",
     firstName: "First name",
@@ -393,33 +432,79 @@ export const en: Dictionary = {
     createError: "Could not create workspace.",
     updateError: "Could not update workspace.",
     switchError: "Could not switch workspace.",
+    onboarding: {
+      pageTitle: "Set up your workspace",
+      nameStepLabel: "Workspace name",
+      assetsStepLabel: "Tracked assets",
+      nameStepTitle: "Name your workspace",
+      nameStepDescription:
+        "Choose a name for the workspace you will use to organize your research.",
+      assetsStepTitle: "Choose your first assets",
+      assetsStepDescription:
+        "Select the assets you want to follow. You can change this list later.",
+      stepProgress: "Step {step} of 2",
+      continue: "Continue",
+      back: "Back",
+      createAction: "Create workspace",
+      creating: "Creating workspace...",
+      checking: "Checking...",
+      checkingOutcome: "Checking whether your workspace was created...",
+      retryOutcomeCheck: "Check again",
+      workspaceChanged:
+        "Your workspace list changed during setup. Refresh to review the current workspace.",
+      permissionTitle: "Workspace setup is unavailable",
+      permissionDescription:
+        "Your account does not have all the access needed to create a workspace and its first tracked-asset list.",
+      connectionTitle: "Could not load your workspaces",
+      connectionDescription:
+        "Your workspace list could not be confirmed. Retry to continue setup safely.",
+    },
   },
   watchlist: {
     title: "Manage tracked assets",
-    description: "This list is saved to the active workspace: {name}.",
+    description: "This list is saved to {name}.",
+    recoveryTitle: "Add assets to {name}",
+    recoveryDescription: "Choose at least one asset to continue your research.",
     noWorkspaceName: "no workspace",
     noWorkspaceTitle: "No active workspace",
     noWorkspaceDescription:
       "Choose a workspace before managing tracked assets.",
     permissionTitle: "You cannot manage tracked assets yet",
     permissionDescription:
-      "The current account needs permission to read, add, and remove assets in this workspace watchlist.",
+      "The current account needs watchlist:read permission to view this workspace watchlist.",
+    viewOnly: "You can view this watchlist, but cannot add or remove assets.",
+    addPermissionRequired:
+      "You can remove assets, but need watchlist:create permission to add them.",
+    removePermissionRequired:
+      "You can add assets, but need watchlist:delete permission to remove them.",
+    createPermissionRequired:
+      "You need watchlist:create permission to add assets to this workspace.",
     helper:
-      "Search assets by name or symbol. Changes sync with the tracked asset list of the current workspace.",
+      "Search the supported asset catalog by name or symbol. Changes stay in this draft until you save.",
     loadErrorTitle: "Could not load current tracked assets",
     loadErrorFallback: "Could not load tracked assets.",
+    limitLoadError: "Could not load the watchlist limit. Retry before editing.",
+    workspaceChangedWhileLoading:
+      "The current workspace changed before its saved list finished loading. Close and reopen this editor to continue.",
+    saveError: "Could not save these tracked-asset changes.",
+    invalidChanges: "Review the tracked-asset changes and try again.",
     limitExceeded: "Your watchlist selection cannot exceed {limit} assets.",
-    addError: "Could not add asset to the watchlist.",
-    removeError: "Could not remove asset from the watchlist.",
-    noChanges: "There are no changes to save.",
-    partialFailure:
-      "Some tracked-asset changes could not be saved. Review the draft and try again.",
     updated: 'Updated tracked assets for "{name}".',
     loading: "Loading tracked assets...",
+    loadingLimit: "Loading the workspace asset limit...",
     selectedCount: "{count} assets selected for this workspace.",
+    selectedQuota: "Selected {count} of {limit} assets.",
+    emptySelectionNotice: "Choose at least one asset before saving.",
+    tooManyChanges: "Save at most 100 additions and 100 removals at a time.",
+    atLimitNotice:
+      "The watchlist is at its {limit}-asset limit. Remove one before adding another.",
+    overLimitNotice:
+      "This workspace is above the {limit}-asset limit. Remove assets before adding any.",
+    reducedOverLimit:
+      "Reduced from {initialCount} assets to {count}. You can save this change or remove more assets.",
     blockedSummary:
       "Tracked assets can only be managed after a suitable workspace is selected.",
-    saveList: "Save list",
+    saveList: "Save changes",
     saving: "Saving...",
     discardTitle: "Discard unsaved changes?",
     discardDescription:
@@ -432,6 +517,12 @@ export const en: Dictionary = {
     noReadDescription:
       "The current account needs workspace read permission to view the overview and scoped workspace data.",
     workspaceLoadError: "Could not load workspaces.",
+    emptyTitle: "No workspace exists yet",
+    emptyDescription:
+      "Complete first-time setup to create a research scope before continuing.",
+    selectionRequiredTitle: "Choose a workspace",
+    selectionRequiredDescription:
+      "Several workspaces are available, but none is current. Choose one below to view data in its scope.",
     overviewLoadErrorTitle: "Could not load workspace overview",
     scopeChangedTitle: "Workspace changed while loading",
     scopeChangedDescription:
@@ -491,6 +582,8 @@ export const en: Dictionary = {
         "The account needs event read, watchlist read, and asset read permissions to view this module.",
       errorTitle: "Could not load the event timeline",
       errorDescription: "The event timeline is currently unavailable.",
+      retry: "Try again",
+      retrying: "Retrying...",
       invalidDate: "Invalid time",
     },
     assetsInFocus: {
@@ -649,12 +742,28 @@ export const en: Dictionary = {
     searchPlaceholder: "Search by asset name or symbol",
     library: "Asset library",
     loadError: "Could not load assets",
+    catalogReadDeniedTitle: "Asset catalog access required",
+    catalogReadDeniedDescription:
+      "You need asset:read permission to search and select assets.",
     searchLoading: "Searching assets...",
     retrySearch: "Retry search",
     loadMore: "Load more assets",
     loadingMore: "Loading more...",
     removeSelected: "Remove {symbol} from selected assets",
-    emptySearch: "No matching assets found.",
+    emptySearchTitle: "No matching assets",
+    emptySearchDescription: "Try a different asset name or symbol.",
+    clearSearch: "Clear search",
+    loadMoreError: "Could not load more assets.",
+    selectAsset: "Select {symbol}",
+    resultsLabel: "Asset catalog results",
+    groups: {
+      forex: "Forex",
+      fundsAndIndices: "ETFs and indices",
+      commodities: "Commodities",
+      equities: "Equities",
+      crypto: "Cryptocurrencies",
+      other: "Other assets",
+    },
     emptyTracked: "This workspace has no assets in the tracked list yet.",
   },
   blogs: {
@@ -1884,6 +1993,14 @@ export const en: Dictionary = {
     emptyDescription: "What are we working on today?",
     messagesLabel: "Messages",
     send: "Send",
+    chartContextMetadata: "Chart: {asset} · {timeframe}",
+    chartDrawingTarget: "Drawing result: {asset} · {timeframe}",
+    chartDrawingSaved: "Saved {count} drawing(s) to {asset} · {timeframe}",
+    chartDrawingNotDrawn: "Not drawn: {part} — {reason}",
+    chartCandidatesLabel: "Drawing candidates",
+    chartCandidatesPrompt: "Choose a drawing:",
+    chartCandidateChoice: "Choose candidate {label}, version {version}",
+    chartCandidateSelected: "Candidate {label} selected",
     stop: "Stop",
     sending: "Sending",
     questionReceived: "Received",
@@ -1997,6 +2114,8 @@ export const en: Dictionary = {
       sell: "Sell",
       scoredAt: "Scored at",
       scoreExplanation: "Score explanation",
+      movePanel:
+        "Move panel. Drag, use the arrow keys, or click to pick a position.",
       analyzing: "Analyzing",
       updating: "Updating",
       insufficientData: "Insufficient data for analysis",
@@ -2094,6 +2213,7 @@ export const en: Dictionary = {
       indicatorLabel: "Indicators",
       indicatorAria: "Open indicator options",
       indicatorUnavailable: "Could not update chart indicators yet.",
+      askAboutChart: "Ask about this chart",
       screenshotLabel: "Screenshot",
       screenshotAria: "Capture the current chart",
       screenshotUnavailable: "Could not capture the chart right now.",
@@ -2146,6 +2266,36 @@ export const en: Dictionary = {
       unavailable: "Could not update drawing tools for this chart.",
       deleteUnavailable: "Could not delete the selected drawing.",
       clearUnavailable: "Could not clear drawings right now.",
+      loadError: "Could not load saved drawings.",
+      responseInvalid: "Saved drawings were returned in an unsupported format.",
+      saveError: "Could not save this drawing.",
+      deleteError: "Could not delete this drawing.",
+      clearError: "Could not clear saved drawings.",
+      loading: "Loading saved drawings…",
+      saving: "Saving drawings…",
+      saved: "Saved",
+      notSaved: "Not saved",
+      retry: "Retry",
+      conflictTitle: "This drawing changed elsewhere",
+      conflictDescription:
+        "The saved version is still safe. Compare it with your unsaved changes before choosing what to keep.",
+      conflictLatest: "Latest saved version",
+      conflictLocal: "Your version",
+      conflictDeleted: "The drawing was deleted elsewhere.",
+      anchorCount: "{count} anchors",
+      geometryDescription: "Anchor positions: {anchors}.",
+      anchorPosition: "Anchor {index}: {time}, price {price}",
+      conflictKeepLocal: "Save my version",
+      conflictUseLatest: "Use saved version",
+      clearConflictTitle: "The drawing set changed",
+      clearConflictDescription:
+        "Nothing was deleted. Reload the current drawings and confirm again to clear them.",
+      clearConflictReview: "Reload drawings",
+      unsavedTitle: "Leave with unsaved drawings?",
+      unsavedDescription:
+        "You can stay on this chart or leave and discard changes that have not been saved.",
+      stay: "Stay on chart",
+      leaveAndDiscard: "Leave and discard",
       styleUnavailable: "Could not update the selected drawing style.",
       selectedToolbarLabel: "Selected drawing style",
       colorLabel: "Drawing color",
@@ -2185,6 +2335,7 @@ export const en: Dictionary = {
         ray: "Ray",
         segment: "Segment",
         arrow: "Arrow",
+        "arrow-marker": "Arrow Marker",
         "free-draw": "Free draw",
         "price-line": "Price line",
         "price-channel-line": "Price channel line",
@@ -2286,13 +2437,11 @@ export const en: Dictionary = {
       noEvents: "No calendar events in the current range.",
       noSelectedImpacts: "Select at least one impact level.",
       nextEvent: "Next event",
-      noNextEvent:
-        "No matching event in the synced calendar data for the next 7 days.",
-      noNextEventCompact: "No matching events in the next 7 days",
-      remainingLabel: "Remaining",
+      noNextEvent: "No matching events · Next 7 days",
       openMany: "Open {count} calendar events",
       openOne: "Open calendar event {title}",
       previous: "Previous",
+      remainingLabel: "Remaining",
       responseInvalid:
         "The backend returned economic calendar events in an unexpected format.",
       revision: "Revision",
@@ -2860,8 +3009,7 @@ export const en: Dictionary = {
       disabledSuccess: "Telegram routing paused.",
       switchAria: "Toggle route {route}",
       languageAria: "Choose an output language for {route}",
-      defaultLanguage:
-        "Use system default",
+      defaultLanguage: "Use system default",
       languageDescription:
         "Choose an output language or use the system default.",
       languageCatalogError:

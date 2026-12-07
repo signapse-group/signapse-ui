@@ -13,7 +13,7 @@ import {
   createSiteConfig,
   filterNavItemsByPermissions,
 } from "@/config/site"
-import { Logo } from "@/components/logo"
+import { AppBrand } from "@/components/app-brand"
 import { cn } from "@/lib/utils"
 import { Button } from "./ui/button"
 
@@ -120,26 +120,17 @@ function MobileSidebarCloseButton() {
 function SidebarBrand() {
   const { dictionary } = useLocalization()
   const { isMobile } = useSidebar()
-  const localizedSiteConfig = createSiteConfig(dictionary)
 
   return (
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href="/dashboard" />}
+          render={<Link href="/" data-sidebar-navigation />}
           size="lg"
-          tooltip={localizedSiteConfig.brand.name}
+          tooltip={dictionary.common.appName}
           className={cn(isMobile && "pr-10")}
         >
-          <Logo width={32} height={32} />
-          <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-medium">
-              {localizedSiteConfig.brand.name}
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {localizedSiteConfig.brand.subtitle}
-            </span>
-          </div>
+          <AppBrand className="group-data-[collapsible=icon]:hidden" />
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>
@@ -205,7 +196,7 @@ function NavMainItem({
     return (
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href={item.url} />}
+          render={<Link href={item.url} data-sidebar-navigation />}
           tooltip={item.title}
           isActive={isActive}
           aria-current={isActive ? "page" : undefined}
@@ -218,10 +209,17 @@ function NavMainItem({
     )
   }
 
+  const activeSubItem = item.items.find((subItem) => matchesPath(subItem.url))
+
   return isCollapsedDesktop ? (
-    <CollapsedNavGroup item={item} matchesPath={matchesPath} />
+    <CollapsedNavGroup
+      item={item}
+      activePageTitle={activeSubItem?.title}
+      matchesPath={matchesPath}
+    />
   ) : (
     <ExpandedNavGroup
+      key={`${item.id}:${activeSubItem?.id ?? "inactive"}`}
       item={item}
       isActive={isActive}
       matchesPath={matchesPath}
@@ -239,10 +237,13 @@ function ExpandedNavGroup({
   matchesPath: (url: string) => boolean
 }) {
   const collapsibleContentId = getNavCollapsibleContentId(item.id)
+  const [openOverride, setOpenOverride] = React.useState<boolean | null>(null)
+  const isOpen = openOverride ?? isActive
 
   return (
     <Collapsible
-      defaultOpen={isActive}
+      open={isOpen}
+      onOpenChange={(nextOpen) => setOpenOverride(nextOpen)}
       className="group/collapsible"
       render={<SidebarMenuItem />}
     >
@@ -269,7 +270,7 @@ function ExpandedNavGroup({
               <SidebarMenuSubItem key={subItem.id}>
                 <SidebarMenuSubButton
                   isActive={isSubItemActive}
-                  render={<Link href={subItem.url} />}
+                  render={<Link href={subItem.url} data-sidebar-navigation />}
                   aria-current={isSubItemActive ? "page" : undefined}
                   className={navMenuButtonClassName}
                 >
@@ -286,11 +287,16 @@ function ExpandedNavGroup({
 
 function CollapsedNavGroup({
   item,
+  activePageTitle,
   matchesPath,
 }: {
   item: NavItem
+  activePageTitle?: string
   matchesPath: (url: string) => boolean
 }) {
+  const { dictionary, formatMessage } = useLocalization()
+  const currentPageDescriptionId = React.useId()
+
   return (
     <SidebarMenuItem>
       <DropdownMenu modal={false}>
@@ -299,6 +305,10 @@ function CollapsedNavGroup({
             <SidebarMenuButton
               tooltip={item.title}
               aria-haspopup="menu"
+              aria-describedby={
+                activePageTitle ? currentPageDescriptionId : undefined
+              }
+              isActive={Boolean(activePageTitle)}
               className={navMenuButtonClassName}
             />
           }
@@ -322,6 +332,7 @@ function CollapsedNavGroup({
                   render={
                     <Link
                       href={subItem.url}
+                      data-sidebar-navigation
                       aria-current={isSubItemActive ? "page" : undefined}
                     />
                   }
@@ -340,6 +351,13 @@ function CollapsedNavGroup({
           </DropdownMenuGroup>
         </DropdownMenuContentInOverlay>
       </DropdownMenu>
+      {activePageTitle && (
+        <span id={currentPageDescriptionId} className="sr-only">
+          {formatMessage(dictionary.navigation.currentSidebarPage, {
+            page: activePageTitle,
+          })}
+        </span>
+      )}
     </SidebarMenuItem>
   )
 }

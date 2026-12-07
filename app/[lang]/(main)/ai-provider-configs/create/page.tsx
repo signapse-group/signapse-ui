@@ -36,7 +36,7 @@ export default async function CreateAiProviderConfigPage() {
     AI_PROVIDER_CONFIG_PERMISSIONS.read
   )
     ? "/ai-provider-configs"
-    : "/dashboard"
+    : "/"
 
   return (
     <div className="flex flex-col gap-6">

@@ -1,3 +1,7 @@
+"use client"
+
+import * as React from "react"
+import { useRouter } from "next/navigation"
 import {
   ArrowRightIcon,
   CalendarClockIcon,
@@ -12,13 +16,15 @@ import type {
   DashboardRecentEventsMetricResponse,
   DashboardSummaryResponse,
 } from "@/app/lib/dashboard/definitions"
+import { retryDashboardRecentEvents } from "@/app/api/dashboard/action"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import { formatDateTime, formatPercent } from "@/app/lib/i18n/format"
+import { useLocalization } from "@/app/lib/i18n/provider"
 import { LocalizedLink } from "@/components/localized-link"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Card,
   CardContent,
@@ -43,6 +49,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Spinner } from "@/components/ui/spinner"
 
 import { DashboardQuickDetailButton } from "./dashboard-quick-detail"
 import {
@@ -52,31 +59,107 @@ import {
 
 export function EventTimeline({
   denied = false,
-  dictionary,
   error,
-  locale,
   metric,
+  workspaceId,
 }: {
   denied?: boolean
-  dictionary: Dictionary
   error: string | null
-  locale: AppLocale
   metric: DashboardRecentEventsMetricResponse | null
+  workspaceId: number | null
 }) {
+  const router = useRouter()
+  const { dictionary, locale } = useLocalization()
   const t = dictionary.workspaceOverview.eventTimeline
+  const [override, setOverride] = React.useState<{
+    sourceMetric: DashboardRecentEventsMetricResponse | null
+    sourceError: string | null
+    metric: DashboardRecentEventsMetricResponse | null
+    error: string | null
+  } | null>(null)
+  const [isRetrying, setIsRetrying] = React.useState(false)
+  const headingRef = React.useRef<HTMLHeadingElement>(null)
+  const hasOverride =
+    override?.sourceMetric === metric && override.sourceError === error
+  const currentMetric = hasOverride ? override.metric : metric
+  const currentError = hasOverride ? override.error : error
+
+  function setLocalResult(
+    nextMetric: DashboardRecentEventsMetricResponse | null,
+    nextError: string | null
+  ) {
+    setOverride({
+      sourceMetric: metric,
+      sourceError: error,
+      metric: nextMetric,
+      error: nextError,
+    })
+  }
+
   const visibleItems =
-    metric?.state === "AVAILABLE" ? metric.items.slice(0, 5) : []
+    currentMetric?.state === "AVAILABLE" ? currentMetric.items.slice(0, 5) : []
   const hasItems = visibleItems.length > 0
+  const canRetry =
+    !denied &&
+    workspaceId !== null &&
+    (currentError !== null || currentMetric?.state === "ERROR")
+
+  async function retry() {
+    if (!canRetry || workspaceId === null || isRetrying) return
+    setIsRetrying(true)
+    try {
+      const result = await retryDashboardRecentEvents(workspaceId)
+      if (result.status === "success") {
+        setLocalResult(result.metric, null)
+        headingRef.current?.focus()
+      } else if (result.status === "denied") {
+        setLocalResult({ state: "DENIED", items: [], errorCode: null }, null)
+      } else if (result.status === "changed") {
+        router.refresh()
+      } else {
+        setLocalResult(currentMetric, result.error)
+      }
+    } catch {
+      setLocalResult(currentMetric, t.errorDescription)
+    } finally {
+      setIsRetrying(false)
+    }
+  }
+
+  const retryAction = canRetry ? (
+    <Button
+      type="button"
+      variant="outline"
+      disabled={isRetrying}
+      onClick={retry}
+    >
+      {isRetrying ? (
+        <>
+          <Spinner data-icon="inline-start" />
+          {t.retrying}
+        </>
+      ) : (
+        t.retry
+      )}
+    </Button>
+  ) : null
 
   return (
     <section aria-labelledby="dashboard-event-timeline-title">
       <Card className="min-w-0">
         <OverviewModuleHeader>
           <CardTitle>
-            <h2 id="dashboard-event-timeline-title">{t.title}</h2>
+            <h2
+              id="dashboard-event-timeline-title"
+              ref={headingRef}
+              tabIndex={-1}
+              className="outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4"
+            >
+              {t.title}
+            </h2>
           </CardTitle>
           <CardDescription>{t.description}</CardDescription>
-          {!denied && metric?.state !== "DENIED" ? (
+          {!denied && currentMetric?.state !== "DENIED" ? (
             <OverviewModuleAction>
               <LocalizedLink
                 href="/events"
@@ -89,30 +172,32 @@ export function EventTimeline({
             </OverviewModuleAction>
           ) : null}
         </OverviewModuleHeader>
-        <CardContent>
+        <CardContent aria-busy={isRetrying} aria-live="polite">
           {denied ? (
             <TimelineState
               description={t.deniedDescription}
               icon={ShieldAlertIcon}
               title={t.deniedTitle}
             />
-          ) : error || !metric ? (
+          ) : currentError || !currentMetric ? (
             <TimelineState
-              description={error ?? t.errorDescription}
+              description={currentError ?? t.errorDescription}
               icon={CircleSlashIcon}
               title={t.errorTitle}
+              action={retryAction}
             />
-          ) : metric.state === "DENIED" ? (
+          ) : currentMetric.state === "DENIED" ? (
             <TimelineState
               description={t.deniedDescription}
               icon={ShieldAlertIcon}
               title={t.deniedTitle}
             />
-          ) : metric.state === "ERROR" ? (
+          ) : currentMetric.state === "ERROR" ? (
             <TimelineState
               description={t.errorDescription}
               icon={CircleSlashIcon}
               title={t.errorTitle}
+              action={retryAction}
             />
           ) : hasItems ? (
             <EventTimelineItems
@@ -306,10 +391,12 @@ function TimelineState({
   description,
   icon: Icon,
   title,
+  action,
 }: {
   description: string
   icon: LucideIcon
   title: string
+  action?: React.ReactNode
 }) {
   return (
     <Empty className="min-h-40 border" role="alert">
@@ -320,6 +407,9 @@ function TimelineState({
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{description}</EmptyDescription>
       </EmptyHeader>
+      {action ? (
+        <div className="flex justify-center px-4 pb-4">{action}</div>
+      ) : null}
     </Empty>
   )
 }

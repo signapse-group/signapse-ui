@@ -10,6 +10,7 @@ import { getMarketChartCandleEndBoundary } from "@/app/lib/market-charts/candle-
 import { getMarketChartCalendarEventTimestamp } from "./market-chart-calendar-helpers"
 
 export type MarketChartEpochMillis = number
+export const MARKET_CHART_CALENDAR_MARKER_FILL = "bg-sky-500"
 
 export interface MarketChartAnnotationGroup {
   id: string

@@ -1,0 +1,110 @@
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import {
+  AppListTable,
+  AppListTableHead,
+  AppListTableHeaderRow,
+} from "@/components/app-list-table"
+import { AppPaginationSkeleton } from "@/components/app-pagination-controls"
+import { Skeleton } from "@/components/ui/skeleton"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+
+export function EventListSkeleton({ dictionary }: { dictionary: Dictionary }) {
+  return (
+    <div
+      className="flex flex-col"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <span className="sr-only">{dictionary.events.loading}</span>
+      <div aria-hidden="true">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <Skeleton className="h-9 w-full sm:max-w-96" />
+          <Skeleton className="h-9 w-full sm:w-[200px]" />
+        </div>
+
+        <div className="hidden md:block">
+          <AppListTable>
+            <Table>
+              <TableHeader>
+                <AppListTableHeaderRow>
+                  <AppListTableHead className="w-[44%]">
+                    {dictionary.events.eventColumn}
+                  </AppListTableHead>
+                  <AppListTableHead className="w-44">
+                    {dictionary.events.timeColumn}
+                  </AppListTableHead>
+                  <AppListTableHead className="w-28">
+                    {dictionary.events.confidenceColumn}
+                  </AppListTableHead>
+                  <AppListTableHead className="w-20 text-right">
+                    {dictionary.events.actionsColumn}
+                  </AppListTableHead>
+                </AppListTableHeaderRow>
+              </TableHeader>
+              <TableBody>
+                {Array.from({ length: 10 }).map((_, index) => (
+                  <TableRow key={index} className="hover:bg-transparent">
+                    <TableCell className="align-top whitespace-normal">
+                      <div className="flex min-w-0 flex-col gap-2">
+                        <Skeleton className="h-4 w-[260px]" />
+                        <Skeleton className="h-3 w-[220px]" />
+                        <Skeleton className="h-3 w-[160px]" />
+                      </div>
+                    </TableCell>
+                    <TableCell className="w-44">
+                      <Skeleton className="h-4 w-32" />
+                    </TableCell>
+                    <TableCell className="w-28">
+                      <Skeleton className="h-4 w-16" />
+                    </TableCell>
+                    <TableCell className="w-20 text-right">
+                      <div className="flex justify-end gap-2">
+                        <Skeleton className="h-8 w-8 rounded" />
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </AppListTable>
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 md:hidden">
+          {Array.from({ length: 10 }).map((_, index) => (
+            <div
+              key={index}
+              className="rounded-xl border border-border bg-card p-4"
+            >
+              <div className="flex flex-col gap-2">
+                <Skeleton className="h-4 w-3/4" />
+                <Skeleton className="h-3 w-full" />
+                <Skeleton className="h-3 w-4/5" />
+                <Skeleton className="h-3 w-1/2" />
+              </div>
+              <div className="mt-4 grid grid-cols-2 gap-4">
+                <div className="flex flex-col gap-2">
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-4 w-28" />
+                </div>
+                <div className="flex flex-col gap-2">
+                  <Skeleton className="h-3 w-20" />
+                  <Skeleton className="h-4 w-12" />
+                </div>
+              </div>
+              <Skeleton className="mx-auto mt-2 h-11 w-11 rounded-lg" />
+            </div>
+          ))}
+        </div>
+
+        <AppPaginationSkeleton className="mt-4" />
+      </div>
+    </div>
+  )
+}

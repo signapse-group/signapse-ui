@@ -9,11 +9,10 @@
   z-index: 20;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
-  width: var(--expanded-width, 48px);
+  width: 48px;
   --launcher-accent: #0f766e;
   overflow: hidden;
   height: 48px;
-  gap: var(--expanded-gap, 0px);
   border: 2px solid
     color-mix(in srgb, var(--launcher-accent) var(--tint, 35%), transparent);
   border-radius: 16px;
@@ -21,10 +20,39 @@
   color: var(--popover-foreground);
   box-shadow: 0 4px 12px #00000040;
   padding: 0;
-  transition:
-    width var(--duration, 140ms) ease-out,
-    gap var(--duration, 140ms) ease-out,
-    border-color 140ms ease-out;
+}
+
+.launcherArea {
+  position: fixed;
+  z-index: 40;
+  left: calc(
+    var(--assistant-sidebar-width) + max(1rem, env(safe-area-inset-left))
+  );
+  right: max(1rem, env(safe-area-inset-right));
+  top: max(1rem, env(safe-area-inset-top));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.launcherArea .launcher {
+  position: absolute;
+  top: calc(var(--launcher-y) * (100% - 48px));
+  left: calc(var(--launcher-x) * (100% - 48px));
+  right: auto;
+  bottom: auto;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: pinch-zoom;
+  user-select: none;
+  transition: none;
+}
+
+.launcher[data-dragging] {
+  cursor: grabbing;
+  transition: none;
 }
 
 :global(.dark) .launcher {
@@ -39,41 +67,50 @@
   place-items: center;
 }
 
-.launcherLabel {
+.launcherArea .launcherIcon {
+  position: relative;
+  pointer-events: none;
+}
+
+.launcherFace {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
   overflow: hidden;
-  max-width: var(--label-width, 0px);
-  opacity: var(--alpha, 0);
-  transition:
-    max-width var(--duration, 140ms) ease-out,
-    opacity 90ms ease-out var(--delay, 0ms);
+  border: 2px solid color-mix(in srgb, var(--launcher-accent) 35%, transparent);
+  border-radius: inherit;
+  background: var(--popover);
+  box-shadow: 0 4px 12px #00000040;
+  transition: border-color 140ms ease-out;
+}
+
+.launcherFace[data-direction="left"] {
+  right: 0;
+  left: auto;
+}
+
+.launcherFace[data-expanded] {
+  border-color: color-mix(in srgb, var(--launcher-accent) 55%, transparent);
+}
+
+.launcherLabel {
+  position: absolute;
+  left: 44px;
+  width: max-content;
+  pointer-events: none;
+}
+.launcherFace[data-direction="left"] .launcherLabel {
+  right: 44px;
+  left: auto;
 }
 .launcher:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-@media (hover: hover) {
-  .launcher:hover {
-    --expanded-width: 168px;
-    --expanded-gap: 8px;
-    --label-width: 120px;
-    --alpha: 1;
-    --delay: 50ms;
-    --duration: 180ms;
-    --tint: 55%;
-  }
-}
-.launcher:focus-visible {
-  --expanded-width: 168px;
-  --expanded-gap: 8px;
-  --label-width: 120px;
-  --alpha: 1;
-  --delay: 50ms;
-  --duration: 180ms;
-  --tint: 55%;
-}
 @media (prefers-reduced-motion: reduce) {
-  .launcher,
-  .launcherLabel {
+  .launcherFace {
     transition: none;
   }
 }
@@ -97,6 +134,13 @@
   left: auto !important;
   transform: none !important;
   width: min(36rem, var(--available-width)) !important;
+}
+
+.compactModePositionerLeft {
+  left: calc(
+    var(--assistant-sidebar-width) + max(1rem, env(safe-area-inset-left))
+  ) !important;
+  right: auto !important;
 }
 
 .fullModePopup {

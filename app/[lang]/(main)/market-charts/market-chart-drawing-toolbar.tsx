@@ -1,6 +1,6 @@
 "use client"
 
-import type { ComponentType, SVGProps } from "react"
+import { useRef, useState, type ComponentType, type SVGProps } from "react"
 import {
   ArrowUpRight,
   Boxes,
@@ -19,6 +19,7 @@ import {
   MoveDiagonal,
   MoveHorizontal,
   MoveVertical,
+  Navigation,
   Orbit,
   PencilLine,
   Route,
@@ -42,7 +43,6 @@ import {
   AlertDialogFooter,
   AlertDialogHeader,
   AlertDialogTitle,
-  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { AlertDialogContentInOverlay } from "@/components/ui/alert-dialog-content-in-overlay"
 import { Button } from "@/components/ui/button"
@@ -56,6 +56,7 @@ import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/component
 import { Separator } from "@/components/ui/separator"
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
+import type { MarketChartDrawingClearResult } from "./market-chart-drawing-persistence"
 
 import {
   MARKET_CHART_DRAWING_PALETTES,
@@ -80,6 +81,7 @@ const DRAWING_TOOL_ICONS: Record<MarketChartDrawingTool, DrawingToolIcon> = {
   ray: Spline,
   segment: MoveDiagonal,
   arrow: ArrowUpRight,
+  "arrow-marker": Navigation,
   "free-draw": PencilLine,
   "price-line": ChartNoAxesCombined,
   "price-channel-line": ChartNoAxesCombined,
@@ -126,8 +128,17 @@ function getDrawingStateToggleValues(
 
 interface MarketChartDrawingToolbarProps {
   disabled: boolean
+  clearRevision: number | null
+  clearAllDisabled?: boolean
+  clearAllBusy?: boolean
+  clearAllError?: string | null
+  clearConflict?: boolean
+  clearNeedsReload?: boolean
   state: MarketChartDrawingState
-  onClearAll: () => void
+  onClearAll: (
+    expectedRevision: number
+  ) => Promise<MarketChartDrawingClearResult>
+  onRetryClearReload: () => Promise<number | null>
   onDeleteSelected: () => void
   onStateChange: (state: Partial<MarketChartDrawingState>) => void
   onToolChange: (tool: MarketChartDrawingTool | null) => void
@@ -135,19 +146,76 @@ interface MarketChartDrawingToolbarProps {
 
 export function MarketChartDrawingToolbar({
   disabled,
+  clearRevision,
+  clearAllDisabled = false,
+  clearAllBusy = false,
+  clearAllError = null,
+  clearConflict = false,
+  clearNeedsReload = false,
   state,
   onClearAll,
+  onRetryClearReload,
   onDeleteSelected,
   onStateChange,
   onToolChange,
 }: MarketChartDrawingToolbarProps) {
   const { dictionary } = useLocalization()
   const labels = dictionary.marketCharts.drawings
+  const [clearAllOpen, setClearAllOpen] = useState(false)
+  const clearRevisionRef = useRef<number | null>(null)
+  const [isClearing, setIsClearing] = useState(false)
+  const [clearFeedback, setClearFeedback] = useState<string | null>(null)
+
+  async function handleClearAll() {
+    if (isClearing || clearAllBusy) return
+
+    setIsClearing(true)
+    setClearFeedback(null)
+    try {
+      const expectedRevision = clearRevisionRef.current
+      if (expectedRevision === null) {
+        setClearFeedback(labels.loadError)
+        return
+      }
+
+      const result = await onClearAll(expectedRevision)
+      if (result.status === "saved") {
+        setClearAllOpen(false)
+        return
+      }
+      if (result.status === "conflict") {
+        if (result.revision !== undefined) {
+          clearRevisionRef.current = result.revision
+        }
+        return
+      }
+      setClearFeedback(result.error || labels.clearError)
+    } catch {
+      setClearFeedback(labels.clearError)
+    } finally {
+      setIsClearing(false)
+    }
+  }
+
+  async function handleRetryClearReload() {
+    if (isClearing) return
+
+    setIsClearing(true)
+    setClearFeedback(null)
+    try {
+      const revision = await onRetryClearReload()
+      if (revision !== null) clearRevisionRef.current = revision
+    } catch {
+      setClearFeedback(labels.loadError)
+    } finally {
+      setIsClearing(false)
+    }
+  }
 
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-col items-center gap-1 overflow-hidden border-r bg-card p-1",
+        "flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-card p-1",
         disabled ? "pointer-events-none opacity-50" : null
       )}
       aria-label={labels.toolbarLabel}
@@ -172,14 +240,14 @@ export function MarketChartDrawingToolbar({
                   <Button
                     type="button"
                     variant={selectedToolIsActive ? "secondary" : "ghost"}
-                    size="sm"
+                    size="icon-sm"
                     disabled={disabled}
                     aria-label={`${labels.palettes[palette]}: ${labels.tools[selectedTool]}`}
                     aria-pressed={selectedToolIsActive}
                   />
                 }
               >
-                <TriggerIcon />
+                <TriggerIcon aria-hidden="true" />
               </DropdownMenuTrigger>
               <DropdownMenuContent side="right" align="start" className="w-56">
                 <DropdownMenuGroup>
@@ -209,6 +277,7 @@ export function MarketChartDrawingToolbar({
       <ToggleGroup
         multiple
         orientation="vertical"
+        size="sm"
         spacing={1}
         value={getDrawingStateToggleValues(state)}
         aria-label={labels.stateControlsLabel}
@@ -224,29 +293,37 @@ export function MarketChartDrawingToolbar({
       >
         <ToggleGroupItem
           value="magnet"
-          size="sm"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={labels.magnet}
         >
-          <Magnet />
+          <Magnet aria-hidden="true" />
         </ToggleGroupItem>
 
         <ToggleGroupItem
           value="locked"
-          size="sm"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={state.isLocked ? labels.unlock : labels.lock}
         >
-          {state.isLocked ? <Lock /> : <Unlock />}
+          {state.isLocked ? (
+            <Lock aria-hidden="true" />
+          ) : (
+            <Unlock aria-hidden="true" />
+          )}
         </ToggleGroupItem>
 
         <ToggleGroupItem
           value="visible"
-          size="sm"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={state.isVisible ? labels.hide : labels.show}
         >
-          {state.isVisible ? <Eye /> : <EyeOff />}
+          {state.isVisible ? (
+            <Eye aria-hidden="true" />
+          ) : (
+            <EyeOff aria-hidden="true" />
+          )}
         </ToggleGroupItem>
       </ToggleGroup>
 
@@ -254,38 +331,80 @@ export function MarketChartDrawingToolbar({
       <Button
         type="button"
         variant="ghost"
-        size="sm"
+        size="icon-sm"
         disabled={disabled || !state.hasSelectedDrawing}
         aria-label={labels.deleteSelected}
         onClick={onDeleteSelected}
       >
-        <Eraser />
+        <Eraser aria-hidden="true" />
       </Button>
 
-      <AlertDialog>
-        <AlertDialogTrigger
-          render={
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              disabled={disabled}
-              aria-label={labels.clearAll}
-            />
+      <AlertDialog
+        open={clearAllOpen}
+        onOpenChange={(open) => {
+          if (!isClearing && !clearAllBusy) {
+            if (open) clearRevisionRef.current = clearRevision
+            setClearAllOpen(open)
           }
+        }}
+      >
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          disabled={disabled || clearAllDisabled}
+          aria-label={labels.clearAll}
+          onClick={() => {
+            clearRevisionRef.current = clearRevision
+            setClearFeedback(null)
+            setClearAllOpen(true)
+          }}
         >
-          <Trash2 />
-        </AlertDialogTrigger>
-        <AlertDialogContentInOverlay>
+          <Trash2 aria-hidden="true" />
+        </Button>
+        <AlertDialogContentInOverlay className="max-w-lg">
           <AlertDialogHeader>
-            <AlertDialogTitle>{labels.clearAllTitle}</AlertDialogTitle>
+            <AlertDialogTitle>
+              {clearConflict ? labels.clearConflictTitle : labels.clearAllTitle}
+            </AlertDialogTitle>
             <AlertDialogDescription>
-              {labels.clearAllDescription}
+              {clearConflict
+                ? labels.clearConflictDescription
+                : labels.clearAllDescription}
             </AlertDialogDescription>
           </AlertDialogHeader>
+          {clearFeedback || clearAllError ? (
+            <div role="alert" className="text-sm text-destructive">
+              {clearFeedback || clearAllError}
+            </div>
+          ) : null}
+          {clearNeedsReload ? (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={isClearing || clearAllBusy}
+              onClick={() => void handleRetryClearReload()}
+            >
+              {labels.retry}
+            </Button>
+          ) : null}
           <AlertDialogFooter>
-            <AlertDialogCancel>{labels.cancel}</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" onClick={onClearAll}>
+            <AlertDialogCancel disabled={isClearing || clearAllBusy}>
+              {labels.cancel}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={
+                isClearing ||
+                clearAllBusy ||
+                clearAllDisabled ||
+                clearNeedsReload
+              }
+              onClick={(event) => {
+                event.preventDefault()
+                void handleClearAll()
+              }}
+            >
               {labels.clearAllConfirm}
             </AlertDialogAction>
           </AlertDialogFooter>
