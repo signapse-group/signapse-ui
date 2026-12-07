@@ -34,6 +34,8 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   deriveMarketConversationTitle,
   type IdentifiedMarketConversationSummaryResponse,
+  type MarketConversationCandidateLink,
+  type MarketConversationChartInspectionResult,
   type MarketConversationChartContext,
   type MarketConversationDrawingSnapshot,
   type MarketConversationDrawingResult,
@@ -325,6 +327,7 @@ interface ConversationTurnProgressState {
   userMessage: MarketChatMessageResponse
   chartContext?: MarketChartAskContext
   drawingResult?: MarketConversationDrawingResult
+  chartInspectionResult?: MarketConversationChartInspectionResult
   expiresAt: string
   steps: CompleteMarketConversationTurnProgressStep[]
   summaryReveal?: { stepId: string; startedAt: number }
@@ -349,6 +352,7 @@ type TurnProgressViewState = Pick<
   | "historyOrderUnverified"
   | "chartContext"
   | "drawingResult"
+  | "chartInspectionResult"
 > & { restored?: boolean }
 
 function mergeStoppedTurnHistory(
@@ -500,6 +504,9 @@ export function MarketConversationAssistant({
       )
     : messages
   const renderableMessages = getRenderableConversationMessages(displayMessages)
+  const latestUserMessageId = [...renderableMessages]
+    .reverse()
+    .find((message) => message.role === "USER")?.id
   const currentTitle = selectedConversation?.title ?? labels.title
   const isRequestPending = isCreating || isSubmitting
   const isFullMode = isExpanded || isMobile
@@ -1142,6 +1149,8 @@ export function MarketConversationAssistant({
           [turn.userMessage.id]: {
             ...latest,
             drawingResult: result.drawingResult ?? latest.drawingResult,
+            chartInspectionResult:
+              result.chartInspectionResult ?? latest.chartInspectionResult,
             status: stopped ? "stopped" : failed ? "failed" : "completed",
             expired:
               failed &&
@@ -1573,6 +1582,9 @@ export function MarketConversationAssistant({
       ...(snapshot.drawingResult
         ? { drawingResult: snapshot.drawingResult }
         : {}),
+      ...(snapshot.chartInspectionResult
+        ? { chartInspectionResult: snapshot.chartInspectionResult }
+        : {}),
       expiresAt: snapshot.expiresAt,
       steps,
       lastSequence,
@@ -1620,6 +1632,8 @@ export function MarketConversationAssistant({
         ...turn,
         chartContext: turn.chartContext ?? latest?.chartContext,
         drawingResult: turn.drawingResult ?? latest?.drawingResult,
+        chartInspectionResult:
+          turn.chartInspectionResult ?? latest?.chartInspectionResult,
         steps: mergedSteps,
         lastSequence: getLastSequence(mergedSteps),
         status: stillInterrupted ? "interrupted" : turn.status,
@@ -2438,6 +2452,20 @@ export function MarketConversationAssistant({
                                   })
                                 }
                               }}
+                              onChooseCandidate={
+                                message.role === "USER" &&
+                                message.id === latestUserMessageId
+                                  ? (candidate) => {
+                                      const turn =
+                                        turnProgressByMessageId[message.id]
+                                      if (!turn?.chartInspectionResult) return
+                                      void submitMessage(candidate.label, {
+                                        preserveDraft: true,
+                                        chartContext: turn.chartContext ?? null,
+                                      })
+                                    }
+                                  : undefined
+                              }
                               spacingClassName={
                                 index === 0
                                   ? "mt-0"
@@ -2827,6 +2855,7 @@ function DemoMessage({
   chartContext,
   labels,
   message,
+  onChooseCandidate,
   showFailure,
   turnProgress,
   onReconnectTurn,
@@ -2838,6 +2867,7 @@ function DemoMessage({
   chartContext?: MarketChartAskContext
   labels: DemoConversationLabels
   message: MarketChatMessageResponse
+  onChooseCandidate?: (candidate: MarketConversationCandidateLink) => void
   showFailure: boolean
   turnProgress?: TurnProgressViewState
   onReconnectTurn?: () => void
@@ -3013,6 +3043,7 @@ function DemoMessage({
           onReconnect={onReconnectTurn}
           onVerify={onVerifyTurn}
           onRetry={onRetryTurn}
+          onChooseCandidate={onChooseCandidate}
         />
       ) : null}
     </MessageScrollerItem>
@@ -3025,14 +3056,16 @@ function TurnProgressView({
   onReconnect,
   onVerify,
   onRetry,
+  onChooseCandidate,
 }: {
   labels: DemoConversationLabels
   turn: TurnProgressViewState
   onReconnect?: () => void
   onVerify?: () => void
   onRetry?: () => void
+  onChooseCandidate?: (candidate: MarketConversationCandidateLink) => void
 }) {
-  const { formatMessage } = useLocalization()
+  const { formatMessage, formatNumber } = useLocalization()
   const understandingSteps = turn.steps.filter(
     (step) => step.stepType === "UNDERSTANDING"
   )
@@ -3141,17 +3174,32 @@ function TurnProgressView({
       ) : null}
       {turn.drawingResult ? (
         <>
-          <Marker role="status" className="flex-wrap">
-            <MarkerIcon>
-              <ChartCandlestick />
-            </MarkerIcon>
-            <MarkerContent>
-              {formatMessage(labels.chartDrawingTarget, {
-                asset: turn.drawingResult.targetChart.assetSymbol,
-                timeframe: turn.drawingResult.targetChart.timeframe,
-              })}
-            </MarkerContent>
-          </Marker>
+          {turn.drawingResult.savedDrawings.length > 0 ? (
+            <Marker role="status" className="flex-wrap">
+              <MarkerIcon>
+                <CheckIcon />
+              </MarkerIcon>
+              <MarkerContent>
+                {formatMessage(labels.chartDrawingSaved, {
+                  count: formatNumber(turn.drawingResult.savedDrawings.length),
+                  asset: turn.drawingResult.targetChart.assetSymbol,
+                  timeframe: turn.drawingResult.targetChart.timeframe,
+                })}
+              </MarkerContent>
+            </Marker>
+          ) : (
+            <Marker role="status" className="flex-wrap">
+              <MarkerIcon>
+                <ChartCandlestick />
+              </MarkerIcon>
+              <MarkerContent>
+                {formatMessage(labels.chartDrawingTarget, {
+                  asset: turn.drawingResult.targetChart.assetSymbol,
+                  timeframe: turn.drawingResult.targetChart.timeframe,
+                })}
+              </MarkerContent>
+            </Marker>
+          )}
           {turn.drawingResult.notDrawn.map(({ part, reason }, index) => (
             <Marker
               key={`${part}-${index}`}
@@ -3167,6 +3215,59 @@ function TurnProgressView({
             </Marker>
           ))}
         </>
+      ) : null}
+      {turn.chartInspectionResult?.selectedCandidateLabel ? (
+        <Marker role="status" className="flex-wrap">
+          <MarkerIcon>
+            <CheckIcon />
+          </MarkerIcon>
+          <MarkerContent>
+            {formatMessage(labels.chartCandidateSelected, {
+              label: turn.chartInspectionResult.selectedCandidateLabel,
+            })}
+          </MarkerContent>
+        </Marker>
+      ) : null}
+      {turn.chartInspectionResult?.candidates.length ? (
+        <div
+          role="group"
+          aria-label={labels.chartCandidatesLabel}
+          className="flex flex-wrap items-center gap-2"
+        >
+          <span className="text-sm text-muted-foreground">
+            {labels.chartCandidatesPrompt}
+          </span>
+          {turn.chartInspectionResult.candidates.map((candidate) => {
+            const selected =
+              candidate.label ===
+              turn.chartInspectionResult?.selectedCandidateLabel
+            return (
+              <Button
+                key={`${candidate.drawingId}:${candidate.version}`}
+                type="button"
+                size="sm"
+                variant={selected ? "default" : "outline"}
+                className="min-h-11 min-w-11"
+                aria-label={formatMessage(labels.chartCandidateChoice, {
+                  label: candidate.label,
+                  version: formatNumber(candidate.version),
+                })}
+                aria-pressed={selected}
+                disabled={
+                  turn.status !== "completed" ||
+                  !onChooseCandidate ||
+                  turn.chartInspectionResult?.selectedCandidateLabel !== null
+                }
+                onClick={() => onChooseCandidate?.(candidate)}
+              >
+                {candidate.label}
+                <span className="text-xs text-muted-foreground">
+                  v{formatNumber(candidate.version)}
+                </span>
+              </Button>
+            )
+          })}
+        </div>
       ) : null}
     </div>
   )

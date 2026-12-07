@@ -105,6 +105,45 @@ const successfulTurn = {
   },
 }
 
+const chartInspectionResult = {
+  targetChart: {
+    workspaceId: 7,
+    assetId: 11,
+    assetSymbol: "BTC",
+    timeframe: "1h",
+  },
+  drawingSetRevision: 12,
+  status: "MATCHED" as const,
+  selection: "ALL" as const,
+  candidates: [
+    {
+      label: "A",
+      drawingId: "3a73cfd5-d888-4eae-8c92-32be12932ef8",
+      version: 1,
+      drawingType: "horizontal-line",
+      anchors: [{ timestamp: 1796403600000, price: 90000 }],
+      style: { color: "blue" as const, size: 1 },
+      source: "USER_DRAWN" as const,
+      priceAtTime: null,
+    },
+    {
+      label: "B",
+      drawingId: "91b21382-55fe-4824-83be-cb619544f37d",
+      version: 2,
+      drawingType: "horizontal-line",
+      anchors: [{ timestamp: 1796403600000, price: 90000 }],
+      style: { color: "blue" as const, size: 1 },
+      source: "USER_DRAWN" as const,
+      priceAtTime: null,
+    },
+  ],
+  selectedCandidateLabel: null,
+  totalCount: 2,
+  unreadCount: 0,
+  deletedLabels: [],
+  nextOffset: null,
+}
+
 const stoppedTurn = {
   submissionId: 108,
   status: "FAILED" as const,
@@ -710,7 +749,18 @@ describe("MarketConversationAssistant submission contract", () => {
       analysisTimeframe: "4h",
       analysisFrom: "2026-11-20T00:00:00Z",
       analysisTo: "2026-11-30T00:00:00Z",
-      savedDrawings: [],
+      savedDrawings: [
+        {
+          id: "3a73cfd5-d888-4eae-8c92-32be12932ef8",
+          version: 1,
+          data: {
+            tool: "horizontal-line",
+            points: [{ timestamp: 1796403600000, price: 90000 }],
+            style: { color: "blue", size: 1 },
+          },
+          createRequestId: null,
+        },
+      ],
       notDrawn: [
         {
           part: "resistance",
@@ -768,7 +818,9 @@ describe("MarketConversationAssistant submission contract", () => {
       await act(async () => resolveStream({ ...successfulTurn, drawingResult }))
 
       expect(await screen.findByText("Biểu đồ: BTC · 1h")).toBeVisible()
-      expect(await screen.findByText("Kết quả vẽ: BTC · 4h")).toBeVisible()
+      expect(
+        await screen.findByText("Đã lưu 1 nét trên biểu đồ BTC · 4h")
+      ).toBeVisible()
       expect(
         await screen.findByText(
           "Chưa vẽ resistance: No confirmed resistance level in the requested candles."
@@ -786,6 +838,129 @@ describe("MarketConversationAssistant submission contract", () => {
         resultEvent
       )
     }
+  })
+
+  it("keeps candidate B tied to its inspected drawing after another drawing is saved", async () => {
+    getMarketConversations.mockResolvedValue({ content: [], last: true })
+    const firstTurn = {
+      ...acceptedTurn,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        content: "Which of these lines is the support?",
+      },
+    }
+    const secondTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 503,
+        content: "B",
+      },
+    }
+    const thirdDrawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "1h",
+      },
+      analysisTimeframe: null,
+      analysisFrom: null,
+      analysisTo: null,
+      savedDrawings: [
+        {
+          id: "ada85e75-444b-4c92-8e28-a5c906220aea",
+          version: 1,
+          data: {
+            tool: "horizontal-line",
+            points: [{ timestamp: 1796403600000, price: 91000 }],
+            style: { color: "red", size: 1 },
+          },
+          createRequestId: null,
+        },
+      ],
+      notDrawn: [],
+    }
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: firstTurn })
+      .mockResolvedValueOnce({ success: true, data: secondTurn })
+    streamMarketConversationTurn
+      .mockResolvedValueOnce({
+        ...successfulTurn,
+        userMessage: firstTurn.userMessage,
+        chartInspectionResult,
+      })
+      .mockResolvedValueOnce({
+        userMessage: secondTurn.userMessage,
+        assistantMessage: {
+          ...successfulTurn.assistantMessage,
+          id: 504,
+          content: "Candidate B is the support line.",
+        },
+        chartInspectionResult: {
+          ...chartInspectionResult,
+          candidates: [],
+          selectedCandidateLabel: "B",
+        },
+      })
+
+    renderAssistant("en")
+    const user = userEvent.setup()
+    const sentContext = {
+      workspaceId: 7,
+      assetId: 11,
+      assetSymbol: "BTC",
+      timeframe: "1h",
+      sourceTabId: "source-chart",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+    }
+    act(() =>
+      dispatchMarketChartAskContext({ action: "open", context: sentContext })
+    )
+    const composer = await screen.findByRole("textbox", {
+      name: enDictionary.demoConversation.persistedComposerLabel,
+    })
+    await user.type(composer, "Which of these lines is the support?")
+    await user.click(
+      screen.getByRole("button", { name: enDictionary.demoConversation.send })
+    )
+
+    const candidateB = await screen.findByRole("button", {
+      name: "Choose candidate B, version 2",
+    })
+    expect(
+      screen.getByRole("button", { name: "Choose candidate A, version 1" })
+    ).toBeVisible()
+    expect(candidateB).toBeVisible()
+
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(MARKET_CONVERSATION_DRAWING_RESULT_EVENT, {
+          detail: thirdDrawingResult,
+        })
+      )
+      dispatchMarketChartAskContext({
+        action: "update",
+        context: { ...sentContext, timeframe: "1d" },
+      })
+    })
+    expect(candidateB).toBeEnabled()
+    await user.type(composer, "Keep this draft")
+    candidateB.focus()
+    await user.keyboard("{Enter}")
+
+    await waitFor(() =>
+      expect(submitMarketConversationMessage).toHaveBeenCalledTimes(2)
+    )
+    expect(submitMarketConversationMessage.mock.calls[1]?.[1]).toMatchObject({
+      message: "B",
+      chartContext: { workspaceId: 7, assetId: 11, timeframe: "1h" },
+    })
+    expect(composer).toHaveValue("Keep this draft")
+    expect(await screen.findByText("Candidate B selected")).toBeVisible()
+    await waitFor(() => expect(candidateB).toBeDisabled())
   })
 
   it("shows only the three mobile header actions and focuses the one-line composer on New", async () => {
@@ -2662,6 +2837,7 @@ describe("MarketConversationAssistant submission contract", () => {
         ...successfulTurn.assistantMessage,
         content: "The saved **answer** is ready.",
       },
+      chartInspectionResult,
     }
     submitMarketConversationMessage.mockResolvedValue({
       success: true,
@@ -2682,6 +2858,11 @@ describe("MarketConversationAssistant submission contract", () => {
     )
 
     expect(await screen.findByText("answer")).toBeVisible()
+    expect(
+      await screen.findByRole("button", {
+        name: "Chọn ứng viên B, phiên bản 2",
+      })
+    ).toBeEnabled()
     expect(
       screen.queryByText(viDictionary.demoConversation.turnStopped)
     ).toBeNull()
