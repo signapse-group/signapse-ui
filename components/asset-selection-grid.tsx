@@ -45,6 +45,7 @@ import {
   ItemTitle,
 } from "@/components/ui/item"
 import { Spinner } from "@/components/ui/spinner"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { cn } from "@/lib/utils"
 
 const ASSET_PAGE_SIZE = 20
@@ -80,7 +81,7 @@ interface AssetSelectionGridProps {
   canAdd: boolean
   canRemove: boolean
   disabled?: boolean
-  compactSearch?: boolean
+  compact?: boolean
   scrollAreaClassName?: string
 }
 
@@ -127,7 +128,7 @@ export function AssetSelectionGrid({
   canAdd,
   canRemove,
   disabled = false,
-  compactSearch = false,
+  compact = false,
   scrollAreaClassName,
 }: AssetSelectionGridProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
@@ -281,6 +282,7 @@ export function AssetSelectionGrid({
 
   function handleSearchChange(value: string) {
     if (!canReadCatalog) return
+    if (scrollAreaRef.current) scrollAreaRef.current.scrollTop = 0
     setSearchTerm(value)
     requestIdRef.current += 1
     loadingMoreRef.current = false
@@ -360,19 +362,26 @@ export function AssetSelectionGrid({
   const isCatalogBusy = canReadCatalog && (isLoading || isLoadingMore)
   const isInitialLoadError =
     loadError !== null && (failedPage === null || failedPage === 0)
+  const emptySelectionNotice = selectedAssets.length === 0 && (
+    <p className={cn("text-sm text-muted-foreground", compact && "min-w-0 flex-1")}>
+      {dictionary.watchlist.emptySelectionNotice}
+    </p>
+  )
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <div className={cn("flex flex-col gap-2", compactSearch && "gap-0")}>
+      <div
+        className={cn("flex shrink-0 flex-col gap-2", compact && "gap-0")}
+      >
         <label
           htmlFor={inputId}
-          className={cn("text-sm font-medium", compactSearch && "sr-only")}
+          className={cn("text-sm font-medium", compact && "sr-only")}
         >
           {dictionary.assets.searchLabel}
         </label>
         <InputGroup>
           <InputGroupAddon>
-            {isCatalogBusy ? (
+            {isCatalogBusy && !compact ? (
               <Spinner aria-hidden="true" />
             ) : (
               <SearchIcon aria-hidden="true" />
@@ -392,23 +401,31 @@ export function AssetSelectionGrid({
           id={inputId + "-description"}
           className={cn(
             "text-sm text-muted-foreground",
-            compactSearch && "sr-only"
+            compact && "sr-only"
           )}
         >
           {dictionary.watchlist.helper}
         </p>
       </div>
 
-      <div
-        ref={scrollAreaRef}
-        role="region"
-        aria-label={dictionary.assets.resultsLabel}
-        aria-busy={isCatalogBusy}
-        tabIndex={0}
+      <ScrollArea
         className={cn(
-          "max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          "flex max-h-[min(55vh,32rem)] min-h-44 min-w-0 flex-col rounded-lg border",
+          compact && "border-0",
           scrollAreaClassName
         )}
+        viewportProps={{
+          ref: scrollAreaRef,
+          role: "region",
+          "aria-label": dictionary.assets.resultsLabel,
+          "aria-busy": isCatalogBusy,
+          tabIndex: 0,
+          className: cn(
+            "min-h-0 p-3 pr-4 focus-visible:ring-2 focus-visible:ring-ring",
+            compact &&
+              "scroll-py-4 px-0 py-1 pr-3 [--scroll-fade-size:1rem] data-has-overflow-y:supports-[animation-timeline:scroll()]:scroll-fade"
+          ),
+        }}
       >
         {!canReadCatalog ? (
           <Empty className="min-h-36">
@@ -448,7 +465,7 @@ export function AssetSelectionGrid({
             aria-live="polite"
             className="flex min-h-36 items-center justify-center gap-2 text-sm text-muted-foreground"
           >
-            <Spinner />
+            <Spinner aria-hidden="true" />
             {dictionary.assets.searchLoading}
           </div>
         ) : assets.length === 0 ? (
@@ -521,7 +538,9 @@ export function AssetSelectionGrid({
                         size="sm"
                         className={cn(
                           "min-w-0 cursor-pointer flex-col items-stretch gap-2 p-3",
-                          selected && "border-primary bg-muted/50",
+                          compact && "gap-1.5 p-2",
+                          selected && "bg-muted/50",
+                          selected && !compact && "border-primary",
                           (!canToggle || disabled) && "cursor-not-allowed"
                         )}
                         onClick={(event) => {
@@ -586,60 +605,75 @@ export function AssetSelectionGrid({
             {hasMore && !loadError ? (
               <>
                 <div ref={loadMoreRef} aria-hidden="true" className="h-1" />
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="self-center"
-                  disabled={disabled || isLoadingMore}
-                  onClick={loadMore}
-                >
-                  {isLoadingMore ? <Spinner data-icon="inline-start" /> : null}
-                  {dictionary.assets.loadMore}
-                </Button>
+                {!compact && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="self-center"
+                    disabled={disabled || isLoadingMore}
+                    onClick={loadMore}
+                  >
+                    {isLoadingMore ? <Spinner data-icon="inline-start" /> : null}
+                    {dictionary.assets.loadMore}
+                  </Button>
+                )}
               </>
             ) : null}
           </div>
         )}
-      </div>
+      </ScrollArea>
 
-      <div className="flex min-w-0 flex-col gap-2">
-        <p
-          role="status"
-          aria-live="polite"
-          className="text-sm text-muted-foreground"
+      <div
+        className={cn("flex min-w-0 shrink-0 flex-col gap-2", compact && "gap-1")}
+      >
+        <div
+          className={cn(
+            "flex min-w-0 flex-col gap-2",
+            compact && "flex-row flex-wrap items-center gap-x-3 gap-y-1"
+          )}
         >
-          {limit === null
-            ? formatMessage(dictionary.watchlist.selectedCount, {
-                count: formatNumber(selectedAssets.length),
-              })
-            : formatMessage(dictionary.watchlist.selectedQuota, {
-                count: formatNumber(selectedAssets.length),
-                limit: formatNumber(limit),
-              })}
-        </p>
-        {selectedAssets.length > 0 ? (
-          <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto">
-            {selectedAssets.map((asset) => (
-              <Badge key={asset.id} variant="secondary" className="gap-1">
-                {asset.symbol}
-                {canToggleAsset(asset.id, true) ? (
-                  <button
-                    type="button"
-                    aria-label={formatMessage(
-                      dictionary.assets.removeSelected,
-                      { symbol: asset.symbol }
-                    )}
-                    disabled={disabled}
-                    className="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-                    onClick={() => toggleAsset(asset, false)}
-                  >
-                    <XIcon className="size-3" aria-hidden="true" />
-                  </button>
-                ) : null}
-              </Badge>
-            ))}
-          </div>
-        ) : null}
+          <p
+            role="status"
+            aria-live="polite"
+            className={cn(
+              "text-sm text-muted-foreground",
+              compact && emptySelectionNotice && "self-start"
+            )}
+          >
+            {limit === null
+              ? formatMessage(dictionary.watchlist.selectedCount, {
+                  count: formatNumber(selectedAssets.length),
+                })
+              : formatMessage(dictionary.watchlist.selectedQuota, {
+                  count: formatNumber(selectedAssets.length),
+                  limit: formatNumber(limit),
+                })}
+          </p>
+          {compact && emptySelectionNotice}
+          {selectedAssets.length > 0 ? (
+            <div className="flex max-h-24 flex-wrap gap-2 overflow-y-auto">
+              {selectedAssets.map((asset) => (
+                <Badge key={asset.id} variant="secondary" className="gap-1">
+                  {asset.symbol}
+                  {canToggleAsset(asset.id, true) ? (
+                    <button
+                      type="button"
+                      aria-label={formatMessage(
+                        dictionary.assets.removeSelected,
+                        { symbol: asset.symbol }
+                      )}
+                      disabled={disabled}
+                      className="inline-flex size-6 items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                      onClick={() => toggleAsset(asset, false)}
+                    >
+                      <XIcon className="size-3" aria-hidden="true" />
+                    </button>
+                  ) : null}
+                </Badge>
+              ))}
+            </div>
+          ) : null}
+        </div>
         {isReducedOverLimit ? (
           <p className="text-sm text-muted-foreground">
             {formatMessage(dictionary.watchlist.reducedOverLimit, {
@@ -654,18 +688,14 @@ export function AssetSelectionGrid({
               limit: formatNumber(limit),
             })}
           </p>
-        ) : isFull ? (
+        ) : isFull && !compact ? (
           <p className="text-sm text-muted-foreground">
             {formatMessage(dictionary.watchlist.atLimitNotice, {
               limit: formatNumber(limit),
             })}
           </p>
         ) : null}
-        {selectedAssets.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {dictionary.watchlist.emptySelectionNotice}
-          </p>
-        ) : null}
+        {!compact && emptySelectionNotice}
       </div>
     </div>
   )

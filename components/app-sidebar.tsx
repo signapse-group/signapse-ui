@@ -13,7 +13,7 @@ import {
   createSiteConfig,
   filterNavItemsByPermissions,
 } from "@/config/site"
-import { Logo } from "@/components/logo"
+import { AppBrand } from "@/components/app-brand"
 import { cn } from "@/lib/utils"
 import { Button } from "./ui/button"
 
@@ -120,7 +120,6 @@ function MobileSidebarCloseButton() {
 function SidebarBrand() {
   const { dictionary } = useLocalization()
   const { isMobile } = useSidebar()
-  const localizedSiteConfig = createSiteConfig(dictionary)
 
   return (
     <SidebarMenu>
@@ -128,18 +127,10 @@ function SidebarBrand() {
         <SidebarMenuButton
           render={<Link href="/" />}
           size="lg"
-          tooltip={localizedSiteConfig.brand.name}
+          tooltip={dictionary.common.appName}
           className={cn(isMobile && "pr-10")}
         >
-          <Logo width={32} height={32} />
-          <div className="grid flex-1 text-left text-sm leading-tight group-data-[collapsible=icon]:hidden">
-            <span className="truncate font-medium">
-              {localizedSiteConfig.brand.name}
-            </span>
-            <span className="truncate text-xs text-muted-foreground">
-              {localizedSiteConfig.brand.subtitle}
-            </span>
-          </div>
+          <AppBrand className="group-data-[collapsible=icon]:hidden" />
         </SidebarMenuButton>
       </SidebarMenuItem>
     </SidebarMenu>

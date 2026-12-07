@@ -19,7 +19,9 @@ import {
 import { useWatchlistLimit } from "@/components/use-watchlist-limit"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { Progress } from "@/components/ui/progress"
 import { Spinner } from "@/components/ui/spinner"
+import { cn } from "@/lib/utils"
 
 type WorkspaceCreationAction = (
   request: WorkspaceCreationRequest
@@ -31,6 +33,7 @@ type WorkspaceCreationFormProps = {
   reconcileWorkspaceCreation: WorkspaceCreationAction
   onCreated: (workspace: WorkspaceResponse) => void
   onWorkspaceExists?: (message: string) => void
+  onLockChange?: (locked: boolean) => void
 }
 
 type CreateState = "idle" | "creating" | "checking" | "uncertain"
@@ -41,10 +44,12 @@ export function WorkspaceCreationForm({
   reconcileWorkspaceCreation,
   onCreated,
   onWorkspaceExists,
+  onLockChange,
 }: WorkspaceCreationFormProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const t = dictionary.workspace.onboarding
   const [step, setStep] = React.useState<1 | 2>(1)
+  const [hasVisitedAssets, setHasVisitedAssets] = React.useState(false)
   const [name, setName] = React.useState("")
   const [nameError, setNameError] = React.useState<string | null>(null)
   const [selectedAssets, setSelectedAssets] = React.useState<
@@ -71,8 +76,11 @@ export function WorkspaceCreationForm({
     stepHeadingRef.current?.focus()
   }, [step])
 
-  function continueToAssets(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault()
+  React.useEffect(() => {
+    onLockChange?.(isLocked)
+  }, [isLocked, onLockChange])
+
+  function goToAssetsStep() {
     if (!name.trim()) {
       setNameError(dictionary.workspace.nameRequired)
       nameInputRef.current?.focus()
@@ -81,7 +89,13 @@ export function WorkspaceCreationForm({
 
     setNameError(null)
     setCreateError(null)
+    setHasVisitedAssets(true)
     setStep(2)
+  }
+
+  function goToNameStep() {
+    setCreateError(null)
+    setStep(1)
   }
 
   function handleNameChange(value: string) {
@@ -178,45 +192,54 @@ export function WorkspaceCreationForm({
       aria-label={t.pageTitle}
       className={shellClassName}
     >
-      <div className="px-6 pt-5">
+      <div className={cn("px-6", step === 2 ? "pt-3" : "pt-5")}>
         <div
-          className="relative mb-4 grid grid-cols-2"
+          className={cn("relative grid grid-cols-2", step === 2 ? "mb-2" : "mb-4")}
           aria-label={progressLabel}
           role="group"
         >
-          <span
+          <Progress
             aria-hidden="true"
-            className={`absolute inset-x-1/4 top-4 h-px ${
-              step === 2 ? "bg-primary" : "bg-border"
-            }`}
+            value={step === 2 ? 100 : 0}
+            className="pointer-events-none absolute inset-x-[calc(25%_+_1rem)] top-4 -translate-y-1/2 motion-reduce:[&_[data-slot=progress-indicator]]:transition-none"
           />
-          <div className="flex flex-col items-center gap-2 text-center">
-            <span
+          <div className="flex flex-col items-center gap-2 px-2 text-center">
+            <Button
+              type="button"
+              size="icon"
+              aria-label={t.nameStepLabel}
               aria-current={step === 1 ? "step" : undefined}
-              className="relative z-10 flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
+              className="relative z-10 rounded-full font-semibold enabled:cursor-pointer disabled:opacity-100"
+              disabled={step === 1 || isLocked}
+              onClick={goToNameStep}
             >
               {step === 1 ? (
                 "1"
               ) : (
                 <CheckIcon aria-hidden="true" className="size-4" />
               )}
-            </span>
-            <span className="text-xs leading-4 text-muted-foreground">
+            </Button>
+            <span aria-hidden="true" className="text-xs leading-4 text-muted-foreground">
               {t.nameStepLabel}
             </span>
           </div>
-          <div className="flex flex-col items-center gap-2 text-center">
-            <span
+          <div className="flex flex-col items-center gap-2 px-2 text-center">
+            <Button
+              type="button"
+              size="icon"
+              variant={step === 2 ? "default" : "ghost"}
+              aria-label={t.assetsStepLabel}
               aria-current={step === 2 ? "step" : undefined}
-              className={
-                step === 2
-                  ? "relative z-10 flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
-                  : "relative z-10 flex size-8 items-center justify-center rounded-full border bg-background text-sm font-semibold text-muted-foreground"
-              }
+              className={cn(
+                "relative z-10 rounded-full font-semibold enabled:cursor-pointer disabled:opacity-100",
+                step === 1 && "border-0 bg-muted dark:hover:bg-muted"
+              )}
+              disabled={step === 2}
+              onClick={goToAssetsStep}
             >
               2
-            </span>
-            <span className="text-xs leading-4 text-muted-foreground">
+            </Button>
+            <span aria-hidden="true" className="text-xs leading-4 text-muted-foreground">
               {t.assetsStepLabel}
             </span>
           </div>
@@ -228,7 +251,12 @@ export function WorkspaceCreationForm({
         >
           {step === 1 ? t.nameStepTitle : t.assetsStepTitle}
         </h2>
-        <p className="mt-2 text-sm leading-6 text-muted-foreground">
+        <p
+          className={cn(
+            "text-sm text-muted-foreground",
+            step === 2 ? "mt-1 leading-5" : "mt-2 leading-6"
+          )}
+        >
           {step === 1 ? t.nameStepDescription : t.assetsStepDescription}
         </p>
         <p className="sr-only" aria-live="polite">
@@ -238,7 +266,10 @@ export function WorkspaceCreationForm({
 
       {step === 1 ? (
         <form
-          onSubmit={continueToAssets}
+          onSubmit={(event) => {
+            event.preventDefault()
+            goToAssetsStep()
+          }}
           className="flex min-h-0 flex-1 flex-col"
         >
           <AppFormShellBody className="flex flex-1 flex-col gap-3 py-4">
@@ -267,15 +298,22 @@ export function WorkspaceCreationForm({
               </p>
             ) : null}
           </AppFormShellBody>
-          <AppFormShellFooter className="py-3">
-            <Button type="submit" className="min-h-11 w-full sm:w-auto">
+          <AppFormShellFooter className="items-end py-3">
+            <Button
+              type="submit"
+              className="max-sm:min-h-11 pointer-coarse:min-h-11"
+            >
               {t.continue}
             </Button>
           </AppFormShellFooter>
         </form>
-      ) : (
+      ) : null}
+      {hasVisitedAssets && (
         <>
-          <AppFormShellBody className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto">
+          <AppFormShellBody
+            hidden={step !== 2}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto py-3"
+          >
             {watchlistLimit.limit === null ? (
               <div
                 role={watchlistLimit.error ? "alert" : "status"}
@@ -310,8 +348,8 @@ export function WorkspaceCreationForm({
                 canAdd
                 canRemove={false}
                 disabled={isLocked}
-                compactSearch
-                scrollAreaClassName="max-h-[min(34svh,20rem)] min-h-32 md:max-h-[min(46svh,28rem)]"
+                compact
+                scrollAreaClassName="max-h-none min-h-32"
               />
             ) : null}
 
@@ -352,22 +390,22 @@ export function WorkspaceCreationForm({
               </p>
             ) : null}
           </AppFormShellBody>
-          <AppFormShellFooter className="justify-between">
+          <AppFormShellFooter
+            hidden={step !== 2}
+            className="shrink-0 flex-row flex-wrap items-center justify-between gap-2 px-4 py-2 sm:justify-between sm:px-6"
+          >
             <Button
               type="button"
               variant="outline"
-              className="min-h-11 w-full sm:w-auto"
+              className="h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
               disabled={isLocked}
-              onClick={() => {
-                setCreateError(null)
-                setStep(1)
-              }}
+              onClick={goToNameStep}
             >
               {t.back}
             </Button>
             <Button
               type="button"
-              className="min-h-11 w-full sm:w-auto"
+              className="ml-auto h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
               disabled={!canCreate}
               onClick={handleCreate}
             >

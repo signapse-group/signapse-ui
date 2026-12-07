@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import * as React from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
@@ -55,6 +55,7 @@ function SelectionHarness({
   canReadCatalog = true,
   canAdd = true,
   canRemove = true,
+  compact = false,
 }: {
   initial?: AssetListResponse[]
   savedAssets?: AssetListResponse[]
@@ -64,6 +65,7 @@ function SelectionHarness({
   canReadCatalog?: boolean
   canAdd?: boolean
   canRemove?: boolean
+  compact?: boolean
 }) {
   const [selectedAssets, setSelectedAssets] = React.useState(initial)
   const initialAssets = savedAssets ?? initial
@@ -81,6 +83,7 @@ function SelectionHarness({
         canReadCatalog={canReadCatalog}
         canAdd={canAdd}
         canRemove={canRemove}
+        compact={compact}
       />
     </LocalizationProvider>
   )
@@ -97,6 +100,7 @@ describe("AssetSelectionGrid", () => {
   afterEach(() => {
     cleanup()
     vi.clearAllMocks()
+    vi.unstubAllGlobals()
   })
 
   it("shows a loading state while the initial catalog request is pending", () => {
@@ -114,6 +118,31 @@ describe("AssetSelectionGrid", () => {
     ).not.toBeInTheDocument()
   })
 
+  it("loads more on scroll with one indicator and no load-more button in compact mode", async () => {
+    const observe = vi.fn()
+    let onIntersect: ((entries: { isIntersecting: boolean }[]) => void) | undefined
+    vi.stubGlobal("IntersectionObserver", function (
+      callback: (entries: { isIntersecting: boolean }[]) => void
+    ) {
+      onIntersect = callback
+      return { observe, disconnect: vi.fn() }
+    })
+    getAssets
+      .mockResolvedValueOnce(assetPage([asset(1, "Asset One", "ONE")], 0, 2))
+      .mockReturnValueOnce(new Promise(() => undefined))
+
+    const { container } = render(<SelectionHarness compact />)
+    expect(container.querySelectorAll(".animate-spin")).toHaveLength(1)
+    await waitFor(() => expect(observe).toHaveBeenCalled())
+    expect(screen.queryByRole("button", { name: viDictionary.assets.loadMore })).toBeNull()
+
+    act(() => onIntersect?.([{ isIntersecting: true }]))
+    expect(getAssets).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+    expect(screen.getByText(viDictionary.assets.loadingMore)).toBeVisible()
+    expect(container.querySelectorAll(".animate-spin")).toHaveLength(1)
+    expect(screen.queryByRole("button", { name: viDictionary.assets.loadMore })).toBeNull()
+  })
+
   it("searches again from page zero, keeps selected assets, and clears no-result queries", async () => {
     const selected = asset(1, "Bitcoin", "BTC")
     const user = userEvent.setup()
@@ -121,7 +150,13 @@ describe("AssetSelectionGrid", () => {
 
     const input = screen.getByLabelText(viDictionary.assets.searchLabel)
     expect(input).toHaveAttribute("type", "search")
+    const viewport = screen.getByRole("region", {
+      name: viDictionary.assets.resultsLabel,
+    })
+    expect(viewport).toHaveAttribute("data-slot", "scroll-area-viewport")
+    viewport.scrollTop = 100
     await user.type(input, "missing")
+    expect(viewport.scrollTop).toBe(0)
     expect(
       await screen.findByText(viDictionary.assets.emptySearchTitle)
     ).toBeVisible()
@@ -142,6 +177,50 @@ describe("AssetSelectionGrid", () => {
         sort: [{ field: "name", direction: "asc" }],
       })
     )
+  })
+
+  it("uses outlined compact cards and shows the inline hint only at zero selections", async () => {
+    const first = asset(1, "Asset One", "ONE")
+    const notice = viDictionary.watchlist.emptySelectionNotice
+    getAssets.mockResolvedValue(assetPage([first], 0, 1))
+    const user = userEvent.setup()
+    render(<SelectionHarness compact />)
+
+    expect(screen.getByText(notice).parentElement).toBe(
+      screen.getByText("Đã chọn 0/3 tài sản.").parentElement
+    )
+    const checkbox = await screen.findByRole("checkbox", {
+      name: viDictionary.assets.selectAsset.replace("{symbol}", first.symbol),
+    })
+    expect(checkbox.closest('[role="listitem"]')).toHaveAttribute("data-variant", "outline")
+
+    await user.click(checkbox)
+    expect(screen.queryByText(notice)).not.toBeInTheDocument()
+    expect(screen.getByText("Đã chọn 1/3 tài sản.")).toBeVisible()
+
+    await user.click(checkbox)
+    expect(screen.getByText(notice)).toBeVisible()
+  })
+
+  it("shows only the compact count at quota and still blocks additional assets", async () => {
+    const first = asset(1, "Asset One", "ONE")
+    const selected = [first, asset(2, "Asset Two", "TWO"), asset(3, "Asset Three", "THREE")]
+    const fourth = asset(4, "Asset Four", "FOUR")
+    getAssets.mockResolvedValue(assetPage([...selected, fourth], 0, 1))
+    const user = userEvent.setup()
+    render(<SelectionHarness compact initial={selected} savedAssets={[]} />)
+
+    const extra = await screen.findByRole("checkbox", {
+      name: viDictionary.assets.selectAsset.replace("{symbol}", fourth.symbol),
+    })
+    expect(extra).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText("Đã chọn 3/3 tài sản.")).toBeVisible()
+    expect(screen.queryByText(/Watchlist đã đạt hạn mức/)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole("button", {
+      name: viDictionary.assets.removeSelected.replace("{symbol}", first.symbol),
+    }))
+    expect(extra).not.toHaveAttribute("aria-disabled", "true")
   })
 
   it("keeps prior results visible when loading another page fails and retries that page", async () => {

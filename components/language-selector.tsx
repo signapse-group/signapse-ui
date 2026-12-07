@@ -25,7 +25,11 @@ import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/component
 
 const LANGUAGE_SELECTOR_TRIGGER_ID = "language-selector-trigger"
 
-export function LanguageSelector() {
+export function LanguageSelector({
+  disabled = false,
+}: {
+  disabled?: boolean
+}) {
   const pathname = usePathname()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -37,7 +41,7 @@ export function LanguageSelector() {
   }
 
   function handleLocaleChange(value: string) {
-    if (!isAppLocale(value) || value === locale) {
+    if (disabled || !isAppLocale(value) || value === locale) {
       return
     }
 
@@ -56,7 +60,7 @@ export function LanguageSelector() {
         render={
           <Button
             variant="outline"
-            disabled={isPending}
+            disabled={disabled || isPending}
             aria-label={dictionary.locale.selectorLabel}
           />
         }
@@ -82,7 +86,7 @@ export function LanguageSelector() {
               <DropdownMenuRadioItem
                 key={appLocale}
                 value={appLocale}
-                disabled={isPending}
+                disabled={disabled || isPending}
               >
                 {localeLabels[appLocale]}
               </DropdownMenuRadioItem>
