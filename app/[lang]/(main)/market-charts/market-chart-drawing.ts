@@ -8,6 +8,7 @@ import {
 } from "klinecharts"
 
 import {
+  hasDistinctArrowMarkerAnchors,
   MARKET_CHART_DRAWING_TOOLS,
   type MarketChartDrawingData,
   type MarketChartDrawingResponse,
@@ -21,6 +22,7 @@ export type { MarketChartDrawingTool }
 import {
   DEFAULT_MARKET_CHART_DRAWING_STYLE,
   normalizeMarketChartDrawingStyle,
+  resolveMarketChartDrawingColor,
   type MarketChartDrawingStyle,
 } from "./market-chart-drawing-style"
 
@@ -72,6 +74,7 @@ export const MARKET_CHART_DRAWING_PALETTE_TOOLS: Record<
     "ray",
     "segment",
     "arrow",
+    "arrow-marker",
     "free-draw",
     "price-line",
   ],
@@ -119,6 +122,7 @@ export const MARKET_CHART_DRAWING_TOOL_OVERLAYS: Record<
   ray: "rayLine",
   segment: "segment",
   arrow: "signapseArrow",
+  "arrow-marker": "signapseArrowMarker",
   "free-draw": "signapseFreeDraw",
   "price-line": "priceLine",
   "price-channel-line": "priceChannelLine",
@@ -308,12 +312,20 @@ export function serializeMarketChartDrawingData({
     return null
   }
 
+  const drawingPoints = anchors.map(({ timestamp, value }) => ({
+    timestamp,
+    price: value,
+  }))
+  if (
+    tool === "arrow-marker" &&
+    !hasDistinctArrowMarkerAnchors(drawingPoints)
+  ) {
+    return null
+  }
+
   return {
     tool,
-    points: anchors.map(({ timestamp, value }) => ({
-      timestamp,
-      price: value,
-    })),
+    points: drawingPoints,
     style: getMarketChartDrawingMetadataStyle(extendData),
   }
 }
@@ -405,6 +417,7 @@ export function registerMarketChartDrawingOverlays() {
   }
 
   registerOverlay(createArrowOverlayTemplate())
+  registerOverlay(createArrowMarkerOverlayTemplate())
   registerOverlay(createFreeDrawOverlayTemplate())
   registerOverlay(createCircleOverlayTemplate())
   registerOverlay(createRectangleOverlayTemplate())
@@ -483,6 +496,60 @@ function createArrowOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadat
       ]
     },
   }
+}
+
+function createArrowMarkerOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadata> {
+  return {
+    name: MARKET_CHART_DRAWING_TOOL_OVERLAYS["arrow-marker"],
+    needDefaultPointFigure: true,
+    needDefaultXAxisFigure: false,
+    needDefaultYAxisFigure: false,
+    totalStep: 3,
+    createPointFigures: ({ coordinates: [tail, tip], overlay }) => {
+      const style = getMarketChartDrawingMetadataStyle(overlay.extendData)
+      const coordinates = createArrowMarkerCoordinates(tail, tip, style.size)
+      if (coordinates.length === 0) return []
+
+      return {
+        type: "polygon",
+        attrs: { coordinates },
+        styles: {
+          style: "fill",
+          color: resolveMarketChartDrawingColor(style.color),
+        },
+      }
+    },
+  }
+}
+
+export function createArrowMarkerCoordinates(
+  tail: Coordinate | undefined,
+  tip: Coordinate | undefined,
+  size: MarketChartDrawingStyle["size"]
+): Coordinate[] {
+  if (!tail || !tip) return []
+
+  const dx = tip.x - tail.x
+  const dy = tip.y - tail.y
+  const length = Math.hypot(dx, dy)
+  if (!Number.isFinite(length) || length === 0) return []
+
+  const direction = { x: dx / length, y: dy / length }
+  const headLength = Math.min(length * 0.26, 120)
+  const halfWidth = Math.min(length * (0.12 + size * 0.025), 56 + size * 12)
+  const fromTip = (back: number, offset: number) => ({
+    x: tip.x - direction.x * back - direction.y * offset,
+    y: tip.y - direction.y * back + direction.x * offset,
+  })
+
+  return [
+    tail,
+    fromTip(headLength * 0.78, halfWidth * 0.48),
+    fromTip(headLength, halfWidth),
+    tip,
+    fromTip(headLength, -halfWidth),
+    fromTip(headLength * 0.78, -halfWidth * 0.48),
+  ]
 }
 
 function createFreeDrawOverlayTemplate(): OverlayTemplate<MarketChartDrawingMetadata> {

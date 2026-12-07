@@ -152,6 +152,7 @@ describe("MarketChartDrawingConflictPreview", () => {
     ["rectangle", "polygon"],
     ["triangle", "polygon"],
     ["parallelogram", "polygon"],
+    ["arrow-marker", 'polygon[fill="#7c3aed"]'],
   ] as const)("renders %s with its own shape geometry", (tool, selector) => {
     const points = [
       { timestamp: 1_000, price: 100 },
@@ -161,7 +162,9 @@ describe("MarketChartDrawingConflictPreview", () => {
     const { container } = renderPreview({
       tool,
       points:
-        tool === "rectangle" || tool === "circle" ? points.slice(0, 2) : points,
+        tool === "rectangle" || tool === "circle" || tool === "arrow-marker"
+          ? points.slice(0, 2)
+          : points,
       style: { color: "violet", size: 2 },
     })
 

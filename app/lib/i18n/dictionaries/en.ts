@@ -2331,6 +2331,7 @@ export const en: Dictionary = {
         ray: "Ray",
         segment: "Segment",
         arrow: "Arrow",
+        "arrow-marker": "Arrow Marker",
         "free-draw": "Free draw",
         "price-line": "Price line",
         "price-channel-line": "Price channel line",

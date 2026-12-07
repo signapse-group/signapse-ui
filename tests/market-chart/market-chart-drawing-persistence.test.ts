@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest"
+import { registerOverlay } from "klinecharts"
 
 vi.mock("klinecharts", () => ({ registerOverlay: vi.fn() }))
 
@@ -10,6 +11,7 @@ import {
   type MarketChartDrawingResponse,
 } from "@/app/lib/market-charts/definitions"
 import {
+  registerMarketChartDrawingOverlays,
   restoreMarketChartDrawingOverlayData,
   serializeMarketChartDrawingData,
 } from "@/app/[lang]/(main)/market-charts/market-chart-drawing"
@@ -56,12 +58,15 @@ describe("market chart drawing persistence conversion", () => {
   it("accepts the UI tool and style options within the API point limit", () => {
     const point = { timestamp: 1_700_000_000_000, price: 100 }
 
-    expect(MARKET_CHART_DRAWING_TOOLS).toHaveLength(31)
+    expect(MARKET_CHART_DRAWING_TOOLS).toHaveLength(32)
     for (const tool of MARKET_CHART_DRAWING_TOOLS) {
       expect(
         marketChartDrawingDataSchema.safeParse({
           tool,
-          points: [point],
+          points:
+            tool === "arrow-marker"
+              ? [point, { ...point, price: 101 }]
+              : [point],
           style: { color: "blue", size: 1 },
         }).success
       ).toBe(true)
@@ -89,7 +94,7 @@ describe("market chart drawing persistence conversion", () => {
     ).toBe(false)
   })
 
-  it("round trips the API geometry and style for all 31 tools", () => {
+  it("round trips the API geometry and style for all drawing tools", () => {
     const points = [
       { timestamp: 1_700_000_000_000, price: 123.45 },
       { timestamp: 1_700_000_060_000, price: 124.75 },
@@ -119,6 +124,60 @@ describe("market chart drawing persistence conversion", () => {
         })
       ).toEqual(data)
     }
+  })
+
+  it("requires exactly two distinct anchors for Arrow Marker", () => {
+    const tail = { timestamp: 1_700_000_000_000, price: 100 }
+    const tip = { ...tail, price: 101 }
+    const style = { color: "blue", size: 1 }
+
+    for (const points of [[tail], [tail, tail], [tail, tip, tail]]) {
+      expect(
+        marketChartDrawingDataSchema.safeParse({
+          tool: "arrow-marker",
+          points,
+          style,
+        }).success
+      ).toBe(false)
+      expect(
+        serializeMarketChartDrawingData({
+          name: "signapseArrowMarker",
+          extendData: null,
+          points: points.map(({ timestamp, price }) => ({
+            timestamp,
+            value: price,
+          })),
+        })
+      ).toBeNull()
+    }
+  })
+
+  it("renders a filled polygon with its tip at the second anchor in either direction", () => {
+    registerMarketChartDrawingOverlays()
+    const template = vi
+      .mocked(registerOverlay)
+      .mock.calls.map(([overlay]) => overlay)
+      .find(({ name }) => name === "signapseArrowMarker")
+    const draw = template?.createPointFigures
+    if (!draw) throw new Error("Arrow Marker overlay was not registered")
+
+    const render = (coordinates: { x: number; y: number }[], size = 1) =>
+      draw({
+        coordinates,
+        overlay: { extendData: { style: { color: "blue", size } } },
+      } as Parameters<typeof draw>[0])
+    const tail = { x: 30, y: 100 }
+    const tip = { x: 180, y: 60 }
+    const forward = render([tail, tip])
+    expect(template?.totalStep).toBe(3)
+    expect(forward).toMatchObject({
+      type: "polygon",
+      styles: { style: "fill", color: "#2563eb" },
+    })
+    expect(forward).toHaveProperty("attrs.coordinates.3", tip)
+    expect(render([tip, tail])).toHaveProperty("attrs.coordinates.3", tail)
+    expect(render([tail, tip], 5)).not.toEqual(forward)
+    expect(render([tail, tail])).toEqual([])
   })
 
   it("preserves all free-draw anchors in order and omits session state", () => {

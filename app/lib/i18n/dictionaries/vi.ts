@@ -2309,6 +2309,7 @@ export const vi = {
         ray: "Tia xu hướng",
         segment: "Đoạn thẳng",
         arrow: "Mũi tên",
+        "arrow-marker": "Mũi tên đánh dấu",
         "free-draw": "Vẽ tự do",
         "price-line": "Đường giá",
         "price-channel-line": "Kênh giá",
