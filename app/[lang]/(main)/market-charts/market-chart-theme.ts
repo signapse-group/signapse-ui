@@ -23,6 +23,7 @@ export type MarketChartThemePalette = {
   drawingMuted: string
   drawingSelected: string
   grid: string
+  legend: { down: string; price: string; up: string; volume: string }
   noChange: string
   up: string
   volumeDown: string
@@ -43,6 +44,12 @@ export const MARKET_CHART_THEME_PALETTES: Record<
     drawingMuted: "rgba(37, 99, 235, 0.55)",
     drawingSelected: "#1d4ed8",
     grid: "rgba(115, 115, 115, 0.18)",
+    legend: {
+      down: "#b91c1c",
+      price: "#171717",
+      up: "#0f766e",
+      volume: "#075985",
+    },
     noChange: "#737373",
     up: "#14947e",
     volumeDown: "rgba(220, 38, 38, 0.32)",
@@ -58,6 +65,12 @@ export const MARKET_CHART_THEME_PALETTES: Record<
     drawingMuted: "rgba(96, 165, 250, 0.6)",
     drawingSelected: "#93c5fd",
     grid: "rgba(250, 250, 250, 0.1)",
+    legend: {
+      down: "#f87171",
+      price: "#fafafa",
+      up: "#2dd4bf",
+      volume: "#7dd3fc",
+    },
     noChange: "#a1a1aa",
     up: "#14b8a6",
     volumeDown: "rgba(239, 68, 68, 0.32)",
@@ -137,6 +150,7 @@ export interface CreateChartStylesResult {
     tooltip: {
       showRule: "always"
       legend: {
+        color: string
         defaultValue: string
         family: string
         marginBottom: number
@@ -156,11 +170,11 @@ export interface CreateChartStylesResult {
   }
   xAxis: {
     axisLine: { color: string; size: number }
-    tickText: { color: string; family: string }
+    tickText: { color: string; family: string; size: number }
   }
   yAxis: {
     axisLine: { color: string; size: number }
-    tickText: { color: string; family: string }
+    tickText: { color: string; family: string; size: number }
   }
   crosshair: {
     horizontal: {
@@ -253,6 +267,12 @@ export function createChartStyles(
   neutralizeLastPrice = false
 ): CreateChartStylesResult {
   const fontFamily = getCssTextVariable("--font-sans", "Geist, sans-serif")
+  const axisLabelSize = 10
+  const tickText = {
+    color: palette.axis,
+    family: fontFamily,
+    size: axisLabelSize,
+  }
   const timeOptions = getMarketChartCandleTimeFormatOptions(
     legendFormatters.timeframe
   )
@@ -263,6 +283,21 @@ export function createChartStyles(
     const candle =
       legendFormatters.getReadoutCandle?.(current ?? null) ?? current
     if (!candle) return []
+
+    const formatPrice = (price: number, color: string) => ({
+      text: formatMarketChartPrice(
+        price,
+        legendFormatters.pricePrecision,
+        legendFormatters.formatNumber
+      ),
+      color,
+    })
+    const closeColor =
+      candle.close > candle.open
+        ? palette.legend.up
+        : candle.close < candle.open
+          ? palette.legend.down
+          : palette.legend.price
 
     return [
       {
@@ -277,43 +312,30 @@ export function createChartStyles(
         title: "· Vol ",
         value:
           typeof candle.volume === "number" && Number.isFinite(candle.volume)
-            ? formatMarketChartVolume(
-                candle.volume,
-                legendFormatters.formatNumber
-              )
+            ? {
+                text: formatMarketChartVolume(
+                  candle.volume,
+                  legendFormatters.formatNumber
+                ),
+                color: palette.legend.volume,
+              }
             : legendFormatters.notAvailable,
       },
       {
         title: "O ",
-        value: formatMarketChartPrice(
-          candle.open,
-          legendFormatters.pricePrecision,
-          legendFormatters.formatNumber
-        ),
+        value: formatPrice(candle.open, palette.legend.price),
       },
       {
         title: "H ",
-        value: formatMarketChartPrice(
-          candle.high,
-          legendFormatters.pricePrecision,
-          legendFormatters.formatNumber
-        ),
+        value: formatPrice(candle.high, palette.legend.up),
       },
       {
         title: "L ",
-        value: formatMarketChartPrice(
-          candle.low,
-          legendFormatters.pricePrecision,
-          legendFormatters.formatNumber
-        ),
+        value: formatPrice(candle.low, palette.legend.down),
       },
       {
         title: "C ",
-        value: formatMarketChartPrice(
-          candle.close,
-          legendFormatters.pricePrecision,
-          legendFormatters.formatNumber
-        ),
+        value: formatPrice(candle.close, closeColor),
       },
     ]
   }
@@ -355,13 +377,14 @@ export function createChartStyles(
           downColor: neutralizeLastPrice ? palette.axis : palette.down,
           line: { size: 1 },
           noChangeColor: neutralizeLastPrice ? palette.axis : palette.noChange,
-          text: { family: fontFamily, size: 10 },
+          text: { family: fontFamily, size: axisLabelSize },
           upColor: neutralizeLastPrice ? palette.axis : palette.up,
         },
       },
       tooltip: {
         showRule: "always",
         legend: {
+          color: palette.axis,
           defaultValue: legendFormatters.notAvailable,
           family: fontFamily,
           marginBottom: 0,
@@ -391,11 +414,11 @@ export function createChartStyles(
     },
     xAxis: {
       axisLine: { color: palette.grid, size: 1 },
-      tickText: { color: palette.axis, family: fontFamily },
+      tickText,
     },
     yAxis: {
       axisLine: { color: palette.grid, size: 1 },
-      tickText: { color: palette.axis, family: fontFamily },
+      tickText,
     },
     crosshair: {
       horizontal: {

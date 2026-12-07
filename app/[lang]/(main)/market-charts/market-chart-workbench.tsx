@@ -23,6 +23,7 @@ import {
   Minimize,
   RefreshCw,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   TriangleAlert,
   X,
@@ -200,6 +201,7 @@ function writeStoredMarketChartCalendarVisibility(checked: boolean) {
 }
 
 import {
+  MARKET_CHART_CALENDAR_MARKER_FILL,
   createMarketChartAnnotationGroups,
   createMarketChartEconomicCalendarEventGroups,
   createMarketChartWarmAnnotationGroups,
@@ -225,6 +227,7 @@ import {
   MARKET_CHART_INDICATORS,
   MarketChartCalendarEventList,
   MarketChartCanvas,
+  type CandlePaneLayout,
   type MarketChartCanvasHandle,
   type MarketChartDrawingSelection,
   type MarketChartIndicatorName,
@@ -1355,20 +1358,16 @@ function MarketChartTopToolbar({
                     <Button
                       type="button"
                       variant="outline"
-                      size="sm"
+                      size="icon-sm"
                       disabled={chartCommandsDisabled}
                       onClick={onAskAboutChart}
                       aria-label={
                         dictionary.marketCharts.controls.askAboutChart
                       }
-                      className="min-[1440px]:px-2"
                     />
                   }
                 >
-                  <ChartCandlestick data-icon="inline-start" />
-                  <span className="sr-only min-[1440px]:not-sr-only">
-                    {dictionary.marketCharts.controls.askAboutChart}
-                  </span>
+                  <Sparkles aria-hidden="true" />
                 </TooltipTrigger>
                 <TooltipContentInOverlay>
                   {dictionary.marketCharts.controls.askAboutChart}
@@ -1440,7 +1439,7 @@ function MarketChartTopToolbar({
                       onAskAboutChart()
                     }}
                   >
-                    <ChartCandlestick data-icon="inline-start" />
+                    <Sparkles data-icon="inline-start" aria-hidden="true" />
                     {dictionary.marketCharts.controls.askAboutChart}
                   </Button>
                 ) : null}
@@ -1653,6 +1652,7 @@ function ChartSurface({
   )
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
+  const [candlePaneLayout, setCandlePaneLayout] = useState<CandlePaneLayout>()
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
   const sourceTabIdRef = useRef<string | null>(null)
   const drawingContext = useMemo(
@@ -1687,6 +1687,28 @@ function ChartSurface({
           timeframe: selection.timeframe,
         })
       : null
+  let drawingStatus: React.ReactNode
+  if (drawingContextKey && drawingSnapshot.loadState === "loading") {
+    drawingStatus = (
+      <Badge variant="secondary">
+        {dictionary.marketCharts.drawings.loading}
+      </Badge>
+    )
+  } else if (drawingSnapshot.isSaving) {
+    drawingStatus = (
+      <Badge variant="secondary">
+        {dictionary.marketCharts.drawings.saving}
+      </Badge>
+    )
+  } else if (
+    drawingSnapshot.loadState === "ready" &&
+    drawingSnapshot.hasSavedChanges &&
+    !drawingSnapshot.hasUnsavedChanges
+  ) {
+    drawingStatus = (
+      <Badge variant="success">{dictionary.marketCharts.drawings.saved}</Badge>
+    )
+  }
   const lastAskContextKeyRef = useRef<string | null>(null)
   const hasCurrentAskChart =
     !!workspaceId &&
@@ -1876,6 +1898,7 @@ function ChartSurface({
   useEffect(() => {
     if (!canLoadDrawingSet) return
 
+    drawingQueue.activate()
     void drawingQueue.load()
     return () => drawingQueue.dispose()
   }, [canLoadDrawingSet, drawingQueue])
@@ -2413,6 +2436,9 @@ function ChartSurface({
               timeframe={selection.timeframe}
               workspaceId={workspaceId}
               isFullscreen={isFullscreen}
+              candlePaneLayout={
+                phase === "success" && hasCandles ? candlePaneLayout : undefined
+              }
             />
           ) : null}
           {(drawingContextKey && drawingSnapshot.loadState === "error") ||
@@ -2478,7 +2504,12 @@ function ChartSurface({
                       onStateChange={handleDrawingStateChange}
                       onToolChange={handleDrawingToolChange}
                     />
-                  ) : null}
+                  ) : (
+                    <div
+                      aria-hidden="true"
+                      className="box-content w-6 shrink-0 border-r border-transparent px-1"
+                    />
+                  )}
                   <div
                     data-testid="market-chart-plot"
                     className="relative flex min-h-0 min-w-0 flex-1 flex-col"
@@ -2505,6 +2536,19 @@ function ChartSurface({
                           liveQuoteIsLive={liveQuoteIsLive}
                           className="h-full min-h-0"
                           drawingToolActive={!!drawingState.activeTool}
+                          drawingStatus={drawingStatus}
+                          nextEventBadge={
+                            <MarketChartNextEventBadge
+                              nextEvent={nextEvent}
+                              calendarLoadError={futureCalendarLoadError}
+                              calendarLoadedAt={calendarLoadedAt}
+                              calendarLoading={calendarLoading}
+                              currentTimestamp={currentCalendarTimestamp}
+                              emptyStatus={nextEventStatus}
+                              onRetry={onCalendarRetry}
+                            />
+                          }
+                          onCandlePaneLayoutChange={setCandlePaneLayout}
                           savedDrawings={
                             drawingContextKey === drawingSnapshot.contextKey
                               ? drawingSnapshot.drawings
@@ -2573,29 +2617,6 @@ function ChartSurface({
                           onLoadedDataChange={onLoadedDataChange}
                           onLoadOlderCandles={onLoadOlderCandles}
                         />
-                        {drawingContextKey &&
-                        drawingSnapshot.loadState === "loading" ? (
-                          <div className="pointer-events-none absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.loading}
-                            </Badge>
-                          </div>
-                        ) : null}
-                        {drawingSnapshot.isSaving ? (
-                          <div className="absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.saving}
-                            </Badge>
-                          </div>
-                        ) : drawingSnapshot.loadState === "ready" &&
-                          drawingSnapshot.hydrationVersion > 0 &&
-                          !drawingSnapshot.hasUnsavedChanges ? (
-                          <div className="absolute top-2 right-2 z-30">
-                            <Badge role="status">
-                              {dictionary.marketCharts.drawings.saved}
-                            </Badge>
-                          </div>
-                        ) : null}
                         {drawingSnapshot.conflict ? (
                           <div className="absolute top-2 right-2 z-30">
                             <Button
@@ -2617,19 +2638,6 @@ function ChartSurface({
                             onStyleChange={handleSelectedDrawingStyleChange}
                           />
                         ) : null}
-                      </div>
-                    </div>
-                    <div className="pointer-events-none z-20 px-3 max-md:border-t max-md:pr-16 max-md:group-data-[fullscreen=true]/chart:pr-3 md:absolute md:inset-x-0 md:bottom-8">
-                      <div className="pointer-events-auto w-fit max-w-full">
-                        <MarketChartNextEventBadge
-                          nextEvent={nextEvent}
-                          calendarLoadError={futureCalendarLoadError}
-                          calendarLoadedAt={calendarLoadedAt}
-                          calendarLoading={calendarLoading}
-                          currentTimestamp={currentCalendarTimestamp}
-                          emptyStatus={nextEventStatus}
-                          onRetry={onCalendarRetry}
-                        />
                       </div>
                     </div>
                   </div>
@@ -3245,7 +3253,7 @@ function MarketChartAnnotationLegend({
           <Button
             type="button"
             variant="ghost"
-            size="sm"
+            size="xs"
             className="shrink-0 max-md:size-11 max-md:px-0"
             aria-label={dictionary.marketCharts.annotations.legendLabel}
           />
@@ -3256,7 +3264,7 @@ function MarketChartAnnotationLegend({
           className="md:hidden"
           aria-hidden="true"
         />
-        <span className="max-md:hidden">
+        <span className="text-[11px] leading-4 font-normal max-md:hidden">
           {dictionary.marketCharts.annotations.legendLabel}
         </span>
       </PopoverTrigger>
@@ -3308,7 +3316,12 @@ function MarketChartAnnotationLegend({
               : null}
             {showCalendarLegend ? (
               <span className="inline-flex items-center gap-2">
-                <span className="size-2 rounded-full bg-sky-500" />
+                <span
+                  className={cn(
+                    "size-2 rounded-full",
+                    MARKET_CHART_CALENDAR_MARKER_FILL
+                  )}
+                />
                 {dictionary.marketCharts.calendar.legendLabel}
               </span>
             ) : null}
@@ -3819,7 +3832,6 @@ function MarketChartNextEventBadge({
         .filter(Boolean)
         .join(" · ")
     : emptyStatus
-  const canOpenEvent = nextEvent !== null
   const statusAnnouncement = calendarLoadError
     ? calendarLoadedAt
       ? `${dictionary.marketCharts.calendar.stale}: ${nextEvent ? nextEventTitle : emptyStatus}`
@@ -3857,75 +3869,42 @@ function MarketChartNextEventBadge({
                 variant="outline"
                 size="sm"
                 className={cn(
-                  "h-auto min-h-12 max-w-full min-w-0 justify-start rounded-lg border-border bg-card/95 px-3 py-2 text-left whitespace-normal shadow-sm backdrop-blur-sm hover:bg-muted/80 max-md:min-h-11 max-md:border-transparent max-md:bg-transparent max-md:px-0 max-md:py-1 max-md:shadow-none max-md:disabled:min-h-7 max-md:disabled:opacity-100",
-                  !nextEvent && calendarLoadError && "max-md:hidden"
+                  "max-w-full min-w-0 justify-start rounded-lg border-border bg-card/95 px-3 text-left shadow-sm backdrop-blur-sm hover:bg-muted/80 max-md:px-2",
+                  nextEvent && "pointer-events-auto",
+                  !nextEvent && calendarLoadError && "hidden"
                 )}
                 aria-label={[
                   dictionary.marketCharts.calendar.nextEvent,
                   fullSummaryLabel,
                 ].join(": ")}
-                disabled={!canOpenEvent}
+                title={nextEvent ? fullSummaryLabel : undefined}
+                disabled={!nextEvent}
               />
             }
           >
-            {nextEvent ? (
-              <span className="flex w-full min-w-0 items-center gap-2 md:items-stretch md:gap-2.5">
-                <span className="flex min-w-0 flex-1 items-center gap-1.5 md:flex-col md:items-start md:justify-center md:gap-0.5">
-                  <span className="flex max-w-full min-w-0 items-center gap-1.5 text-[11px] leading-4 text-muted-foreground max-md:shrink-0">
-                    <CalendarClock
-                      data-icon="inline-start"
-                      className="size-3.5 shrink-0"
-                      aria-hidden="true"
-                    />
-                    <span className="shrink-0 font-medium max-md:hidden">
-                      {dictionary.marketCharts.calendar.nextEvent}
-                    </span>
-                    {nextEventTime ? (
-                      <span className="min-w-0 truncate max-md:hidden">
-                        {nextEventTime}
-                      </span>
-                    ) : null}
-                  </span>
-                  <span className="max-w-full text-sm leading-5 font-semibold text-foreground max-md:truncate md:break-words md:whitespace-normal">
+            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs">
+              <CalendarClock
+                data-icon="inline-start"
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              {nextEvent ? (
+                <>
+                  <span className="min-w-0 truncate font-semibold text-foreground">
                     {nextEventTitle}
                   </span>
-                </span>
-                <span
-                  aria-hidden="true"
-                  className="my-0.5 w-px shrink-0 bg-border max-md:hidden"
-                />
-                <span className="flex shrink-0 flex-col items-end justify-center gap-0.5 text-right">
-                  <span className="text-[11px] leading-4 text-muted-foreground max-md:hidden">
-                    {dictionary.marketCharts.calendar.remainingLabel}
-                  </span>
-                  <span className="text-sm leading-5 font-semibold text-foreground tabular-nums">
+                  <span className="shrink-0 text-muted-foreground tabular-nums">
+                    ·{" "}
                     {countdownLabel ||
                       dictionary.marketCharts.format.notAvailable}
                   </span>
+                </>
+              ) : (
+                <span className="min-w-0 truncate text-muted-foreground">
+                  {emptyStatus}
                 </span>
-              </span>
-            ) : (
-              <span className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground md:min-h-7 md:text-sm">
-                <CalendarClock
-                  data-icon="inline-start"
-                  className="size-3.5 shrink-0"
-                  aria-hidden="true"
-                />
-                <span className="break-words whitespace-normal">
-                  {emptyStatus ===
-                  dictionary.marketCharts.calendar.noNextEvent ? (
-                    <>
-                      <span className="md:hidden">
-                        {dictionary.marketCharts.calendar.noNextEventCompact}
-                      </span>
-                      <span className="max-md:hidden">{emptyStatus}</span>
-                    </>
-                  ) : (
-                    emptyStatus
-                  )}
-                </span>
-              </span>
-            )}
+              )}
+            </span>
           </PopoverTrigger>
           {openedEvent ? (
             <PopoverContentInOverlay
@@ -3944,7 +3923,7 @@ function MarketChartNextEventBadge({
           ) : null}
         </Popover>
         {calendarLoadError ? (
-          <div className="flex max-w-full items-center justify-between gap-2 text-xs text-destructive md:flex-wrap md:px-1 md:pt-1">
+          <div className="flex max-w-full items-center justify-between gap-2 rounded-md bg-card/95 px-2 text-xs text-destructive md:flex-wrap">
             <span className="min-w-0 break-words">
               {calendarLoadedAt
                 ? dictionary.marketCharts.calendar.stale
@@ -3954,7 +3933,7 @@ function MarketChartNextEventBadge({
               type="button"
               variant="outline"
               size="sm"
-              className="min-h-11 shrink-0 max-md:size-11 max-md:px-0"
+              className="pointer-events-auto min-h-11 shrink-0 max-md:size-11 max-md:px-0"
               disabled={calendarLoading}
               onClick={onRetry}
             >
@@ -4040,9 +4019,9 @@ function MarketChartAnnotationControls({
   return (
     <div
       data-testid="market-chart-footer"
-      className="@container/chart-footer border-t bg-muted/10 px-2 max-md:pl-14 md:px-3 md:py-1.5"
+      className="@container/chart-footer border-t bg-muted/10 px-2 max-md:pl-14 md:px-3 md:py-0.5"
     >
-      <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 text-xs font-medium text-muted-foreground max-md:pr-14 max-md:group-data-[fullscreen=true]/chart:pr-0 md:min-h-7 md:gap-y-2">
+      <div className="flex min-h-11 min-w-0 flex-wrap items-center gap-x-2 text-[11px] leading-4 text-muted-foreground max-md:pr-14 max-md:group-data-[fullscreen=true]/chart:pr-0 md:min-h-6 md:gap-y-1">
         {label || calendarLabel ? (
           <>
             <div
@@ -4106,7 +4085,7 @@ function MarketChartAnnotationControls({
                         calendarHistoryLoadError
                           ? "bg-destructive"
                           : calendarEventCount > 0
-                            ? "bg-sky-500"
+                            ? MARKET_CHART_CALENDAR_MARKER_FILL
                             : "bg-muted-foreground/40"
                       )}
                     />
@@ -4182,13 +4161,15 @@ function MarketChartAnnotationControls({
                         type="button"
                         variant="ghost"
                         size="sm"
-                        className="min-h-11 shrink-0 gap-1 px-1.5 text-xs font-normal text-muted-foreground tabular-nums md:hidden"
+                        className="min-h-11 shrink-0 gap-1 px-1.5 text-muted-foreground tabular-nums md:hidden"
                         aria-label={freshness.label}
                       />
                     }
                   >
                     <RefreshCw data-icon="inline-start" aria-hidden="true" />
-                    {freshness.time}
+                    <span className="text-[11px] leading-4 font-normal">
+                      {freshness.time}
+                    </span>
                   </PopoverTrigger>
                   <PopoverContentInOverlay
                     align="end"
@@ -4200,7 +4181,7 @@ function MarketChartAnnotationControls({
                 </Popover>
                 <AppTimeMetadata
                   icon={RefreshCw}
-                  className="whitespace-nowrap max-md:hidden"
+                  className="text-[11px] leading-4 whitespace-nowrap max-md:hidden"
                 >
                   {freshness.label}
                 </AppTimeMetadata>

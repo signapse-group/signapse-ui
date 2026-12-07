@@ -61,6 +61,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 
 import {
+  MARKET_CHART_CALENDAR_MARKER_FILL,
   getMarketChartAnnotationColorClassNames,
   mergeMarketChartAnnotations,
   mergeMarketChartEconomicCalendarEvents,
@@ -227,6 +228,9 @@ interface MarketChartCanvasProps {
   activeIndicators?: MarketChartIndicatorName[]
   className?: string
   drawingToolActive?: boolean
+  drawingStatus?: React.ReactNode
+  nextEventBadge?: React.ReactNode
+  onCandlePaneLayoutChange?: (layout: CandlePaneLayout) => void
   savedDrawings?: MarketChartDrawingResponse[]
   savedDrawingsContextKey?: string | null
   savedDrawingsVersion?: number
@@ -248,6 +252,12 @@ interface MarketChartCanvasProps {
   ) => Promise<ActionResult<MarketChartLoadedData>>
 }
 
+export interface CandlePaneLayout {
+  element: HTMLElement
+  rightInset: number
+  height: number
+}
+
 interface MarkerPosition {
   group: MarketChartAnnotationGroup
   x: number
@@ -257,6 +267,14 @@ interface MarkerPosition {
 interface CalendarMarkerPosition {
   group: MarketChartEconomicCalendarEventGroup
   x: number
+}
+
+interface CandlePaneOverlayLayout {
+  left: number
+  top: number
+  width: number
+  height: number
+  markers: CalendarMarkerPosition[]
 }
 
 export function MarketChartCalendarEventList({
@@ -432,6 +450,9 @@ interface LazyHistoryFeedback {
 const CANDLE_PANE_ID = "candle_pane"
 const VOLUME_PANE_ID = "market-chart-volume"
 const DEFAULT_MARKET_CHART_RIGHT_OFFSET = 24
+const MARKET_CHART_MARKER_DOT =
+  "relative flex items-center justify-center rounded-full border-2 border-background shadow-lg ring-2"
+const MARKET_CHART_MARKER_COUNT = "size-6 text-[11px] font-semibold"
 const MARKET_CHART_MAIN_PANE_INDICATORS = new Set<MarketChartIndicatorName>([
   "MA",
   "EMA",
@@ -1226,6 +1247,9 @@ export const MarketChartCanvas = forwardRef<
     liveCandle = null,
     className,
     drawingToolActive = false,
+    drawingStatus,
+    nextEventBadge,
+    onCandlePaneLayoutChange,
     savedDrawings = [],
     savedDrawingsContextKey = null,
     savedDrawingsVersion = 0,
@@ -1450,12 +1474,12 @@ export const MarketChartCanvas = forwardRef<
     loadId: 0,
     state: "idle",
   })
+  const [candlePane, setCandlePane] = useState<HTMLElement | null>(null)
   const [markerPositions, setMarkerPositions] = useState<MarkerPosition[]>([])
-  const [calendarMarkerPositions, setCalendarMarkerPositions] = useState<
-    CalendarMarkerPosition[]
-  >([])
-  const [activeCalendarGuideX, setActiveCalendarGuideX] = useState<
-    number | null
+  const [candlePaneOverlayLayout, setCandlePaneOverlayLayout] =
+    useState<CandlePaneOverlayLayout | null>(null)
+  const [activeCalendarMarkerId, setActiveCalendarMarkerId] = useState<
+    string | null
   >(null)
   const [warmBandPositions, setWarmBandPositions] = useState<
     WarmBandPosition[]
@@ -2376,6 +2400,9 @@ export const MarketChartCanvas = forwardRef<
     }
 
     chartRef.current = chart
+    const mainCandlePane = chart.getDom(CANDLE_PANE_ID, "main")
+    mainCandlePane?.classList.add("dark:bg-background")
+    setCandlePane(mainCandlePane)
     chart.setOffsetRightDistance(DEFAULT_MARKET_CHART_RIGHT_OFFSET)
     chart.setLeftMinVisibleBarCount(8)
     chart.setRightMinVisibleBarCount(8)
@@ -2637,17 +2664,33 @@ export const MarketChartCanvas = forwardRef<
 
         return [{ group, x: point.x, y: point.y - 18 }]
       })
-      const nextCalendarPositions = calendarEventGroupsRef.current.flatMap(
-        (group) => {
-          const point = getMarkerCoordinate(currentChart, group)
-
-          if (!point || point.x < 0 || point.x > currentContainer.clientWidth) {
-            return []
-          }
-
-          return [{ group, x: point.x }]
-        }
-      )
+      const calendarGroups = calendarEventGroupsRef.current
+      const paneBounds = currentChart
+        .getDom(CANDLE_PANE_ID, "main")
+        ?.getBoundingClientRect()
+      if (paneBounds?.width && paneBounds.height) {
+        const containerBounds = currentContainer.getBoundingClientRect()
+        const markers = calendarGroups.flatMap((group) => {
+          const x = getFiniteXCoordinate(
+            currentChart.convertToPixel(
+              { timestamp: group.time },
+              { paneId: CANDLE_PANE_ID }
+            )
+          )
+          return x !== null && x >= 0 && x <= paneBounds.width
+            ? [{ group, x }]
+            : []
+        })
+        setCandlePaneOverlayLayout({
+          left: paneBounds.left - containerBounds.left,
+          top: paneBounds.top - containerBounds.top,
+          width: paneBounds.width,
+          height: paneBounds.height,
+          markers,
+        })
+      } else {
+        setCandlePaneOverlayLayout(null)
+      }
       const nextWarmBandPositions = warmAnnotationGroupsRef.current.flatMap(
         (group) => {
           const annotation = group.annotations[0]
@@ -2680,7 +2723,6 @@ export const MarketChartCanvas = forwardRef<
       )
 
       setMarkerPositions(nextPositions)
-      setCalendarMarkerPositions(nextCalendarPositions)
       setWarmBandPositions(nextWarmBandPositions)
       setOutcomeHoverBand(
         getOutcomeHoverBand({
@@ -2760,13 +2802,51 @@ export const MarketChartCanvas = forwardRef<
       chartRef.current = null
       onDrawingSelectionChangeRef.current?.(null)
       setMarkerPositions([])
-      setCalendarMarkerPositions([])
-      setActiveCalendarGuideX(null)
+      setCandlePaneOverlayLayout(null)
+      setActiveCalendarMarkerId(null)
       setWarmBandPositions([])
       setOutcomeHoverBand(null)
       dispose(chart)
     }
   }, [])
+
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container || !candlePane) return
+
+    let previousLayout: CandlePaneLayout | undefined
+    const publishLayout = () => {
+      const paneBounds = candlePane.getBoundingClientRect()
+      if (!paneBounds.width || !paneBounds.height) return
+
+      const layout = {
+        element: candlePane,
+        rightInset: Math.max(
+          0,
+          Math.ceil(container.getBoundingClientRect().right - paneBounds.right)
+        ),
+        height: Math.floor(paneBounds.height),
+      }
+      if (
+        layout.rightInset === previousLayout?.rightInset &&
+        layout.height === previousLayout.height
+      ) {
+        return
+      }
+
+      previousLayout = layout
+      onCandlePaneLayoutChange?.(layout)
+    }
+
+    const observer = new ResizeObserver(() => {
+      publishLayout()
+      scheduleMarkerPositionUpdateRef.current()
+    })
+    observer.observe(candlePane)
+    observer.observe(container)
+    publishLayout()
+    return () => observer.disconnect()
+  }, [candlePane, onCandlePaneLayoutChange])
 
   // ── Sync: theme styles — klinecharts native ──
   useEffect(() => {
@@ -3087,8 +3167,13 @@ export const MarketChartCanvas = forwardRef<
     )
   }
 
-  const showCalendarLane =
+  const calendarMarkers =
     calendarLayerEnabled && calendarEventGroups.length > 0
+      ? candlePaneOverlayLayout?.markers
+      : undefined
+  const activeCalendarMarker = calendarMarkers?.find(
+    ({ group }) => group.id === activeCalendarMarkerId
+  )
   const liveQuoteAccessibleDescription =
     liveQuote?.assetId === assetId && Number.isFinite(liveQuote.price)
       ? formatMessage(dictionary.marketCharts.live.accessibleQuote, {
@@ -3174,22 +3259,7 @@ export const MarketChartCanvas = forwardRef<
       >
         {chartReadout}
       </span>
-      <div
-        ref={containerRef}
-        className={cn(
-          "absolute inset-x-0 top-0",
-          showCalendarLane ? "bottom-7" : "bottom-0"
-        )}
-      />
-      {activeCalendarGuideX !== null ? (
-        <div
-          className={cn(
-            "pointer-events-none absolute top-0 z-[2] w-px bg-destructive/80",
-            showCalendarLane ? "bottom-7" : "bottom-0"
-          )}
-          style={{ left: activeCalendarGuideX }}
-        />
-      ) : null}
+      <div ref={containerRef} className="absolute inset-0" />
       {outcomeHoverBand ? (
         <div
           className="pointer-events-none absolute z-[2] bg-primary/15 ring-1 ring-primary/30"
@@ -3201,9 +3271,30 @@ export const MarketChartCanvas = forwardRef<
           }}
         />
       ) : null}
-      {showCalendarLane ? (
-        <div className="absolute inset-x-0 bottom-0 z-[4] h-7">
-          {calendarMarkerPositions.map(({ group, x }) => {
+      {candlePaneOverlayLayout ? (
+        <div
+          className="pointer-events-none absolute z-[4] overflow-clip"
+          style={{
+            left: candlePaneOverlayLayout.left,
+            top: candlePaneOverlayLayout.top,
+            width: candlePaneOverlayLayout.width,
+            height: candlePaneOverlayLayout.height,
+          }}
+        >
+          {activeCalendarMarker ? (
+            <svg aria-hidden="true" className="absolute inset-0 size-full">
+              <line
+                x1={activeCalendarMarker.x}
+                x2={activeCalendarMarker.x}
+                y1={0}
+                y2="100%"
+                shapeRendering="crispEdges"
+                strokeWidth={1 / window.devicePixelRatio}
+                className="stroke-destructive/80"
+              />
+            </svg>
+          ) : null}
+          {calendarMarkers?.map(({ group, x }) => {
             const count = group.events.length
 
             return (
@@ -3227,21 +3318,32 @@ export const MarketChartCanvas = forwardRef<
                               }
                             )
                       }
-                      className="absolute top-1/2 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+                      disabled={drawingToolActive}
+                      className="pointer-events-auto absolute bottom-1 flex size-6 -translate-x-1/2 items-center justify-center rounded-full outline-none hover:z-10 focus-visible:z-30 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none"
                       style={{ left: x }}
-                      onBlur={() => setActiveCalendarGuideX(null)}
-                      onFocus={() => setActiveCalendarGuideX(x)}
-                      onMouseEnter={() => setActiveCalendarGuideX(x)}
-                      onMouseLeave={() => setActiveCalendarGuideX(null)}
+                      onBlur={() => setActiveCalendarMarkerId(null)}
+                      onFocus={() => setActiveCalendarMarkerId(group.id)}
+                      onMouseEnter={() => setActiveCalendarMarkerId(group.id)}
+                      onMouseLeave={(event) => {
+                        if (event.currentTarget !== document.activeElement) {
+                          setActiveCalendarMarkerId(null)
+                        }
+                      }}
                     />
                   }
                 >
                   <span
+                    aria-hidden="true"
                     className={cn(
+                      MARKET_CHART_MARKER_DOT,
+                      MARKET_CHART_CALENDAR_MARKER_FILL,
+                      "ring-sky-500/30",
                       count > 1
-                        ? "relative flex size-6 items-center justify-center rounded-full border-2 border-background bg-sky-500 text-[11px] font-semibold text-white shadow-sm ring-2 ring-sky-500/30"
-                        : "relative block rounded-full border-2 border-background bg-sky-500 shadow-sm ring-2 ring-sky-500/30",
-                      count > 1 ? null : "size-4"
+                        ? [
+                            MARKET_CHART_MARKER_COUNT,
+                            "w-max min-w-6 shrink-0 px-0.5 text-white",
+                          ]
+                        : "size-4"
                     )}
                   >
                     {count > 1 ? formatNumber(count) : null}
@@ -3257,6 +3359,18 @@ export const MarketChartCanvas = forwardRef<
               </Popover>
             )
           })}
+          {nextEventBadge || drawingStatus ? (
+            <div className="absolute inset-x-2 bottom-2 z-20 flex items-end gap-2">
+              {nextEventBadge ? (
+                <div className="visible min-w-0 flex-1">{nextEventBadge}</div>
+              ) : null}
+              {drawingStatus ? (
+                <div role="status" className="ml-auto shrink-0">
+                  {drawingStatus}
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       ) : null}
       {warmBandPositions.map(({ group, height, left, top, width }) => {
@@ -3417,9 +3531,10 @@ export const MarketChartCanvas = forwardRef<
                   />
                   <span
                     className={cn(
+                      MARKET_CHART_MARKER_DOT,
                       count > 1
-                        ? "relative flex size-6 items-center justify-center rounded-full border-2 border-background text-[11px] font-semibold shadow-lg ring-2"
-                        : "relative block size-4 rounded-full border-2 border-background shadow-lg ring-2 group-data-[state=open]:ring-4",
+                        ? MARKET_CHART_MARKER_COUNT
+                        : "size-4 group-data-[state=open]:ring-4",
                       colorClassNames.dot,
                       colorClassNames.ring,
                       count > 1 ? colorClassNames.foreground : null

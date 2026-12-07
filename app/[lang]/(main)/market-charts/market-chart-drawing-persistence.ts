@@ -66,6 +66,7 @@ export interface MarketChartDrawingPersistenceSnapshot {
   hydrationVersion: number
   hasUnsavedChanges: boolean
   isSaving: boolean
+  hasSavedChanges: boolean
   saveError: string | null
   conflict: MarketChartDrawingConflict | null
   clearError: string | null
@@ -147,6 +148,7 @@ export class MarketChartDrawingPersistenceQueue {
     hydrationVersion: 0,
     hasUnsavedChanges: false,
     isSaving: false,
+    hasSavedChanges: false,
     saveError: null,
     conflict: null,
     clearError: null,
@@ -185,6 +187,10 @@ export class MarketChartDrawingPersistenceQueue {
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
     return () => this.listeners.delete(listener)
+  }
+
+  activate() {
+    this.disposed = false
   }
 
   dispose() {
@@ -241,7 +247,10 @@ export class MarketChartDrawingPersistenceQueue {
       this.observedRevision,
       result.data.revision
     )
-    this.applyDrawingSet(result.data, hydrate)
+    this.applyDrawingSet(
+      result.data,
+      hydrate || this.snapshot.hydrationVersion === 0
+    )
     return result
   }
 
@@ -611,6 +620,7 @@ export class MarketChartDrawingPersistenceQueue {
 
     if (result.success) {
       this.pendingClear = null
+      this.snapshot = { ...this.snapshot, hasSavedChanges: true }
       const latestRevision = Math.max(
         this.snapshot.revision ?? 0,
         this.observedRevision
@@ -737,6 +747,7 @@ export class MarketChartDrawingPersistenceQueue {
     this.snapshot = {
       ...this.snapshot,
       revision: Math.max(this.snapshot.revision ?? 0, result.data.revision),
+      hasSavedChanges: true,
       clearError: null,
     }
 

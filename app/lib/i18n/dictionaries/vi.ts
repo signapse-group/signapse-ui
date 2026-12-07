@@ -1920,6 +1920,9 @@ export const vi = {
   aiAssistant: {
     open: "Mở trợ lý AI",
     launcher: "Ask Signapse",
+    options: "Tùy chọn chat",
+    moveLauncher: "Chọn vị trí nút",
+    placementTarget: "Bấm vào vị trí bạn muốn đặt nút Ask Signapse",
     loading: "Đang tải trợ lý AI",
     error: "Không thể tải trợ lý AI.",
   },
@@ -2086,6 +2089,8 @@ export const vi = {
       sell: "Sell",
       scoredAt: "Chấm lúc",
       scoreExplanation: "Giải thích điểm",
+      movePanel:
+        "Di chuyển panel. Kéo, dùng phím mũi tên hoặc bấm để chọn vị trí.",
       analyzing: "Đang phân tích",
       updating: "Đang cập nhật",
       insufficientData: "Thiếu dữ liệu để phân tích",
@@ -2405,10 +2410,7 @@ export const vi = {
       noEvents: "Chưa có sự kiện lịch kinh tế trong khoảng hiện tại.",
       noSelectedImpacts: "Hãy chọn ít nhất một mức ảnh hưởng.",
       nextEvent: "Sự kiện tiếp theo",
-      noNextEvent:
-        "Chưa có sự kiện phù hợp trong dữ liệu lịch đã đồng bộ trong 7 ngày tới.",
-      noNextEventCompact: "Chưa có sự kiện phù hợp trong 7 ngày tới",
-      remainingLabel: "Còn lại",
+      noNextEvent: "Chưa có sự kiện phù hợp · 7 ngày tới",
       openMany: "Mở {count} sự kiện lịch kinh tế",
       openOne: "Mở sự kiện lịch kinh tế {title}",
       previous: "Trước đó",
