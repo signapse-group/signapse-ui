@@ -225,7 +225,7 @@ function getRequestChartContext(
 
 function getChartContextSnapshotAtSend(
   context: MarketChartAskContext,
-  visibleRange: MarketChartVisibleTimeRange,
+  visibleRange: MarketChartVisibleTimeRange | null,
   drawingContext: MarketConversationDrawingSnapshot | null,
   captureDrawingContext: boolean
 ): MarketChartAskContext {
@@ -414,6 +414,7 @@ export function MarketConversationAssistant({
     (() => MarketConversationDrawingSnapshot | null) | null
   >(null)
   const chartContextModeRef = React.useRef(false)
+  const chartContextSourceRef = React.useRef<string | undefined | null>(null)
   const [chartContext, setChartContext] =
     React.useState<MarketChartAskContext | null>(null)
   const [chartContextPending, setChartContextPending] = React.useState(false)
@@ -711,10 +712,20 @@ export function MarketConversationAssistant({
       const detail = (event as CustomEvent<MarketChartAskContextEventDetail>)
         .detail
 
-      if (detail.action === "pending") {
+      if ("sourceTabId" in detail) {
+        if (chartContextSourceRef.current !== detail.sourceTabId) return
         chartContextRangeCaptureRef.current = null
         chartContextDrawingCaptureRef.current = null
-        if (chartContextModeRef.current) setChartContextPending(true)
+        if (detail.action === "close") chartContextSourceRef.current = null
+        setChartContextPending(detail.action === "pending")
+        return
+      }
+
+      if (
+        detail.action === "update" &&
+        (chartContextSourceRef.current === null ||
+          chartContextSourceRef.current !== detail.context.sourceTabId)
+      ) {
         return
       }
 
@@ -739,6 +750,7 @@ export function MarketConversationAssistant({
 
       if (detail.action === "open") {
         chartContextModeRef.current = true
+        chartContextSourceRef.current = detail.context.sourceTabId
         chartContextRef.current = nextContext
         setChartContext(nextContext)
         setChartContextPending(!visibleRange)
@@ -746,8 +758,6 @@ export function MarketConversationAssistant({
         void activateChartConversationRef.current(nextContext)
         return
       }
-
-      if (!chartContextModeRef.current) return
 
       const previousTarget = chartContextTargetKey(chartContextRef.current)
       chartContextRef.current = nextContext
@@ -1240,12 +1250,13 @@ export function MarketConversationAssistant({
         : existingIdentity
           ? (existingIdentity.chartContext ?? null)
           : chartContextModeRef.current && currentChartContext
-            ? currentVisibleRange
+            ? currentVisibleRange || chartContextSourceRef.current === null
               ? getChartContextSnapshotAtSend(
                   currentChartContext,
                   currentVisibleRange,
                   currentDrawingContext,
-                  drawingCapture !== null
+                  drawingCapture !== null ||
+                    chartContextSourceRef.current === null
                 )
               : null
             : null
@@ -1958,15 +1969,6 @@ export function MarketConversationAssistant({
     if (nextOpen) {
       setPlacingLauncher(false)
       launcherPlacementRequested.current = false
-      chartContextModeRef.current = false
-      chartContextRef.current = null
-      chartContextRangeCaptureRef.current = null
-      chartContextDrawingCaptureRef.current = null
-      loadedChartConversationTargetRef.current = null
-      setChartContext(null)
-      setChartContextPending(false)
-      submissionIdentityRef.current = null
-      historyLoadedQueryRef.current = null
     }
 
     setOpen(nextOpen)
@@ -1974,6 +1976,26 @@ export function MarketConversationAssistant({
     if (!nextOpen) {
       setHistoryOpen(false)
     }
+  }
+
+  function selectConversationFromHistory(
+    conversation: IdentifiedMarketConversationSummaryResponse
+  ) {
+    setHistoryPopoverOpen(false)
+    if (conversation.id !== selectedConversation?.id) clearChartContext()
+    void loadConversation(conversation)
+  }
+
+  function clearChartContext() {
+    chartContextModeRef.current = false
+    chartContextSourceRef.current = null
+    chartContextRef.current = null
+    chartContextRangeCaptureRef.current = null
+    chartContextDrawingCaptureRef.current = null
+    loadedChartConversationTargetRef.current = null
+    historyLoadedQueryRef.current = null
+    setChartContext(null)
+    setChartContextPending(false)
   }
 
   const suggestionButtons = showSuggestions ? (
@@ -2210,15 +2232,17 @@ export function MarketConversationAssistant({
                                       conversation.id
                                     }
                                     className="min-w-0"
-                                    onSelect={() => {
-                                      setHistoryPopoverOpen(false)
-                                      void loadConversation(conversation)
-                                    }}
+                                    onSelect={() =>
+                                      selectConversationFromHistory(
+                                        conversation
+                                      )
+                                    }
                                     onKeyDown={(event) => {
                                       if (event.key === " ") {
                                         event.preventDefault()
-                                        setHistoryPopoverOpen(false)
-                                        void loadConversation(conversation)
+                                        selectConversationFromHistory(
+                                          conversation
+                                        )
                                       }
                                     }}
                                   >
@@ -2268,11 +2292,8 @@ export function MarketConversationAssistant({
                       className="max-md:size-11"
                       aria-label={labels.newConversation}
                       onClick={() => {
+                        clearChartContext()
                         startNewConversation()
-                        if (chartContextModeRef.current) {
-                          loadedChartConversationTargetRef.current =
-                            chartContextTargetKey(chartContextRef.current)
-                        }
                         if (isMobile) composerRef.current?.focus()
                       }}
                       disabled={

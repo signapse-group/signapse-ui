@@ -989,7 +989,7 @@ describe("Market chart quote-driven candle flow", () => {
     expect(visibleIds?.split(remote.id)).toHaveLength(2)
   })
 
-  it("opens Ask Signapse with the loaded chart identity", async () => {
+  it("opens and detaches Ask Signapse with the same chart source", async () => {
     getCandles.mockResolvedValue({
       success: true,
       data: createCandleResponse(101, "1m"),
@@ -999,7 +999,7 @@ describe("Market chart quote-driven candle flow", () => {
     window.addEventListener(MARKET_CHART_ASK_CONTEXT_EVENT, listener)
 
     try {
-      render(
+      const { unmount } = render(
         <LocalizationProvider locale="vi" dictionary={viDictionary}>
           <PermissionProvider permissions={["query:execute"]}>
             <MarketChartWorkbench
@@ -1042,6 +1042,11 @@ describe("Market chart quote-driven candle flow", () => {
       expect(detail.getVisibleTimeRange).toBeTypeOf("function")
       expect(detail.getDrawingContext).toBeTypeOf("function")
       expect(detail.getDrawingContext?.()).toEqual({ drawingSetRevision: 0 })
+      unmount()
+      expect(events.at(-1)?.detail).toEqual({
+        action: "close",
+        sourceTabId: detail.context.sourceTabId,
+      })
     } finally {
       window.removeEventListener(MARKET_CHART_ASK_CONTEXT_EVENT, listener)
     }

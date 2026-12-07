@@ -1781,20 +1781,35 @@ function ChartSurface({
   }, [publishAskChartContext])
 
   useEffect(() => {
+    return () => {
+      if (sourceTabIdRef.current) {
+        dispatchMarketChartAskContext({
+          action: "close",
+          sourceTabId: sourceTabIdRef.current,
+        })
+      }
+    }
+  }, [])
+
+  useEffect(() => {
     const contextKey =
       workspaceId && selectedAsset
         ? `${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`
         : null
 
-    if (contextKey && contextKey !== lastAskContextKeyRef.current) {
+    const sourceTabId = sourceTabIdRef.current
+    if (
+      contextKey &&
+      (contextKey !== lastAskContextKeyRef.current || !hasCurrentAskChart)
+    ) {
       lastAskContextKeyRef.current = contextKey
-      dispatchMarketChartAskContext({ action: "pending" })
+      if (sourceTabId) {
+        dispatchMarketChartAskContext({ action: "pending", sourceTabId })
+      }
     }
 
     if (hasCurrentAskChart) {
       publishAskChartContext("update")
-    } else if (contextKey) {
-      dispatchMarketChartAskContext({ action: "pending" })
     }
   }, [
     hasCurrentAskChart,
