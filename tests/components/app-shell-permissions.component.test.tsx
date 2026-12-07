@@ -3,6 +3,8 @@
 import type { ReactNode } from "react"
 import { cleanup, render, screen } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { LocalizationProvider } from "@/app/lib/i18n/provider"
 
 const state = vi.hoisted(() => ({
   permissions: [] as string[],
@@ -41,6 +43,9 @@ vi.mock("@/app/api/workspaces/action", () => ({
   getMyWorkspaces: state.getWorkspaces,
 }))
 vi.mock("@/components/app-sidebar", () => ({ AppSidebar: () => null }))
+vi.mock("@/app/[lang]/(main)/route-focus-manager", () => ({
+  RouteFocusManager: () => null,
+}))
 vi.mock("@/components/app-breadcrumbs", () => ({ AppBreadcrumb: () => null }))
 vi.mock("@/components/language-selector", () => ({
   LanguageSelector: () => null,
@@ -133,7 +138,12 @@ describe("app shell permissions", () => {
     "renders independent controls for $permissions",
     async ({ permissions, workspace, notes }) => {
       state.permissions = permissions
-      render(await Layout({ children: <div>Page</div> }))
+      const layout = await Layout({ children: <div>Page</div> })
+      render(
+        <LocalizationProvider locale="en" dictionary={en}>
+          {layout}
+        </LocalizationProvider>
+      )
       expect(!!screen.queryByRole("button", { name: "Workspace" })).toBe(
         workspace
       )

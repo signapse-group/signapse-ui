@@ -2,12 +2,16 @@
 
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import Link from "next/link"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-vi.mock("next/navigation", () => ({ usePathname: vi.fn() }))
+const navigation = vi.hoisted(() => ({ pathname: "/vi" }))
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => navigation.pathname,
+}))
 vi.mock("@/hooks/use-mobile", () => ({ useIsMobile: vi.fn() }))
 
-import { usePathname } from "next/navigation"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { RouteFocusManager } from "@/app/[lang]/(main)/route-focus-manager"
 import {
@@ -16,7 +20,6 @@ import {
   useSidebar,
 } from "@/components/ui/sidebar"
 
-const mockUsePathname = vi.mocked(usePathname)
 const mockUseIsMobile = vi.mocked(useIsMobile)
 
 function SidebarState() {
@@ -32,6 +35,18 @@ function routeFocusManagerTree() {
       <SidebarTrigger />
       <RouteFocusManager />
       <SidebarState />
+      <aside data-slot="sidebar">
+        <Link
+          href="/vi/roles"
+          data-sidebar-navigation
+          onClick={(event) => event.preventDefault()}
+        >
+          Sidebar Roles
+        </Link>
+      </aside>
+      <Link href="/vi/roles" onClick={(event) => event.preventDefault()}>
+        In-page Roles
+      </Link>
       <main id="main-content" tabIndex={-1}>
         Destination content
       </main>
@@ -41,26 +56,37 @@ function routeFocusManagerTree() {
 
 describe("RouteFocusManager", () => {
   beforeEach(() => {
-    mockUsePathname.mockReturnValue("/vi/dashboard")
+    navigation.pathname = "/vi"
     mockUseIsMobile.mockReturnValue(false)
   })
 
   afterEach(() => cleanup())
 
-  it("moves focus to main content after route changes, including history navigation", () => {
+  it("moves focus to main content after a sidebar link changes route", async () => {
+    const user = userEvent.setup()
     const { rerender } = render(routeFocusManagerTree())
     const main = screen.getByRole("main")
 
-    mockUsePathname.mockReturnValue("/vi/roles")
+    await user.click(screen.getByRole("link", { name: "Sidebar Roles" }))
+    navigation.pathname = "/vi/roles"
     rerender(routeFocusManagerTree())
-    expect(main).toHaveFocus()
 
-    mockUsePathname.mockReturnValue("/vi/dashboard")
-    rerender(routeFocusManagerTree())
     expect(main).toHaveFocus()
   })
 
-  it("closes an open mobile sidebar before moving focus to main content", async () => {
+  it("leaves focus alone for links inside page content", async () => {
+    const user = userEvent.setup()
+    const { rerender } = render(routeFocusManagerTree())
+    const main = screen.getByRole("main")
+
+    await user.click(screen.getByRole("link", { name: "In-page Roles" }))
+    navigation.pathname = "/vi/roles"
+    rerender(routeFocusManagerTree())
+
+    expect(main).not.toHaveFocus()
+  })
+
+  it("closes an open mobile sidebar before focusing its destination", async () => {
     mockUseIsMobile.mockReturnValue(true)
     const user = userEvent.setup()
     const { rerender } = render(routeFocusManagerTree())
@@ -68,7 +94,8 @@ describe("RouteFocusManager", () => {
     await user.click(screen.getByRole("button", { name: "Toggle Sidebar" }))
     expect(screen.getByTestId("mobile-sidebar-state")).toHaveTextContent("true")
 
-    mockUsePathname.mockReturnValue("/vi/roles")
+    await user.click(screen.getByRole("link", { name: "Sidebar Roles" }))
+    navigation.pathname = "/vi/roles"
     rerender(routeFocusManagerTree())
 
     expect(screen.getByTestId("mobile-sidebar-state")).toHaveTextContent(

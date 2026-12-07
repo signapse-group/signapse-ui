@@ -125,7 +125,7 @@ function SidebarBrand() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href="/" />}
+          render={<Link href="/" data-sidebar-navigation />}
           size="lg"
           tooltip={dictionary.common.appName}
           className={cn(isMobile && "pr-10")}
@@ -196,7 +196,7 @@ function NavMainItem({
     return (
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href={item.url} />}
+          render={<Link href={item.url} data-sidebar-navigation />}
           tooltip={item.title}
           isActive={isActive}
           aria-current={isActive ? "page" : undefined}
@@ -266,7 +266,7 @@ function ExpandedNavGroup({
               <SidebarMenuSubItem key={subItem.id}>
                 <SidebarMenuSubButton
                   isActive={isSubItemActive}
-                  render={<Link href={subItem.url} />}
+                  render={<Link href={subItem.url} data-sidebar-navigation />}
                   aria-current={isSubItemActive ? "page" : undefined}
                   className={navMenuButtonClassName}
                 >
@@ -319,6 +319,7 @@ function CollapsedNavGroup({
                   render={
                     <Link
                       href={subItem.url}
+                      data-sidebar-navigation
                       aria-current={isSubItemActive ? "page" : undefined}
                     />
                   }
