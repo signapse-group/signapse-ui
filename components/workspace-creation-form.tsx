@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import { CheckIcon } from "lucide-react"
 
 import type {
   WorkspaceCreationRequest,
@@ -194,7 +195,11 @@ export function WorkspaceCreationForm({
               aria-current={step === 1 ? "step" : undefined}
               className="relative z-10 flex size-8 items-center justify-center rounded-full bg-primary text-sm font-semibold text-primary-foreground"
             >
-              1
+              {step === 1 ? (
+                "1"
+              ) : (
+                <CheckIcon aria-hidden="true" className="size-4" />
+              )}
             </span>
             <span className="text-xs leading-4 text-muted-foreground">
               {t.nameStepLabel}

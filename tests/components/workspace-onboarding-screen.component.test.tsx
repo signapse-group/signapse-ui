@@ -131,6 +131,7 @@ describe("WorkspaceOnboardingScreen", () => {
       expect(
         screen.getByText(dictionary.workspace.onboarding.assetsStepLabel)
       ).toBeInTheDocument()
+      expect(screen.getByText("1")).toHaveAttribute("aria-current", "step")
     }
   )
 
@@ -153,6 +154,8 @@ describe("WorkspaceOnboardingScreen", () => {
         })
       ).toHaveFocus()
     })
+    expect(screen.getByText("2")).toHaveAttribute("aria-current", "step")
+    expect(screen.queryByText("1")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Select BTC" }))
     expect(screen.getByLabelText("selected assets")).toHaveTextContent("BTC")
 
