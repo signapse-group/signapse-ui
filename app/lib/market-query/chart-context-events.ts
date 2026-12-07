@@ -25,7 +25,7 @@ export type MarketChartAskContextEventDetail =
       getVisibleTimeRange?: () => MarketChartVisibleTimeRange | null
       getDrawingContext?: () => MarketConversationDrawingSnapshot | null
     }
-  | { action: "pending" }
+  | { action: "pending" | "close"; sourceTabId: string }
 
 export function dispatchMarketChartAskContext(
   detail: MarketChartAskContextEventDetail
