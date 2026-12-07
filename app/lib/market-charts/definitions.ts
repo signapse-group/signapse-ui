@@ -31,6 +31,7 @@ export const MARKET_CHART_DRAWING_TOOLS = [
   "ray",
   "segment",
   "arrow",
+  "arrow-marker",
   "free-draw",
   "price-line",
   "price-channel-line",
@@ -74,6 +75,18 @@ const MARKET_CHART_DRAWING_COLORS = [
 export interface MarketChartDrawingPoint {
   timestamp: number
   price: number
+}
+
+export function hasDistinctArrowMarkerAnchors(
+  points: readonly MarketChartDrawingPoint[]
+) {
+  const [tail, tip] = points
+  return (
+    points.length === 2 &&
+    !!tail &&
+    !!tip &&
+    (tail.timestamp !== tip.timestamp || tail.price !== tip.price)
+  )
 }
 
 export interface MarketChartDrawingData {
@@ -721,28 +734,34 @@ export const marketChartLiveErrorResponseSchema = z.object({
   observedAt: z.string(),
 }) satisfies z.ZodType<MarketChartLiveErrorResponse>
 
-export const marketChartDrawingDataSchema = z.object({
-  tool: z.enum(MARKET_CHART_DRAWING_TOOLS),
-  points: z
-    .array(
-      z.object({
-        timestamp: z.number().int(),
-        price: z.number().finite(),
-      })
-    )
-    .min(1)
-    .max(50),
-  style: z.object({
-    color: z.enum(MARKET_CHART_DRAWING_COLORS),
-    size: z.union([
-      z.literal(1),
-      z.literal(2),
-      z.literal(3),
-      z.literal(4),
-      z.literal(5),
-    ]),
-  }),
-}) satisfies z.ZodType<MarketChartDrawingData>
+export const marketChartDrawingDataSchema = z
+  .object({
+    tool: z.enum(MARKET_CHART_DRAWING_TOOLS),
+    points: z
+      .array(
+        z.object({
+          timestamp: z.number().int(),
+          price: z.number().finite(),
+        })
+      )
+      .min(1)
+      .max(50),
+    style: z.object({
+      color: z.enum(MARKET_CHART_DRAWING_COLORS),
+      size: z.union([
+        z.literal(1),
+        z.literal(2),
+        z.literal(3),
+        z.literal(4),
+        z.literal(5),
+      ]),
+    }),
+  })
+  .refine(
+    ({ tool, points }) =>
+      tool !== "arrow-marker" || hasDistinctArrowMarkerAnchors(points),
+    { path: ["points"] }
+  ) satisfies z.ZodType<MarketChartDrawingData>
 
 export const marketChartDrawingResponseSchema = z.object({
   id: z.string().uuid(),

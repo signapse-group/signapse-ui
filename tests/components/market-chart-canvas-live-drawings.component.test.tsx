@@ -265,6 +265,33 @@ describe("MarketChartCanvas saved drawing sync", () => {
     }
   )
 
+  it("discards an Arrow Marker draft with coincident anchors without saving", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    const onDrawingChange = vi.fn()
+    const onDrawingToolComplete = vi.fn()
+    render(renderCanvas(ref, [], 0, onDrawingChange, onDrawingToolComplete))
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => {
+      ref.current!.setDrawingTool("arrow-marker")
+      const draft = chartFixture.overlays.find(
+        ({ name }) => name === "signapseArrowMarker"
+      )!
+      const anchor = { timestamp: 1_700_000_000_000, value: 100 }
+      draft.points = [anchor, { ...anchor }]
+      const onDrawEnd = draft.onDrawEnd as (event: {
+        chart: unknown
+        overlay: unknown
+      }) => void
+      onDrawEnd({ chart: chartFixture.chart, overlay: draft })
+    })
+
+    expect(chartFixture.overlays).toHaveLength(0)
+    expect(onDrawingChange).not.toHaveBeenCalled()
+    expect(onDrawingToolComplete).toHaveBeenCalledTimes(1)
+  })
+
   it("adds remote drawings without discarding a trend-line draft or local drawing controls", async () => {
     vi.stubGlobal("ResizeObserver", TestResizeObserver)
     const ref = createRef<MarketChartCanvasHandle>()

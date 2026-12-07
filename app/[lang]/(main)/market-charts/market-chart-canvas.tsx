@@ -1751,6 +1751,8 @@ export const MarketChartCanvas = forwardRef<
     style: MarketChartDrawingStyle
     points?: OverlayCreate["points"]
   }): OverlayCreate {
+    let markerPointsBeforeMove: OverlayCreate["points"]
+
     return createMarketChartDrawingOverlay({
       groupId: drawingGroupIdRef.current,
       drawingId: drawing?.id,
@@ -1764,6 +1766,15 @@ export const MarketChartCanvas = forwardRef<
         }
       },
       onDrawEnd(event) {
+        const change = createDrawingChange(
+          event.overlay as Overlay<MarketChartDrawingMetadata>
+        )
+        if (tool === "arrow-marker" && !change) {
+          cancelActiveDrawingDraft()
+          onDrawingToolCompleteRef.current?.()
+          return
+        }
+
         pendingHandDrawnOverlayIdsRef.current.add(event.overlay.id)
         activeDrawingDraftIdRef.current = null
         activeDrawingToolRef.current = null
@@ -1774,10 +1785,15 @@ export const MarketChartCanvas = forwardRef<
           })
         }
         emitDrawingSelection(event.overlay.id)
-        emitDrawingChange(event.overlay as Overlay<MarketChartDrawingMetadata>)
+        if (change) onDrawingChangeRef.current?.(change)
         onDrawingToolCompleteRef.current?.()
       },
       onPressedMoveStart(event) {
+        if (tool === "arrow-marker") {
+          markerPointsBeforeMove = event.overlay.points.map((point) => ({
+            ...point,
+          }))
+        }
         if (
           getMarketChartDrawingPersistenceMetadata(event.overlay.extendData)
         ) {
@@ -1789,10 +1805,19 @@ export const MarketChartCanvas = forwardRef<
           activeSavedDrawingMoveOverlayIdRef.current = null
         }
         if (activeDrawingDraftIdRef.current !== event.overlay.id) {
-          emitDrawingChange(
+          const change = createDrawingChange(
             event.overlay as Overlay<MarketChartDrawingMetadata>
           )
+          if (change) {
+            onDrawingChangeRef.current?.(change)
+          } else if (markerPointsBeforeMove) {
+            event.chart.overrideOverlay({
+              id: event.overlay.id,
+              points: markerPointsBeforeMove,
+            })
+          }
         }
+        markerPointsBeforeMove = undefined
       },
       onRemoved(event) {
         const wasDraft = activeDrawingDraftIdRef.current === event.overlay.id

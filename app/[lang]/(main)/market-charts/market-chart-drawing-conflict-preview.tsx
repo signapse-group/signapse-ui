@@ -2,6 +2,7 @@ import type {
   MarketChartDrawingData,
   MarketChartDrawingTool,
 } from "@/app/lib/market-charts/definitions"
+import { createArrowMarkerCoordinates } from "./market-chart-drawing"
 import { resolveMarketChartDrawingColor } from "./market-chart-drawing-style"
 
 const PREVIEW_BOUNDS = { left: 6, right: 106, top: 6, bottom: 58 }
@@ -57,8 +58,17 @@ export function MarketChartDrawingConflictPreview({
         : (maxPrice - point.price) / (maxPrice - minPrice)) *
         (PREVIEW_BOUNDS.bottom - PREVIEW_BOUNDS.top),
   }))
-  const geometry = createPreviewGeometry(data.tool, coordinates)
+  const geometry = createPreviewGeometry(
+    data.tool,
+    coordinates,
+    data.style.size
+  )
   const color = resolveMarketChartDrawingColor(data.style.color)
+  const isArrowMarker = data.tool === "arrow-marker"
+  const viewBox =
+    isArrowMarker || compareTo?.tool === "arrow-marker"
+      ? "-12 -12 136 88"
+      : "0 0 112 64"
 
   return (
     <figure className="min-w-0 space-y-2">
@@ -66,7 +76,7 @@ export function MarketChartDrawingConflictPreview({
         aria-label={labels.geometryDescription}
         className="h-16 w-full overflow-hidden rounded-md bg-muted/50"
         role="img"
-        viewBox="0 0 112 64"
+        viewBox={viewBox}
       >
         <path
           d="M 6 32 H 106 M 56 6 V 58"
@@ -81,9 +91,9 @@ export function MarketChartDrawingConflictPreview({
           return stroke.closed ? (
             <polygon
               key={`stroke-${index}`}
-              fill="none"
+              fill={isArrowMarker ? color : "none"}
               points={pointList}
-              stroke={color}
+              stroke={isArrowMarker ? "none" : color}
               strokeLinejoin="round"
               strokeWidth={data.style.size}
             />
@@ -156,7 +166,8 @@ export function MarketChartDrawingConflictPreview({
 
 function createPreviewGeometry(
   tool: MarketChartDrawingTool,
-  points: PreviewPoint[]
+  points: PreviewPoint[],
+  size: MarketChartDrawingData["style"]["size"]
 ): PreviewGeometry {
   const geometry: PreviewGeometry = { strokes: [], circles: [], labels: [] }
   const [start, end, third] = points
@@ -234,6 +245,9 @@ function createPreviewGeometry(
         addStroke([start, end])
         addStroke([arrowHead.left, end, arrowHead.right])
       }
+      break
+    case "arrow-marker":
+      addStroke(createArrowMarkerCoordinates(start, end, size), true)
       break
     case "free-draw":
       addStroke(points)
