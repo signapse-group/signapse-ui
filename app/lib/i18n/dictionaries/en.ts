@@ -2436,6 +2436,7 @@ export const en: Dictionary = {
       openMany: "Open {count} calendar events",
       openOne: "Open calendar event {title}",
       previous: "Previous",
+      remainingLabel: "Remaining",
       responseInvalid:
         "The backend returned economic calendar events in an unexpected format.",
       revision: "Revision",

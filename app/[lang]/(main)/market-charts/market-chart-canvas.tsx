@@ -53,11 +53,14 @@ import type {
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { DrawerTrigger } from "@/components/ui/drawer"
+import { DrawerInOverlay } from "@/components/ui/drawer-content-in-overlay"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Spinner } from "@/components/ui/spinner"
+import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
 import {
@@ -224,6 +227,7 @@ interface MarketChartCanvasProps {
   warmAnnotationGroups?: MarketChartAnnotationGroup[]
   annotationLayerEnabled: boolean
   selectedAnnotationGroupId?: string | null
+  annotationDetailSuspended?: boolean
   activeOutcomeHoverRange?: MarketChartOutcomeHoverRange | null
   activeIndicators?: MarketChartIndicatorName[]
   className?: string
@@ -236,7 +240,10 @@ interface MarketChartCanvasProps {
   savedDrawingsVersion?: number
   onAnnotationSelect?: (groupId: string) => void
   onAnnotationClose?: () => void
-  renderAnnotationPopup?: (group: MarketChartAnnotationGroup) => React.ReactNode
+  renderAnnotationDetail?: (
+    group: MarketChartAnnotationGroup,
+    isMobile: boolean
+  ) => React.ReactNode
   onDrawingSelectionChange?: (
     selection: MarketChartDrawingSelection | null
   ) => void
@@ -1262,8 +1269,9 @@ export const MarketChartCanvas = forwardRef<
     onLoadedDataChange,
     onVisibleRangeChange,
     onLoadOlderCandles,
-    renderAnnotationPopup,
+    renderAnnotationDetail,
     selectedAnnotationGroupId,
+    annotationDetailSuspended,
     symbol = "MARKET",
     pricePrecision,
     timeframe,
@@ -1277,6 +1285,7 @@ export const MarketChartCanvas = forwardRef<
     formatNumber,
     intlLocale,
   } = useLocalization()
+  const isMobile = useIsMobile()
   const chartRegionId = useId()
   const drawingContextKey = `${workspaceId ?? "none"}:${assetId}:${timeframe}`
   const containerRef = useRef<HTMLDivElement | null>(null)
@@ -3167,6 +3176,51 @@ export const MarketChartCanvas = forwardRef<
     )
   }
 
+  function renderAnnotationMarker(
+    group: MarketChartAnnotationGroup,
+    marker: React.ReactElement,
+    side: "right" | "top"
+  ) {
+    const selected = selectedAnnotationGroupId === group.id
+    const open = selected && !annotationDetailSuspended
+    const onOpenChange = (nextOpen: boolean) => {
+      if (nextOpen) {
+        onAnnotationSelect?.(group.id)
+      } else if (open) {
+        onAnnotationClose?.()
+      }
+    }
+
+    if (isMobile) {
+      return (
+        <DrawerInOverlay
+          key={group.id}
+          open={open}
+          onOpenChange={onOpenChange}
+          showSwipeHandle
+        >
+          <DrawerTrigger render={marker} />
+          {!annotationDetailSuspended && renderAnnotationDetail?.(group, true)}
+        </DrawerInOverlay>
+      )
+    }
+
+    return (
+      <Popover key={group.id} open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger render={marker} />
+        {!annotationDetailSuspended && (
+          <PopoverContentInOverlay
+            align="start"
+            side={side}
+            className="w-[min(22rem,calc(100vw_-_1.5rem))]"
+          >
+            {renderAnnotationDetail?.(group, false)}
+          </PopoverContentInOverlay>
+        )}
+      </Popover>
+    )
+  }
+
   const calendarMarkers =
     calendarLayerEnabled && calendarEventGroups.length > 0
       ? candlePaneOverlayLayout?.markers
@@ -3381,17 +3435,7 @@ export const MarketChartCanvas = forwardRef<
         )
 
         return (
-          <Popover
-            key={group.id}
-            open={selected}
-            onOpenChange={(open) => {
-              if (open) {
-                onAnnotationSelect?.(group.id)
-              } else {
-                onAnnotationClose?.()
-              }
-            }}
-          >
+          <Fragment key={group.id}>
             <div
               aria-hidden="true"
               className={cn(
@@ -3401,35 +3445,28 @@ export const MarketChartCanvas = forwardRef<
               )}
               style={{ height, left, top, width }}
             />
-            <PopoverTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={formatMessage(
-                    dictionary.marketCharts.annotations.openOne,
-                    { title: annotation?.warmEpisode?.summary || "" }
-                  )}
-                  aria-pressed={selected}
-                  disabled={drawingToolActive}
-                  className={cn(
-                    "absolute z-[2] flex size-11 items-center justify-center rounded-full border-2 border-background shadow-sm transition-transform outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-6",
-                    drawingToolActive ? "pointer-events-none" : null,
-                    colorClassNames.dot,
-                    colorClassNames.ring,
-                    selected ? "ring-4" : "ring-1"
-                  )}
-                  style={{ left: left + 4, top: top + 4 }}
-                />
-              }
-            />
-            <PopoverContentInOverlay
-              align="start"
-              side="top"
-              className="hidden w-[min(22rem,calc(100vw_-_1.5rem))] md:block"
-            >
-              {renderAnnotationPopup?.(group)}
-            </PopoverContentInOverlay>
-          </Popover>
+            {renderAnnotationMarker(
+              group,
+              <button
+                type="button"
+                aria-label={formatMessage(
+                  dictionary.marketCharts.annotations.openOne,
+                  { title: annotation?.warmEpisode?.summary || "" }
+                )}
+                aria-pressed={selected}
+                disabled={drawingToolActive}
+                className={cn(
+                  "absolute z-[2] flex size-11 items-center justify-center rounded-full border-2 border-background shadow-sm transition-transform outline-none focus-visible:ring-3 focus-visible:ring-ring/50 sm:size-6",
+                  drawingToolActive ? "pointer-events-none" : null,
+                  colorClassNames.dot,
+                  colorClassNames.ring,
+                  selected ? "ring-4" : "ring-1"
+                )}
+                style={{ left: left + 4, top: top + 4 }}
+              />,
+              "top"
+            )}
+          </Fragment>
         )
       })}
       {historyState !== "idle" ? (
@@ -3476,83 +3513,57 @@ export const MarketChartCanvas = forwardRef<
           group.direction
         )
 
-        return (
-          <Popover
-            key={group.id}
-            open={selectedAnnotationGroupId === group.id}
-            onOpenChange={(open) => {
-              if (open) {
-                onAnnotationSelect?.(group.id)
-              } else {
-                onAnnotationClose?.()
-              }
-            }}
+        return renderAnnotationMarker(
+          group,
+          <button
+            type="button"
+            aria-label={
+              count > 1
+                ? formatMessage(dictionary.marketCharts.annotations.openMany, {
+                    count: formatNumber(count),
+                    time: formatDateTime(
+                      group.annotations[0]?.time,
+                      MARKER_DATE_TIME_OPTIONS,
+                      dictionary.marketCharts.format.notAvailable
+                    ),
+                  })
+                : formatMessage(dictionary.marketCharts.annotations.openOne, {
+                    title:
+                      group.annotations[0]?.hotEvent?.title ||
+                      group.annotations[0]?.hotEvent?.summary ||
+                      "",
+                  })
+            }
+            aria-pressed={selected}
+            disabled={drawingToolActive}
+            className={cn(
+              "group absolute z-10 flex min-h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
+              drawingToolActive ? "pointer-events-none" : null
+            )}
+            style={{ left: x, top: y }}
           >
-            <PopoverTrigger
-              render={
-                <button
-                  type="button"
-                  aria-label={
-                    count > 1
-                      ? formatMessage(
-                          dictionary.marketCharts.annotations.openMany,
-                          {
-                            count: formatNumber(count),
-                            time: formatDateTime(
-                              group.annotations[0]?.time,
-                              MARKER_DATE_TIME_OPTIONS,
-                              dictionary.marketCharts.format.notAvailable
-                            ),
-                          }
-                        )
-                      : formatMessage(
-                          dictionary.marketCharts.annotations.openOne,
-                          {
-                            title:
-                              group.annotations[0]?.hotEvent?.title ||
-                              group.annotations[0]?.hotEvent?.summary ||
-                              "",
-                          }
-                        )
-                  }
-                  aria-pressed={selected}
-                  className={cn(
-                    "group absolute z-10 flex -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                    drawingToolActive ? "pointer-events-none" : null
-                  )}
-                  style={{ left: x, top: y }}
-                >
-                  <span
-                    className={cn(
-                      "market-chart-annotation-pulse absolute rounded-full",
-                      emphasized ? "size-9" : "size-7",
-                      colorClassNames.pulse
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      MARKET_CHART_MARKER_DOT,
-                      count > 1
-                        ? MARKET_CHART_MARKER_COUNT
-                        : "size-4 group-data-[state=open]:ring-4",
-                      colorClassNames.dot,
-                      colorClassNames.ring,
-                      count > 1 ? colorClassNames.foreground : null
-                    )}
-                  >
-                    {count > 1 ? formatNumber(count) : null}
-                  </span>
-                </button>
-              }
+            <span
+              className={cn(
+                "market-chart-annotation-pulse absolute rounded-full",
+                emphasized ? "size-9" : "size-7",
+                colorClassNames.pulse
+              )}
             />
-            <PopoverContentInOverlay
-              align="start"
-              side="right"
-              className="w-[min(22rem,calc(100vw_-_1.5rem))] sm:block"
+            <span
+              className={cn(
+                MARKET_CHART_MARKER_DOT,
+                count > 1
+                  ? MARKET_CHART_MARKER_COUNT
+                  : cn("size-4", selected && "ring-4"),
+                colorClassNames.dot,
+                colorClassNames.ring,
+                count > 1 ? colorClassNames.foreground : null
+              )}
             >
-              {renderAnnotationPopup?.(group)}
-            </PopoverContentInOverlay>
-          </Popover>
+              {count > 1 ? formatNumber(count) : null}
+            </span>
+          </button>,
+          "right"
         )
       })}
       <style>

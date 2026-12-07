@@ -2414,6 +2414,7 @@ export const vi = {
       openMany: "Mở {count} sự kiện lịch kinh tế",
       openOne: "Mở sự kiện lịch kinh tế {title}",
       previous: "Trước đó",
+      remainingLabel: "Còn lại",
       responseInvalid:
         "Backend trả về sự kiện lịch kinh tế không đúng định dạng mong đợi.",
       revision: "Điều chỉnh",

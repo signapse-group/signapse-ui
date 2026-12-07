@@ -509,6 +509,28 @@ describe("native market-chart last-price marker", () => {
       upColor: palette.axis,
     })
   })
+
+  it.each(["light", "dark"] as const)(
+    "matches crosshair and live price typography in %s mode",
+    (mode) => {
+      const palette = getMarketChartThemePalette(mode)
+      const styles = createChartStyles(palette, {
+        formatDateTime: (value) => String(value),
+        formatNumber: (value) => String(value),
+        notAvailable: "N/A",
+        pricePrecision: 2,
+        timeframe: "1m",
+      })
+
+      for (const { text } of Object.values(styles.crosshair)) {
+        expect(text).toMatchObject({
+          ...styles.candle.priceMark.last.text,
+          color: palette.crosshairText,
+          backgroundColor: palette.crosshairBackground,
+        })
+      }
+    }
+  )
 })
 
 describe("native market-chart readout", () => {

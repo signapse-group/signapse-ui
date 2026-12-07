@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 
 import { createRef, useSyncExternalStore } from "react"
-import { act, cleanup, render, waitFor } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 const chartFixture = vi.hoisted(() => {
   const overlays: Array<Record<string, unknown>> = []
@@ -129,6 +129,8 @@ import type {
 } from "@/app/lib/market-charts/definitions"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { DrawerTitle } from "@/components/ui/drawer"
+import { DrawerContentInOverlay } from "@/components/ui/drawer-content-in-overlay"
 
 const contextKey = "7:11:1h"
 const savedDrawing: MarketChartDrawingResponse = {
@@ -221,6 +223,14 @@ function getOverlayIds() {
 }
 
 describe("MarketChartCanvas saved drawing sync", () => {
+  beforeEach(() => {
+    vi.stubGlobal("matchMedia", () => ({
+      matches: true,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }))
+  })
+
   afterEach(() => {
     cleanup()
     vi.unstubAllGlobals()
@@ -951,6 +961,77 @@ describe("MarketChartCanvas saved drawing sync", () => {
 
       queue.dispose()
       view?.unmount()
+    }
+  )
+})
+
+describe("MarketChartCanvas annotation detail", () => {
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it.each([
+    [390, "drawer-popup"],
+    [767, "drawer-popup"],
+    [768, "popover-content"],
+  ])(
+    "renders one presentation at %i px and yields it to quick detail",
+    async (width, slot) => {
+      vi.stubGlobal("ResizeObserver", TestResizeObserver)
+      vi.stubGlobal("matchMedia", (query: string) => ({
+        matches: query === "(min-width: 768px)" && width >= 768,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+
+      function chart(annotationDetailSuspended: boolean) {
+        return (
+          <LocalizationProvider locale="vi" dictionary={viDictionary}>
+            <MarketChartCanvas
+              assetId={11}
+              workspaceId={7}
+              candles={[]}
+              dataVersion={0}
+              liveQuote={null}
+              liveQuoteIsLive={false}
+              calendarLayerEnabled={false}
+              annotationLayerEnabled
+              timeframe="1h"
+              annotationGroups={[
+                {
+                  id: "hot-group",
+                  time: 0,
+                  anchorPrice: 0,
+                  direction: null,
+                  annotations: [],
+                  priority: "normal",
+                },
+              ]}
+              selectedAnnotationGroupId="hot-group"
+              annotationDetailSuspended={annotationDetailSuspended}
+              renderAnnotationDetail={(_, isMobile) =>
+                isMobile ? (
+                  <DrawerContentInOverlay>
+                    <DrawerTitle>Selected annotation</DrawerTitle>
+                  </DrawerContentInOverlay>
+                ) : (
+                  "Selected annotation"
+                )
+              }
+            onLoadOlderCandles={vi.fn()}
+            />
+          </LocalizationProvider>
+        )
+      }
+
+      const view = render(chart(false))
+      const detail = await screen.findByText("Selected annotation")
+      expect(detail.closest(`[data-slot="${slot}"]`)).toBeInTheDocument()
+      view.rerender(chart(true))
+      expect(screen.queryByText("Selected annotation")).not.toBeInTheDocument()
+      view.rerender(chart(false))
+      expect(await screen.findByText("Selected annotation")).toBeInTheDocument()
     }
   )
 })
