@@ -3237,7 +3237,7 @@ export const MarketChartCanvas = forwardRef<
           <PopoverContentInOverlay
             align="start"
             side={side}
-            className="w-[min(22rem,calc(100vw_-_1.5rem))]"
+            className="w-[min(22rem,calc(100vw_-_1.5rem))] gap-1"
           >
             {renderAnnotationDetail?.(group, false)}
           </PopoverContentInOverlay>

@@ -215,7 +215,7 @@ export function MarketChartDrawingToolbar({
   return (
     <div
       className={cn(
-        "flex shrink-0 flex-col items-center gap-1 overflow-hidden border-r bg-card p-1",
+        "flex shrink-0 flex-col items-center gap-1 overflow-y-auto border-r bg-card p-1",
         disabled ? "pointer-events-none opacity-50" : null
       )}
       aria-label={labels.toolbarLabel}
@@ -240,7 +240,7 @@ export function MarketChartDrawingToolbar({
                   <Button
                     type="button"
                     variant={selectedToolIsActive ? "secondary" : "ghost"}
-                    size="icon-xs"
+                    size="icon-sm"
                     disabled={disabled}
                     aria-label={`${labels.palettes[palette]}: ${labels.tools[selectedTool]}`}
                     aria-pressed={selectedToolIsActive}
@@ -293,7 +293,7 @@ export function MarketChartDrawingToolbar({
       >
         <ToggleGroupItem
           value="magnet"
-          className="size-6 min-w-0 p-0"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={labels.magnet}
         >
@@ -302,7 +302,7 @@ export function MarketChartDrawingToolbar({
 
         <ToggleGroupItem
           value="locked"
-          className="size-6 min-w-0 p-0"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={state.isLocked ? labels.unlock : labels.lock}
         >
@@ -315,7 +315,7 @@ export function MarketChartDrawingToolbar({
 
         <ToggleGroupItem
           value="visible"
-          className="size-6 min-w-0 p-0"
+          className="size-7 p-0"
           disabled={disabled}
           aria-label={state.isVisible ? labels.hide : labels.show}
         >
@@ -331,7 +331,7 @@ export function MarketChartDrawingToolbar({
       <Button
         type="button"
         variant="ghost"
-        size="icon-xs"
+        size="icon-sm"
         disabled={disabled || !state.hasSelectedDrawing}
         aria-label={labels.deleteSelected}
         onClick={onDeleteSelected}
@@ -351,7 +351,7 @@ export function MarketChartDrawingToolbar({
         <Button
           type="button"
           variant="ghost"
-          size="icon-xs"
+          size="icon-sm"
           disabled={disabled || clearAllDisabled}
           aria-label={labels.clearAll}
           onClick={() => {

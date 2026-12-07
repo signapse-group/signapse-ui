@@ -2257,7 +2257,7 @@ function ChartSurface({
             <X />
           </Button>
         </PopoverHeader>
-        <Separator className="my-1" />
+        <Separator />
         <ScrollArea className="max-h-[min(24rem,calc(100vh-11rem))] [&>[data-slot=scroll-area-viewport]]:max-h-[min(24rem,calc(100vh-11rem))]">
           {detail}
         </ScrollArea>
