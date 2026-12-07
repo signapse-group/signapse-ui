@@ -67,7 +67,7 @@ vi.mock("@/components/workspace-onboarding-screen", () => ({
 }))
 
 import Layout from "@/app/[lang]/(main)/layout"
-import DashboardPage from "@/app/[lang]/(main)/dashboard/page"
+import DashboardPage from "@/app/[lang]/(main)/page"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { DashboardEntryBoundary } from "@/components/dashboard-entry-boundary"
 import { WorkspaceOnboardingScreen } from "@/components/workspace-onboarding-screen"

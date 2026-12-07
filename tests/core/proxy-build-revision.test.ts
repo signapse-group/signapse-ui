@@ -39,7 +39,8 @@ it.each([
   "/api/build-revision/extra",
   "/api/build-revision-evil",
   "/api/user",
-  "/vi/dashboard",
+  "/vi",
+  "/en",
   "/vi/sign-in",
 ])("retains the authentication middleware for %s", async (pathname) => {
   const request = new NextRequest(`https://dev-dashboard.signapse.cloud${pathname}`)

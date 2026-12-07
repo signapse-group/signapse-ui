@@ -66,8 +66,8 @@ describe("localized Clerk authentication routes", () => {
     expect(element?.props).toMatchObject({
       withSignUp: true,
       signUpUrl: `/${locale}/sign-up`,
-      signUpFallbackRedirectUrl: `/${locale}/dashboard`,
-      fallbackRedirectUrl: `/${locale}/dashboard`,
+      signUpFallbackRedirectUrl: `/${locale}`,
+      fallbackRedirectUrl: `/${locale}`,
     })
   })
 
@@ -80,9 +80,9 @@ describe("localized Clerk authentication routes", () => {
       const element = findElement(page, signUp)
 
       expect(element?.props).toMatchObject({
-        forceRedirectUrl: `/${locale}/dashboard`,
+        forceRedirectUrl: `/${locale}`,
         signInUrl: `/${locale}/sign-in`,
-        signInFallbackRedirectUrl: `/${locale}/dashboard`,
+        signInFallbackRedirectUrl: `/${locale}`,
       })
       expect(element?.props.appearance).toBeUndefined()
     }
@@ -93,6 +93,6 @@ describe("localized Clerk authentication routes", () => {
 
     await expect(
       SignUpPage({ params: Promise.resolve({ lang: "vi" }) })
-    ).rejects.toThrow("redirect:/vi/dashboard")
+    ).rejects.toThrow("redirect:/vi")
   })
 })

@@ -62,15 +62,15 @@ import {
 } from "@/components/ui/item"
 import { Skeleton } from "@/components/ui/skeleton"
 
-import { TradingSnapshot, TradingSnapshotSkeleton } from "./trading-snapshot"
-import { AssetsInFocus, AssetsInFocusSkeleton } from "./assets-in-focus"
-import { EventTimeline, EventTimelineSkeleton } from "./event-timeline"
-import { LatestNews, LatestNewsSkeleton } from "./latest-news"
+import { TradingSnapshot, TradingSnapshotSkeleton } from "./dashboard/trading-snapshot"
+import { AssetsInFocus, AssetsInFocusSkeleton } from "./dashboard/assets-in-focus"
+import { EventTimeline, EventTimelineSkeleton } from "./dashboard/event-timeline"
+import { LatestNews, LatestNewsSkeleton } from "./dashboard/latest-news"
 import { AppTimeZoneSync } from "@/components/app-time-zone-sync"
-import { MarketNarratives, MarketNarrativesSkeleton } from "./market-narratives"
-import { DashboardQuickDetailProvider } from "./dashboard-quick-detail"
-import { WorkspaceOverviewActions } from "../workspace-overview-actions"
-import { WorkspaceSelectionRequired } from "./workspace-selection-required"
+import { MarketNarratives, MarketNarrativesSkeleton } from "./dashboard/market-narratives"
+import { DashboardQuickDetailProvider } from "./dashboard/dashboard-quick-detail"
+import { WorkspaceOverviewActions } from "./workspace-overview-actions"
+import { WorkspaceSelectionRequired } from "./dashboard/workspace-selection-required"
 import { WorkspaceWatchlistRecovery } from "@/components/workspace-watchlist-recovery"
 
 const PAGE_SIZE = 2000
