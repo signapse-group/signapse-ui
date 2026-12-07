@@ -1,7 +1,3 @@
-export interface WorkspaceCreateRequest {
-  name: string
-}
-
 export interface WorkspaceCreationRequest {
   name: string
   assetIds: number[]
