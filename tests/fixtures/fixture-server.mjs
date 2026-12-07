@@ -2824,6 +2824,26 @@ function responseForRoute(
     )
   }
 
+  if (method === "GET" && pathname === "/blogs") {
+    if (!hasFixturePermission(state, "blog:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Blog permission denied", "FORBIDDEN"),
+      }
+    }
+    return slicePage([], url)
+  }
+
+  if (method === "GET" && pathname === "/users") {
+    if (!hasFixturePermission(state, "user:search")) {
+      return {
+        __status: 403,
+        payload: errorPayload("User permission denied", "FORBIDDEN"),
+      }
+    }
+    return slicePage([], url)
+  }
+
   if (method === "GET" && pathname === "/me") {
     const currentWorkspace = state.workspaces.find(
       (item) => item.currentWorkspace

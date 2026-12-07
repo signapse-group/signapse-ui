@@ -125,7 +125,7 @@ function SidebarBrand() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href="/" />}
+          render={<Link href="/" data-sidebar-navigation />}
           size="lg"
           tooltip={dictionary.common.appName}
           className={cn(isMobile && "pr-10")}
@@ -196,7 +196,7 @@ function NavMainItem({
     return (
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href={item.url} />}
+          render={<Link href={item.url} data-sidebar-navigation />}
           tooltip={item.title}
           isActive={isActive}
           aria-current={isActive ? "page" : undefined}
@@ -209,10 +209,13 @@ function NavMainItem({
     )
   }
 
+  const activeSubItem = item.items.find((subItem) => matchesPath(subItem.url))
+
   return isCollapsedDesktop ? (
     <CollapsedNavGroup item={item} matchesPath={matchesPath} />
   ) : (
     <ExpandedNavGroup
+      key={`${item.id}:${activeSubItem?.id ?? "inactive"}`}
       item={item}
       isActive={isActive}
       matchesPath={matchesPath}
@@ -230,10 +233,13 @@ function ExpandedNavGroup({
   matchesPath: (url: string) => boolean
 }) {
   const collapsibleContentId = getNavCollapsibleContentId(item.id)
+  const [openOverride, setOpenOverride] = React.useState<boolean | null>(null)
+  const isOpen = openOverride ?? isActive
 
   return (
     <Collapsible
-      defaultOpen={isActive}
+      open={isOpen}
+      onOpenChange={(nextOpen) => setOpenOverride(nextOpen)}
       className="group/collapsible"
       render={<SidebarMenuItem />}
     >
@@ -260,7 +266,7 @@ function ExpandedNavGroup({
               <SidebarMenuSubItem key={subItem.id}>
                 <SidebarMenuSubButton
                   isActive={isSubItemActive}
-                  render={<Link href={subItem.url} />}
+                  render={<Link href={subItem.url} data-sidebar-navigation />}
                   aria-current={isSubItemActive ? "page" : undefined}
                   className={navMenuButtonClassName}
                 >
@@ -313,6 +319,7 @@ function CollapsedNavGroup({
                   render={
                     <Link
                       href={subItem.url}
+                      data-sidebar-navigation
                       aria-current={isSubItemActive ? "page" : undefined}
                     />
                   }
