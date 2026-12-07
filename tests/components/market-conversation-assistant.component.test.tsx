@@ -230,25 +230,9 @@ describe("MarketConversationAssistant submission contract", () => {
         { exact: true }
       )
     ).toBeVisible()
-    await user.click(
-      screen.getByRole("button", { name: viDictionary.aiAssistant.options })
-    )
-    await user.click(
-      await screen.findByRole("menuitem", {
-        name: viDictionary.aiAssistant.moveLauncher,
-      })
-    )
-    const placement = await screen.findByRole("button", {
-      name: viDictionary.aiAssistant.placementTarget,
-    })
+    expect(screen.queryByRole("button", { name: "Tùy chọn chat" })).toBeNull()
+    await user.keyboard("{Escape}")
     await waitFor(() => expect(launcher).toHaveFocus())
-    vi.spyOn(placement, "getBoundingClientRect").mockReturnValue(
-      new DOMRect(0, 0, 248, 248)
-    )
-    fireEvent.click(placement, { clientX: 84, clientY: 104 })
-    expect(
-      window.localStorage.getItem("signapse.assistant-launcher-position")
-    ).toBe(JSON.stringify({ x: 0.3, y: 0.4 }))
     await user.click(launcher)
     expect(await screen.findByRole("dialog")).toBeVisible()
   })

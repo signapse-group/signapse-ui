@@ -81,23 +81,17 @@ const arrowSteps: Record<string, readonly [number, number] | undefined> = {
 
 interface AssistantLauncherProps {
   label: string
-  placementLabel: string
   open: boolean
   position: LauncherPosition
   sidebarWidth: string
-  placing: boolean
-  onCancelPlacement: () => void
   onPositionChange: (position: LauncherPosition) => void
 }
 
 export function AssistantLauncher({
   label,
-  placementLabel,
   open,
   position,
   sidebarWidth,
-  placing,
-  onCancelPlacement,
   onPositionChange,
 }: AssistantLauncherProps) {
   const [drag, setDrag] = useState<LauncherPosition | null>(null)
@@ -108,7 +102,7 @@ export function AssistantLauncher({
   const areaRef = useRef<HTMLDivElement>(null)
   const labelRef = useRef<HTMLSpanElement>(null)
   const suppressPointerClick = useRef(false)
-  const expanded = !open && !placing && !drag && (hovered || keyboardFocused)
+  const expanded = !open && !drag && (hovered || keyboardFocused)
   const revealToLeft = position.x >= 0.5
   const instant = reduceMotion || Boolean(drag)
 
@@ -121,15 +115,6 @@ export function AssistantLauncher({
     observer.observe(labelElement)
     return () => observer.disconnect()
   }, [])
-
-  useEffect(() => {
-    if (!placing) return
-    function cancelOnEscape(event: KeyboardEvent) {
-      if (event.key === "Escape") onCancelPlacement()
-    }
-    window.addEventListener("keydown", cancelOnEscape)
-    return () => window.removeEventListener("keydown", cancelOnEscape)
-  }, [placing, onCancelPlacement])
 
   const bindDrag = useDrag(
     ({ active, intentional, initial, xy, event }) => {
@@ -182,28 +167,6 @@ export function AssistantLauncher({
         } as CSSProperties
       }
     >
-      {placing && !open ? (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label={placementLabel}
-          className={styles.launcherPlacementTarget}
-          onPointerDown={(event) => event.preventDefault()}
-          onClick={(event) => {
-            const rect = event.currentTarget.getBoundingClientRect()
-            onPositionChange(
-              moveByPixels(
-                { x: 0, y: 0 },
-                rect,
-                event.clientX - rect.left - LAUNCHER_SIZE / 2,
-                event.clientY - rect.top - LAUNCHER_SIZE / 2
-              )
-            )
-          }}
-        >
-          <span className={styles.launcherPlacementHint}>{placementLabel}</span>
-        </button>
-      ) : null}
       <PopoverTrigger
         render={
           <Button

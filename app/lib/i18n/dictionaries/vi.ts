@@ -1920,9 +1920,6 @@ export const vi = {
   aiAssistant: {
     open: "Mở trợ lý AI",
     launcher: "Ask Signapse",
-    options: "Tùy chọn chat",
-    moveLauncher: "Chọn vị trí nút",
-    placementTarget: "Bấm vào vị trí bạn muốn đặt nút Ask Signapse",
     loading: "Đang tải trợ lý AI",
     error: "Không thể tải trợ lý AI.",
   },

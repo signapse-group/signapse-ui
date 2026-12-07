@@ -50,30 +50,6 @@
   transition: none;
 }
 
-.launcherPlacementTarget {
-  position: absolute;
-  inset: 0;
-  pointer-events: auto;
-  cursor: crosshair;
-  background: color-mix(in srgb, var(--background) 15%, transparent);
-  outline: 1px dashed var(--ring);
-}
-
-.launcherPlacementHint {
-  display: inline-block;
-  position: absolute;
-  top: 0.5rem;
-  left: 50%;
-  translate: -50% 0;
-  width: max-content;
-  max-width: calc(100% - 1rem);
-  padding: 0.5rem 0.75rem;
-  border-radius: var(--radius);
-  background: var(--popover);
-  color: var(--popover-foreground);
-  font-size: 0.875rem;
-}
-
 .launcher[data-dragging] {
   cursor: grabbing;
   transition: none;

@@ -37,8 +37,8 @@ function MarketChartDrawingToolbarSkeleton() {
       data-testid="market-chart-drawing-toolbar-skeleton"
       className="flex shrink-0 flex-col items-center gap-1 overflow-hidden border-r bg-card p-1"
     >
-      {Array.from({ length: 7 }, (_, index) => (
-        <Skeleton key={index} className="size-8 rounded-lg" />
+      {Array.from({ length: 10 }, (_, index) => (
+        <Skeleton key={index} className="size-7 shrink-0 rounded-lg" />
       ))}
     </div>
   )
