@@ -67,6 +67,7 @@ describe("locale configuration and routing", () => {
     expect(getPathLocale("/dashboard")).toBeNull()
     expect(stripLocaleFromPathname("/en/dashboard/")).toBe("/dashboard")
     expect(stripLocaleFromPathname("/en")).toBe("/")
+    expect(withLocalePath("/", "en")).toBe("/en")
     expect(withLocalePath("dashboard", "en")).toBe("/en/dashboard")
     expect(withLocalePath("/vi/dashboard", "en")).toBe("/en/dashboard")
     expect(replacePathLocale("/dashboard", "en")).toBe("/en/dashboard")

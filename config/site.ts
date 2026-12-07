@@ -89,7 +89,7 @@ export function createSiteConfig(dictionary: Dictionary) {
           {
             id: "overview",
             title: dictionary.navigation.overview,
-            url: "/dashboard",
+            url: "/",
             icon: LayoutDashboard,
           },
           {

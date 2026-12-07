@@ -47,7 +47,7 @@ export function WorkspaceOnboardingScreen({
           createWorkspace={createInitialWorkspace}
           reconcileWorkspaceCreation={reconcileInitialWorkspaceCreation}
           onCreated={() => {
-            router.replace(withLocalePath("/dashboard", locale))
+            router.replace(withLocalePath("/", locale))
           }}
           onWorkspaceExists={() => router.refresh()}
         />

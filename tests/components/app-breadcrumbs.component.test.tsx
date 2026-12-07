@@ -56,17 +56,20 @@ describe("role route breadcrumbs", () => {
         screen.getByText(dictionary.navigation.overview).closest("li")
       ).toHaveClass("hidden")
       expect(
+        screen.getByRole("link", { name: dictionary.navigation.overview })
+      ).toHaveAttribute("href", `/${locale}`)
+      expect(
         screen.queryByText(dictionary.common.create, { exact: true })
       ).not.toBeInTheDocument()
     }
   )
 
   it.each([
-    { locale: "en" as const, dictionary: en, pathname: "/en/dashboard" },
+    { locale: "en" as const, dictionary: en, pathname: "/en" },
     {
       locale: "vi" as const,
       dictionary: viDictionary,
-      pathname: "/vi/dashboard",
+      pathname: "/vi",
     },
   ])(
     "keeps the Overview identity available on mobile in $locale",

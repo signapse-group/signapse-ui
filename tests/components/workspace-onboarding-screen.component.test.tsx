@@ -208,7 +208,7 @@ describe("WorkspaceOnboardingScreen", () => {
       })
     )
     await waitFor(() => {
-      expect(routerReplace).toHaveBeenCalledWith("/en/dashboard")
+      expect(routerReplace).toHaveBeenCalledWith("/en")
     })
     expect(reconcileInitialWorkspaceCreation).toHaveBeenNthCalledWith(
       2,

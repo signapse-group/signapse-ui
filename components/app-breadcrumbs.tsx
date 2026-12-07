@@ -57,7 +57,6 @@ function getFriendlySegmentNames(
     "ai-task-configurations": dictionary.navigation.aiTaskConfigurations,
     blogs: dictionary.navigation.blogs,
     cronjobs: dictionary.navigation.cronjobs,
-    dashboard: dictionary.navigation.overview,
     "economic-calendar": dictionary.navigation.economicCalendar,
     "email-delivery": dictionary.navigation.emailDelivery,
     events: dictionary.navigation.events,
@@ -111,7 +110,6 @@ export function AppBreadcrumb() {
   const isRoleCreateRoute =
     segments.length === 2 && segments[0] === "roles" && segments[1] === "create"
   const overviewLabel = dictionary.navigation.overview
-  const isDashboardRoute = segments.length === 1 && segments[0] === "dashboard"
   const isEmailDeliveryRoute =
     segments.length === 1 && segments[0] === "email-delivery"
   const isSystemPromptDetailRoute =
@@ -146,13 +144,11 @@ export function AppBreadcrumb() {
     segments.length === 1 &&
     (segments[0] === "graph-view" || segments[0] === "email-delivery")
   )
-  const visibleSegments = isDashboardRoute
-    ? []
-    : isSystemPromptDetailRoute
-      ? segments.slice(0, 1)
-      : isSystemPromptViewRoute
-        ? segments.filter((_, index) => index !== 1)
-        : segments
+  const visibleSegments = isSystemPromptDetailRoute
+    ? segments.slice(0, 1)
+    : isSystemPromptViewRoute
+      ? segments.filter((_, index) => index !== 1)
+      : segments
 
   return (
     <Breadcrumb
@@ -173,15 +169,15 @@ export function AppBreadcrumb() {
         {showOverviewCrumb ? (
           <BreadcrumbItem
             className={
-              segments.length === 0 || isDashboardRoute
+              segments.length === 0
                 ? undefined
                 : "peer/overview hidden focus-within:block md:block"
             }
           >
-            {segments.length === 0 || isDashboardRoute ? (
+            {segments.length === 0 ? (
               <BreadcrumbPage>{overviewLabel}</BreadcrumbPage>
             ) : (
-              <BreadcrumbLink render={<Link href="/dashboard" />}>
+              <BreadcrumbLink render={<Link href="/" />}>
                 {overviewLabel}
               </BreadcrumbLink>
             )}

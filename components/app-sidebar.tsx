@@ -126,7 +126,7 @@ function SidebarBrand() {
     <SidebarMenu>
       <SidebarMenuItem>
         <SidebarMenuButton
-          render={<Link href="/dashboard" />}
+          render={<Link href="/" />}
           size="lg"
           tooltip={localizedSiteConfig.brand.name}
           className={cn(isMobile && "pr-10")}

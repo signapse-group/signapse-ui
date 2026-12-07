@@ -14,7 +14,7 @@ export default async function Page({
 }) {
   const { lang } = await params
   const locale = hasLocale(lang) ? lang : DEFAULT_APP_LOCALE
-  const dashboardHref = withLocalePath("/dashboard", locale)
+  const dashboardHref = withLocalePath("/", locale)
   const signUpHref = withLocalePath("/sign-up", locale)
 
   if (isDevAuthModeEnabled() || (await auth()).isAuthenticated) {
