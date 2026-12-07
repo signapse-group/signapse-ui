@@ -244,7 +244,7 @@ describe("pagination number windows", () => {
     ).toEqual([1, DOTS, 129, 130, 131, DOTS, 134])
     expect(
       getPaginationRange({ currentPage: 131, totalPageCount: 134 })
-    ).toEqual([1, DOTS, 131, 132, 133, 134])
+    ).toEqual([1, DOTS, 130, 131, 132, 133, 134])
     expect(
       getPaginationRange({ currentPage: 134, totalPageCount: 134 })
     ).toEqual([1, DOTS, 131, 132, 133, 134])
@@ -261,6 +261,8 @@ describe("pagination number windows", () => {
         expect(pages).toContain(1)
         expect(pages).toContain(currentPage)
         expect(pages).toContain(totalPageCount)
+        if (currentPage > 1) expect(pages).toContain(currentPage - 1)
+        if (currentPage < totalPageCount) expect(pages).toContain(currentPage + 1)
       }
     }
   })
