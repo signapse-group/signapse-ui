@@ -414,7 +414,7 @@ export function SignalEnginePanel({
       ref={panelRef}
       size="sm"
       className={cn(
-        "[--positive-action:#0c796e] max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:z-30 md:w-80 md:gap-2 md:py-2 md:shadow-lg",
+        "bg-card/95 backdrop-blur-sm [--positive-action:#0c796e] max-md:shrink-0 max-md:gap-0 max-md:rounded-none max-md:border-b max-md:py-0 max-md:ring-0 md:absolute md:z-30 md:w-80 md:gap-2 md:py-2 md:shadow-lg dark:bg-input/30",
         area
           ? "md:top-(--signal-top) md:left-(--signal-left) md:max-h-(--signal-height) md:max-w-(--signal-width)"
           : "md:top-2 md:right-[calc(var(--signal-axis-inset,0px)+0.5rem)] md:max-h-[calc(var(--signal-pane-height,100%)-1rem)] md:max-w-[calc(100%-var(--signal-axis-inset,0px)-1rem)]"

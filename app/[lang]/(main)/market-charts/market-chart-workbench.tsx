@@ -109,6 +109,8 @@ import { AlertDialogContentInOverlay } from "@/components/ui/alert-dialog-conten
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { DrawerClose, DrawerHeader, DrawerTitle } from "@/components/ui/drawer"
+import { DrawerContentInOverlay } from "@/components/ui/drawer-content-in-overlay"
 import {
   Empty,
   EmptyDescription,
@@ -1571,7 +1573,6 @@ function ChartSurface({
   onAnnotationClose,
   onAnnotationLayerChange,
   onAnnotationSelect,
-  onQuickDetailBeforeClose,
   onQuickDetailClose,
   onCalendarLayerChange,
   onCalendarImpactChange,
@@ -1627,7 +1628,6 @@ function ChartSurface({
   onAnnotationClose: () => void
   onAnnotationLayerChange: (checked: boolean) => void
   onAnnotationSelect: (groupId: string) => void
-  onQuickDetailBeforeClose: () => void
   onQuickDetailClose: () => void
   onCalendarLayerChange: (checked: boolean) => void
   onCalendarImpactChange: (
@@ -2137,7 +2137,12 @@ function ChartSurface({
     onAnnotationSelect(groupId)
   }
 
-  function renderAnnotationPopup(group: MarketChartAnnotationGroup) {
+  const annotationCloseButtonRef = useRef<HTMLButtonElement>(null)
+
+  function renderAnnotationDetail(
+    group: MarketChartAnnotationGroup,
+    isMobile: boolean
+  ) {
     const colorClassNames = getMarketChartAnnotationColorClassNames(
       group.direction
     )
@@ -2150,26 +2155,82 @@ function ChartSurface({
           count: localization.formatNumber(group.annotations.length),
         })
 
+    const title = (
+      <>
+        <span
+          className={cn(
+            "rounded-full px-2 py-0.5 text-xs font-semibold",
+            colorClassNames.dot,
+            colorClassNames.foreground
+          )}
+        >
+          {warmEpisode
+            ? dictionary.marketCharts.annotations.warmEpisodeLabel
+            : eventCountLabel}
+        </span>
+        {warmEpisode ? (
+          <span className="text-xs font-medium text-muted-foreground">
+            {eventCountLabel}
+          </span>
+        ) : null}
+      </>
+    )
+    const detail = (
+      <MarketChartAnnotationDetail
+        group={group}
+        fullText={isMobile}
+        onEventOpen={(eventId, triggerKey) => {
+          handleOutcomeRangeLeave()
+          onAnnotationEventOpen(eventId, triggerKey)
+        }}
+        onOutcomeRangeHover={handleOutcomeRangeHover}
+        onOutcomeRangeLeave={handleOutcomeRangeLeave}
+      />
+    )
+
+    if (isMobile) {
+      return (
+        <DrawerContentInOverlay
+          className="h-dvh max-h-dvh pt-[env(safe-area-inset-top)] motion-reduce:transition-none"
+          initialFocus={annotationCloseButtonRef}
+        >
+          <DrawerHeader className="shrink-0 flex-row items-center justify-between gap-3 border-b px-4 py-2">
+            <DrawerTitle className="flex min-w-0 flex-wrap items-center gap-2">
+              {title}
+            </DrawerTitle>
+            <DrawerClose
+              render={
+                <Button
+                  ref={annotationCloseButtonRef}
+                  variant="outline"
+                  className="min-h-11 shrink-0"
+                />
+              }
+            >
+              {dictionary.common.close}
+            </DrawerClose>
+          </DrawerHeader>
+          <div
+            role="region"
+            aria-label={
+              warmEpisode
+                ? dictionary.marketCharts.annotations.warmEpisodeLabel
+                : dictionary.marketCharts.annotations.eventLabel
+            }
+            tabIndex={0}
+            className="min-h-0 flex-1 overflow-y-auto p-4 pb-[max(1rem,env(safe-area-inset-bottom))] [overflow-wrap:anywhere] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          >
+            {detail}
+          </div>
+        </DrawerContentInOverlay>
+      )
+    }
+
     return (
       <>
         <PopoverHeader className="flex-row items-center justify-between gap-3">
           <PopoverTitle className="flex min-w-0 items-center gap-2">
-            <span
-              className={cn(
-                "rounded-full px-2 py-0.5 text-xs font-semibold",
-                colorClassNames.dot,
-                colorClassNames.foreground
-              )}
-            >
-              {warmEpisode
-                ? dictionary.marketCharts.annotations.warmEpisodeLabel
-                : eventCountLabel}
-            </span>
-            {warmEpisode ? (
-              <span className="text-xs font-medium text-muted-foreground">
-                {eventCountLabel}
-              </span>
-            ) : null}
+            {title}
           </PopoverTitle>
           <Button
             type="button"
@@ -2183,12 +2244,7 @@ function ChartSurface({
         </PopoverHeader>
         <Separator className="my-1" />
         <ScrollArea className="max-h-[min(24rem,calc(100vh-11rem))] [&>[data-slot=scroll-area-viewport]]:max-h-[min(24rem,calc(100vh-11rem))]">
-          <MarketChartAnnotationDetail
-            group={group}
-            onEventOpen={onAnnotationEventOpen}
-            onOutcomeRangeHover={handleOutcomeRangeHover}
-            onOutcomeRangeLeave={handleOutcomeRangeLeave}
-          />
+          {detail}
         </ScrollArea>
       </>
     )
@@ -2538,15 +2594,17 @@ function ChartSurface({
                           drawingToolActive={!!drawingState.activeTool}
                           drawingStatus={drawingStatus}
                           nextEventBadge={
-                            <MarketChartNextEventBadge
-                              nextEvent={nextEvent}
-                              calendarLoadError={futureCalendarLoadError}
-                              calendarLoadedAt={calendarLoadedAt}
-                              calendarLoading={calendarLoading}
-                              currentTimestamp={currentCalendarTimestamp}
-                              emptyStatus={nextEventStatus}
-                              onRetry={onCalendarRetry}
-                            />
+                            calendarLayerEnabled ? (
+                              <MarketChartNextEventBadge
+                                nextEvent={nextEvent}
+                                calendarLoadError={futureCalendarLoadError}
+                                calendarLoadedAt={calendarLoadedAt}
+                                calendarLoading={calendarLoading}
+                                currentTimestamp={currentCalendarTimestamp}
+                                emptyStatus={nextEventStatus}
+                                onRetry={onCalendarRetry}
+                              />
+                            ) : null
                           }
                           onCandlePaneLayoutChange={setCandlePaneLayout}
                           savedDrawings={
@@ -2570,7 +2628,8 @@ function ChartSurface({
                           calendarEvents={calendarEvents}
                           calendarLayerEnabled={calendarLayerEnabled}
                           warmAnnotationGroups={warmAnnotationGroups}
-                          renderAnnotationPopup={renderAnnotationPopup}
+                          renderAnnotationDetail={renderAnnotationDetail}
+                          annotationDetailSuspended={!!quickDetailEntity}
                           selectedAnnotationGroupId={
                             selectedAnnotationGroup?.id
                           }
@@ -2805,82 +2864,14 @@ function ChartSurface({
           onCalendarHistoryRetry={onCalendarHistoryRetry}
         />
 
-        {selectedAnnotationGroup ? (
-          <div className="border-t bg-muted/10 p-3 md:hidden">
-            <div className="overflow-hidden rounded-xl border bg-popover">
-              <div className="flex items-center justify-between gap-3 border-b px-3 py-2.5">
-                <div className="flex items-center gap-2">
-                  {(() => {
-                    const warmEpisode =
-                      selectedAnnotationGroup.annotations[0]?.warmEpisode
-                    const eventCountLabel = formatMessage(
-                      dictionary.marketCharts.annotations.eventCount,
-                      {
-                        count: localization.formatNumber(
-                          warmEpisode?.events.length ??
-                            selectedAnnotationGroup.annotations.length
-                        ),
-                      }
-                    )
-
-                    return (
-                      <>
-                        <span
-                          className={cn(
-                            "rounded-full px-2 py-0.5 text-xs font-semibold",
-                            getMarketChartAnnotationColorClassNames(
-                              selectedAnnotationGroup.direction
-                            ).dot,
-                            getMarketChartAnnotationColorClassNames(
-                              selectedAnnotationGroup.direction
-                            ).foreground
-                          )}
-                        >
-                          {warmEpisode
-                            ? dictionary.marketCharts.annotations
-                                .warmEpisodeLabel
-                            : eventCountLabel}
-                        </span>
-                        {warmEpisode ? (
-                          <span className="text-xs font-medium text-muted-foreground">
-                            {eventCountLabel}
-                          </span>
-                        ) : null}
-                      </>
-                    )
-                  })()}
-                </div>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={handleAnnotationClose}
-                  aria-label={
-                    dictionary.marketCharts.annotations.closeEventDetails
-                  }
-                >
-                  <X />
-                </Button>
-              </div>
-              <ScrollArea className="h-[min(24rem,calc(100vh-11rem))] p-3">
-                <MarketChartAnnotationDetail
-                  group={selectedAnnotationGroup}
-                  onEventOpen={onAnnotationEventOpen}
-                  onOutcomeRangeHover={handleOutcomeRangeHover}
-                  onOutcomeRangeLeave={handleOutcomeRangeLeave}
-                />
-              </ScrollArea>
-            </div>
-          </div>
+        {quickDetailEntity ? (
+          <LocalEntityQuickDetailDrawer
+            entity={quickDetailEntity}
+            onClose={onQuickDetailClose}
+            owner="market-charts"
+            watchlistAssetIds={watchlistAssets.map((asset) => asset.assetId)}
+          />
         ) : null}
-
-        <LocalEntityQuickDetailDrawer
-          entity={quickDetailEntity}
-          onBeforeClose={onQuickDetailBeforeClose}
-          onClose={onQuickDetailClose}
-          owner="market-charts"
-          watchlistAssetIds={watchlistAssets.map((asset) => asset.assetId)}
-        />
         <AlertDialog
           open={isDrawingConflictDialogOpen}
           onOpenChange={(open) => {
@@ -3334,11 +3325,13 @@ function MarketChartAnnotationLegend({
 
 function MarketChartAnnotationDetail({
   group,
+  fullText,
   onEventOpen,
   onOutcomeRangeHover,
   onOutcomeRangeLeave,
 }: {
   group: MarketChartAnnotationGroup
+  fullText: boolean
   onEventOpen: (eventId: number, triggerKey: string) => void
   onOutcomeRangeHover: (range: MarketChartOutcomeHoverRange) => void
   onOutcomeRangeLeave: () => void
@@ -3350,6 +3343,7 @@ function MarketChartAnnotationDetail({
     return (
       <MarketChartWarmEpisodeAnnotationDetail
         annotation={annotation}
+        fullText={fullText}
         onOutcomeRangeHover={onOutcomeRangeHover}
         onOutcomeRangeLeave={onOutcomeRangeLeave}
       />
@@ -3359,6 +3353,7 @@ function MarketChartAnnotationDetail({
   return (
     <MarketChartHotAnnotationDetail
       group={group}
+      fullText={fullText}
       localization={localization}
       onEventOpen={onEventOpen}
       onOutcomeRangeHover={onOutcomeRangeHover}
@@ -3369,12 +3364,14 @@ function MarketChartAnnotationDetail({
 
 function MarketChartHotAnnotationDetail({
   group,
+  fullText,
   localization,
   onEventOpen,
   onOutcomeRangeHover,
   onOutcomeRangeLeave,
 }: {
   group: MarketChartAnnotationGroup
+  fullText: boolean
   localization: LocalizationContext
   onEventOpen: (eventId: number, triggerKey: string) => void
   onOutcomeRangeHover: (range: MarketChartOutcomeHoverRange) => void
@@ -3407,7 +3404,12 @@ function MarketChartHotAnnotationDetail({
                 {eventTime}
               </AppTimeMetadata>
               {title ? (
-                <h3 className="line-clamp-2 text-sm font-semibold text-foreground">
+                <h3
+                  className={cn(
+                    "text-sm font-semibold text-foreground",
+                    !fullText && "line-clamp-2"
+                  )}
+                >
                   {eventId ? (
                     canReadEvents ? (
                       <button
@@ -3432,7 +3434,12 @@ function MarketChartHotAnnotationDetail({
                 </p>
               ) : null}
               {hotEvent.summary ? (
-                <p className="line-clamp-4 text-sm text-muted-foreground">
+                <p
+                  className={cn(
+                    "text-sm text-muted-foreground",
+                    !fullText && "line-clamp-4"
+                  )}
+                >
                   {hotEvent.summary}
                 </p>
               ) : null}
@@ -3454,10 +3461,12 @@ function MarketChartHotAnnotationDetail({
 
 function MarketChartWarmEpisodeAnnotationDetail({
   annotation,
+  fullText,
   onOutcomeRangeHover,
   onOutcomeRangeLeave,
 }: {
   annotation: MarketChartAnnotationResponse
+  fullText: boolean
   onOutcomeRangeHover: (range: MarketChartOutcomeHoverRange) => void
   onOutcomeRangeLeave: () => void
 }) {
@@ -3549,7 +3558,12 @@ function MarketChartWarmEpisodeAnnotationDetail({
                     </h4>
                   ) : null}
                   {event.title && event.summary ? (
-                    <p className="line-clamp-3 text-sm text-muted-foreground">
+                    <p
+                      className={cn(
+                        "text-sm text-muted-foreground",
+                        !fullText && "line-clamp-3"
+                      )}
+                    >
                       {event.summary}
                     </p>
                   ) : null}
@@ -3870,7 +3884,7 @@ function MarketChartNextEventBadge({
                 size="sm"
                 className={cn(
                   "max-w-full min-w-0 justify-start rounded-lg border-border bg-card/95 px-3 text-left shadow-sm backdrop-blur-sm hover:bg-muted/80 max-md:px-2",
-                  nextEvent && "pointer-events-auto",
+                  nextEvent && "pointer-events-auto h-auto min-h-11 py-1.5",
                   !nextEvent && calendarLoadError && "hidden"
                 )}
                 aria-label={[
@@ -3882,7 +3896,7 @@ function MarketChartNextEventBadge({
               />
             }
           >
-            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs">
+            <span className="flex w-full min-w-0 items-center gap-1.5 text-xs leading-4">
               <CalendarClock
                 data-icon="inline-start"
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -3890,13 +3904,29 @@ function MarketChartNextEventBadge({
               />
               {nextEvent ? (
                 <>
-                  <span className="min-w-0 truncate font-semibold text-foreground">
-                    {nextEventTitle}
+                  <span className="flex min-w-0 flex-1 flex-col">
+                    <span className="flex min-w-0 items-center gap-1.5 text-[11px] text-muted-foreground">
+                      <span className="shrink-0 font-medium max-md:hidden">
+                        {dictionary.marketCharts.calendar.nextEvent}
+                      </span>
+                      {nextEventTime ? (
+                        <span className="min-w-0 truncate">
+                          {nextEventTime}
+                        </span>
+                      ) : null}
+                    </span>
+                    <span className="truncate font-semibold text-foreground">
+                      {nextEventTitle}
+                    </span>
                   </span>
-                  <span className="shrink-0 text-muted-foreground tabular-nums">
-                    ·{" "}
-                    {countdownLabel ||
-                      dictionary.marketCharts.format.notAvailable}
+                  <span className="ml-1 flex shrink-0 flex-col border-l border-border pl-2 text-right">
+                    <span className="text-[11px] text-muted-foreground">
+                      {dictionary.marketCharts.calendar.remainingLabel}
+                    </span>
+                    <span className="font-semibold text-foreground tabular-nums">
+                      {countdownLabel ||
+                        dictionary.marketCharts.format.notAvailable}
+                    </span>
                   </span>
                 </>
               ) : (
@@ -4470,7 +4500,7 @@ export function MarketChartWorkbench({
     const returnTarget = target
 
     if (selectedAnnotationGroupId !== returnTarget.groupId) {
-      setSelectedAnnotationGroupId(returnTarget.groupId)
+      quickDetailReturnTargetRef.current = null
       return
     }
 
@@ -5569,20 +5599,11 @@ export function MarketChartWorkbench({
       groupId: selectedAnnotationGroupId,
       triggerKey,
     }
-    setSelectedAnnotationGroupId(null)
     setQuickDetailEntity(entity)
   }
 
   function handleAnnotationEventOpen(eventId: number, triggerKey: string) {
     handleAnnotationDetailOpen({ id: eventId, kind: "event" }, triggerKey)
-  }
-
-  function handleQuickDetailBeforeClose() {
-    const target = quickDetailReturnTargetRef.current
-
-    if (target) {
-      setSelectedAnnotationGroupId(target.groupId)
-    }
   }
 
   function handleLoadedDataChange(nextData: MarketChartLoadedData) {
@@ -5784,7 +5805,6 @@ export function MarketChartWorkbench({
         onAnnotationLayerChange={handleAnnotationLayerChange}
         onAnnotationSelect={handleAnnotationSelect}
         onAnnotationRetry={handleAnnotationRetry}
-        onQuickDetailBeforeClose={handleQuickDetailBeforeClose}
         onQuickDetailClose={() => setQuickDetailEntity(null)}
         onCalendarLayerChange={handleCalendarLayerChange}
         onCalendarImpactChange={handleCalendarImpactChange}

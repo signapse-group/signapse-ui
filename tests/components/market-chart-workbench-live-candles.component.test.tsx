@@ -3161,6 +3161,12 @@ describe("Market chart quote-driven candle flow", () => {
     const plot = screen.getByTestId("market-chart-plot")
     const badge = screen.getByTestId("market-chart-next-event-badge")
     expect(plot).toContainElement(badge)
+    expect(nextBadge).toHaveTextContent(
+      viDictionary.marketCharts.calendar.nextEvent
+    )
+    expect(nextBadge).toHaveTextContent(
+      viDictionary.marketCharts.calendar.remainingLabel
+    )
     expect(plot.previousElementSibling).toHaveAttribute("aria-hidden", "true")
     expect(screen.getByTestId("market-chart-toolbar")).not.toContainElement(
       badge
@@ -3175,6 +3181,26 @@ describe("Market chart quote-driven candle flow", () => {
       "aria-label",
       viDictionary.marketCharts.drawings.toolbarLabel
     )
+
+    fireEvent.keyDown(document.activeElement ?? document.body, {
+      key: "Escape",
+    })
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.controls.eventSettingsAria,
+      })
+    )
+    const calendarToggle = screen.getByRole("switch", {
+      name: viDictionary.marketCharts.calendar.showOnChart,
+    })
+    fireEvent.click(calendarToggle)
+    expect(
+      screen.queryByTestId("market-chart-next-event-badge")
+    ).not.toBeInTheDocument()
+    fireEvent.click(calendarToggle)
+    expect(
+      screen.getByTestId("market-chart-next-event-badge")
+    ).toBeInTheDocument()
   })
 
   it("opens a valid Next event when its optional API id is missing", async () => {

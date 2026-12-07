@@ -179,11 +179,21 @@ export interface CreateChartStylesResult {
   crosshair: {
     horizontal: {
       line: { color: string }
-      text: { backgroundColor: string; color: string; family: string }
+      text: {
+        backgroundColor: string
+        color: string
+        family: string
+        size: number
+      }
     }
     vertical: {
       line: { color: string }
-      text: { backgroundColor: string; color: string; family: string }
+      text: {
+        backgroundColor: string
+        color: string
+        family: string
+        size: number
+      }
     }
   }
   overlay: { text: { family: string; size: number } }
@@ -268,6 +278,7 @@ export function createChartStyles(
 ): CreateChartStylesResult {
   const fontFamily = getCssTextVariable("--font-sans", "Geist, sans-serif")
   const axisLabelSize = 10
+  const priceLabelFont = { family: fontFamily, size: axisLabelSize }
   const tickText = {
     color: palette.axis,
     family: fontFamily,
@@ -377,7 +388,7 @@ export function createChartStyles(
           downColor: neutralizeLastPrice ? palette.axis : palette.down,
           line: { size: 1 },
           noChangeColor: neutralizeLastPrice ? palette.axis : palette.noChange,
-          text: { family: fontFamily, size: axisLabelSize },
+          text: priceLabelFont,
           upColor: neutralizeLastPrice ? palette.axis : palette.up,
         },
       },
@@ -426,7 +437,7 @@ export function createChartStyles(
         text: {
           backgroundColor: palette.crosshairBackground,
           color: palette.crosshairText,
-          family: fontFamily,
+          ...priceLabelFont,
         },
       },
       vertical: {
@@ -434,7 +445,7 @@ export function createChartStyles(
         text: {
           backgroundColor: palette.crosshairBackground,
           color: palette.crosshairText,
-          family: fontFamily,
+          ...priceLabelFont,
         },
       },
     },

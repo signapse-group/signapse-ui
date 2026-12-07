@@ -70,7 +70,7 @@ export default async function RootLayout({
         fontSans.variable
       )}
     >
-      <body className="flex h-screen flex-col">
+      <body className="flex h-screen flex-col supports-[-webkit-touch-callout:none]:relative">
         <NextTopLoader color="var(--primary)" showSpinner={false} height={3} />
         {p0FixtureMode ? (
           appProviders
