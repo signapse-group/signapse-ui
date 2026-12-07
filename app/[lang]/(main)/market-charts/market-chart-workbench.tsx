@@ -2754,21 +2754,7 @@ function ChartSurface({
                       </EmptyDescription>
                     </EmptyHeader>
                   </Empty>
-                ) : phase === "idle" ? (
-                  <Empty className="h-full min-h-[32rem] border-0 bg-transparent">
-                    <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <ChartCandlestick />
-                      </EmptyMedia>
-                      <EmptyTitle>
-                        {dictionary.marketCharts.empty.idleTitle}
-                      </EmptyTitle>
-                      <EmptyDescription>
-                        {dictionary.marketCharts.empty.idleDescription}
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  </Empty>
-                ) : phase === "loading" ? (
+                ) : phase === "idle" || phase === "loading" ? (
                   <MarketChartSurfaceSkeleton embedded />
                 ) : phase === "error" ? (
                   <Empty className="h-full min-h-[32rem] border-0 bg-transparent">

@@ -212,7 +212,11 @@ function NavMainItem({
   const activeSubItem = item.items.find((subItem) => matchesPath(subItem.url))
 
   return isCollapsedDesktop ? (
-    <CollapsedNavGroup item={item} matchesPath={matchesPath} />
+    <CollapsedNavGroup
+      item={item}
+      activePageTitle={activeSubItem?.title}
+      matchesPath={matchesPath}
+    />
   ) : (
     <ExpandedNavGroup
       key={`${item.id}:${activeSubItem?.id ?? "inactive"}`}
@@ -283,11 +287,16 @@ function ExpandedNavGroup({
 
 function CollapsedNavGroup({
   item,
+  activePageTitle,
   matchesPath,
 }: {
   item: NavItem
+  activePageTitle?: string
   matchesPath: (url: string) => boolean
 }) {
+  const { dictionary, formatMessage } = useLocalization()
+  const currentPageDescriptionId = React.useId()
+
   return (
     <SidebarMenuItem>
       <DropdownMenu modal={false}>
@@ -296,6 +305,10 @@ function CollapsedNavGroup({
             <SidebarMenuButton
               tooltip={item.title}
               aria-haspopup="menu"
+              aria-describedby={
+                activePageTitle ? currentPageDescriptionId : undefined
+              }
+              isActive={Boolean(activePageTitle)}
               className={navMenuButtonClassName}
             />
           }
@@ -338,6 +351,13 @@ function CollapsedNavGroup({
           </DropdownMenuGroup>
         </DropdownMenuContentInOverlay>
       </DropdownMenu>
+      {activePageTitle && (
+        <span id={currentPageDescriptionId} className="sr-only">
+          {formatMessage(dictionary.navigation.currentSidebarPage, {
+            page: activePageTitle,
+          })}
+        </span>
+      )}
     </SidebarMenuItem>
   )
 }

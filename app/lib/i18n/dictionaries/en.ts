@@ -77,6 +77,7 @@ export const en: Dictionary = {
     breadcrumb: "Breadcrumb navigation",
     feedbackReview: "Feedback review",
     contactRequests: "Contact requests",
+    currentSidebarPage: "Current page: {page}",
     skipToMainContent: "Skip to main content",
   },
   feedback: {
