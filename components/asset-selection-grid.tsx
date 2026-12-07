@@ -80,6 +80,8 @@ interface AssetSelectionGridProps {
   canAdd: boolean
   canRemove: boolean
   disabled?: boolean
+  compactSearch?: boolean
+  scrollAreaClassName?: string
 }
 
 function mergeUniqueAssets(
@@ -125,6 +127,8 @@ export function AssetSelectionGrid({
   canAdd,
   canRemove,
   disabled = false,
+  compactSearch = false,
+  scrollAreaClassName,
 }: AssetSelectionGridProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const inputId = "asset-selection-search-" + React.useId().replace(/:/g, "")
@@ -359,8 +363,11 @@ export function AssetSelectionGrid({
 
   return (
     <div className="flex min-h-0 min-w-0 flex-col gap-3">
-      <div className="flex flex-col gap-2">
-        <label htmlFor={inputId} className="text-sm font-medium">
+      <div className={cn("flex flex-col gap-2", compactSearch && "gap-0")}>
+        <label
+          htmlFor={inputId}
+          className={cn("text-sm font-medium", compactSearch && "sr-only")}
+        >
           {dictionary.assets.searchLabel}
         </label>
         <InputGroup>
@@ -383,7 +390,10 @@ export function AssetSelectionGrid({
         </InputGroup>
         <p
           id={inputId + "-description"}
-          className="text-sm text-muted-foreground"
+          className={cn(
+            "text-sm text-muted-foreground",
+            compactSearch && "sr-only"
+          )}
         >
           {dictionary.watchlist.helper}
         </p>
@@ -395,7 +405,10 @@ export function AssetSelectionGrid({
         aria-label={dictionary.assets.resultsLabel}
         aria-busy={isCatalogBusy}
         tabIndex={0}
-        className="max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className={cn(
+          "max-h-[min(55vh,32rem)] min-h-44 min-w-0 overflow-y-auto rounded-lg border p-3 outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          scrollAreaClassName
+        )}
       >
         {!canReadCatalog ? (
           <Empty className="min-h-36">

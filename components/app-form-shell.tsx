@@ -25,7 +25,7 @@ function AppFormShell({
   className,
   children,
   ...props
-}: React.ComponentProps<"section"> & {
+}: Omit<React.ComponentProps<"section">, "title"> & {
   title: React.ReactNode
   description?: React.ReactNode
   headerAction?: React.ReactNode
