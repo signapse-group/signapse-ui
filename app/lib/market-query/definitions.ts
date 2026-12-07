@@ -5,6 +5,7 @@ import {
   type ArtifactType,
 } from "@/app/lib/artifacts/definitions"
 import {
+  marketChartDrawingDataSchema,
   marketChartDrawingResponseSchema,
   type MarketChartDrawingResponse,
 } from "@/app/lib/market-charts/definitions"
@@ -141,6 +142,36 @@ export interface MarketConversationTargetChart {
   timeframe: string
 }
 
+export interface MarketConversationCandidateLink {
+  label: string
+  drawingId: string
+  version: number
+  drawingType: string
+  anchors: { timestamp: number; price: number }[]
+  style: MarketChartDrawingResponse["data"]["style"]
+  source: "USER_DRAWN" | "AI_GENERATED" | "UNKNOWN"
+  priceAtTime: { timestamp: number; price: number } | null
+}
+
+export interface MarketConversationChartInspectionResult {
+  targetChart: MarketConversationTargetChart | null
+  drawingSetRevision: number | null
+  status: "MATCHED" | "NO_MATCH" | "DELETED" | "UNVERIFIABLE"
+  selection:
+    | "ALL"
+    | "VISIBLE"
+    | "SELECTED"
+    | "RECENT_MANUAL"
+    | "RECENT_AI"
+    | "PREVIOUS_CANDIDATE"
+  candidates: MarketConversationCandidateLink[]
+  selectedCandidateLabel: string | null
+  totalCount: number
+  unreadCount: number
+  deletedLabels: string[]
+  nextOffset: number | null
+}
+
 export interface MarketConversationDrawingResult {
   targetChart: MarketConversationTargetChart
   analysisTimeframe: string | null
@@ -178,6 +209,7 @@ export interface SubmitMarketConversationMessageResponse {
   userMessage: MarketChatMessageResponse
   assistantMessage: MarketChatMessageResponse
   drawingResult?: MarketConversationDrawingResult
+  chartInspectionResult?: MarketConversationChartInspectionResult
 }
 
 export interface MarketConversationTurnAcceptedResponse {
@@ -196,6 +228,7 @@ export interface MarketConversationTurnCurrentResponse {
   userMessage: MarketChatMessageResponse
   assistantMessage?: MarketChatMessageResponse
   drawingResult?: MarketConversationDrawingResult
+  chartInspectionResult?: MarketConversationChartInspectionResult
   progress: MarketConversationTurnProgressStepResponse[]
   eventsUrl: string
 }
@@ -334,6 +367,48 @@ export const marketConversationDrawingResultSchema = z.object({
   notDrawn: z.array(z.object({ part: z.string(), reason: z.string() })),
 }) satisfies z.ZodType<MarketConversationDrawingResult>
 
+const marketConversationCandidateLinkSchema = z.object({
+  label: z.string(),
+  drawingId: z.string().uuid(),
+  version: z.number().int().positive(),
+  drawingType: z.string(),
+  anchors: z.array(
+    z.object({ timestamp: z.number().int(), price: z.number().finite() })
+  ),
+  style: marketChartDrawingDataSchema.shape.style,
+  source: z.enum(["USER_DRAWN", "AI_GENERATED", "UNKNOWN"]),
+  priceAtTime: z
+    .object({ timestamp: z.number().int(), price: z.number().finite() })
+    .nullable(),
+}) satisfies z.ZodType<MarketConversationCandidateLink>
+
+const marketConversationChartInspectionResultSchema = z.object({
+  targetChart: z
+    .object({
+      workspaceId: z.number().int().positive(),
+      assetId: z.number().int().positive(),
+      assetSymbol: z.string().min(1),
+      timeframe: z.string().min(1),
+    })
+    .nullable(),
+  drawingSetRevision: z.number().int().nullable(),
+  status: z.enum(["MATCHED", "NO_MATCH", "DELETED", "UNVERIFIABLE"]),
+  selection: z.enum([
+    "ALL",
+    "VISIBLE",
+    "SELECTED",
+    "RECENT_MANUAL",
+    "RECENT_AI",
+    "PREVIOUS_CANDIDATE",
+  ]),
+  candidates: z.array(marketConversationCandidateLinkSchema),
+  selectedCandidateLabel: z.string().nullable(),
+  totalCount: z.number().int(),
+  unreadCount: z.number().int(),
+  deletedLabels: z.array(z.string()),
+  nextOffset: z.number().int().nullable(),
+}) satisfies z.ZodType<MarketConversationChartInspectionResult>
+
 export function getSubmitMarketConversationIdempotencyKeySchema(
   dictionary: Dictionary
 ) {
@@ -420,6 +495,8 @@ export const submitMarketConversationMessageResponseSchema = z.object({
   userMessage: marketChatMessageResponseSchema,
   assistantMessage: marketChatMessageResponseSchema,
   drawingResult: marketConversationDrawingResultSchema.optional(),
+  chartInspectionResult:
+    marketConversationChartInspectionResultSchema.optional(),
 }) satisfies z.ZodType<SubmitMarketConversationMessageResponse>
 
 export const marketConversationTurnAcceptedResponseSchema = z
@@ -492,6 +569,8 @@ export const marketConversationTurnCurrentResponseSchema = z
     userMessage: marketChatMessageResponseSchema,
     assistantMessage: marketChatMessageResponseSchema.optional(),
     drawingResult: marketConversationDrawingResultSchema.optional(),
+    chartInspectionResult:
+      marketConversationChartInspectionResultSchema.optional(),
     progress: z.array(marketConversationTurnProgressStepResponseSchema),
     eventsUrl: z.string().min(1),
   })
