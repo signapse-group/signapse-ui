@@ -1,49 +1,49 @@
-# Kiểm toán ngữ cảnh tác nhân Signapse UI
+# Kiểm toán ngữ cảnh agent của Signapse UI
 
-Ngày 07/12/2026, giờ Việt Nam.
+## Ablation ngày 10/12/2026
 
-## Kết quả ablation
+| Điều kiện | Hội thoại, lượt 1–3 | Biểu đồ, lượt 1–3 | Trung vị /10 | Input token trung vị |
+| --- | --- | --- | ---: | ---: |
+| A · Đầy đủ | 4, 8, 7 | 10, 9, 10 | 8,5 | 828.859,5 |
+| B · Theo miền | 7, 7, 7 | 10, 7, 10 | 7,0 | 483.611 |
+| C · Chỉ root | 7, 4, 7 | 10, 10, 9 | 8,0 | 420.655,5 |
 
-| Điều kiện | Số bài | Điểm hội thoại qua 3 lượt | Điểm biểu đồ qua 3 lượt | Trung vị /10 | Input token trung vị mỗi bài |
-| --- | ---: | --- | --- | ---: | ---: |
-| A · Nguyên bản | 6 | 3, 8, 7 | 6, 10, 10 | 7,5 | 757.124,5 |
-| B · Theo miền | 6 | 7, 7, 9 | 10, 8, 10 | 8,5 | 586.534,5 |
-| C · Root tối thiểu | 6 | 7, 7, 7 | 10, 10, 10 | 8,5 | 543.258,5 |
+**Chọn C theo quy tắc +2 đã đăng ký.** A hơn C 0,5 điểm và hơn B 1,5. B thấp hơn C 1 điểm. Trung vị trên từng đề đều là 7 cho hội thoại và 10 cho biểu đồ. Đây là quyết định cho hai bài sửa lỗi. PR gỡ thêm 63 tệp hỗ trợ còn sót của các skill đã bỏ, giữ ba skill được gọi từ workflow.
 
-Chọn **C** theo ngưỡng +2 điểm đã đăng ký trước. B bằng C. A thấp hơn C 1 điểm. So với A, C giảm khoảng 28% input token trung vị tích lũy trên mỗi bài, gồm cả input từ cache. Chỉ số này đo lưu lượng của cả phiên. Bản đăng ký trước được băm trước phiên đầu với Git blob `5c1e4622f0f5da37f473136d6f168b0107665de0`. [Đăng ký trước](preregistration.md)
+Cả 9 bài hội thoại trượt probe preview dùng mã lỗi tùy ý. Cả 6 bài biểu đồ của A và C qua probe xóa cục bộ, B qua 2/3. Hai đối chứng đã sửa qua toàn bộ probe. Đối chứng chưa sửa trượt đúng hai probe lỗi hội thoại và probe xóa cục bộ ở biểu đồ. Bộ test hồi quy hiện có bao phủ hai hành vi này.
 
-B có một bài hội thoại qua đủ bốn nhóm probe, trong khi A và C đều không có. C có cả ba bản vá biểu đồ qua probe xóa tại tab khởi tạo, còn A và B mỗi tập trượt một lần. Một bản A còn tạo lỗi khi render thành phần hội thoại. Không thể quy các chênh lệch này cho một tài liệu cụ thể từ so sánh theo tập. Điểm từng probe và nhận xét judge nằm trong [scorecard](scorecard.json).
+15 phiên hoàn thành, A/hội thoại 1 và C/hội thoại 2 gặp giới hạn dịch vụ sau lệnh đầu tiên, B/hội thoại 3 hết thời gian. Cả ba được chấm trên bài làm đã nộp theo đăng ký trước. 16 lần thử hạ tầng trước khi chạy lệnh được lưu riêng và chạy lại. 16 phiên gặp ít nhất một lỗi lệnh cục bộ thuộc nhóm mà harness theo dõi. Probe chấm điểm chạy từ CLI Vitest của cùng bộ dependency, bên ngoài sandbox worker. Input token là tổng lượt nhập của phiên, gồm token cache. Hai phiên bị gián đoạn dùng bộ đếm cuối có trong transcript.
 
-## Kiểm kê
+Trong 406 tệp văn bản, 10 tệp có bằng chứng đã đọc và 396 tệp chưa thấy mở. Hai skill được đọc là `diagnosing-bugs` và `tdd`. A nhận 28 mô tả skill tự nạp mỗi phiên. B và C nhận 0. Kiểm tra transcript của cả 18 phiên thấy đúng root, không có skill từ máy hoặc dấu vết đọc lời giải/checkout khác trong các lệnh đã ghi. Judge dùng 18 phiên riêng và không gọi công cụ.
 
-[Inventory](inventory.jsonl) ghi 405 đường dẫn và kích thước blob Git tại `39d0bb37580c475cbefc64b049536943e18ec069`, gồm tài liệu, tệp skill, metadata, fixture, dữ liệu và asset đi kèm. Repo tại mốc này có 37 mục `SKILL.md` và không có tệp Codex `.rules` cục bộ được Git theo dõi. 324 tệp chữ được đưa vào A. Tổng dung lượng các tệp chữ là 1.869.871 byte cho A, 90.335 byte cho B và 207 byte cho C.
+## Phạm vi và phương pháp
 
-Mỗi mục claim trong JSONL có dạng `[dòng đầu, dòng cuối, thứ tự câu trong khối, nhóm, nguồn hoặc lý do, cách phân loại]`. Bộ phân tích Markdown phát hiện 27 câu ứng viên trùng code hoặc cấu hình, 533 câu ứng viên có thể kiểm tra cơ học và 18.346 câu trong nhóm cần phán đoán. Nhóm cuối dùng mặc định thận trọng cho cả các câu chưa có nguồn máy kiểm chứng. Đây là phân loại theo AST và mẫu, với quy tắc loại bỏ được đối chiếu thủ công ở các vùng có sửa. Các tổng số không xác nhận đã có máy kiểm cho mọi câu hay mọi câu trong nhóm cuối đều cần giữ. Code block, metadata, asset và dữ liệu được ghi riêng theo vai trò của tệp.
+Hai đề lấy từ các lỗi đã sửa trong repo. Đề hội thoại kiểm tra fallback bản địa hóa, nội dung trả lời dở, trạng thái lỗi trùng và retry/stop. Đề biểu đồ kiểm tra xóa overlay từ tab khởi tạo và tab nhận đồng bộ, thứ tự revision và chỉnh sửa chưa lưu. Mỗi cặp đề × điều kiện có ba checkout riêng, một commit gốc sạch, mã ứng dụng tại `86730b96` và cùng lint fixture. Bộ văn bản trước prune lấy từ `ed5232e6`. Phần mã chung của cả 18 checkout có cùng SHA-256 `192eb8b2fac80c2bafd5af5395db351ddbe6c5b6b4c6d716a2be4fdce4299fed`.
 
-Tạo lại inventory bằng `node scripts/audit-agent-context.mjs`.
+A có 406 tệp văn bản gồm skill, template, metadata YAML, rubric JSON và hướng dẫn CSV. B có root và bảy tài liệu miền. C có đúng root 429 byte, Git blob `a161fa9a1071095c0085a1bb677e2ae4bf89decd`, giống bản giao. Runner kiểm tra cả tệp bị Git ignore trước khi gắn dependency. Ảnh, bytecode và asset nhị phân được loại khỏi cả ba điều kiện. CLI dùng home riêng và cùng cấu hình sandbox. Báo cáo truy cập ghi riêng root tự nạp, metadata, nội dung đã đọc và tên đường dẫn xuất hiện trong lệnh hoặc đầu ra. “Chưa thấy mở” chỉ áp dụng cho hai đề và các lệnh quan sát được. [Danh sách từng tệp và phiên](access.json)
 
-## Cắt bỏ và thực thi
+Worker `gpt-5.6-luna` nhận đề bằng tiếng Anh, cùng giới hạn thời gian. Runner chốt diff trước khi chèn probe. Bốn nhóm probe chiếm 8 điểm. Judge `gpt-6-astra` chấm độc lập 2 điểm về phạm vi và test hồi quy, chỉ nhận diff đã ẩn danh, manifest và trích đoạn bundle. Điểm từng nhóm và lý do của judge ở [scorecard](scorecard.json). [Đăng ký trước lần chạy](preregistration.md) · [Commit đăng ký](https://github.com/signapse-group/signapse-ui/commit/b61b5fb5f92a6080d26b668c16bf8974106efbc2)
 
-- Root trong điều kiện C giảm từ 4.899 xuống 207 byte. Sau review, root thực tế có 395 byte để chỉ đường tới chuẩn UI/API và ghi rõ đích PR. Điểm số ở trên đo bản C 207 byte. Ba chỉ dẫn theo thư mục và 34 skill ngoài Symphony bị gỡ khỏi ngữ cảnh dự án, cùng tài liệu phụ và metadata chỉ phục vụ các skill đó.
-- CI thực thi server action directive, transport dùng chung, biên primitive UI, permission client-safe, vị trí trang theo locale và sự vắng mặt của slot Quick Detail toàn cục. Biên i18n phía server dùng `server-only`. [ESLint](../../eslint.config.mjs) · [Architecture tests](../../scripts/check-architecture.test.mjs)
-- Test hồi quy chặn cả mã lỗi backend không theo mẫu quen thuộc và giữ nội dung trả lời một phần. Test Personal Notes kiểm tra schema yêu cầu trường title và POST/PUT giữ giá trị `null`. Mã hiện tại đã có test xóa overlay từ tab khởi tạo và tab khác. [Hội thoại](../../tests/core/history-state.test.ts) · [Personal Notes](../../tests/api/personal-notes-action.test.ts) · [Biểu đồ](../../tests/components/market-chart-canvas-live-drawings.component.test.tsx)
-- Giữ các input có chủ sở hữu của sản phẩm, thiết kế, producer API và lịch sử. Symphony vẫn gọi đúng ba skill theo pha vì đó là input của workflow đang hoạt động. Hai đề này không đánh giá các pha Jira/Symphony, duyệt layout mới hoặc hợp đồng API mới. Các nguồn đó không được trỏ tự động từ root.
+## Kiểm kê và quyết định
 
-## Kiểm toán transcript và chấm mù
+[Inventory](inventory.jsonl) ghi 688 đường dẫn, số byte và blob Git tại [revision kiểm kê](https://github.com/signapse-group/signapse-ui/tree/ed5232e63e2834354f426dbb8b867723e47fcac2). Bao gồm nguồn, metadata, asset và evidence như SIGN-650/SIGN-781. Trường `disposition` cho biết file còn được giữ, sửa hay gỡ. Trường `destination` chỉ nguồn thay thế hoặc lý do cho nhóm thay đổi đã rà. Mỗi claim có dòng đầu, dòng cuối, thứ tự trong khối, nhóm, căn cứ và phương pháp phân loại. Parser phân tích Markdown, dòng dữ liệu CSV, rubric JSON và mô tả skill YAML. Code mẫu và asset có vai trò riêng. Nhãn `default` là phân loại sơ bộ, cần xem lại nếu dùng để quyết định chính sách. Tổng số gồm 26 claim lặp code, 562 ứng viên kiểm cơ học và 22.891 mục xếp vào nhóm judgment.
 
-18 bài dùng commit gốc sạch riêng, cùng mốc mã `86730b96` và cùng lint. Kiểm tra manifest phần ngoài văn bản cho cả 18 checkout trả cùng SHA-256 `2d570d421f85381dec2d027045840e15bec41c79204700ec997f34ef14ece3d0`. Bản vá chỉ lưu trong checkout thử nghiệm. Probe được chèn sau khi chốt diff. Đối chứng cho từng đề phân biệt bản cũ và bản vá đã biết. Cả 18 ứng viên đều tạo được bundle mục tiêu và qua lint mục tiêu.
+| Quy tắc được review | Quyết định và bằng chứng |
+| --- | --- |
+| Link nội bộ và locale khi render | ESLint bắt import trực tiếp `next/link` ở feature, literal/template có prefix `/vi` hoặc `/en` và lời gọi trực tiếp `toLocaleString()` trong UI. Fixture kiểm tra mã vi phạm và helper hợp lệ. [Lint](../../eslint.config.mjs) · [Architecture tests](../../scripts/check-architecture.test.mjs) |
+| Permission của Topics và Dashboard/home | Producer dev `abbcf5bf` đã công bố quyền cho dashboard summary và từng metric. BE còn sở hữu việc công bố Topics khi feature cần tích hợp. [Operation, revision và nguồn producer](../../docs/api-consumer.md#topics-and-dashboard-permissions) |
+| Chuẩn làm việc trực tiếp | Root dẫn mọi contribution tới chuẩn triển khai và verification, gồm docs, scripts và CI. [Root giao trong PR](../../AGENTS.md) · [Verification](../../CONTRIBUTING.md#verification) |
+| Nguồn giữ theo trách nhiệm | Thiết kế sản phẩm, OpenAPI, ADR và evidence có owner riêng. Workflow đang chạy gọi ba skill Survey, Implement, Review. Các pha Symphony, thiết kế layout mới và tích hợp API mới nằm ngoài hai đề. [Workflow](../../WORKFLOW.md) |
+| Lỗi lặp lại | Test hội thoại kiểm tra token backend tùy ý và nội dung thật trong câu trả lời dở. Test chart kiểm tra clear ở tab nguồn và tab nhận. [Hội thoại](../../tests/core/history-state.test.ts) · [Biểu đồ](../../tests/components/market-chart-canvas-live-drawings.component.test.tsx) |
 
-Judge `gpt-6-astra` chấm trong phiên mới từ diff đã lọc và manifest cùng trích đoạn bundle được xây. Không có lệnh công cụ trong các lượt chấm đưa vào scorecard. Các bài làm dùng `gpt-5.6-luna`. Dịch vụ trả 429 trước khi các lượt đó chạy lệnh ở 14 lần thử, nên chỉ chúng được khởi chạy lại theo quy tắc đã đăng ký. Worker nào cũng gặp giới hạn của Vitest với dependency junction trong sandbox Windows. Việc tính điểm tự động dùng cùng một bộ probe ở bên ngoài sandbox sau khi đã thu bản vá.
+[Đợt audit ngày 07/12](https://github.com/signapse-group/signapse-ui/blob/5e1d6a1da88dcd2605c06277f4119884e5107337/artifacts/agent-context-audit/README.md) còn nguyên trong lịch sử Git. Đợt đó dùng C 207 byte và vẫn còn tài nguyên skill trong checkout.
 
-Lượt hiệu chuẩn ban đầu gặp timeout Vitest và bộ đếm bundle tính cả CSS. Scorecard dùng các probe hội thoại tập trung vào retry/stop cùng các suite transport/progress, timeout 20 giây và bộ đếm dựa trên module JavaScript. Các điều kiện dùng cùng tiêu chí và cùng phiên bản probe cho mỗi đề.
+## Tái lập
 
-- 9/324 tệp có nội dung được đọc rõ trong transcript. 315 tệp không có bằng chứng đã mở. Chỉ `diagnosing-bugs` và `tdd` được đọc trong số 37 skill. A nhận 28 mô tả skill tự động. B và C nhận 0. [Danh sách theo tệp và phiên](access.json)
-- Phân biệt nội dung root tự nạp, metadata skill xuất hiện trong prompt, đọc nội dung thành công và tìm thấy tên tệp. CLI tự nạp cùng một chỉ dẫn ngoài repo ở cả 18 lượt, nên C tối thiểu đối với phần cấp dự án. Một lượt B chỉ dùng `Test-Path` với thư mục dependency của máy chủ, trả về giá trị boolean. Rà lệnh và đầu ra không tìm thấy lượt đọc lời giải hoặc checkout của nhóm khác.
-- Giữ transcript gốc, diff, bundle, log probe và dữ liệu allocation cục bộ tại thư mục chạy. Báo cáo trong repo chỉ chứa dữ liệu đã lọc.
-
-Để chạy lại trên Windows, đặt `SIGNAPSE_EVAL_DIR` thành một thư mục thí nghiệm mới. Dùng CLI Codex đã đăng nhập và dependency từ checkout. Đặt `SIGNAPSE_EVAL_CODEX_JS` nếu CLI cài ở vị trí riêng. Chạy các lệnh dưới đây từ root.
+Trên Windows, cài dependency bằng `pnpm install --frozen-lockfile`. Đặt `SIGNAPSE_EVAL_DIR` tới thư mục thí nghiệm mới và `SIGNAPSE_EVAL_CODEX_HOME` tới một CLI home đã đăng nhập, không chứa hướng dẫn người dùng. Đặt `SIGNAPSE_EVAL_CODEX_JS` nếu dùng đường dẫn CLI riêng. Cần có lịch sử Git chứa các revision trong đăng ký. Raw transcript, bản vá đã lọc, bundle và log probe nằm ngoài repository trong thư mục chạy hoặc CLI home.
 
 ```powershell
+node scripts/audit-agent-context.mjs
 node scripts/agent-context-eval/run.mjs prepare
 node scripts/agent-context-eval/run.mjs implement
 node scripts/agent-context-eval/run.mjs retry
@@ -52,9 +52,3 @@ node scripts/agent-context-eval/grade.mjs judge
 node scripts/agent-context-eval/audit.mjs
 node scripts/agent-context-eval/report.mjs
 ```
-
-## Kiểm tra bản thay đổi trong repo
-
-Lint, typecheck, fixture contract cho 91 operation và 9 Node test đều qua. Hai test suite hội thoại và Personal Notes đã thay đổi qua 8/8 test. Lượt chạy Vitest toàn repo với 2 worker và timeout 20 giây đạt 1.517/1.521. Ba lỗi Account Profile qua khi chạy riêng. Lỗi chuyển workspace ở locale `en` tái hiện trên checkout baseline trước audit. Lượt kiểm tra riêng trên bản thay đổi còn gặp lỗi cùng kịch bản ở locale `vi`.
-
-Các nguồn pha Symphony và metadata khớp đường dẫn sau khi cắt. Chưa chạy lại parser Symphony offline của Elixir trên Windows.

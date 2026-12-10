@@ -64,7 +64,8 @@ const reports = allocation.map(trial => {
   return {
     contextFiles: trial.contextFiles, id: trial.id, variant: trial.variant, task: trial.task, replicate: trial.replicate,
     status: finished ? "completed" : fs.existsSync(dir(trial.id + ".timeout")) ? "timed-out" : records.length && events.some(e => e.type === "turn.failed") ? "interrupted-submission" : "incomplete",
-    usage: finished?.usage, hasRoot, globalInstructions: /Personal server access/.test(context), globalSkills,
+    usage: finished?.usage ?? transcript.findLast(e => e.payload?.type === "token_count" && e.payload.info)?.payload.info.total_token_usage,
+    hasRoot, globalInstructions: /Personal server access/.test(context), globalSkills,
     metadata, opened: [...actual].sort(([a], [b]) => a.localeCompare(b)), listedOnly: [...listed].filter(name => !actual.has(name)).sort(),
     suspicious, sessionFound: !!sessionPath, commandCount: records.length,
     localToolFailures: records.filter(record => record.exit_code !== 0 && /vite-temp|not recognized as an internal|blocked by policy/.test(record.aggregated_output ?? "")).length,
