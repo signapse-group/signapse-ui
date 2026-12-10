@@ -14,7 +14,7 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "test:contract": "node tests/contract/contract-guard.mjs",
-    "test:quality": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:contract && node --test scripts/verify-deploy.test.mjs",
+    "test:quality": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:contract && node --test scripts/check-architecture.test.mjs scripts/verify-deploy.test.mjs",
     "verify:deploy": "node scripts/verify-deploy.mjs"
   },
   "dependencies": {

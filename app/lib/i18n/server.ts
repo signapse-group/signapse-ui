@@ -1,3 +1,5 @@
+import "server-only"
+
 import { headers } from "next/headers"
 
 import { AppLocale, DEFAULT_APP_LOCALE, isAppLocale } from "./config"

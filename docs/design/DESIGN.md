@@ -1,8 +1,8 @@
 # Signapse UI/UX Design System
 
-Tài liệu này là nguồn chuẩn cho các quy ước UI/UX bền vững của Signapse: visual, theme, layout, component composition, interaction, content, state, accessibility và UI review. Mọi thay đổi hoặc review UI hiển thị cho người dùng dưới `app/[lang]/**` hoặc `components/**` phải tuân theo tài liệu này cùng các technical boundary trong `components/AGENTS.override.md`.
+Áp dụng tài liệu này khi thay đổi hoặc review giao diện, tương tác, nội dung và accessibility của Signapse.
 
-Tài liệu không sở hữu kiến trúc repository, dependency/import boundary, API, permission, validation, localization mechanism, workflow hay verification policy. Các nội dung đó vẫn thuộc `AGENTS.md`, scoped overrides và skills tương ứng.
+Các chuẩn về triển khai, API, phân quyền, locale và kiểm chứng được dẫn từ [CONTRIBUTING.md](../../CONTRIBUTING.md). Phân quyền theo từng pha giao việc nằm trong [WORKFLOW.md](../../WORKFLOW.md).
 
 ## Reference
 
@@ -85,6 +85,7 @@ Light mode và dark mode phải là hai biến thể của cùng một direction
 
 - Dùng component trong `@/components/ui/` theo preset ở [components.json](../../components.json). Feature chọn variant và size sẵn có, dùng `className` cho bố cục.
 - Thay đổi giao diện mặc định của wrapper dùng chung cần có quyết định design system ghi rõ phạm vi áp dụng tại đây trước khi triển khai.
+- Nếu overlay lệch khi hydrate, so sánh render server và client. Duy trì SSR và dùng ID ổn định từ dữ liệu ở nơi ghép component.
 - Dùng Button variant positive cho affirmative action khi hướng thiết kế đã duyệt yêu cầu treatment xanh; variant dùng token shared positive-action và positive-action-foreground. Không đổi màu Button qua className. Start trên Cronjobs là reference đã duyệt tại SIGN-28, được áp dụng cho Start trong SIGN-579.
 - Dùng Button variant negative cho thao tác Sell của Signal Engine theo ảnh SIGN-709 10320; variant dùng token negative-action và negative-action-foreground để giữ contrast ở light/dark. Đây là lựa chọn hướng giao dịch, không thay variant destructive cho thao tác xóa.
 
@@ -314,6 +315,7 @@ Signapse entity quick detail là local, modal reading overlay cho một entity �
 - Mỗi owner có tối đa một entity quick detail đang mở; không nested overlay, không quick-detail back-stack và không thay nội dung bằng entity khác từ cross-entity action.
 - Resolver là policy duy nhất: entity kind chọn profile (`event` → **Event inspection**, `news-article` → **Article reader**); host surface và effective CSS viewport chọn placement. Trigger/caller không tự truyền mode, direction hoặc width tùy ý.
 - Open/close overlay không đổi URL và không dùng `router.back()`, `router.push()` hoặc `router.replace()` chỉ để quản lý drawer state. Canonical routes `/events/{id}` và `/news-articles/{id}` vẫn là full detail pages cho normal link, reload, copied URL, direct navigation và list/detail CRUD.
+- Proposal dùng route interception cần nêu vì sao local state không đủ, phạm vi link, hành vi Back/Forward và direct URL, cách giữ workspace nền và cách dọn source.
 
 #### Profiles And Content
 
