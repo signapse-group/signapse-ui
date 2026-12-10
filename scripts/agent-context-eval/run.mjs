@@ -25,7 +25,7 @@ const checked = (cmd, args, options = {}) => {
   return r.stdout
 }
 const git = (cwd, ...args) => checked("git", args, { cwd, encoding: "utf8" }).trim()
-const shellEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^CODEX_|^(OPENAI|ANTHROPIC|GH_TOKEN|GITHUB_TOKEN|VERCEL_TOKEN)/i.test(key)))
+const shellEnv = Object.fromEntries(Object.entries(process.env).filter(([key]) => !/^(CODEX_|SIGNAPSE_EVAL_)|^(OPENAI|ANTHROPIC|GH_TOKEN|GITHUB_TOKEN|VERCEL_TOKEN)/i.test(key)))
 if (!process.env.SIGNAPSE_EVAL_CODEX_HOME) throw new Error("Set SIGNAPSE_EVAL_CODEX_HOME to an isolated authenticated CLI home")
 shellEnv.CODEX_HOME = path.resolve(process.env.SIGNAPSE_EVAL_CODEX_HOME)
 for (const file of ["AGENTS.md", "AGENTS.override.md"]) {
@@ -44,7 +44,7 @@ const skills = 'skills.config=[' + disabled.map(file => '{path=' + JSON.stringif
 const common = [
   "-a", "never", "exec", "--ignore-user-config", "--ignore-rules",
   ...["apps", "plugins", "hooks", "multi_agent", "browser_use", "computer_use", "memories"].flatMap(flag),
-  ...config("skills.bundled.enabled", false), "-c", skills, ...config("windows.sandbox", "elevated"),
+  ...config("skills.bundled.enabled", false), "-c", skills, ...config("windows.sandbox", "unelevated"),
   ...config("web_search", "disabled"), ...config("sandbox_workspace_write.network_access", false),
   ...config("model_reasoning_effort", "low"),
 ]
