@@ -4,7 +4,9 @@ import fs from "node:fs"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
-const revision = process.argv[2] ?? "39d0bb37"
+import { binaryAsset, contextPath, contextRevision } from "./agent-context-eval/corpus.mjs"
+
+const revision = process.argv[2] ?? contextRevision
 const output = process.argv[3] ?? "artifacts/agent-context-audit"
 const require = createRequire(import.meta.url)
 const markdown = createRequire(require.resolve("react-markdown"))
@@ -19,17 +21,34 @@ const git = (args) => {
   if (command.status !== 0) throw new Error(command.stderr)
   return command.stdout
 }
+// Compare only files changed by the PR. New evidence on the target branch stays in the inventory.
+const ancestor = git(["merge-base", revision, "HEAD"]).trim()
+const diff = git(["diff", "--no-renames", "--name-status", "-z", ancestor, "--"]).split("\0")
+const changes = new Map()
+for (let i = 0; i + 1 < diff.length; i += 2) changes.set(diff[i + 1], diff[i])
+const replacements = {
+  "AGENTS.md": "Root routes every contribution to CONTRIBUTING.md. WORKFLOW.md and docs/delivery.md own phase and release decisions.",
+  "CONTRIBUTING.md": "Shared implementation and verification policy, including UI and producer contract pointers.",
+  "README.md": "package.json, CONTEXT.md and the public auth route tests describe commands and current behavior.",
+  "app/api/AGENTS.override.md": "docs/api-consumer.md, eslint.config.mjs and tests/api. Transport and directive checks cover the cases identified below.",
+  "app/lib/AGENTS.override.md": "app/lib contracts and helpers, docs/api-consumer.md, permission and architecture tests.",
+  "components/AGENTS.override.md": "docs/design/DESIGN.md, components/localized-link.tsx and scripts/check-architecture.test.mjs.",
+  "docs/i18n.md": "Retired upstream tutorial. app/lib/i18n/config.ts and routing.ts own the local locale implementation.",
+  "docs/permission-sync.md": "docs/api-consumer.md#topics-and-dashboard-permissions records both formerly pending cases. The old synced-module list is historical.",
+  "docs/signapse-entity-quick-detail.md": "docs/design/DESIGN.md, tests/components/local-entity-quick-detail-presentation.test.ts and local-entity-quick-detail-drawer.component.test.tsx.",
+  "docs/personal-notes-title.md": "Remaining product decisions plus tests/api/personal-notes-action.test.ts and tests/components/personal-notes-header.component.test.tsx.",
+}
 const programs = /\.(ts|tsx|sh|py|css|json|csv|ya?ml|svg|png|webp|woff2?|pyc)$/i
 const markdownFile = /\.(md|mdx|mdc|markdown|rules|rst|adoc|txt)$/i
 const tree = git(["ls-tree", "-r", "-l", "-z", revision]).split("\0").flatMap(line => {
   const match = /^\d+ blob ([a-f0-9]+)\s+(\d+)\t(.+)$/.exec(line)
   if (!match) return []
   const [, oid, bytes, file] = match
-  return markdownFile.test(file) || /^\.(agents|codex|cursor|claude)\//.test(file) || file === "skills-lock.json"
+  return contextPath(file)
     ? [{ oid, bytes: Number(bytes), file }]
     : []
 })
-const wanted = [...new Set(tree.filter(({ file }) => markdownFile.test(file)).map(({ oid }) => oid))]
+const wanted = [...new Set(tree.filter(({ file }) => !binaryAsset(file)).map(({ oid }) => oid))]
 const blobs = spawnSync("git", ["cat-file", "--batch"], { input: wanted.join("\n") + "\n", maxBuffer: 32 * 1024 * 1024 })
 if (blobs.status !== 0) throw new Error(blobs.stderr.toString())
 const contents = new Map()
@@ -57,6 +76,8 @@ const codeRules = [
   [/content save.*title.*rename|title.*string \| null|persists.*summary rail|content schema version/, "app/lib/personal-notes/definitions.ts and tests/api/personal-notes-action.test.ts"],
 ]
 const checks = [
+  [/toLocaleString\(\).*directly during render|do not hardcode .*\/vi.*\/en/i, "eslint.config.mjs: UI locale literals and render formatters; scripts/check-architecture.test.mjs"],
+  [/internal links must use .*localizedlink/, "eslint.config.mjs and scripts/check-architecture.test.mjs: app links import the locale wrapper; static locale prefixes are checked"],
   [/server-action modules must begin with|start .*action module with.*use server/, "eslint: no-restricted-syntax in app/api action.ts"],
   [/protected backend requests must use .*fetchauthenticated|recreate api base url handling/, "eslint: prohibit direct fetch in feature action.ts; remaining transport variants need coverage"],
   [/only files under .*components\/ui.*original ui primitives|compose application ui through wrappers/, "eslint: no-restricted-imports for primitive UI packages"],
@@ -104,7 +125,11 @@ for (const { oid, bytes: fileBytes, file } of tree) {
     const code = codeRules.find(([rule]) => rule.test(body))
     const check = checks.find(([rule]) => rule.test(body))
     let category, reason, review
-    if (code && !history) {
+    if (file === "docs/permission-sync.md" && [19, 21, 22].includes(start)) {
+      category = "judgment"
+      reason = "docs/api-consumer.md#topics-and-dashboard-permissions — verified against deployed producer revision abbcf5bf"
+      review = "verified"
+    } else if (code && !history) {
       category = "restates"
       reason = code[1]
       review = "pattern"
@@ -149,12 +174,26 @@ for (const { oid, bytes: fileBytes, file } of tree) {
     }
     for (const child of node.children ?? []) visit(child)
   }
-  if (source) visit(parser.parse(parsedSource))
+  if (source && markdownFile.test(file)) visit(parser.parse(parsedSource))
+  // Structured skill resources contain natural-language rubrics and guidance too.
+  if (/\.(csv|ya?ml|json)$/i.test(file) && file.startsWith(".agents/skills/")) {
+    const lines = source.split(/\r?\n/)
+    lines.forEach((line, i) => {
+      if (/\.csv$/i.test(file) && i > 0) classify(i + 1, i + 1, 1, line)
+      if (/\/evals\/.*\.json$/i.test(file) && /^\s*(?:"(?:prompt|expected_output)"\s*:|"(?!.*":))/.test(line)) classify(i + 1, i + 1, 1, line)
+      if (/\.ya?ml$/i.test(file) && /^\s*(?:short_description|default_prompt):/.test(line)) classify(i + 1, i + 1, 1, line)
+    })
+  }
   summary[kind] ??= { files: 0, bytes: 0, claims: 0 }
   summary[kind].files++
   summary[kind].bytes += fileBytes
   summary[kind].claims += claims.length
-  corpus.push({ path: file, bytes: fileBytes, kind, examples, structural, claims })
+  const change = changes.get(file)
+  const disposition = change === "D" ? "removed" : change ? "edited" : "retained"
+  const destination = replacements[file] ?? (change === "D" && (file.startsWith(".agents/skills/") || file === "skills-lock.json")
+    ? "Removed from the project skill bundle. Per-file usage is in access.json; the experiment compares bundles."
+    : undefined)
+  corpus.push({ path: file, oid, bytes: fileBytes, kind, disposition, destination, examples, structural, claims })
 }
 fs.mkdirSync(output, { recursive: true })
 fs.writeFileSync(path.join(output, "inventory.jsonl"), corpus.map(row => JSON.stringify(row)).join("\n") + "\n")

@@ -55,6 +55,32 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  {
+    files: ["app/**/*.{js,jsx,ts,tsx}", "components/**/*.{js,jsx,ts,tsx}", "hooks/**/*.{js,jsx,ts,tsx}"],
+    ignores: ["app/api/**", "app/lib/**"],
+    rules: {
+      "no-restricted-syntax": ["error",
+        {
+          selector: String.raw`:matches(Literal[value=/^\u002f(vi|en)(\u002f|[?#]|$)/], TemplateLiteral > TemplateElement:first-child[value.cooked=/^\u002f(vi|en)(\u002f|[?#]|$)/])`,
+          message: "Build internal paths with the active locale using the routing helpers.",
+        },
+        {
+          selector: 'CallExpression[callee.property.name="toLocaleString"], CallExpression[callee.property.value="toLocaleString"]',
+          message: "Use a locale-aware formatter from app/lib/i18n/format for rendered values.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["app/**/*.{js,jsx,ts,tsx}", "components/**/*.{js,jsx,ts,tsx}", "hooks/**/*.{js,jsx,ts,tsx}"],
+    ignores: ["app/api/**", "app/lib/**", "components/localized-link.tsx", "components/ui/**"],
+    rules: {
+      "no-restricted-imports": ["error", {
+        paths: [{ name: "next/link", message: "Use LocalizedLink from @/components/localized-link." }],
+        patterns: [primitiveImports],
+      }],
+    },
+  },
   globalIgnores([
     // Default ignores of eslint-config-next:
     ".next/**",

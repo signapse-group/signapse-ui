@@ -44,7 +44,7 @@ function Calendar({
       locale={locale}
       formatters={{
         formatMonthDropdown: (date) =>
-          date.toLocaleString(locale?.code, { month: "short" }),
+          new Intl.DateTimeFormat(locale?.code, { month: "short" }).format(date),
         ...formatters,
       }}
       classNames={{

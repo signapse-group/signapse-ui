@@ -22,6 +22,10 @@ Record the specific operation, expected basis, observation and affected integrat
 
 For an accepted breaking change on dev, BE deploys and publishes OpenAPI before producer handoff and FE integration. Record the pending integration and affected consumer during the transition.
 
+### Topics and dashboard permissions
+
+On 2026-12-10 at 12:34 UTC, dev OpenAPI identified producer revision `abbcf5bfc2b42e0fcad1dfeef856885dcc13921d`. Dashboard summary requires `workspace:read`; each metric declares its additional permissions on `GET /dashboard/summary`. This closes the earlier pending dashboard permission question for that operation. Topics still has no published operation or `topic:*` entry in the producer's permission keys. BE owns publication of that contract if Topics integration is requested. [Dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs) · [Dashboard controller](https://github.com/dgminhtam/signapse/blob/abbcf5bfc2b42e0fcad1dfeef856885dcc13921d/src/main/java/com/signapse/dashboard/controller/DashboardSummaryController.java) · [Permission keys](https://github.com/dgminhtam/signapse/blob/abbcf5bfc2b42e0fcad1dfeef856885dcc13921d/src/main/java/com/signapse/role/constant/PermissionKeys.java)
+
 ## Contract lookup and feature acceptance
 
 Use focused consumer tests under [test ownership and selection](../CONTRIBUTING.md#test-ownership-and-selection). Use a fixture HTTP check when SSR behavior needs verification. QA or the coordinator owns live feature acceptance. The FE handoff identifies any missing schemas, permission semantics or publication evidence.

@@ -18,7 +18,7 @@ Co-locate route-specific components. Create and update forms own their submissio
 
 ## Locale, validation and API contracts
 
-User-facing labels, toasts, placeholders and menu text come from the dictionaries. Remove old redirect compatibility routes when replacing or removing a UI route unless the user explicitly retains them.
+User-facing labels, toasts, placeholders and menu text come from the dictionaries. Use the active locale through [navigation helpers](components/localized-link.tsx) and [display formatters](app/lib/i18n/format.ts). Remove old redirect compatibility routes when replacing or removing a UI route unless the user explicitly retains them.
 
 If a third-party resolver type forces a lint exception, document and limit it to the resolver boundary.
 

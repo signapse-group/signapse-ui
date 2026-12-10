@@ -44,3 +44,16 @@ test("app UI imports primitives only through wrappers and permission modules sta
   await expectRule("app/lib/example/permissions.ts", lookup, "no-restricted-imports", 1)
   await expectRule("app/lib/example/permissions-server.ts", lookup, "no-restricted-imports", 0)
 })
+
+test("UI routes and rendered numbers respect the active locale", async () => {
+  const rule = "no-restricted-syntax"
+  await expectRule("components/localized-link.tsx", 'import Link from "next/link"; export { Link }', "no-restricted-imports", 0)
+  for (const file of ["components/Example.tsx", "app/[lang]/(main)/events/page.tsx"]) {
+    await expectRule(file, 'import Link from "next/link"; export { Link }', "no-restricted-imports", 1)
+    await expectRule(file, 'export const Bad = () => <Link href="/vi/events" />', rule, 1)
+    await expectRule(file, 'export const go = id => router.push(`/en/events/${id}`)', rule, 1)
+    await expectRule(file, 'export const Price = ({ value }) => <span>{value.toLocaleString()}</span>', rule, 1)
+    await expectRule(file, 'export const Good = ({ locale, value }) => <LocalizedLink href="/events">{formatNumber(value, locale)}</LocalizedLink>', rule, 0)
+    await expectRule(file, 'export const valid = ["/enquiry", "/video", "https://example.org/en/events"]', rule, 0)
+  }
+})

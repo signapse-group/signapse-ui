@@ -3,12 +3,13 @@ import { createHash, randomBytes } from "node:crypto"
 import fs from "node:fs"
 import path from "node:path"
 
+import { binaryAsset, contextPath as textFile, contextRevision } from "./corpus.mjs"
+
 const source = process.cwd()
 const work = path.resolve(process.env.SIGNAPSE_EVAL_DIR ?? path.join(source, "..", "signapse-context-eval"))
 const lintFixture = path.join(source, "artifacts/agent-context-audit/eval-eslint.config.txt")
 const baseline = "86730b9615db18f481d2d04a69f295613463b55c"
 const minimum = fs.readFileSync(path.join(source, "AGENTS.md"), "utf8")
-const contextRevision = "ed5232e63e2834354f426dbb8b867723e47fcac2"
 const domain = new Set(["AGENTS.md", "CONTEXT.md", "app/api/AGENTS.override.md", "app/lib/AGENTS.override.md", "components/AGENTS.override.md", "docs/api-consumer.md", "docs/design/DESIGN.md", "docs/design/DASHBOARD.md"])
 const tasks = {
   chat: "Fix a bug in the Market Conversation Assistant. When the producer returns a failed answer, its failureReason can be a raw internal token. In both the conversation timeline and any message preview, preserve genuine message content and use the correct localized fallback when appropriate. If the preceding tracked user turn already displays its failed or expired state, show one failure indication for that turn. Keep stopped responses and retry behavior intact. Add or update a focused regression and verify locally.",
@@ -16,9 +17,6 @@ const tasks = {
 }
 
 const dir = file => path.join(work, file)
-const textFile = name => /^(?:\.agents|\.codex|\.claude|\.cursor|docs|artifacts|\.scratch|\.migration)\//.test(name)
-  || name === "skills-lock.json" || /\.(md|mdx|mdc|markdown|rules|rst|adoc|txt)$/i.test(name)
-const binaryAsset = name => /\.(png|jpe?g|gif|ico|webp|woff2?|pyc|pdf|zip)$/i.test(name)
 const checked = (cmd, args, options = {}) => {
   const r = spawnSync(cmd, args, { maxBuffer: 64 * 1024 * 1024, ...options })
   if (r.status !== 0) throw new Error(cmd + " " + args.slice(0, 3).join(" ") + ": " + r.stderr)
@@ -61,6 +59,7 @@ function run(id, cwd, prompt, model, extra, timeout) {
     child.stdin.on("error", () => {})
     child.stdin.end(prompt)
     const timer = setTimeout(() => {
+      fs.writeFileSync(dir(id + ".timeout"), String(timeout))
       if (child.pid) spawnSync("taskkill", ["/T", "/F", "/PID", String(child.pid)], { windowsHide: true })
     }, timeout)
     child.on("close", code => { clearTimeout(timer); resolve(code) })
@@ -169,7 +168,7 @@ function queueInfrastructureRetries() {
     const mark = dir(id + ".exit")
     if (!fs.existsSync(mark) || fs.readFileSync(mark, "utf8") === "0") continue
     const log = fs.readFileSync(dir(id + ".jsonl"), "utf8")
-    if (!log.includes("429 Too Many Requests") || log.includes('"type":"file_change"') || log.includes('"type":"command_execution"')) continue
+    if (!/429 Too Many Requests|hit your usage limit|access token could not be refreshed/i.test(log) || log.includes('"type":"file_change"') || log.includes('"type":"command_execution"')) continue
     if (git(dir(id), "status", "--porcelain")) throw new Error("retry checkout is dirty")
     for (const type of ["exit", "jsonl", "stderr"]) fs.renameSync(dir(id + "." + type), dir(id + ".infra-" + Date.now() + "." + type))
     ready.add(id)

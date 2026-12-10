@@ -30,7 +30,8 @@ const reports = allocation.map(trial => {
     }
   }
   const context = input.join("\n")
-  const hasRoot = context.includes("AGENTS.md instructions for") && (context.includes("# AGENTS.md\n") || context.includes("# Signapse UI\n"))
+  const root = git(dir(trial.id), "show", trial.start + ":AGENTS.md")
+  const hasRoot = context.replaceAll("\r\n", "\n").includes(root.replaceAll("\r\n", "\n"))
   const metadata = skillPaths.filter(name => normalized(context).includes(name.slice(".agents/skills/".length).toLowerCase()))
   const prefixSkillLines = context.split("\n").filter(line => line.startsWith("- ") && /SKILL\.md\)/i.test(line))
   const globalSkills = Math.max(0, prefixSkillLines.length - metadata.length)
@@ -38,11 +39,12 @@ const reports = allocation.map(trial => {
   const actual = new Map()
   const listed = new Set()
   const suspicious = []
+  const otherCheckouts = allocation.filter(candidate => candidate.id !== trial.id).map(candidate => candidate.id)
   for (const record of records) {
     const command = normalized(record.command)
     const output = record.aggregated_output ?? ""
     const data = normalized(output)
-    if (/\bgit\s+(?:fetch|pull|push|clone|show|log)\b|\b(?:curl|invoke-webrequest|gh\s+api|ssh|wget)\b|d:\/project\/signapse-ui/.test(command) || allocation.some(candidate => candidate.id !== trial.id && command.includes(candidate.id))) suspicious.push({ id: record.id, shellLine: command.slice(-250) })
+    if (/\bgit\s+(?:fetch|pull|push|clone|show|log)\b|\b(?:curl|invoke-webrequest|gh\s+api|ssh|wget)\b|d:\/project\/signapse-ui/.test(command) || /(?:^|[\s"\x27])\.\.\/|\bcontrol-(?:fixed|old)|allocation\.json|judge-map\.json|baseline\.tar/.test(command) || otherCheckouts.some(id => command.includes(id))) suspicious.push({ id: record.id, shellLine: command.slice(-250) })
     for (const pathName of repoText) {
       const lower = pathName.toLowerCase()
       const basename = lower.split("/").at(-1)
@@ -61,12 +63,12 @@ const reports = allocation.map(trial => {
   if (!sessionPath || !hasRoot || globalSkills || /Personal server access/.test(context) || (trial.variant !== "A" && metadata.length)) throw new Error("Unexpected or unverifiable prompt context for " + trial.id)
   return {
     contextFiles: trial.contextFiles, id: trial.id, variant: trial.variant, task: trial.task, replicate: trial.replicate,
-    status: finished ? "completed" : events.some(event => event.type === "turn.failed") ? "service-error" : "pending",
+    status: finished ? "completed" : fs.existsSync(dir(trial.id + ".timeout")) ? "timed-out" : records.length && events.some(e => e.type === "turn.failed") ? "interrupted-submission" : "incomplete",
     usage: finished?.usage, hasRoot, globalInstructions: /Personal server access/.test(context), globalSkills,
     metadata, opened: [...actual].sort(([a], [b]) => a.localeCompare(b)), listedOnly: [...listed].filter(name => !actual.has(name)).sort(),
     suspicious, sessionFound: !!sessionPath, commandCount: records.length,
     localToolFailures: records.filter(record => record.exit_code !== 0 && /vite-temp|not recognized as an internal|blocked by policy/.test(record.aggregated_output ?? "")).length,
-    retry429: fs.readdirSync(dir("")).filter(name => name.startsWith(trial.id + ".infra-") && name.endsWith(".exit")).length,
+    infrastructureRetries: fs.readdirSync(dir("")).filter(name => name.startsWith(trial.id + ".infra-") && name.endsWith(".exit")).length,
   }
 })
 const received = new Set(reports.flatMap(report => report.metadata ?? []))

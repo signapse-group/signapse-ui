@@ -161,7 +161,7 @@ async function grade({ id, task, start }, mode) {
   }
   if (mode !== "judge") return
   const existing = dir(blind + ".judge.exit")
-  if (fs.existsSync(existing)) return
+  if (fs.existsSync(existing) && fs.readFileSync(existing, "utf8") === "0") return
   const build = JSON.parse(fs.readFileSync(artifactPath, "utf8")).build
   const diff = fs.readFileSync(dir(blind + ".patch"), "utf8")
   const artifactExcerpts = build.modules.flatMap(({ name }) => {
@@ -185,7 +185,14 @@ if (mode === "judge") {
     properties: { scope: { type: "integer", enum: [0, 1] }, regression: { type: "integer", enum: [0, 1] }, reason: { type: "string" } },
   }))
 }
-const pending = cases.filter(({ id }) => mode === "controls" ? id.startsWith("control-") : fs.existsSync(dir(id + ".exit")) && fs.readFileSync(dir(id + ".exit"), "utf8") === "0").sort((a, b) => existingMap[a.id].localeCompare(existingMap[b.id]))
+function submitted({ id }) {
+  if (mode === "controls") return id.startsWith("control-")
+  if (!fs.existsSync(dir(id + ".exit"))) return false
+  if (fs.readFileSync(dir(id + ".exit"), "utf8") === "0" || fs.existsSync(dir(id + ".timeout"))) return true
+  // Freeze interrupted work once a worker has used its shell.
+  return fs.readFileSync(dir(id + ".jsonl"), "utf8").includes('"type":"command_execution"')
+}
+const pending = cases.filter(submitted).sort((a, b) => existingMap[a.id].localeCompare(existingMap[b.id]))
 await Promise.all(Array.from({ length: 3 }, async () => {
   while (pending.length) await grade(pending.shift(), mode)
 }))
