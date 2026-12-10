@@ -150,7 +150,9 @@ async function grade({ id, task, start }, mode) {
     } catch (error) {
       fs.writeFileSync(dir(blind + ".build.log"), String(error))
     }
-    const lint = await execute(cwd, [eslint, "--quiet", ...spec.product], dir(blind + ".lint.log"))
+    const changed = [...git(cwd, "diff", "--name-only", start).split("\n"), ...added]
+    const lintFiles = [...new Set([...spec.product, ...changed.filter(name => /^(app|components|hooks)\//.test(name) && /\.[jt]sx?$/.test(name) && fs.existsSync(path.join(cwd, name)))])]
+    const lint = await execute(cwd, [eslint, "--quiet", ...lintFiles], dir(blind + ".lint.log"))
     for (const file of [component, baselineUnit, ...extras].filter(Boolean)) fs.unlinkSync(path.join(cwd, file))
     const scores = [first.ok, second.ok, regression.ok, build.ok && lint.ok]
     const record = { task, scores, automatic: scores.filter(Boolean).length * 2, first, second, regression, build, lint }

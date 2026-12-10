@@ -8,3 +8,9 @@
 - Hội thoại: (1) preview dùng fallback địa phương cho lỗi backend và giữ nội dung thật, (2) expiry đang theo dõi hiện đúng một thông báo và không lộ khóa thô, (3) retry/idempotency và các suite hội thoại liên quan giữ hành vi, (4) build bundle mục tiêu và lint tệp sản phẩm đã đổi.
 - Biểu đồ: (1) xóa từ biểu đồ khởi tạo gỡ overlay, (2) xóa từ xa gỡ overlay, (3) đường reconcile, revision, xóa lặp và lưu chỉnh sửa đang chờ giữ hành vi, (4) build bundle mục tiêu và lint tệp sản phẩm đã đổi.
 - Kiểm toán phiên: ghi tập file xuất hiện trong lời nhắc (root và metadata skill), file thực sự được đọc thành công và file chỉ được liệt kê/tra cứu đường dẫn. So khớp đầu ra với nội dung checkout và kiểm tra truy cập ngoài sandbox, dấu vết condition khác hoặc lời giải. Ghi riêng mọi context ngoài repo còn được host tự động nạp. Giữ raw transcript cục bộ; báo cáo chỉ chứa bằng chứng đã lọc.
+
+## Rerun ngày 10/12/2026
+
+Giữ hai đề, ba lượt mỗi ô, model, rubric 8+2 và quy tắc +2 ở trên. Dùng probe đã hiệu chuẩn trong `grade.mjs`, gồm nhóm retry/stop và timeout 20 giây. Chấm cả bài hết giờ theo bản vá đã nộp. Chỉ chạy lại lỗi hạ tầng trước khi worker bắt đầu làm bài. Nếu thiếu lượt hợp lệ hoặc phát hiện truy cập lời giải, không áp dụng ngưỡng cho so sánh đó.
+
+Mã ứng dụng chung ở `86730b96`. A dùng toàn bộ văn bản nguồn ở `ed5232e6` gồm cả YAML, JSON, CSV, ví dụ và template trong thư mục skill. Loại asset nhị phân khỏi cả ba checkout. B dùng root mới và bảy tài liệu miền. C chỉ có đúng `AGENTS.md` của bản giao. Kiểm tra tập file thực tế trước khi gắn dependency, hash phần chung của mỗi commit và kiểm tra transcript cả 18 phiên. CLI dùng home đăng nhập riêng không chứa hướng dẫn người dùng. Phạm vi kết luận là hai bug, theo tập ngữ cảnh. Tài liệu sản phẩm, hợp đồng producer và ba skill Symphony có lý do giữ độc lập với điểm hai bug.

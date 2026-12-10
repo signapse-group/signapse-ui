@@ -1,11 +1,11 @@
 import fs from "node:fs"
 import path from "node:path"
-import { dir, git } from "./run.mjs"
+import { dir, git, textFile } from "./run.mjs"
 
 const allocation = JSON.parse(fs.readFileSync(dir("allocation.json"), "utf8"))
-const today = path.join(process.env.USERPROFILE, ".codex", "sessions", process.env.SIGNAPSE_EVAL_SESSION_YEAR ?? String(new Date().getFullYear()))
+const today = path.join(process.env.SIGNAPSE_EVAL_CODEX_HOME, "sessions", process.env.SIGNAPSE_EVAL_SESSION_YEAR ?? String(new Date().getFullYear()))
 const sessionFiles = fs.readdirSync(today, { recursive: true }).filter(name => name.endsWith(".jsonl"))
-const repoText = git(dir(allocation.find(trial => trial.variant === "A").id), "ls-tree", "-r", "--name-only", "HEAD").split("\n").filter(name => /\.(md|mdx|mdc|rules|rst|adoc)$/i.test(name))
+const repoText = git(dir(allocation.find(trial => trial.variant === "A").id), "ls-tree", "-r", "--name-only", "HEAD").split("\n").filter(textFile)
 const jsonl = file => fs.readFileSync(file, "utf8").split(/\r?\n/).flatMap(line => {
   if (!line) return []
   try { return [JSON.parse(line)] } catch { return [] }
@@ -58,8 +58,9 @@ const reports = allocation.map(trial => {
       if (match >= Math.min(2, fingerprint.length) && match > 0) actual.set(pathName, "matching content in successful read")
     }
   }
+  if (!sessionPath || !hasRoot || globalSkills || /Personal server access/.test(context) || (trial.variant !== "A" && metadata.length)) throw new Error("Unexpected or unverifiable prompt context for " + trial.id)
   return {
-    id: trial.id, variant: trial.variant, task: trial.task, replicate: trial.replicate,
+    contextFiles: trial.contextFiles, id: trial.id, variant: trial.variant, task: trial.task, replicate: trial.replicate,
     status: finished ? "completed" : events.some(event => event.type === "turn.failed") ? "service-error" : "pending",
     usage: finished?.usage, hasRoot, globalInstructions: /Personal server access/.test(context), globalSkills,
     metadata, opened: [...actual].sort(([a], [b]) => a.localeCompare(b)), listedOnly: [...listed].filter(name => !actual.has(name)).sort(),
