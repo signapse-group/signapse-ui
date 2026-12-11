@@ -16,7 +16,8 @@ import { readWorkspaceContext } from "@/app/lib/workspaces/current"
 import {
   InitialWorkspaceCreateRequest,
   InitialWorkspaceCreateResult,
-  WorkspaceCreateRequest,
+  WorkspaceCreationRequest,
+  WorkspaceCreationResult,
   WorkspaceResponse,
   WorkspaceUpdateRequest,
 } from "@/app/lib/workspaces/definitions"
@@ -61,21 +62,18 @@ function getHttpStatus(error: unknown): number | undefined {
   return typeof error.status === "number" ? error.status : undefined
 }
 
-type InitialWorkspaceRequestResult =
-  | { status: "response"; workspace: WorkspaceResponse }
-  | { status: "failed"; error: string }
-  | { status: "uncertain" }
+async function getDashboardPermissions() {
+  const entry = await getCurrentDashboardEntry()
+  if (entry.kind !== "ready" && entry.kind !== "dev-bypass") return null
+  return entry.kind === "ready"
+    ? entry.profile.permissions
+    : getCurrentPermissions()
+}
 
 async function canCreateInitialWorkspace(): Promise<boolean> {
-  const entry = await getCurrentDashboardEntry()
-  if (entry.kind !== "ready" && entry.kind !== "dev-bypass") return false
-
-  const permissions =
-    entry.kind === "ready"
-      ? entry.profile.permissions
-      : await getCurrentPermissions()
-
+  const permissions = await getDashboardPermissions()
   return (
+    permissions !== null &&
     hasPermission(permissions, "workspace:read") &&
     hasPermission(permissions, "workspace:create") &&
     hasPermission(permissions, "watchlist:create") &&
@@ -83,6 +81,30 @@ async function canCreateInitialWorkspace(): Promise<boolean> {
     hasPermission(permissions, "asset:read")
   )
 }
+
+async function canCreateWorkspace(): Promise<boolean> {
+  const permissions = await getDashboardPermissions()
+  return (
+    permissions !== null &&
+    hasPermission(permissions, "workspace:read") &&
+    hasPermission(permissions, "workspace:create") &&
+    hasPermission(permissions, "watchlist:create")
+  )
+}
+
+async function canUpdateWorkspace(): Promise<boolean> {
+  const permissions = await getDashboardPermissions()
+  return (
+    permissions !== null &&
+    hasPermission(permissions, "workspace:read") &&
+    hasPermission(permissions, "workspace:update")
+  )
+}
+
+type InitialWorkspaceRequestResult =
+  | { status: "response"; workspace: WorkspaceResponse }
+  | { status: "failed"; error: string }
+  | { status: "uncertain" }
 
 async function requestInitialWorkspaceCreation(
   request: InitialWorkspaceCreateRequest
@@ -275,42 +297,134 @@ export async function getMyWorkspaces(
 }
 
 export async function createWorkspace(
-  request: WorkspaceCreateRequest
-): Promise<ActionResult<WorkspaceResponse>> {
-  try {
-    const workspace = await fetchAuthenticated<WorkspaceResponse>(
-      "/me/workspaces",
-      {
-        method: "POST",
-        body: JSON.stringify(request),
-      }
-    )
-    revalidatePath("/", "layout")
-    return { success: true, data: workspace }
-  } catch (error: unknown) {
-    const dictionary = await getServerDictionary()
-    const errorMessage =
-      error instanceof Error ? error.message : dictionary.workspace.createError
-    return { success: false, error: errorMessage }
+  request: WorkspaceCreationRequest
+): Promise<WorkspaceCreationResult> {
+  const dictionary = await getServerDictionary()
+  const parsedRequest = initialWorkspaceCreateRequestSchema.safeParse(request)
+  if (!parsedRequest.success) {
+    return { status: "failed", error: dictionary.workspace.createError }
   }
+  const validRequest = parsedRequest.data
+
+  if (!(await canCreateWorkspace())) {
+    return {
+      status: "failed",
+      error: dictionary.workspace.onboarding.permissionDescription,
+    }
+  }
+
+  const context = await readWorkspaceContext(true)
+  if (context.status !== "ready" || !context.currentWorkspace) {
+    return {
+      status: "failed",
+      error:
+        context.status === "error"
+          ? dictionary.workspace.createError
+          : dictionary.workspace.onboarding.workspaceChanged,
+    }
+  }
+
+  const result = await requestInitialWorkspaceCreation(validRequest)
+  if (result.status !== "response") return result
+  if (!result.workspace.currentWorkspace) return { status: "uncertain" }
+
+  return verifyReconciledWorkspaceCreation(
+    validRequest,
+    result.workspace,
+    dictionary.workspace.onboarding.workspaceChanged
+  )
+}
+
+export async function reconcileWorkspaceCreation(
+  request: WorkspaceCreationRequest
+): Promise<WorkspaceCreationResult> {
+  const dictionary = await getServerDictionary()
+  const parsedRequest = initialWorkspaceCreateRequestSchema.safeParse(request)
+  if (!parsedRequest.success) {
+    return { status: "failed", error: dictionary.workspace.createError }
+  }
+  const validRequest = parsedRequest.data
+
+  if (!(await canCreateWorkspace())) return { status: "uncertain" }
+
+  const replay = await requestInitialWorkspaceCreation(validRequest)
+  if (replay.status !== "response") return replay
+
+  return verifyReconciledWorkspaceCreation(
+    validRequest,
+    replay.workspace,
+    dictionary.workspace.onboarding.workspaceChanged
+  )
 }
 
 export async function updateWorkspace(
   id: number,
   request: WorkspaceUpdateRequest
 ): Promise<ActionResult<WorkspaceResponse>> {
+  const dictionary = await getServerDictionary()
+  const parsedId = z.number().int().positive().safeParse(id)
+  const parsedRequest = z
+    .object({ name: z.string().trim().min(1) })
+    .safeParse(request)
+
+  if (!parsedRequest.success) {
+    return { success: false, error: dictionary.workspace.nameRequired }
+  }
+  if (!parsedId.success || !(await canUpdateWorkspace())) {
+    return { success: false, error: dictionary.workspace.updateError }
+  }
+
+  const before = await readWorkspaceContext(true)
+  const previousWorkspace = before.workspaces.find(
+    (workspace) => workspace.id === parsedId.data
+  )
+  if (
+    before.status === "error" ||
+    before.status === "denied" ||
+    before.status === "empty" ||
+    !previousWorkspace
+  ) {
+    return { success: false, error: dictionary.workspace.updateError }
+  }
+
+  const previousCurrentId = before.currentWorkspace?.id ?? null
+
   try {
-    const workspace = await fetchAuthenticated<WorkspaceResponse>(
-      `/me/workspaces/${id}`,
+    const response = await fetchAuthenticated<unknown>(
+      `/me/workspaces/${parsedId.data}`,
       {
         method: "PUT",
-        body: JSON.stringify(request),
+        body: JSON.stringify(parsedRequest.data),
       }
     )
+
+    if (
+      !isWorkspaceResponse(response) ||
+      response.id !== parsedId.data ||
+      response.name !== parsedRequest.data.name
+    ) {
+      return { success: false, error: dictionary.workspace.updateError }
+    }
+
+    const after = await readWorkspaceContext(true)
+    const savedWorkspace = after.workspaces.find(
+      (workspace) => workspace.id === parsedId.data
+    )
+    if (
+      after.status === "error" ||
+      after.status === "denied" ||
+      after.status === "empty" ||
+      !savedWorkspace ||
+      savedWorkspace.name !== parsedRequest.data.name ||
+      savedWorkspace.currentWorkspace !== previousWorkspace.currentWorkspace ||
+      (after.currentWorkspace?.id ?? null) !== previousCurrentId
+    ) {
+      return { success: false, error: dictionary.workspace.updateError }
+    }
+
     revalidatePath("/", "layout")
-    return { success: true, data: workspace }
+    return { success: true, data: savedWorkspace }
   } catch (error: unknown) {
-    const dictionary = await getServerDictionary()
     const errorMessage =
       error instanceof Error ? error.message : dictionary.workspace.updateError
     return { success: false, error: errorMessage }

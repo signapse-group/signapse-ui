@@ -9,16 +9,20 @@ import {
   ListPlusIcon,
   PencilIcon,
   PlusIcon,
+  TrashIcon,
+  XIcon,
 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import {
   createWorkspace,
+  reconcileWorkspaceCreation,
   setCurrentWorkspace,
   updateWorkspace,
 } from "@/app/api/workspaces/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { withLocalePath } from "@/app/lib/i18n/routing"
 import {
   CURRENT_WORKSPACE_CHANGED_EVENT,
   WORKSPACE_CHANGE_REQUESTED_EVENT,
@@ -27,6 +31,17 @@ import {
 import type { WorkspaceContext } from "@/app/lib/workspaces/active"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 import { Button } from "@/components/ui/button"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
 import {
   Dialog,
   DialogClose,
@@ -50,6 +65,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
 import { useIsMobile } from "@/hooks/use-mobile"
 
+import { WorkspaceCreationForm } from "./workspace-creation-form"
 import { WorkspaceWatchlistEditor } from "./workspace-watchlist-editor"
 
 const WORKSPACE_SWITCHER_TRIGGER_ID = "workspace-switcher-trigger"
@@ -79,13 +95,19 @@ export function WorkspaceSwitcher({
 }: WorkspaceSwitcherProps) {
   const router = useRouter()
   const isMobile = useIsMobile()
-  const { dictionary, formatMessage } = useLocalization()
+  const { dictionary, formatMessage, locale } = useLocalization()
   const [isPending, startTransition] = React.useTransition()
   const [isMenuOpen, setIsMenuOpen] = React.useState(false)
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
+  const [isCreateDirty, setIsCreateDirty] = React.useState(false)
+  const [isCreateLocked, setIsCreateLocked] = React.useState(false)
+  const [isDiscardConfirmationOpen, setIsDiscardConfirmationOpen] =
+    React.useState(false)
+  const [createFormKey, setCreateFormKey] = React.useState(0)
   const [isRenameOpen, setIsRenameOpen] = React.useState(false)
+  const [renameTarget, setRenameTarget] =
+    React.useState<WorkspaceResponse | null>(null)
   const [isWatchlistOpen, setIsWatchlistOpen] = React.useState(false)
-  const [createName, setCreateName] = React.useState("")
   const [renameName, setRenameName] = React.useState("")
   const [switchError, setSwitchError] = React.useState<string | null>(null)
   const currentWorkspace = workspaceContext.currentWorkspace
@@ -96,9 +118,57 @@ export function WorkspaceSwitcher({
       workspaceContext.status === "selection-required")
   const canShowWorkspaceActions =
     workspaceContext.status !== "error" && workspaceContext.status !== "denied"
+  const canOpenCreateWorkspace =
+    canShowWorkspaceActions &&
+    canCreateWorkspace &&
+    canCreateWatchlist &&
+    workspaceContext.status === "ready" &&
+    !!currentWorkspace
 
   const canOpenWatchlist =
     canShowWorkspaceActions && !!currentWorkspace && canReadWatchlist
+
+  function closeCreateDraft() {
+    setIsCreateOpen(false)
+    setIsCreateDirty(false)
+    setIsCreateLocked(false)
+    setIsDiscardConfirmationOpen(false)
+    setCreateFormKey((key) => key + 1)
+  }
+
+  function handleCreateOpenChange(open: boolean) {
+    if (open) {
+      setIsMenuOpen(false)
+      setIsCreateDirty(false)
+      setIsCreateLocked(false)
+      setIsCreateOpen(true)
+      return
+    }
+
+    if (isCreateLocked) return
+    if (isCreateDirty) {
+      setIsDiscardConfirmationOpen(true)
+      return
+    }
+
+    closeCreateDraft()
+  }
+
+  function handleCreateSuccess(workspace: WorkspaceResponse) {
+    toast.success(dictionary.workspace.created)
+    closeCreateDraft()
+    window.dispatchEvent(
+      new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+        detail: { workspaceId: workspace.id },
+      })
+    )
+    router.replace(withLocalePath("/", locale))
+    router.refresh()
+  }
+
+  const handleCreateLockChange = React.useCallback((locked: boolean) => {
+    setIsCreateLocked(locked)
+  }, [])
 
   async function handleSwitchWorkspace(workspace: WorkspaceResponse) {
     if (!canSwitchCurrentWorkspace || workspace.id === currentWorkspace?.id) {
@@ -145,46 +215,15 @@ export function WorkspaceSwitcher({
     }
   }
 
-  function openRenameDialog() {
-    if (!currentWorkspace) {
-      return
-    }
-
-    setRenameName(currentWorkspace.name ?? "")
+  function openRenameDialog(workspace: WorkspaceResponse) {
+    setRenameTarget(workspace)
+    setRenameName(workspace.name)
+    setIsMenuOpen(false)
     setIsRenameOpen(true)
   }
 
-  async function handleCreateWorkspace() {
-    if (!canCreateWorkspace) {
-      return
-    }
-
-    const name = createName.trim()
-
-    if (!name) {
-      toast.error(dictionary.workspace.nameRequired)
-      return
-    }
-
-    startTransition(async () => {
-      const result = await createWorkspace({
-        name,
-      })
-
-      if (!result.success) {
-        toast.error(result.error)
-        return
-      }
-
-      toast.success(dictionary.workspace.created)
-      setCreateName("")
-      setIsCreateOpen(false)
-      router.refresh()
-    })
-  }
-
   async function handleRenameWorkspace() {
-    if (!canRenameWorkspace || !currentWorkspace) {
+    if (!canRenameWorkspace || !renameTarget) {
       return
     }
 
@@ -196,7 +235,7 @@ export function WorkspaceSwitcher({
     }
 
     startTransition(async () => {
-      const result = await updateWorkspace(currentWorkspace.id, {
+      const result = await updateWorkspace(renameTarget.id, {
         name,
       })
 
@@ -207,6 +246,7 @@ export function WorkspaceSwitcher({
 
       toast.success(dictionary.workspace.updated)
       setIsRenameOpen(false)
+      setRenameTarget(null)
       router.refresh()
     })
   }
@@ -276,36 +316,55 @@ export function WorkspaceSwitcher({
                 const isSelected = currentWorkspace?.id === workspace.id
 
                 return (
-                  <DropdownMenuItem
+                  <div
                     key={workspace.id}
-                    disabled={
-                      isPending || !canSwitchCurrentWorkspace || isSelected
-                    }
-                    onClick={() => void handleSwitchWorkspace(workspace)}
-                    closeOnClick={false}
-                    className={cn(
-                      "gap-2 p-2",
-                      isSelected &&
-                        "max-md:bg-accent max-md:data-disabled:opacity-100"
-                    )}
+                    role="group"
+                    aria-label={workspace.name}
+                    className="flex min-w-0 items-center gap-1"
                   >
-                    <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40">
-                      <BriefcaseBusinessIcon className="size-4 text-muted-foreground" />
-                    </div>
-                    <div className="flex min-w-0 flex-1 flex-col">
-                      <span className="font-medium break-words whitespace-normal md:truncate">
-                        {workspace.name}
-                      </span>
-                      <span className="truncate text-xs text-muted-foreground">
-                        {isSelected
-                          ? dictionary.workspace.active
-                          : dictionary.workspace.switchable}
-                      </span>
-                    </div>
-                    {isSelected ? (
-                      <CheckIcon className="size-4 text-primary" />
+                    <DropdownMenuItem
+                      disabled={
+                        isPending || !canSwitchCurrentWorkspace || isSelected
+                      }
+                      onClick={() => void handleSwitchWorkspace(workspace)}
+                      closeOnClick={false}
+                      className={cn(
+                        "min-w-0 flex-1 gap-2 p-2",
+                        isSelected &&
+                          "max-md:bg-accent max-md:data-disabled:opacity-100"
+                      )}
+                    >
+                      <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40">
+                        <BriefcaseBusinessIcon className="size-4 text-muted-foreground" />
+                      </div>
+                      <div className="flex min-w-0 flex-1 flex-col">
+                        <span className="font-medium break-words whitespace-normal md:truncate">
+                          {workspace.name}
+                        </span>
+                        <span className="truncate text-xs text-muted-foreground">
+                          {isSelected
+                            ? dictionary.workspace.active
+                            : dictionary.workspace.switchable}
+                        </span>
+                      </div>
+                      {isSelected ? (
+                        <CheckIcon className="size-4 text-primary" />
+                      ) : null}
+                    </DropdownMenuItem>
+                    {canShowWorkspaceActions && canRenameWorkspace ? (
+                      <DropdownMenuItem
+                        aria-label={formatMessage(
+                          dictionary.workspace.renameNamed,
+                          { name: workspace.name }
+                        )}
+                        disabled={isPending}
+                        onClick={() => openRenameDialog(workspace)}
+                        className="size-9 shrink-0 justify-center p-0"
+                      >
+                        <PencilIcon className="size-4" />
+                      </DropdownMenuItem>
                     ) : null}
-                  </DropdownMenuItem>
+                  </div>
                 )
               })
             ) : (
@@ -336,7 +395,9 @@ export function WorkspaceSwitcher({
           <DropdownMenuSeparator
             className={
               !canShowWorkspaceActions ||
-              (!canCreateWorkspace && !canRenameWorkspace && !canOpenWatchlist)
+              (!canOpenCreateWorkspace &&
+                !(canRenameWorkspace && workspaces.length > 0) &&
+                !canOpenWatchlist)
                 ? "hidden"
                 : ""
             }
@@ -344,39 +405,19 @@ export function WorkspaceSwitcher({
 
           <DropdownMenuGroup>
             <DropdownMenuItem
-              className={
-                canShowWorkspaceActions && canCreateWorkspace
-                  ? "gap-2 p-2"
-                  : "hidden"
-              }
-              closeOnClick={false}
+              className={canOpenCreateWorkspace ? "gap-2 p-2" : "hidden"}
               onClick={() => {
-                setIsCreateOpen(true)
+                handleCreateOpenChange(true)
               }}
             >
               <PlusIcon className="size-4" />
               {dictionary.workspace.createAction}
             </DropdownMenuItem>
             <DropdownMenuItem
-              className={
-                canShowWorkspaceActions && canRenameWorkspace
-                  ? "gap-2 p-2"
-                  : "hidden"
-              }
-              disabled={!canRenameWorkspace || !currentWorkspace}
-              closeOnClick={false}
-              onClick={() => {
-                openRenameDialog()
-              }}
-            >
-              <PencilIcon className="size-4" />
-              {dictionary.workspace.renameAction}
-            </DropdownMenuItem>
-            <DropdownMenuItem
               className={canOpenWatchlist ? "gap-2 p-2" : "hidden"}
               disabled={!canOpenWatchlist}
-              closeOnClick={false}
               onClick={() => {
+                setIsMenuOpen(false)
                 setIsWatchlistOpen(true)
               }}
             >
@@ -387,22 +428,78 @@ export function WorkspaceSwitcher({
         </DropdownMenuContent>
       </DropdownMenu>
 
-      <WorkspaceFormDialog
-        open={canShowWorkspaceActions && canCreateWorkspace && isCreateOpen}
-        title={dictionary.workspace.createTitle}
-        description={dictionary.workspace.createDescription}
-        name={createName}
-        submitLabel={dictionary.workspace.createAction}
-        isPending={isPending}
-        onNameChange={setCreateName}
-        onOpenChange={setIsCreateOpen}
-        onSubmit={handleCreateWorkspace}
-      />
+      <Dialog open={isCreateOpen} onOpenChange={handleCreateOpenChange}>
+        <DialogContent
+          showCloseButton={false}
+          className="max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl"
+        >
+          <DialogHeader className="sr-only">
+            <DialogTitle>{dictionary.workspace.createTitle}</DialogTitle>
+            <DialogDescription>
+              {dictionary.workspace.createDescription}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogClose
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-label={dictionary.common.close}
+                disabled={isCreateLocked}
+                className="absolute top-2 right-2 z-10"
+              />
+            }
+          >
+            <XIcon aria-hidden="true" />
+          </DialogClose>
+          <WorkspaceCreationForm
+            key={createFormKey}
+            insideDialog
+            canReadAssets={canReadAsset}
+            createWorkspace={createWorkspace}
+            reconcileWorkspaceCreation={reconcileWorkspaceCreation}
+            onCreated={handleCreateSuccess}
+            onCancel={() => handleCreateOpenChange(false)}
+            onDraftChange={setIsCreateDirty}
+            onLockChange={handleCreateLockChange}
+          />
+        </DialogContent>
+      </Dialog>
+
+      <AlertDialog
+        open={isDiscardConfirmationOpen}
+        onOpenChange={setIsDiscardConfirmationOpen}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogMedia>
+              <TrashIcon className="text-destructive" aria-hidden="true" />
+            </AlertDialogMedia>
+            <AlertDialogTitle>
+              {dictionary.workspace.onboarding.discardTitle}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {dictionary.workspace.onboarding.discardDescription}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>
+              {dictionary.workspace.onboarding.keepEditing}
+            </AlertDialogCancel>
+            <AlertDialogAction variant="destructive" onClick={closeCreateDraft}>
+              {dictionary.workspace.onboarding.discardChanges}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <WorkspaceFormDialog
         open={canShowWorkspaceActions && canRenameWorkspace && isRenameOpen}
         title={dictionary.workspace.renameTitle}
-        description={dictionary.workspace.renameDescription}
+        description={formatMessage(dictionary.workspace.renameDescription, {
+          name: renameTarget?.name ?? "",
+        })}
         name={renameName}
         submitLabel={dictionary.workspace.saveChanges}
         isPending={isPending}
@@ -449,11 +546,26 @@ function WorkspaceFormDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+
+        <DialogClose
+          render={
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              aria-label={dictionary.common.close}
+              disabled={isPending}
+              className="absolute top-2 right-2"
+            />
+          }
+        >
+          <XIcon aria-hidden="true" />
+        </DialogClose>
 
         <div className="flex flex-col gap-4">
           <label className="flex flex-col gap-2 text-sm font-medium">

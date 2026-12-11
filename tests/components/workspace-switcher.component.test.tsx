@@ -11,22 +11,31 @@ import {
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
-const { routerRefresh } = vi.hoisted(() => ({
-  routerRefresh: vi.fn(),
-}))
+const { routerRefresh, routerReplace, getAssets, getUsageLimits } = vi.hoisted(
+  () => ({
+    routerRefresh: vi.fn(),
+    routerReplace: vi.fn(),
+    getAssets: vi.fn(),
+    getUsageLimits: vi.fn(),
+  })
+)
 
 vi.mock("@/app/api/workspaces/action", () => ({
   createWorkspace: vi.fn(),
+  reconcileWorkspaceCreation: vi.fn(),
   setCurrentWorkspace: vi.fn(),
   updateWorkspace: vi.fn(),
 }))
+
+vi.mock("@/app/api/assets/action", () => ({ getAssets }))
+vi.mock("@/app/api/usage-limits/action", () => ({ getUsageLimits }))
 
 vi.mock("@/components/workspace-watchlist-editor", () => ({
   WorkspaceWatchlistEditor: () => null,
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: routerRefresh }),
+  useRouter: () => ({ refresh: routerRefresh, replace: routerReplace }),
 }))
 
 vi.mock("sonner", () => ({
@@ -35,6 +44,13 @@ vi.mock("sonner", () => ({
 
 import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
+import {
+  createWorkspace,
+  reconcileWorkspaceCreation,
+  updateWorkspace,
+} from "@/app/api/workspaces/action"
+import type { AssetListResponse } from "@/app/lib/assets/definitions"
+import type { Page } from "@/app/lib/definitions"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
 import type { WorkspaceContext } from "@/app/lib/workspaces/active"
@@ -62,6 +78,32 @@ const secondaryWorkspace: WorkspaceResponse = {
 const confirmedSecondaryWorkspace = {
   ...secondaryWorkspace,
   currentWorkspace: true,
+}
+
+const selectableAsset: AssetListResponse = {
+  id: 55,
+  name: "SPDR S&P 500 ETF Trust",
+  symbol: "SPY",
+  type: "ETF",
+}
+
+const selectableAssetPage: Page<AssetListResponse> = {
+  content: [selectableAsset],
+  pageable: {
+    pageNumber: 0,
+    pageSize: 20,
+    offset: 0,
+    paged: true,
+    unpaged: false,
+  },
+  last: true,
+  totalElements: 1,
+  totalPages: 1,
+  size: 20,
+  number: 0,
+  first: true,
+  numberOfElements: 1,
+  empty: false,
 }
 
 function renderWorkspaceSwitcher(
@@ -112,6 +154,16 @@ function renderWorkspaceSwitcher(
   )
 }
 
+function getWorkspaceRow(menu: HTMLElement, name: string) {
+  return within(menu)
+    .getAllByRole("group", { name })
+    .find((group) => group.getAttribute("aria-label") === name)!
+}
+
+function getWorkspaceSwitchOption(menu: HTMLElement, name: string) {
+  return within(getWorkspaceRow(menu, name)).getAllByRole("menuitem")[0]
+}
+
 describe("WorkspaceSwitcher Base UI menu contract", () => {
   afterEach(() => {
     cleanup()
@@ -120,9 +172,15 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
   beforeEach(() => {
     routerRefresh.mockReset()
+    routerReplace.mockReset()
+    vi.mocked(createWorkspace).mockReset()
+    vi.mocked(reconcileWorkspaceCreation).mockReset()
     vi.mocked(setCurrentWorkspace).mockReset()
+    vi.mocked(updateWorkspace).mockReset()
     vi.mocked(toast.error).mockReset()
     vi.mocked(toast.success).mockReset()
+    getAssets.mockReset().mockResolvedValue(selectableAssetPage)
+    getUsageLimits.mockReset().mockResolvedValue({ watchlist: { limit: 3 } })
     vi.stubGlobal("matchMedia", () => ({
       matches: true,
       addEventListener: vi.fn(),
@@ -142,7 +200,9 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
       within(menu).getByText(viDictionary.workspace.switcherLabel)
     ).toBeVisible()
     expect(
-      within(menu).getByRole("menuitem", { name: /Workspace/ })
+      within(getWorkspaceRow(menu, currentWorkspace.name)).getAllByRole(
+        "menuitem"
+      )[0]
     ).toBeVisible()
     expect(
       within(menu).getByRole("menuitem", {
@@ -211,9 +271,10 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     const trigger = screen.getByRole("button", { name: "Workspace" })
     await user.click(trigger)
     const menu = await screen.findByRole("menu")
-    const researchOption = within(menu).getByRole("menuitem", {
-      name: /Research/,
-    })
+    const researchOption = getWorkspaceSwitchOption(
+      menu,
+      secondaryWorkspace.name
+    )
     expect(researchOption).toBeEnabled()
     expect(
       within(menu).getByRole("menuitem", {
@@ -274,14 +335,16 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
       const trigger = screen.getByRole("button", { name: "Workspace" })
       await user.click(trigger)
       const menu = await screen.findByRole("menu")
-      await user.click(within(menu).getByRole("menuitem", { name: /Research/ }))
+      await user.click(getWorkspaceSwitchOption(menu, secondaryWorkspace.name))
 
       const error = await within(menu).findByRole("menuitem", {
         name: dictionary.workspace.switchError,
       })
       expect(error).toHaveAttribute("aria-live", "assertive")
       expect(
-        within(menu).getByRole("menuitem", { name: /Workspace/ })
+        within(getWorkspaceRow(menu, currentWorkspace.name)).getAllByRole(
+          "menuitem"
+        )[0]
       ).toHaveAttribute("aria-disabled", "true")
       expect(toast.error).not.toHaveBeenCalled()
       expect(trigger).toBeVisible()
@@ -357,9 +420,11 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     expect(within(menu).getByText("Workspace")).toBeVisible()
     expect(within(menu).getByText("Research")).toBeVisible()
     expect(within(menu).queryByText(viDictionary.workspace.active)).toBeNull()
-    const researchOption = within(menu).getByRole("menuitem", {
-      name: /Research/,
-    })
+    const researchOption = getWorkspaceSwitchOption(
+      menu,
+      secondaryWorkspace.name
+    )
+    await user.keyboard("{ArrowDown}")
     await user.keyboard("{ArrowDown}")
     expect(researchOption).toHaveFocus()
     await user.keyboard("{Enter}")
@@ -422,7 +487,7 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     renderWorkspaceSwitcher()
     await user.click(screen.getByRole("button", { name: /Workspace/ }))
     const menu = await screen.findByRole("menu")
-    await user.click(within(menu).getByRole("menuitem", { name: /Research/ }))
+    await user.click(getWorkspaceSwitchOption(menu, secondaryWorkspace.name))
 
     await waitFor(() => expect(routerRefresh).toHaveBeenCalledOnce())
     expect(setWorkspace).toHaveBeenCalledWith(secondaryWorkspace.id)
@@ -431,5 +496,395 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
       CURRENT_WORKSPACE_CHANGED_EVENT,
       handleWorkspaceChange
     )
+  })
+
+  it("creates a second workspace from the shared two-step form and opens its Overview", async () => {
+    const createdWorkspace: WorkspaceResponse = {
+      ...secondaryWorkspace,
+      id: 9,
+      name: "Macro Research",
+      currentWorkspace: true,
+    }
+    vi.mocked(createWorkspace).mockResolvedValue({
+      status: "created",
+      workspace: createdWorkspace,
+    })
+    const workspaceChanged = vi.fn()
+    window.addEventListener(CURRENT_WORKSPACE_CHANGED_EVENT, workspaceChanged)
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    expect(
+      within(dialog).getByRole("heading", { name: form.nameStepTitle })
+    ).toBeVisible()
+    const nameInput = within(dialog).getByLabelText(
+      viDictionary.workspace.nameLabel
+    )
+    await user.type(nameInput, "Macro Research")
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+
+    const assetCheckbox = await within(dialog).findByRole("checkbox", {
+      name: /SPY/,
+    })
+    await user.click(assetCheckbox)
+    await user.click(
+      within(dialog).getByRole("button", { name: form.createAction })
+    )
+
+    await waitFor(() =>
+      expect(createWorkspace).toHaveBeenCalledWith({
+        name: "Macro Research",
+        assetIds: [selectableAsset.id],
+        requestId: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      })
+    )
+    expect(reconcileWorkspaceCreation).not.toHaveBeenCalled()
+    expect(routerReplace).toHaveBeenCalledWith("/vi")
+    expect(routerRefresh).toHaveBeenCalledOnce()
+    expect(workspaceChanged).toHaveBeenCalledOnce()
+    expect(workspaceChanged.mock.calls[0][0]).toMatchObject({
+      detail: { workspaceId: createdWorkspace.id },
+    })
+    window.removeEventListener(
+      CURRENT_WORKSPACE_CHANGED_EVENT,
+      workspaceChanged
+    )
+  })
+
+  it("reconciles an uncertain create with the same request before opening the new Overview", async () => {
+    const createdWorkspace: WorkspaceResponse = {
+      ...secondaryWorkspace,
+      id: 9,
+      name: "Macro Research",
+      currentWorkspace: true,
+    }
+    vi.mocked(createWorkspace).mockResolvedValue({ status: "uncertain" })
+    vi.mocked(reconcileWorkspaceCreation).mockResolvedValue({
+      status: "created",
+      workspace: createdWorkspace,
+    })
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    await user.type(
+      within(dialog).getByLabelText(viDictionary.workspace.nameLabel),
+      "Macro Research"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    await user.click(
+      await within(dialog).findByRole("checkbox", { name: /SPY/ })
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.createAction })
+    )
+
+    await waitFor(() =>
+      expect(reconcileWorkspaceCreation).toHaveBeenCalledOnce()
+    )
+    expect(createWorkspace).toHaveBeenCalledOnce()
+    expect(reconcileWorkspaceCreation).toHaveBeenCalledWith(
+      vi.mocked(createWorkspace).mock.calls[0][0]
+    )
+    expect(routerReplace).toHaveBeenCalledWith("/vi")
+    expect(routerRefresh).toHaveBeenCalledOnce()
+  })
+
+  it("keeps workspace A and the selected assets after a create error", async () => {
+    vi.mocked(createWorkspace).mockResolvedValue({
+      status: "failed",
+      error: "Workspace could not be created",
+    })
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    const nameInput = within(dialog).getByLabelText(
+      viDictionary.workspace.nameLabel
+    )
+    await user.type(nameInput, "Macro Research")
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    await user.click(
+      await within(dialog).findByRole("checkbox", { name: /SPY/ })
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.createAction })
+    )
+
+    expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+      "Workspace could not be created"
+    )
+    expect(within(dialog).getByRole("checkbox", { name: /SPY/ })).toBeChecked()
+    expect(dialog).toBeVisible()
+    expect(routerReplace).not.toHaveBeenCalled()
+    await user.click(within(dialog).getByRole("button", { name: form.back }))
+    expect(
+      within(dialog).getByLabelText(viDictionary.workspace.nameLabel)
+    ).toHaveValue("Macro Research")
+  })
+
+  it.each([
+    ["current", currentWorkspace],
+    ["non-current", secondaryWorkspace],
+  ] as const)(
+    "renames the workspace selected from its %s row",
+    async (_, target) => {
+      vi.mocked(updateWorkspace).mockResolvedValue({
+        success: true,
+        data: { ...target, name: "New research" },
+      })
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher()
+
+      await user.click(screen.getByRole("button", { name: /Workspace/ }))
+      const menu = await screen.findByRole("menu")
+      await user.click(
+        within(getWorkspaceRow(menu, target.name)).getByRole("menuitem", {
+          name: viDictionary.workspace.renameNamed.replace(
+            "{name}",
+            target.name
+          ),
+        })
+      )
+
+      const dialog = await screen.findByRole("dialog")
+      const nameInput = within(dialog).getByLabelText(
+        viDictionary.workspace.nameLabel
+      )
+      expect(nameInput).toHaveValue(target.name)
+      await user.clear(nameInput)
+      await user.type(nameInput, "New research")
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: viDictionary.workspace.saveChanges,
+        })
+      )
+
+      await waitFor(() =>
+        expect(updateWorkspace).toHaveBeenCalledWith(target.id, {
+          name: "New research",
+        })
+      )
+      expect(routerRefresh).toHaveBeenCalledOnce()
+    }
+  )
+
+  it.each(["cancel", "close", "escape", "outside"] as const)(
+    "closes an empty name-step draft immediately with %s",
+    async (method) => {
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher()
+      await user.click(screen.getByRole("button", { name: /Workspace/ }))
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: viDictionary.workspace.createAction,
+        })
+      )
+      const dialog = await screen.findByRole("dialog")
+
+      if (method === "cancel") {
+        await user.click(
+          within(dialog).getByRole("button", {
+            name: viDictionary.common.cancel,
+          })
+        )
+      } else if (method === "close") {
+        await user.click(
+          within(dialog).getByRole("button", {
+            name: viDictionary.common.close,
+          })
+        )
+      } else if (method === "escape") {
+        await user.keyboard("{Escape}")
+      } else {
+        const overlay = document.querySelector('[data-slot="dialog-overlay"]')
+        expect(overlay).not.toBeNull()
+        await user.click(overlay as Element)
+      }
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(screen.queryByRole("alertdialog")).toBeNull()
+    }
+  )
+
+  it("keeps the two-step draft when editing continues and Back does not confirm", async () => {
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    const nameInput = within(dialog).getByLabelText(
+      viDictionary.workspace.nameLabel
+    )
+    await user.type(nameInput, "Macro Research")
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    const assetCheckbox = await within(dialog).findByRole("checkbox", {
+      name: /SPY/,
+    })
+    await user.click(assetCheckbox)
+    await user.click(within(dialog).getByRole("button", { name: form.back }))
+
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(nameInput).toHaveValue("Macro Research")
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    expect(
+      await within(dialog).findByRole("checkbox", {
+        name: /SPY/,
+        checked: true,
+      })
+    ).toBeVisible()
+  })
+
+  it.each(["cancel", "close", "escape", "outside"] as const)(
+    "asks before closing a dirty asset-step draft with %s and preserves it when editing continues",
+    async (method) => {
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher()
+      await user.click(screen.getByRole("button", { name: /Workspace/ }))
+      await user.click(
+        await screen.findByRole("menuitem", {
+          name: viDictionary.workspace.createAction,
+        })
+      )
+
+      const dialog = await screen.findByRole("dialog")
+      const form = viDictionary.workspace.onboarding
+      await user.type(
+        within(dialog).getByLabelText(viDictionary.workspace.nameLabel),
+        "Macro Research"
+      )
+      await user.click(
+        within(dialog).getByRole("button", { name: form.continue })
+      )
+      const assetCheckbox = await within(dialog).findByRole("checkbox", {
+        name: /SPY/,
+      })
+      await user.click(assetCheckbox)
+
+      if (method === "cancel") {
+        await user.click(
+          within(dialog).getByRole("button", {
+            name: viDictionary.common.cancel,
+          })
+        )
+      } else if (method === "close") {
+        await user.click(
+          within(dialog).getByRole("button", {
+            name: viDictionary.common.close,
+          })
+        )
+      } else if (method === "escape") {
+        await user.keyboard("{Escape}")
+      } else {
+        const overlay = document.querySelector('[data-slot="dialog-overlay"]')
+        expect(overlay).not.toBeNull()
+        await user.click(overlay as Element)
+      }
+
+      const confirmation = await screen.findByRole("alertdialog")
+      expect(
+        within(confirmation).getByRole("heading", {
+          name: form.discardTitle,
+        })
+      ).toBeVisible()
+      await user.click(
+        within(confirmation).getByRole("button", {
+          name: form.keepEditing,
+        })
+      )
+
+      expect(screen.queryByRole("alertdialog")).toBeNull()
+      expect(screen.getByRole("dialog")).toBeVisible()
+      expect(screen.getByRole("checkbox", { name: /SPY/ })).toBeChecked()
+    }
+  )
+
+  it("discards the dirty draft and returns to the current workspace", async () => {
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    await user.type(
+      within(dialog).getByLabelText(viDictionary.workspace.nameLabel),
+      "Macro Research"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    await user.click(
+      await within(dialog).findByRole("checkbox", { name: /SPY/ })
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: viDictionary.common.cancel })
+    )
+    const confirmation = await screen.findByRole("alertdialog")
+    await user.click(
+      within(confirmation).getByRole("button", {
+        name: form.discardChanges,
+      })
+    )
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: currentWorkspace.name })
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: currentWorkspace.name })
+    )
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    expect(
+      await screen.findByLabelText(viDictionary.workspace.nameLabel)
+    ).toHaveValue("")
   })
 })

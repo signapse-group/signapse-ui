@@ -32,6 +32,9 @@ type WorkspaceCreationFormProps = {
   createWorkspace: WorkspaceCreationAction
   reconcileWorkspaceCreation: WorkspaceCreationAction
   onCreated: (workspace: WorkspaceResponse) => void
+  insideDialog?: boolean
+  onCancel?: () => void
+  onDraftChange?: (dirty: boolean) => void
   onWorkspaceExists?: (message: string) => void
   onLockChange?: (locked: boolean) => void
 }
@@ -43,6 +46,9 @@ export function WorkspaceCreationForm({
   createWorkspace,
   reconcileWorkspaceCreation,
   onCreated,
+  insideDialog = false,
+  onCancel,
+  onDraftChange,
   onWorkspaceExists,
   onLockChange,
 }: WorkspaceCreationFormProps) {
@@ -100,17 +106,20 @@ export function WorkspaceCreationForm({
 
   function handleNameChange(value: string) {
     setName(value)
+    onDraftChange?.(value.length > 0 || selectedAssets.length > 0)
     if (nameError && value.trim()) setNameError(null)
   }
 
   function handleAssetsChange(assets: AssetListResponse[]) {
     setSelectedAssets(assets)
+    onDraftChange?.(name.length > 0 || assets.length > 0)
     setCreateError(null)
   }
 
   function applyCreateResult(result: WorkspaceCreationResult) {
     if (result.status === "created") {
       pendingRequestRef.current = null
+      onDraftChange?.(false)
       onCreated(result.workspace)
       return
     }
@@ -180,8 +189,11 @@ export function WorkspaceCreationForm({
   const progressLabel = formatMessage(t.stepProgress, {
     step: formatNumber(step),
   })
-  const shellClassName =
-    step === 1
+  const shellClassName = insideDialog
+    ? step === 1
+      ? "flex max-h-[calc(100svh-2rem)] flex-col overflow-hidden [&>header]:!p-0"
+      : "flex max-h-[calc(100svh-2rem)] min-h-[min(42rem,calc(100svh-3rem))] flex-col overflow-hidden [&>header]:!p-0"
+    : step === 1
       ? "flex max-h-[calc(100svh-5rem)] flex-col [&>header]:!p-0"
       : "flex max-h-[calc(100svh-5rem)] min-h-[min(32rem,calc(100svh-6rem))] flex-col [&>header]:!p-0"
 
@@ -189,12 +201,16 @@ export function WorkspaceCreationForm({
     <AppFormShell
       title={<span className="sr-only">{t.pageTitle}</span>}
       width="lg"
+      surface={insideDialog ? "plain" : "card"}
       aria-label={t.pageTitle}
       className={shellClassName}
     >
       <div className={cn("px-6", step === 2 ? "pt-3" : "pt-5")}>
         <div
-          className={cn("relative grid grid-cols-2", step === 2 ? "mb-2" : "mb-4")}
+          className={cn(
+            "relative grid grid-cols-2",
+            step === 2 ? "mb-2" : "mb-4"
+          )}
           aria-label={progressLabel}
           role="group"
         >
@@ -219,7 +235,10 @@ export function WorkspaceCreationForm({
                 <CheckIcon aria-hidden="true" className="size-4" />
               )}
             </Button>
-            <span aria-hidden="true" className="text-xs leading-4 text-muted-foreground">
+            <span
+              aria-hidden="true"
+              className="text-xs leading-4 text-muted-foreground"
+            >
               {t.nameStepLabel}
             </span>
           </div>
@@ -239,7 +258,10 @@ export function WorkspaceCreationForm({
             >
               2
             </Button>
-            <span aria-hidden="true" className="text-xs leading-4 text-muted-foreground">
+            <span
+              aria-hidden="true"
+              className="text-xs leading-4 text-muted-foreground"
+            >
               {t.assetsStepLabel}
             </span>
           </div>
@@ -298,10 +320,29 @@ export function WorkspaceCreationForm({
               </p>
             ) : null}
           </AppFormShellBody>
-          <AppFormShellFooter className="items-end py-3">
+          <AppFormShellFooter
+            className={cn(
+              onCancel
+                ? "flex-row items-center justify-between py-3"
+                : "items-end py-3"
+            )}
+          >
+            {onCancel ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={isLocked}
+                onClick={onCancel}
+              >
+                {dictionary.common.cancel}
+              </Button>
+            ) : null}
             <Button
               type="submit"
-              className="max-sm:min-h-11 pointer-coarse:min-h-11"
+              className={cn(
+                "max-sm:min-h-11 pointer-coarse:min-h-11",
+                onCancel && "ml-auto"
+              )}
             >
               {t.continue}
             </Button>
@@ -403,23 +444,36 @@ export function WorkspaceCreationForm({
             >
               {t.back}
             </Button>
-            <Button
-              type="button"
-              className="ml-auto h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
-              disabled={!canCreate}
-              onClick={handleCreate}
-            >
-              {createState === "creating" || createState === "checking" ? (
-                <>
-                  <Spinner aria-hidden="true" data-icon="inline-start" />
-                  {createState === "creating" ? t.creating : t.checking}
-                </>
-              ) : createError ? (
-                dictionary.common.retry
-              ) : (
-                t.createAction
-              )}
-            </Button>
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {onCancel ? (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="h-auto min-h-11 whitespace-normal sm:pointer-fine:min-h-8"
+                  disabled={isLocked}
+                  onClick={onCancel}
+                >
+                  {dictionary.common.cancel}
+                </Button>
+              ) : null}
+              <Button
+                type="button"
+                className="h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
+                disabled={!canCreate}
+                onClick={handleCreate}
+              >
+                {createState === "creating" || createState === "checking" ? (
+                  <>
+                    <Spinner aria-hidden="true" data-icon="inline-start" />
+                    {createState === "creating" ? t.creating : t.checking}
+                  </>
+                ) : createError ? (
+                  dictionary.common.retry
+                ) : (
+                  t.createAction
+                )}
+              </Button>
+            </div>
           </AppFormShellFooter>
         </>
       )}
