@@ -2382,6 +2382,8 @@ export const vi = {
       warmEpisodeEventReasoningTitle: "Lý giải",
       episodeOutcomeTitle: "Kết quả giai đoạn",
       openMany: "Mở {count} sự kiện tại {time}",
+      browseMarkers: "Duyệt mốc sự kiện",
+      markerKeys: "Dùng phím Trái hoặc Phải để chọn mốc. Nhấn Enter để mở.",
       openOne: "Mở sự kiện {title}",
       predictedReactionTitle: "Dự đoán",
       outcomeTitle: "Thực tế",
