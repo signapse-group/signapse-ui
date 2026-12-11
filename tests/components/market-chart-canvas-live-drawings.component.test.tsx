@@ -1,8 +1,19 @@
 // @vitest-environment jsdom
 
-import { createRef, useSyncExternalStore } from "react"
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import { createRef, useState, useSyncExternalStore } from "react"
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import {
+  registerOverlay,
+  type OverlayCreateFiguresCallbackParams,
+} from "klinecharts"
 
 const chartFixture = vi.hoisted(() => {
   const overlays: Array<Record<string, unknown>> = []
@@ -10,6 +21,7 @@ const chartFixture = vi.hoisted(() => {
   let nextId = 0
   const getDataList = vi.fn<() => { timestamp: number }[]>(() => [])
   const getVisibleRange = vi.fn(() => ({ realFrom: 0, realTo: 0 }))
+  const getDom = vi.fn((paneId?: string) => (paneId ? null : root))
   const convertToPixel = vi.fn((points: unknown) => {
     const convert = (point: unknown) => {
       if (!point || typeof point !== "object") return { x: NaN, y: NaN }
@@ -34,7 +46,7 @@ const chartFixture = vi.hoisted(() => {
       return id
     }),
     getDataList,
-    getDom: vi.fn((paneId?: string) => (paneId ? null : root)),
+    getDom,
     getIndicators: vi.fn(() => []),
     getOverlays: vi.fn((filter: Record<string, unknown> = {}) =>
       overlays.filter(
@@ -44,6 +56,11 @@ const chartFixture = vi.hoisted(() => {
       )
     ),
     getVisibleRange,
+    getStyles: vi.fn(() => ({
+      yAxis: {
+        tickText: { family: "Geist, sans-serif", size: 10, weight: "normal" },
+      },
+    })),
     getSize: vi.fn(() => ({
       width: 100,
       height: 100,
@@ -93,6 +110,7 @@ const chartFixture = vi.hoisted(() => {
     overlays,
     overrideOverlay,
     root,
+    getDom,
     getDataList,
     getVisibleRange,
     convertToPixel,
@@ -104,6 +122,7 @@ vi.mock("klinecharts", () => ({
   getSupportedIndicators: vi.fn(() => []),
   getSupportedLocales: vi.fn(() => ["en-US"]),
   init: vi.fn(() => chartFixture.chart),
+  registerFigure: vi.fn(),
   registerIndicator: vi.fn(),
   registerLocale: vi.fn(),
   registerOverlay: vi.fn(),
@@ -122,6 +141,7 @@ import {
   type MarketChartDrawingPersistenceActions,
 } from "@/app/[lang]/(main)/market-charts/market-chart-drawing-persistence"
 import type {
+  MarketChartAnnotationResponse,
   MarketChartDrawingMutationResponse,
   MarketChartDrawingResponse,
   MarketChartDrawingSetResponse,
@@ -131,6 +151,7 @@ import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { DrawerTitle } from "@/components/ui/drawer"
 import { DrawerContentInOverlay } from "@/components/ui/drawer-content-in-overlay"
+import { MARKET_CHART_ANNOTATION_OVERLAY } from "@/app/[lang]/(main)/market-charts/market-chart-annotation-overlay"
 
 const contextKey = "7:11:1h"
 const savedDrawing: MarketChartDrawingResponse = {
@@ -993,9 +1014,55 @@ describe("MarketChartCanvas saved drawing sync", () => {
 })
 
 describe("MarketChartCanvas annotation detail", () => {
+  const getAnimations = Object.getOwnPropertyDescriptor(
+    HTMLElement.prototype,
+    "getAnimations"
+  )
+  const event: MarketChartAnnotationResponse = {
+    id: "hot-event",
+    assetId: 11,
+    time: "1970-01-01T00:00:25.000Z",
+    annotationType: "HOT_EVENT",
+    hotEvent: {
+      eventId: 1,
+      title: "Gold moves",
+      summary: null,
+      direction: "BULLISH",
+      severity: null,
+      confidence: null,
+      topMarketReaction: null,
+      marketReactions: [],
+      evidence: [],
+      links: { eventDetail: "/events/1" },
+    },
+    warmEpisode: null,
+  }
+
+  beforeEach(() => {
+    Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+      configurable: true,
+      value: () => [],
+    })
+  })
+
   afterEach(() => {
     cleanup()
+    if (getAnimations) {
+      Object.defineProperty(
+        HTMLElement.prototype,
+        "getAnimations",
+        getAnimations
+      )
+    } else {
+      Reflect.deleteProperty(HTMLElement.prototype, "getAnimations")
+    }
     vi.unstubAllGlobals()
+    chartFixture.overlays.splice(0)
+    chartFixture.getDom.mockImplementation((paneId) =>
+      paneId ? null : chartFixture.root
+    )
+    chartFixture.getDataList.mockReturnValue([])
+    chartFixture.getVisibleRange.mockReturnValue({ realFrom: 0, realTo: 0 })
   })
 
   it.each([
@@ -1003,7 +1070,7 @@ describe("MarketChartCanvas annotation detail", () => {
     [767, "drawer-popup"],
     [768, "popover-content"],
   ])(
-    "renders one presentation at %i px and yields it to quick detail",
+    "shares one overlay between event and calendar detail at %i px",
     async (width, slot) => {
       vi.stubGlobal("ResizeObserver", TestResizeObserver)
       vi.stubGlobal("matchMedia", (query: string) => ({
@@ -1012,7 +1079,23 @@ describe("MarketChartCanvas annotation detail", () => {
         removeEventListener: vi.fn(),
       }))
 
-      function chart(annotationDetailSuspended: boolean) {
+      const pane = document.createElement("div")
+      pane.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
+      chartFixture.getDom.mockImplementation((paneId) =>
+        paneId ? pane : chartFixture.root
+      )
+      chartFixture.getDataList.mockReturnValue([
+        { timestamp: 25 },
+        { timestamp: 26 },
+      ])
+      chartFixture.getVisibleRange.mockReturnValue({ realFrom: 0, realTo: 2 })
+
+      function Chart({
+        annotationDetailSuspended,
+      }: {
+        annotationDetailSuspended: boolean
+      }) {
+        const [selectedId, setSelectedId] = useState<string | null>(null)
         return (
           <LocalizationProvider locale="vi" dictionary={viDictionary}>
             <MarketChartCanvas
@@ -1022,43 +1105,196 @@ describe("MarketChartCanvas annotation detail", () => {
               dataVersion={0}
               liveQuote={null}
               liveQuoteIsLive={false}
-              calendarLayerEnabled={false}
+              calendarLayerEnabled
+              calendarEventGroups={[
+                {
+                  id: "calendar-future",
+                  time: 27,
+                  anchorPrice: 40,
+                  priority: "normal",
+                  events: [
+                    {
+                      id: 1,
+                      time: "1970-01-01T00:00:00.027Z",
+                      title: "US jobs release",
+                      currencyCode: "USD",
+                      impact: "HIGH",
+                      status: "PENDING",
+                    },
+                  ],
+                },
+              ]}
               annotationLayerEnabled
               timeframe="1h"
               annotationGroups={[
                 {
-                  id: "hot-group",
-                  time: 0,
-                  anchorPrice: 0,
-                  direction: null,
-                  annotations: [],
+                  id: "hot-first",
+                  time: 25,
+                  anchorPrice: 40,
+                  direction: "BULLISH",
+                  annotations: [event],
                   priority: "normal",
                 },
+                {
+                  id: "hot-second",
+                  time: 26,
+                  anchorPrice: 40,
+                  direction: "MIXED",
+                  annotations: [event, { ...event, id: "hot-event-2" }],
+                  priority: "high",
+                },
               ]}
-              selectedAnnotationGroupId="hot-group"
+              selectedAnnotationGroupId={selectedId}
+              onAnnotationSelect={setSelectedId}
+              onAnnotationClose={() => setSelectedId(null)}
               annotationDetailSuspended={annotationDetailSuspended}
-              renderAnnotationDetail={(_, isMobile) =>
+              renderAnnotationDetail={(group, isMobile) =>
                 isMobile ? (
                   <DrawerContentInOverlay>
-                    <DrawerTitle>Selected annotation</DrawerTitle>
+                    <DrawerTitle>{group.id} selected</DrawerTitle>
                   </DrawerContentInOverlay>
                 ) : (
-                  "Selected annotation"
+                  `${group.id} selected`
                 )
               }
-            onLoadOlderCandles={vi.fn()}
+              onLoadOlderCandles={vi.fn()}
             />
           </LocalizationProvider>
         )
       }
 
-      const view = render(chart(false))
-      const detail = await screen.findByText("Selected annotation")
+      const view = render(<Chart annotationDetailSuspended={false} />)
+      const overlays = chartFixture.overlays.filter(
+        ({ name }) => name === MARKET_CHART_ANNOTATION_OVERLAY
+      )
+      expect(overlays).toHaveLength(1)
+      const template = vi
+        .mocked(registerOverlay)
+        .mock.calls.find(
+          ([options]) => options.name === MARKET_CHART_ANNOTATION_OVERLAY
+        )?.[0]
+      const overlay =
+        overlays[0] as unknown as OverlayCreateFiguresCallbackParams<unknown>["overlay"]
+      const chart =
+        chartFixture.chart as unknown as OverlayCreateFiguresCallbackParams<unknown>["chart"]
+      const draw = (pan = 0) =>
+        template?.createPointFigures?.({
+          chart,
+          overlay,
+          coordinates: [],
+          bounding: {
+            width: 100,
+            height: 100,
+            left: 0,
+            top: 0,
+            right: 100,
+            bottom: 100,
+          },
+          xAxis: {
+            convertTimestampToPixel: (timestamp: number) =>
+              (timestamp - 25) * 30 + 25 + pan,
+          } as OverlayCreateFiguresCallbackParams<unknown>["xAxis"],
+          yAxis: {
+            convertToPixel: (value: number) => value,
+          } as OverlayCreateFiguresCallbackParams<unknown>["yAxis"],
+        })
+
+      act(() => {
+        draw()
+      })
+      const navigator = await screen.findByRole("button", {
+        name: /Duyệt mốc sự kiện/,
+      })
+      expect(screen.getAllByRole("button")).toHaveLength(1)
+
+      const overrideCount = chartFixture.overrideOverlay.mock.calls.length
+      let figures: ReturnType<typeof draw>
+      act(() => {
+        figures = draw(5)
+      })
+      expect(chartFixture.overrideOverlay).toHaveBeenCalledTimes(overrideCount)
+      expect(figures!).toMatchObject({
+        attrs: {
+          labelFont: "500 10px Geist, sans-serif",
+          palette: { SEPARATOR: "#000000" },
+          positions: [
+            {
+              group: { id: "hot-first", direction: "BULLISH" },
+              x: 30,
+              y: 22,
+              countLabel: null,
+            },
+            {
+              group: { id: "hot-second", direction: "MIXED" },
+              x: 60,
+              y: 22,
+              countLabel: "2",
+            },
+            {
+              kind: "calendar",
+              group: { id: "calendar-future" },
+              x: 90,
+              y: 84,
+              countLabel: null,
+            },
+          ],
+        },
+      })
+
+      act(() => {
+        if (figures && !Array.isArray(figures)) {
+          template?.onClick?.({ chart, overlay, figure: figures, x: 30, y: 22 })
+        }
+      })
+      act(() => {
+        draw(5)
+      })
+      const detail = await screen.findByText("hot-first selected")
       expect(detail.closest(`[data-slot="${slot}"]`)).toBeInTheDocument()
-      view.rerender(chart(true))
-      expect(screen.queryByText("Selected annotation")).not.toBeInTheDocument()
-      view.rerender(chart(false))
-      expect(await screen.findByText("Selected annotation")).toBeInTheDocument()
+      view.rerender(<Chart annotationDetailSuspended />)
+      expect(screen.queryByText("hot-first selected")).not.toBeInTheDocument()
+      view.rerender(<Chart annotationDetailSuspended={false} />)
+      const reopened = await screen.findByText("hot-first selected")
+      fireEvent.keyDown(reopened, { key: "Escape" })
+      await waitFor(() =>
+        expect(screen.queryByText("hot-first selected")).not.toBeInTheDocument()
+      )
+      act(() => navigator.focus())
+      fireEvent.keyDown(navigator, { key: "ArrowRight" })
+      expect(navigator).toHaveAccessibleName(/2.*sự kiện/)
+      fireEvent.click(navigator, { detail: 0 })
+      act(() => {
+        draw(5)
+      })
+      expect(await screen.findByText("hot-second selected")).toBeInTheDocument()
+      act(() => {
+        const figure = draw(5)
+        if (figure && !Array.isArray(figure)) {
+          template?.onClick?.({ chart, overlay, figure, x: 90, y: 84 })
+        }
+      })
+      act(() => {
+        draw(5)
+      })
+      const calendarDetail = await screen.findByRole("heading", {
+        name: "US jobs release",
+      })
+      expect(
+        calendarDetail.closest(`[data-slot="${slot}"]`)
+      ).toBeInTheDocument()
+      expect(screen.queryByText("hot-second selected")).not.toBeInTheDocument()
+      fireEvent.keyDown(calendarDetail, { key: "Escape" })
+      await waitFor(() => expect(calendarDetail).not.toBeInTheDocument())
+      act(() => navigator.focus())
+      fireEvent.keyDown(navigator, { key: "End" })
+      expect(navigator).toHaveAccessibleName(/US jobs release/)
+      fireEvent.click(navigator, { detail: 0 })
+      act(() => {
+        draw(5)
+      })
+      expect(
+        await screen.findByRole("heading", { name: "US jobs release" })
+      ).toBeInTheDocument()
     }
   )
 })

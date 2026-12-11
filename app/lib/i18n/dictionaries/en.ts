@@ -2404,6 +2404,9 @@ export const en: Dictionary = {
       warmEpisodeEventReasoningTitle: "Reasoning",
       episodeOutcomeTitle: "Period outcome",
       openMany: "Open {count} events at {time}",
+      browseMarkers: "Browse event markers",
+      markerKeys:
+        "Use Left or Right to choose a marker. Press Enter to open it.",
       openOne: "Open event {title}",
       predictedReactionTitle: "Predicted",
       outcomeTitle: "Actual",
