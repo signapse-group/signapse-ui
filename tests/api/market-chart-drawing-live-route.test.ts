@@ -47,7 +47,11 @@ describe("market chart drawing live route", () => {
     const eventText = 'event: drawing-created\ndata: {"revision":1}\n\n'
     const fetcher = vi.mocked(fetch).mockResolvedValue(
       new Response(eventText, {
-        headers: { "Content-Type": "text/event-stream" },
+        headers: {
+          "Content-Type": "text/event-stream",
+          Authorization: "Bearer fixture-upstream",
+          "Set-Cookie": "upstream_session=fixture",
+        },
       })
     )
     const request = new NextRequest(
@@ -59,6 +63,8 @@ describe("market chart drawing live route", () => {
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toContain("text/event-stream")
     expect(response.headers.get("cache-control")).toBe("no-cache, no-transform")
+    expect(response.headers.has("authorization")).toBe(false)
+    expect(response.headers.has("set-cookie")).toBe(false)
     await expect(response.text()).resolves.toBe(eventText)
     expect(fetcher).toHaveBeenCalledWith(
       "https://api.example.test/market-charts/workspaces/7/assets/11/timeframes/1h/drawings/events",

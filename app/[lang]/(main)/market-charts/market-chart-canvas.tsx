@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react"
+import { createPortal } from "react-dom"
 import { ArrowDown, ArrowUp, CalendarClock } from "lucide-react"
 import {
   dispose,
@@ -53,8 +54,16 @@ import type {
 import { AppTimeMetadata } from "@/components/app-time-metadata"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { DrawerTrigger } from "@/components/ui/drawer"
-import { DrawerInOverlay } from "@/components/ui/drawer-content-in-overlay"
+import {
+  DrawerClose,
+  DrawerHeader,
+  DrawerTitle,
+  DrawerTrigger,
+} from "@/components/ui/drawer"
+import {
+  DrawerContentInOverlay,
+  DrawerInOverlay,
+} from "@/components/ui/drawer-content-in-overlay"
 import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -64,7 +73,13 @@ import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
 import {
-  MARKET_CHART_CALENDAR_MARKER_FILL,
+  createMarketChartAnnotationOverlay,
+  getMarketChartAnnotationMarkerPalette,
+  registerMarketChartAnnotationOverlay,
+  type MarketChartAnnotationMarkerPosition,
+  type MarketChartMarker,
+} from "./market-chart-annotation-overlay"
+import {
   getMarketChartAnnotationColorClassNames,
   mergeMarketChartAnnotations,
   mergeMarketChartEconomicCalendarEvents,
@@ -265,25 +280,6 @@ export interface CandlePaneLayout {
   height: number
 }
 
-interface MarkerPosition {
-  group: MarketChartAnnotationGroup
-  x: number
-  y: number
-}
-
-interface CalendarMarkerPosition {
-  group: MarketChartEconomicCalendarEventGroup
-  x: number
-}
-
-interface CandlePaneOverlayLayout {
-  left: number
-  top: number
-  width: number
-  height: number
-  markers: CalendarMarkerPosition[]
-}
-
 export function MarketChartCalendarEventList({
   events,
 }: {
@@ -455,11 +451,10 @@ interface LazyHistoryFeedback {
 }
 
 const CANDLE_PANE_ID = "candle_pane"
+const EMPTY_ANNOTATION_GROUPS: MarketChartAnnotationGroup[] = []
+const EMPTY_CALENDAR_GROUPS: MarketChartEconomicCalendarEventGroup[] = []
 const VOLUME_PANE_ID = "market-chart-volume"
 const DEFAULT_MARKET_CHART_RIGHT_OFFSET = 24
-const MARKET_CHART_MARKER_DOT =
-  "relative flex items-center justify-center rounded-full border-2 border-background shadow-lg ring-2"
-const MARKET_CHART_MARKER_COUNT = "size-6 text-[11px] font-semibold"
 const MARKET_CHART_MAIN_PANE_INDICATORS = new Set<MarketChartIndicatorName>([
   "MA",
   "EMA",
@@ -472,35 +467,6 @@ const MARKER_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
-}
-
-function getMarkerCoordinate(
-  chart: Chart,
-  group: { anchorPrice: number; time: number }
-): MarketChartAnnotationMarkerPoint | null {
-  const coordinate = chart.convertToPixel(
-    {
-      timestamp: group.time,
-      value: group.anchorPrice,
-    },
-    {
-      absolute: true,
-      paneId: CANDLE_PANE_ID,
-    }
-  )
-
-  if (Array.isArray(coordinate)) {
-    return null
-  }
-
-  if (typeof coordinate.x !== "number" || typeof coordinate.y !== "number") {
-    return null
-  }
-
-  return {
-    x: coordinate.x,
-    y: coordinate.y,
-  }
 }
 
 function isFiniteCoordinate(
@@ -1237,8 +1203,8 @@ export const MarketChartCanvas = forwardRef<
 >(function MarketChartCanvas(
   {
     annotations = [],
-    annotationGroups = [],
-    calendarEventGroups = [],
+    annotationGroups = EMPTY_ANNOTATION_GROUPS,
+    calendarEventGroups = EMPTY_CALENDAR_GROUPS,
     calendarEvents = [],
     calendarLayerEnabled,
     warmAnnotationGroups = [],
@@ -1438,8 +1404,6 @@ export const MarketChartCanvas = forwardRef<
   const mostRecentHandDrawnDrawingIdRef = useRef<string | null>(null)
   const annotationLayerEnabledRef = useRef(annotationLayerEnabled)
   const annotationsRef = useRef(annotations)
-  const annotationGroupsRef = useRef(annotationGroups)
-  const calendarEventGroupsRef = useRef(calendarEventGroups)
   const calendarEventsRef = useRef(calendarEvents)
   const warmAnnotationGroupsRef = useRef(warmAnnotationGroups)
   const activeOutcomeHoverRangeRef =
@@ -1484,12 +1448,53 @@ export const MarketChartCanvas = forwardRef<
     state: "idle",
   })
   const [candlePane, setCandlePane] = useState<HTMLElement | null>(null)
-  const [markerPositions, setMarkerPositions] = useState<MarkerPosition[]>([])
-  const [candlePaneOverlayLayout, setCandlePaneOverlayLayout] =
-    useState<CandlePaneOverlayLayout | null>(null)
-  const [activeCalendarMarkerId, setActiveCalendarMarkerId] = useState<
+  const markerPositionsRef = useRef<MarketChartAnnotationMarkerPosition[]>([])
+  const markerDetailPositionRef =
+    useRef<MarketChartAnnotationMarkerPosition | null>(null)
+  const markerOverlayIdRef = useRef<string | null>(null)
+  const markerAnchorRef = useRef<HTMLSpanElement>(null)
+  const annotationCallbacksRef = useRef({
+    onAnnotationSelect,
+    onAnnotationClose,
+  })
+  const [hasVisibleMarkers, setHasVisibleMarkers] = useState(false)
+  const [markerDetailPosition, setMarkerDetailPosition] =
+    useState<MarketChartAnnotationMarkerPosition | null>(null)
+  const [keyboardMarkerId, setKeyboardMarkerId] = useState<string | null>(null)
+  const [keyboardMarkersFocused, setKeyboardMarkersFocused] = useState(false)
+  const [selectedCalendarMarkerId, setSelectedCalendarMarkerId] = useState<
     string | null
   >(null)
+  const [hoveredCalendarMarkerId, setHoveredCalendarMarkerId] = useState<
+    string | null
+  >(null)
+  const selectedMarkerId = selectedCalendarMarkerId ?? selectedAnnotationGroupId
+  const markerData = useMemo(() => {
+    const markers: MarketChartMarker[] = annotationGroups.map((group) => ({
+      kind: "annotation",
+      group,
+      countLabel:
+        group.annotations.length > 1
+          ? formatNumber(group.annotations.length)
+          : null,
+    }))
+    if (calendarLayerEnabled) {
+      for (const group of calendarEventGroups) {
+        markers.push({
+          kind: "calendar",
+          group,
+          countLabel:
+            group.events.length > 1 ? formatNumber(group.events.length) : null,
+        })
+      }
+    }
+    return markers.sort((a, b) => a.group.time - b.group.time)
+  }, [
+    annotationGroups,
+    calendarEventGroups,
+    calendarLayerEnabled,
+    formatNumber,
+  ])
   const [warmBandPositions, setWarmBandPositions] = useState<
     WarmBandPosition[]
   >([])
@@ -1504,6 +1509,18 @@ export const MarketChartCanvas = forwardRef<
   const [historyRetryAvailable, setHistoryRetryAvailable] = useState(false)
   const historyError =
     historyFeedback.loadId === chartLoadId ? historyFeedback.error : null
+
+  const selectMarker = useCallback((marker: MarketChartMarker) => {
+    const { onAnnotationSelect, onAnnotationClose } =
+      annotationCallbacksRef.current
+    if (marker.kind === "calendar") {
+      onAnnotationClose?.()
+      setSelectedCalendarMarkerId(marker.group.id)
+    } else {
+      setSelectedCalendarMarkerId(null)
+      onAnnotationSelect?.(marker.group.id)
+    }
+  }, [])
 
   const setLatestChartReadout = useCallback(
     (chart: Chart | null = chartRef.current) => {
@@ -1608,14 +1625,8 @@ export const MarketChartCanvas = forwardRef<
   }, [dataVersion])
 
   useEffect(() => {
-    annotationGroupsRef.current = annotationGroups
-    scheduleMarkerPositionUpdateRef.current()
-  }, [annotationGroups])
-
-  useEffect(() => {
-    calendarEventGroupsRef.current = calendarEventGroups
-    scheduleMarkerPositionUpdateRef.current()
-  }, [calendarEventGroups])
+    annotationCallbacksRef.current = { onAnnotationSelect, onAnnotationClose }
+  }, [onAnnotationSelect, onAnnotationClose])
 
   useEffect(() => {
     warmAnnotationGroupsRef.current = warmAnnotationGroups
@@ -2414,6 +2425,7 @@ export const MarketChartCanvas = forwardRef<
     }
 
     registerMarketChartDrawingOverlays()
+    registerMarketChartAnnotationOverlay()
     registerMarketChartAtr()
     registerMarketChartIchimoku()
 
@@ -2683,48 +2695,6 @@ export const MarketChartCanvas = forwardRef<
         return
       }
 
-      const nextPositions = annotationGroupsRef.current.flatMap((group) => {
-        const point = getMarkerCoordinate(currentChart, group)
-
-        if (
-          !point ||
-          point.x < 0 ||
-          point.x > currentContainer.clientWidth ||
-          point.y < 0 ||
-          point.y > currentContainer.clientHeight
-        ) {
-          return []
-        }
-
-        return [{ group, x: point.x, y: point.y - 18 }]
-      })
-      const calendarGroups = calendarEventGroupsRef.current
-      const paneBounds = currentChart
-        .getDom(CANDLE_PANE_ID, "main")
-        ?.getBoundingClientRect()
-      if (paneBounds?.width && paneBounds.height) {
-        const containerBounds = currentContainer.getBoundingClientRect()
-        const markers = calendarGroups.flatMap((group) => {
-          const x = getFiniteXCoordinate(
-            currentChart.convertToPixel(
-              { timestamp: group.time },
-              { paneId: CANDLE_PANE_ID }
-            )
-          )
-          return x !== null && x >= 0 && x <= paneBounds.width
-            ? [{ group, x }]
-            : []
-        })
-        setCandlePaneOverlayLayout({
-          left: paneBounds.left - containerBounds.left,
-          top: paneBounds.top - containerBounds.top,
-          width: paneBounds.width,
-          height: paneBounds.height,
-          markers,
-        })
-      } else {
-        setCandlePaneOverlayLayout(null)
-      }
       const nextWarmBandPositions = warmAnnotationGroupsRef.current.flatMap(
         (group) => {
           const annotation = group.annotations[0]
@@ -2756,8 +2726,11 @@ export const MarketChartCanvas = forwardRef<
         }
       )
 
-      setMarkerPositions(nextPositions)
-      setWarmBandPositions(nextWarmBandPositions)
+      setWarmBandPositions((previous) =>
+        previous.length || nextWarmBandPositions.length
+          ? nextWarmBandPositions
+          : previous
+      )
       setOutcomeHoverBand(
         getOutcomeHoverBand({
           chart: currentChart,
@@ -2771,8 +2744,11 @@ export const MarketChartCanvas = forwardRef<
       }
     }
 
+    let markerFrameId: number | null = null
     const scheduleMarkerPositionUpdate = () => {
-      window.requestAnimationFrame(() => {
+      if (markerFrameId !== null) return
+      markerFrameId = window.requestAnimationFrame(() => {
+        markerFrameId = null
         updateMarkerPositions()
         onVisibleRangeChangeRef.current?.(getVisibleTimeRange())
       })
@@ -2784,10 +2760,7 @@ export const MarketChartCanvas = forwardRef<
     chart.subscribeAction("onScroll", scheduleMarkerPositionUpdate)
     chart.subscribeAction("onZoom", scheduleMarkerPositionUpdate)
 
-    const frameId = window.requestAnimationFrame(() => {
-      updateMarkerPositions()
-      onVisibleRangeChangeRef.current?.(getVisibleTimeRange())
-    })
+    scheduleMarkerPositionUpdate()
     let legendSize = getMarketChartLegendSize()
     const resizeObserver = new ResizeObserver(() => {
       chart.resize()
@@ -2804,7 +2777,7 @@ export const MarketChartCanvas = forwardRef<
     resizeObserver.observe(container)
 
     return () => {
-      window.cancelAnimationFrame(frameId)
+      if (markerFrameId !== null) window.cancelAnimationFrame(markerFrameId)
       chart.unsubscribeAction(
         "onVisibleRangeChange",
         scheduleMarkerPositionUpdate
@@ -2835,14 +2808,80 @@ export const MarketChartCanvas = forwardRef<
       selectedDrawingIdRef.current = null
       chartRef.current = null
       onDrawingSelectionChangeRef.current?.(null)
-      setMarkerPositions([])
-      setCandlePaneOverlayLayout(null)
-      setActiveCalendarMarkerId(null)
+      markerOverlayIdRef.current = null
+      markerPositionsRef.current = []
+      markerDetailPositionRef.current = null
+      setHasVisibleMarkers(false)
+      setMarkerDetailPosition(null)
+      setSelectedCalendarMarkerId(null)
+      setHoveredCalendarMarkerId(null)
       setWarmBandPositions([])
       setOutcomeHoverBand(null)
       dispose(chart)
     }
   }, [])
+
+  useEffect(() => {
+    const chart = chartRef.current
+    const container = containerRef.current
+    if (!chart || !container) return
+
+    const id = markerOverlayIdRef.current
+    if (!id && !markerData.length) return
+
+    const overlay = createMarketChartAnnotationOverlay(CANDLE_PANE_ID, {
+      markers: markerData,
+      palette: getMarketChartAnnotationMarkerPalette(
+        container,
+        chartThemeMode === "dark"
+      ),
+      selectedId: selectedMarkerId,
+      focusedId: keyboardMarkersFocused ? keyboardMarkerId : null,
+      hoveredCalendarId: hoveredCalendarMarkerId,
+      interactive: !drawingToolActive,
+      onDraw(positions) {
+        const hasMarkers = positions.length > 0
+        if (hasMarkers !== markerPositionsRef.current.length > 0) {
+          setHasVisibleMarkers(hasMarkers)
+        }
+        markerPositionsRef.current = positions
+
+        const next = selectedMarkerId
+          ? (positions.find(({ group }) => group.id === selectedMarkerId) ??
+            null)
+          : null
+        if (selectedCalendarMarkerId && !next) setSelectedCalendarMarkerId(null)
+        const previous = markerDetailPositionRef.current
+        if (
+          previous?.group !== next?.group ||
+          previous?.x !== next?.x ||
+          previous?.y !== next?.y
+        ) {
+          markerDetailPositionRef.current = next
+          setMarkerDetailPosition(next)
+        }
+      },
+      onSelect: selectMarker,
+      onHoverCalendar: setHoveredCalendarMarkerId,
+    })
+
+    if (id) {
+      chart.overrideOverlay({ id, extendData: overlay.extendData })
+    } else {
+      const newId = chart.createOverlay(overlay)
+      if (typeof newId === "string") markerOverlayIdRef.current = newId
+    }
+  }, [
+    chartThemeMode,
+    drawingToolActive,
+    hoveredCalendarMarkerId,
+    keyboardMarkerId,
+    keyboardMarkersFocused,
+    markerData,
+    selectedCalendarMarkerId,
+    selectedMarkerId,
+    selectMarker,
+  ])
 
   useEffect(() => {
     const container = containerRef.current
@@ -3191,16 +3230,6 @@ export const MarketChartCanvas = forwardRef<
     }
   }, [drawingToolActive])
 
-  function getCalendarEventTitle(
-    event: MarketChartEconomicCalendarEventResponse
-  ) {
-    return (
-      event.title?.trim() ||
-      event.type?.trim() ||
-      dictionary.marketCharts.calendar.eventFallback
-    )
-  }
-
   function renderAnnotationMarker(
     group: MarketChartAnnotationGroup,
     marker: React.ReactElement,
@@ -3246,13 +3275,192 @@ export const MarketChartCanvas = forwardRef<
     )
   }
 
-  const calendarMarkers =
-    calendarLayerEnabled && calendarEventGroups.length > 0
-      ? candlePaneOverlayLayout?.markers
-      : undefined
-  const activeCalendarMarker = calendarMarkers?.find(
-    ({ group }) => group.id === activeCalendarMarkerId
+  const markerDetail =
+    markerDetailPosition?.group.id === selectedMarkerId
+      ? markerDetailPosition
+      : null
+  const markerDetailOpen = Boolean(
+    markerDetail &&
+    (markerDetail.kind === "calendar" || !annotationDetailSuspended)
   )
+  const keyboardMarkerLabel = useMemo(() => {
+    const marker = markerData.find(({ group }) => group.id === keyboardMarkerId)
+    if (!marker) return dictionary.marketCharts.annotations.browseMarkers
+
+    if (marker.kind === "calendar") {
+      const { events } = marker.group
+      const firstEvent = events[0]
+      return marker.countLabel
+        ? formatMessage(dictionary.marketCharts.calendar.openMany, {
+            count: marker.countLabel,
+          })
+        : formatMessage(dictionary.marketCharts.calendar.openOne, {
+            title:
+              firstEvent?.title?.trim() ||
+              firstEvent?.type?.trim() ||
+              dictionary.marketCharts.calendar.eventFallback,
+          })
+    }
+
+    const { group, countLabel } = marker
+    return countLabel
+      ? formatMessage(dictionary.marketCharts.annotations.openMany, {
+          count: countLabel,
+          time: formatDateTime(
+            group.annotations[0]?.time,
+            MARKER_DATE_TIME_OPTIONS,
+            dictionary.marketCharts.format.notAvailable
+          ),
+        })
+      : formatMessage(dictionary.marketCharts.annotations.openOne, {
+          title:
+            group.annotations[0]?.hotEvent?.title ||
+            group.annotations[0]?.hotEvent?.summary ||
+            dictionary.marketCharts.annotations.eventLabel,
+        })
+  }, [dictionary, formatDateTime, formatMessage, keyboardMarkerId, markerData])
+
+  function pickKeyboardMarker() {
+    const positions = markerPositionsRef.current
+    return (
+      positions.find(({ group }) => group.id === keyboardMarkerId) ??
+      positions.find(({ group }) => group.id === selectedMarkerId) ??
+      positions[0]
+    )
+  }
+
+  function handleMarkerDetailOpenChange(nextOpen: boolean) {
+    if (nextOpen) {
+      const marker = pickKeyboardMarker()
+      if (marker) selectMarker(marker)
+    } else if (markerDetailOpen) {
+      if (markerDetail?.kind === "calendar") {
+        setSelectedCalendarMarkerId(null)
+      } else {
+        onAnnotationClose?.()
+      }
+    }
+  }
+
+  const markerKeyboardTrigger = hasVisibleMarkers && (
+    <button
+      type="button"
+      aria-label={keyboardMarkerLabel}
+      aria-describedby={`${chartRegionId}-event-marker-keys`}
+      disabled={drawingToolActive}
+      className="sr-only z-10 max-w-[calc(100%-1.5rem)] rounded-md border bg-popover px-3 py-2 text-start text-sm text-popover-foreground focus-visible:not-sr-only focus-visible:absolute focus-visible:bottom-10 focus-visible:left-3 focus-visible:outline-2 focus-visible:outline-ring"
+      onFocus={() => {
+        const marker = pickKeyboardMarker()
+        if (marker) setKeyboardMarkerId(marker.group.id)
+        setKeyboardMarkersFocused(true)
+      }}
+      onBlur={() => setKeyboardMarkersFocused(false)}
+      onKeyDown={(event) => {
+        const positions = markerPositionsRef.current
+        const index = positions.findIndex(
+          ({ group }) => group.id === keyboardMarkerId
+        )
+        let nextIndex: number
+        switch (event.key) {
+          case "ArrowLeft":
+            nextIndex = Math.max(0, index - 1)
+            break
+          case "ArrowRight":
+            nextIndex = Math.min(positions.length - 1, index + 1)
+            break
+          case "Home":
+            nextIndex = 0
+            break
+          case "End":
+            nextIndex = positions.length - 1
+            break
+          default:
+            return
+        }
+        event.preventDefault()
+        setKeyboardMarkerId(positions[nextIndex]?.group.id ?? null)
+      }}
+    >
+      <span className="block font-medium">{keyboardMarkerLabel}</span>
+      <span
+        id={`${chartRegionId}-event-marker-keys`}
+        className="block text-xs text-muted-foreground"
+      >
+        {dictionary.marketCharts.annotations.markerKeys}
+      </span>
+    </button>
+  )
+
+  const calendarDetail = markerDetail?.kind === "calendar" && (
+    <MarketChartCalendarEventList events={markerDetail.group.events} />
+  )
+  const markerDetails = isMobile ? (
+    <DrawerInOverlay
+      open={markerDetailOpen}
+      onOpenChange={handleMarkerDetailOpenChange}
+      showSwipeHandle
+    >
+      {markerKeyboardTrigger && (
+        <DrawerTrigger render={markerKeyboardTrigger} />
+      )}
+      {markerDetailOpen &&
+        markerDetail &&
+        (markerDetail.kind === "calendar" ? (
+          <DrawerContentInOverlay>
+            <DrawerHeader className="flex-row items-center justify-between border-b">
+              <DrawerTitle>
+                {dictionary.marketCharts.calendar.legendLabel}
+              </DrawerTitle>
+              <DrawerClose render={<Button variant="outline" size="sm" />}>
+                {dictionary.common.close}
+              </DrawerClose>
+            </DrawerHeader>
+            <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+              {calendarDetail}
+            </div>
+          </DrawerContentInOverlay>
+        ) : (
+          renderAnnotationDetail?.(markerDetail.group, true)
+        ))}
+    </DrawerInOverlay>
+  ) : (
+    <Popover
+      open={markerDetailOpen}
+      onOpenChange={handleMarkerDetailOpenChange}
+    >
+      {markerKeyboardTrigger && (
+        <PopoverTrigger render={markerKeyboardTrigger} />
+      )}
+      {markerDetailOpen && markerDetail && candlePane && (
+        <>
+          {createPortal(
+            <span
+              aria-hidden="true"
+              ref={markerAnchorRef}
+              className="pointer-events-none absolute size-6 -translate-x-1/2 -translate-y-1/2"
+              style={{ left: markerDetail.x, top: markerDetail.y }}
+            />,
+            candlePane
+          )}
+          <PopoverContentInOverlay
+            anchor={markerAnchorRef}
+            align="start"
+            side={markerDetail.kind === "calendar" ? "top" : "right"}
+            className={
+              markerDetail.kind === "calendar"
+                ? "w-[min(24rem,calc(100vw_-_1.5rem))]"
+                : "w-[min(22rem,calc(100vw_-_1.5rem))] gap-1"
+            }
+          >
+            {markerDetail.kind === "calendar"
+              ? calendarDetail
+              : renderAnnotationDetail?.(markerDetail.group, false)}
+          </PopoverContentInOverlay>
+        </>
+      )}
+    </Popover>
+  )
+
   const liveQuoteAccessibleDescription =
     liveQuote?.assetId === assetId && Number.isFinite(liveQuote.price)
       ? formatMessage(dictionary.marketCharts.live.accessibleQuote, {
@@ -3350,108 +3558,19 @@ export const MarketChartCanvas = forwardRef<
           }}
         />
       ) : null}
-      {candlePaneOverlayLayout ? (
-        <div
-          className="pointer-events-none absolute z-[4] overflow-clip"
-          style={{
-            left: candlePaneOverlayLayout.left,
-            top: candlePaneOverlayLayout.top,
-            width: candlePaneOverlayLayout.width,
-            height: candlePaneOverlayLayout.height,
-          }}
-        >
-          {activeCalendarMarker ? (
-            <svg aria-hidden="true" className="absolute inset-0 size-full">
-              <line
-                x1={activeCalendarMarker.x}
-                x2={activeCalendarMarker.x}
-                y1={0}
-                y2="100%"
-                shapeRendering="crispEdges"
-                strokeWidth={1 / window.devicePixelRatio}
-                className="stroke-destructive/80"
-              />
-            </svg>
-          ) : null}
-          {calendarMarkers?.map(({ group, x }) => {
-            const count = group.events.length
-
-            return (
-              <Popover key={group.id}>
-                <PopoverTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={
-                        count > 1
-                          ? formatMessage(
-                              dictionary.marketCharts.calendar.openMany,
-                              { count: formatNumber(count) }
-                            )
-                          : formatMessage(
-                              dictionary.marketCharts.calendar.openOne,
-                              {
-                                title: group.events[0]
-                                  ? getCalendarEventTitle(group.events[0])
-                                  : "",
-                              }
-                            )
-                      }
-                      disabled={drawingToolActive}
-                      className="pointer-events-auto absolute bottom-1 flex size-6 -translate-x-1/2 items-center justify-center rounded-full outline-none hover:z-10 focus-visible:z-30 focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none"
-                      style={{ left: x }}
-                      onBlur={() => setActiveCalendarMarkerId(null)}
-                      onFocus={() => setActiveCalendarMarkerId(group.id)}
-                      onMouseEnter={() => setActiveCalendarMarkerId(group.id)}
-                      onMouseLeave={(event) => {
-                        if (event.currentTarget !== document.activeElement) {
-                          setActiveCalendarMarkerId(null)
-                        }
-                      }}
-                    />
-                  }
-                >
-                  <span
-                    aria-hidden="true"
-                    className={cn(
-                      MARKET_CHART_MARKER_DOT,
-                      MARKET_CHART_CALENDAR_MARKER_FILL,
-                      "ring-sky-500/30",
-                      count > 1
-                        ? [
-                            MARKET_CHART_MARKER_COUNT,
-                            "w-max min-w-6 shrink-0 px-0.5 text-white",
-                          ]
-                        : "size-4"
-                    )}
-                  >
-                    {count > 1 ? formatNumber(count) : null}
-                  </span>
-                </PopoverTrigger>
-                <PopoverContentInOverlay
-                  align="start"
-                  side="top"
-                  className="w-[min(24rem,calc(100vw_-_1.5rem))]"
-                >
-                  <MarketChartCalendarEventList events={group.events} />
-                </PopoverContentInOverlay>
-              </Popover>
-            )
-          })}
-          {nextEventBadge || drawingStatus ? (
-            <div className="absolute inset-x-2 bottom-2 z-20 flex items-end gap-2">
+      {candlePane && (nextEventBadge || drawingStatus)
+        ? createPortal(
+            <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-end gap-2">
               {nextEventBadge ? (
                 <div className="visible min-w-0 flex-1">{nextEventBadge}</div>
               ) : null}
               {drawingStatus ? (
-                <div role="status" className="ml-auto shrink-0">
-                  {drawingStatus}
-                </div>
+                <div className="ml-auto shrink-0">{drawingStatus}</div>
               ) : null}
-            </div>
-          ) : null}
-        </div>
-      ) : null}
+            </div>,
+            candlePane
+          )
+        : null}
       {warmBandPositions.map(({ group, height, left, top, width }) => {
         const selected = selectedAnnotationGroupId === group.id
         const annotation = group.annotations[0]
@@ -3530,91 +3649,10 @@ export const MarketChartCanvas = forwardRef<
           ) : null}
         </div>
       ) : null}
-      {markerPositions.map(({ group, x, y }) => {
-        const selected = selectedAnnotationGroupId === group.id
-        const emphasized = selected || group.priority === "high"
-        const count = group.annotations.length
-        const colorClassNames = getMarketChartAnnotationColorClassNames(
-          group.direction
-        )
-
-        return renderAnnotationMarker(
-          group,
-          <button
-            type="button"
-            aria-label={
-              count > 1
-                ? formatMessage(dictionary.marketCharts.annotations.openMany, {
-                    count: formatNumber(count),
-                    time: formatDateTime(
-                      group.annotations[0]?.time,
-                      MARKER_DATE_TIME_OPTIONS,
-                      dictionary.marketCharts.format.notAvailable
-                    ),
-                  })
-                : formatMessage(dictionary.marketCharts.annotations.openOne, {
-                    title:
-                      group.annotations[0]?.hotEvent?.title ||
-                      group.annotations[0]?.hotEvent?.summary ||
-                      "",
-                  })
-            }
-            aria-pressed={selected}
-            disabled={drawingToolActive}
-            className={cn(
-              "group absolute z-10 flex min-h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-              drawingToolActive ? "pointer-events-none" : null
-            )}
-            style={{ left: x, top: y }}
-          >
-            <span
-              className={cn(
-                "market-chart-annotation-pulse absolute rounded-full",
-                emphasized ? "size-9" : "size-7",
-                colorClassNames.pulse
-              )}
-            />
-            <span
-              className={cn(
-                MARKET_CHART_MARKER_DOT,
-                count > 1
-                  ? MARKET_CHART_MARKER_COUNT
-                  : cn("size-4", selected && "ring-4"),
-                colorClassNames.dot,
-                colorClassNames.ring,
-                count > 1 ? colorClassNames.foreground : null
-              )}
-            >
-              {count > 1 ? formatNumber(count) : null}
-            </span>
-          </button>,
-          "right"
-        )
-      })}
-      <style>
-        {`
-          @media (prefers-reduced-motion: no-preference) {
-            .market-chart-annotation-pulse {
-              animation: market-chart-annotation-pulse 2s ease-out infinite;
-            }
-          }
-
-          @keyframes market-chart-annotation-pulse {
-            0% {
-              opacity: 0.75;
-              transform: scale(0.55);
-            }
-            70% {
-              opacity: 0;
-              transform: scale(1.35);
-            }
-            100% {
-              opacity: 0;
-              transform: scale(1.35);
-            }
-          }
-        `}
-      </style>
+      {markerDetails}
+      <span aria-live="polite" className="sr-only">
+        {keyboardMarkersFocused ? keyboardMarkerLabel : ""}
+      </span>
     </div>
   )
 })

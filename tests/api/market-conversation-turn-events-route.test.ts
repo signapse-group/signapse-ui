@@ -49,7 +49,11 @@ describe("market conversation turn event route", () => {
     const eventText = 'event: progress\ndata: {"sequenceNumber":1}\n\n'
     const fetcher = vi.mocked(fetch).mockResolvedValue(
       new Response(eventText, {
-        headers: { "Content-Type": "text/event-stream" },
+        headers: {
+          "Content-Type": "text/event-stream",
+          Authorization: "Bearer fixture-upstream",
+          "Set-Cookie": "upstream_session=fixture",
+        },
       })
     )
     const request = new NextRequest(
@@ -61,6 +65,8 @@ describe("market conversation turn event route", () => {
     expect(response.status).toBe(200)
     expect(response.headers.get("content-type")).toContain("text/event-stream")
     expect(response.headers.get("cache-control")).toBe("no-cache, no-transform")
+    expect(response.headers.has("authorization")).toBe(false)
+    expect(response.headers.has("set-cookie")).toBe(false)
     await expect(response.text()).resolves.toBe(eventText)
     expect(fetcher).toHaveBeenCalledWith(
       "https://api.example.test/market-conversations/42/turns/108/events?afterSequence=3",
@@ -95,7 +101,10 @@ describe("market conversation turn event route", () => {
 
   it("returns a localized error instead of exposing upstream response text", async () => {
     vi.mocked(fetch).mockResolvedValue(
-      new Response("private backend details", { status: 503 })
+      new Response("private backend details", {
+        status: 503,
+        headers: { Authorization: "Bearer fixture-upstream" },
+      })
     )
     const response = await GET(
       new NextRequest(
@@ -105,6 +114,7 @@ describe("market conversation turn event route", () => {
     )
 
     expect(response.status).toBe(503)
+    expect(response.headers.has("authorization")).toBe(false)
     await expect(response.json()).resolves.toEqual({
       message: "The stream could not be read.",
     })

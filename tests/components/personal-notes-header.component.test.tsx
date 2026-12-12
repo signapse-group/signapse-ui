@@ -2,23 +2,48 @@
 
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { getNote, getNotes } = vi.hoisted(() => ({
+const { getNote, getNotes, updateNote } = vi.hoisted(() => ({
   getNote: vi.fn(),
   getNotes: vi.fn(),
+  updateNote: vi.fn(),
 }))
 vi.mock("@/app/api/personal-notes/action", () => ({
   createPersonalNote: vi.fn(),
   deletePersonalNote: vi.fn(),
   getPersonalNote: getNote,
   getPersonalNotes: getNotes,
-  updatePersonalNote: vi.fn(),
+  updatePersonalNote: updateNote,
 }))
 vi.mock("@/components/editor/plate-editor", () => ({
-  PlateEditor: ({ initialValue }: { initialValue: unknown }) => (
-    <div data-testid="note-content">{JSON.stringify(initialValue)}</div>
-  ),
+  PlateEditor: ({
+    initialValue,
+    onValueChange,
+  }: {
+    initialValue: Value
+    onValueChange?: (value: Value) => void
+  }) => {
+    if (!onValueChange) {
+      return (
+        <div data-testid="note-content">{JSON.stringify(initialValue)}</div>
+      )
+    }
+
+    const firstChild = initialValue[0]?.children[0]
+    return (
+      <textarea
+        aria-label="Note content"
+        defaultValue={
+          firstChild && "text" in firstChild ? String(firstChild.text) : ""
+        }
+        onChange={(event) =>
+          onValueChange(noteContent(event.currentTarget.value))
+        }
+      />
+    )
+  },
 }))
 
 import { en } from "@/app/lib/i18n/dictionaries/en"
@@ -31,9 +56,27 @@ import type {
 import { PermissionProvider } from "@/components/permission-provider"
 import { PersonalNotesQuickSheet } from "@/components/personal-notes-quick-sheet"
 
+const summary: PersonalNoteSummaryResponse = {
+  id: 31,
+  title: "Account research",
+  contentSchemaVersion: 1,
+  createdDate: "2026-07-29T00:00:00Z",
+  lastModifiedDate: "2026-07-29T00:00:00Z",
+}
+
+function noteContent(text: string): Value {
+  return [{ type: "p", children: [{ text }] }]
+}
+
+const note: PersonalNoteResponse = {
+  ...summary,
+  content: noteContent("Private account note"),
+}
+
 beforeEach(() => {
   getNote.mockReset()
   getNotes.mockReset()
+  updateNote.mockReset()
 })
 
 afterEach(cleanup)
@@ -62,17 +105,6 @@ it("opens personal notes with read permission and no workspace context", async (
 })
 
 it("keeps account-scoped note content and read access after a workspace change", async () => {
-  const summary: PersonalNoteSummaryResponse = {
-    id: 31,
-    title: "Account research",
-    contentSchemaVersion: 1,
-    createdDate: "2026-07-29T00:00:00Z",
-    lastModifiedDate: "2026-07-29T00:00:00Z",
-  }
-  const note: PersonalNoteResponse = {
-    ...summary,
-    content: [{ type: "p", children: [{ text: "Private account note" }] }],
-  }
   getNotes.mockResolvedValue({
     content: [summary],
     number: 0,
@@ -112,3 +144,80 @@ it("keeps account-scoped note content and read access after a workspace change",
   expect(getNotes).toHaveBeenCalledOnce()
   expect(getNote).toHaveBeenCalledWith(summary.id)
 })
+
+it.each(["closing the sheet", "switching notes", "creating a new note"])(
+  "keeps the draft available to retry after a failed save while %s",
+  async (transition) => {
+    const otherNote = { ...summary, id: 32, title: "Other research" }
+    getNotes.mockResolvedValue({
+      content: [summary, otherNote],
+      number: 0,
+      numberOfElements: 2,
+      totalElements: 2,
+      totalPages: 1,
+      empty: false,
+      last: true,
+    })
+    getNote.mockResolvedValue(note)
+    const draft = "Unsaved research"
+    const content = noteContent(draft)
+    updateNote
+      .mockResolvedValueOnce({ success: false, error: "Fixture save failure" })
+      .mockResolvedValueOnce({ success: true, data: { ...note, content } })
+
+    const user = userEvent.setup()
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <PermissionProvider
+          permissions={[
+            "personal-note:read",
+            "personal-note:update",
+            "personal-note:create",
+          ]}
+        >
+          <PersonalNotesQuickSheet />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: en.personalNotes.trigger })
+    )
+    const editor = await screen.findByRole("textbox", { name: "Note content" })
+    await user.clear(editor)
+    await user.type(editor, draft)
+    expect(updateNote).not.toHaveBeenCalled()
+
+    if (transition === "closing the sheet") {
+      await user.keyboard("{Escape}")
+    } else {
+      const buttonName =
+        transition === "switching notes"
+          ? otherNote.title
+          : en.personalNotes.draftLabel
+      await user.click(screen.getByRole("button", { name: buttonName }))
+    }
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      en.personalNotes.saveError
+    )
+    expect(
+      screen.getByRole("dialog", { name: en.personalNotes.trigger })
+    ).toBeVisible()
+    expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
+      draft
+    )
+    expect(
+      screen.getByRole("button", { name: summary.title! })
+    ).toHaveAttribute("aria-current", "true")
+    expect(getNote).toHaveBeenCalledTimes(1)
+    const request = { title: summary.title, content, contentSchemaVersion: 1 }
+    expect(updateNote).toHaveBeenCalledExactlyOnceWith(summary.id, request)
+
+    await user.click(screen.getByRole("button", { name: en.common.save }))
+
+    expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
+    expect(updateNote).toHaveBeenCalledTimes(2)
+    expect(updateNote).toHaveBeenNthCalledWith(2, summary.id, request)
+  }
+)
