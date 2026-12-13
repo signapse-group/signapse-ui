@@ -178,7 +178,6 @@ export function WorkspaceWatchlistEditor({
 
       while (page < totalPages) {
         const response = await getWorkspaceWatchlistAssets({
-          filter: "",
           page,
           size: WATCHLIST_PAGE_SIZE,
           sort: [{ field: "createdDate", direction: "desc" }],

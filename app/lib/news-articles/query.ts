@@ -1,12 +1,9 @@
-import { buildFilterQuery } from "@/app/lib/utils"
-
-import { NEWS_ARTICLE_STATUSES, type NewsArticleStatus } from "./definitions"
+import { NEWS_ARTICLE_STATUSES, type NewsArticleQuery } from "./definitions"
 
 export const NEWS_ARTICLE_SEARCH_PARAMS = {
-  keyword: "keyword[containsIgnoreCase]",
-  legacyKeyword: "title[containsIgnoreCase]",
-  status: "status[eq]",
-  sourceName: "sourceName[eq]",
+  keyword: "q",
+  status: "status",
+  sourceName: "sourceName",
   publishedFrom: "publishedFrom",
   publishedTo: "publishedTo",
 } as const
@@ -170,14 +167,12 @@ export function getNewsArticleDateValue(value: string, timeZone: string) {
   return `${part("year")}-${part("month")}-${part("day")}`
 }
 
-export function buildNewsArticleFilter(
+export function buildNewsArticleQuery(
   params: SearchFieldValues,
   timeZone: string
-) {
-  const keyword =
-    getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.keyword) ??
-    getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.legacyKeyword)
-  const status = getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.status)
+): Omit<NewsArticleQuery, "page" | "size" | "sort"> {
+  const keyword = getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.keyword)
+  const requestedStatus = getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.status)
   const sourceName = getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.sourceName)
   const publishedFrom = getValue(
     params,
@@ -185,7 +180,10 @@ export function buildNewsArticleFilter(
   )
   const publishedTo = getValue(params, NEWS_ARTICLE_SEARCH_PARAMS.publishedTo)
 
-  if (status && !NEWS_ARTICLE_STATUSES.includes(status as NewsArticleStatus)) {
+  const status = NEWS_ARTICLE_STATUSES.find(
+    (value) => value === requestedStatus
+  )
+  if (requestedStatus && !status) {
     throw new Error("Unsupported news article status")
   }
 
@@ -195,13 +193,13 @@ export function buildNewsArticleFilter(
     timeZone
   )
 
-  return buildFilterQuery({
-    [NEWS_ARTICLE_SEARCH_PARAMS.keyword]: keyword?.trim() || undefined,
-    [NEWS_ARTICLE_SEARCH_PARAMS.status]: status,
-    [NEWS_ARTICLE_SEARCH_PARAMS.sourceName]: sourceName,
-    "publishedAt[ge]": dateRange.from,
-    "publishedAt[lt]": dateRange.toExclusive,
-  })
+  return {
+    q: keyword?.trim() || undefined,
+    status,
+    sourceName,
+    publishedFrom: dateRange.from,
+    publishedBefore: dateRange.toExclusive,
+  }
 }
 
 export function resolveNewsArticleSort(

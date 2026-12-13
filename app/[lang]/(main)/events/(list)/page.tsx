@@ -8,7 +8,7 @@ import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasAnyPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { buildFilterQuery, buildSortQuery } from "@/app/lib/utils"
+import { buildSortQuery, firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 
 import { EventList } from "../event-list"
@@ -71,12 +71,12 @@ async function EventListContent({
   searchParams: { [key: string]: string | string[] | undefined }
   dictionary: Dictionary
 }) {
-  const filter = buildFilterQuery(searchParams)
+  const q = firstQueryValue(searchParams.q)?.trim()
   const sortQuery = buildSortQuery(sort)
   const result = await loadEventPage({
     page: page - 1,
     size,
-    filter,
+    q,
     sort: sortQuery,
   })
 
@@ -96,7 +96,7 @@ async function EventListContent({
     throw error
   }
 
-  return <EventList eventPage={result.eventPage} hasSearch={Boolean(filter)} />
+  return <EventList eventPage={result.eventPage} hasSearch={Boolean(q)} />
 }
 
 async function loadEventPage(input: Parameters<typeof getEvents>[0]) {

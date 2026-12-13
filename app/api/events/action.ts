@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page, KeywordPageQuery } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
@@ -14,7 +14,7 @@ import {
   PendingEventMarketReactionDerivationBatchResult,
   PendingEventEnrichmentBatchResult,
 } from "@/app/lib/events/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 function revalidateEventRoutes(id?: number) {
   revalidatePath("/events")
@@ -28,10 +28,10 @@ function revalidateEventRoutes(id?: number) {
 }
 
 export async function getEvents(
-  searchParams: SearchParams
+  searchParams: KeywordPageQuery
 ): Promise<Page<EventListResponse>> {
   return fetchAuthenticated<Page<EventListResponse>>(
-    `/events?${queryParamsToString(searchParams)}`
+    `/events?${buildKeywordParams(searchParams)}`
   )
 }
 

@@ -573,6 +573,10 @@ function createState() {
     aiProviderConfigurations: aiProviderConfigurations(),
     feedbackScenarios: {},
     preferredLanguage: { isoCode: "vi", name: "Tiếng Việt" },
+    catalog: [
+      { id: 101, name: "Bitcoin", symbol: "BTC/USDT", type: "CRYPTO" },
+      { id: 102, name: "Gold", symbol: "XAUUSD", type: "COMMODITY" },
+    ],
     assets: [
       {
         id: 101,
@@ -929,52 +933,30 @@ function getScenario(state, method, pathname) {
 
 function getPageParams(url) {
   const pageNumber = Math.max(0, Number(url.searchParams.get("page") ?? 0))
-  const size = Math.max(1, Number(url.searchParams.get("size") ?? 10))
-  const filterTerms = [...url.searchParams.entries()]
-    .filter(([key]) => key.toLowerCase().includes("containsignorecase"))
-    .map(([, value]) => value)
-    .concat(
-      [...(url.searchParams.get("$filter")?.matchAll(/'([^']+)'/g) ?? [])].map(
-        (match) => match[1]
-      )
-    )
-    .concat(url.searchParams.get("filter") ?? "")
-  const filter = [
-    ...new Set(
-      filterTerms.map((term) => term.trim().toLowerCase()).filter(Boolean)
-    ),
-  ]
-
-  return { pageNumber, size, filter }
+  const size = Math.max(1, Number(url.searchParams.get("size") ?? 20))
+  return { pageNumber, size }
 }
 
 function slicePage(items, url) {
-  const { pageNumber, size, filter } = getPageParams(url)
-  const filtered = filter.length
-    ? items.filter((item) => {
-        const serialized = JSON.stringify(item).toLowerCase()
-        return filter.some((term) => serialized.includes(term))
-      })
-    : items
+  const { pageNumber, size } = getPageParams(url)
   return page(
-    filtered.slice(pageNumber * size, pageNumber * size + size),
+    items.slice(pageNumber * size, pageNumber * size + size),
     pageNumber,
     size,
-    filtered.length
+    items.length
   )
 }
 
+function matchesKeyword(url, ...values) {
+  const q = url.searchParams.get("q")?.trim().toLowerCase()
+  return !q || values.some((value) => value?.toLowerCase().includes(q))
+}
+
 function eventsPage(items, url) {
-  const { pageNumber, size, filter } = getPageParams(url)
-  const filtered = filter.length
-    ? items.filter((event) =>
-        filter.some((term) =>
-          [event.title, event.description, event.canonicalKey].some((value) =>
-            value?.toLowerCase().includes(term)
-          )
-        )
-      )
-    : items
+  const { pageNumber, size } = getPageParams(url)
+  const filtered = items.filter((event) =>
+    matchesKeyword(url, event.title, event.description, event.canonicalKey)
+  )
   const sort = url.searchParams.get("sort")
   const sortOptions = new Set([
     "occurredAt,desc",
@@ -1004,43 +986,14 @@ function eventsPage(items, url) {
   )
 }
 
-function getNewsArticleFilterValue(filter, expression) {
-  const match = filter.match(expression)
-  return match?.[1]?.replaceAll("''", "'")
-}
-
 function filterAndSortNewsArticles(articles, url) {
-  const filter = url.searchParams.get("$filter") ?? ""
-  const keyword = getNewsArticleFilterValue(
-    filter,
-    /containsIgnoreCase\(keyword,'((?:[^']|'')*)'\)/i
-  )?.toLowerCase()
-  const status = getNewsArticleFilterValue(
-    filter,
-    /\bstatus eq '((?:[^']|'')*)'/i
-  )
-  const sourceName = getNewsArticleFilterValue(
-    filter,
-    /\bsourceName eq '((?:[^']|'')*)'/i
-  )
-  const publishedFrom = getNewsArticleFilterValue(
-    filter,
-    /\bpublishedAt ge '((?:[^']|'')*)'/i
-  )
-  const publishedTo = getNewsArticleFilterValue(
-    filter,
-    /\bpublishedAt lt '((?:[^']|'')*)'/i
-  )
+  const status = url.searchParams.get("status")
+  const sourceName = url.searchParams.get("sourceName")
+  const publishedFrom = url.searchParams.get("publishedFrom")
+  const publishedBefore = url.searchParams.get("publishedBefore")
 
   const filtered = articles.filter((article) => {
-    if (
-      keyword &&
-      ![article.title, article.description].some((value) =>
-        value?.toLowerCase().includes(keyword)
-      )
-    ) {
-      return false
-    }
+    if (!matchesKeyword(url, article.title, article.description)) return false
     if (status && article.status !== status) return false
     if (sourceName && article.sourceName !== sourceName) return false
 
@@ -1054,8 +1007,8 @@ function filterAndSortNewsArticles(articles, url) {
       return false
     }
     if (
-      publishedTo &&
-      (publishedAt === null || publishedAt >= Date.parse(publishedTo))
+      publishedBefore &&
+      (publishedAt === null || publishedAt >= Date.parse(publishedBefore))
     ) {
       return false
     }
@@ -1080,9 +1033,7 @@ function filterAndSortNewsArticles(articles, url) {
     })
   }
 
-  const pagingUrl = new URL(url)
-  pagingUrl.searchParams.delete("$filter")
-  return slicePage(filtered, pagingUrl)
+  return slicePage(filtered, url)
 }
 
 function dashboardSummary(workspaceId, scenario = "success", locale = "en") {
@@ -2540,7 +2491,17 @@ function feedbackRouteResult(state, method, pathname, url, body) {
     )
   }
   if (method === "GET" && pathname === "/feedback-submissions") {
-    return slicePage(state.feedback.map(feedbackListItem), url)
+    const status = url.searchParams.get("status")
+    return slicePage(
+      state.feedback
+        .filter(
+          (item) =>
+            (!status || item.status === status) &&
+            matchesKeyword(url, item.content)
+        )
+        .map(feedbackListItem),
+      url
+    )
   }
   if (method === "POST" && pathname === "/me/feedback-submissions") {
     const parsed = multipartSubmission(body)
@@ -2757,7 +2718,10 @@ function responseForRoute(
     if (!name || name.length > 255) {
       return {
         __status: 400,
-        payload: errorPayload("Role display name is invalid", "INVALID_ROLE_NAME"),
+        payload: errorPayload(
+          "Role display name is invalid",
+          "INVALID_ROLE_NAME"
+        ),
       }
     }
 
@@ -2831,7 +2795,26 @@ function responseForRoute(
         payload: errorPayload("Blog permission denied", "FORBIDDEN"),
       }
     }
-    return slicePage([], url)
+    const status = url.searchParams.get("status")
+    const posts = [
+      {
+        id: 1,
+        title: "Fixture market outlook",
+        slug: "fixture-market-outlook",
+        shortDescription: null,
+        status: "DRAFT",
+        publishedAt: null,
+        createdDate: NOW,
+        lastModifiedDate: NOW,
+      },
+    ]
+    return slicePage(
+      posts.filter(
+        (post) =>
+          (!status || post.status === status) && matchesKeyword(url, post.title)
+      ),
+      url
+    )
   }
 
   if (method === "GET" && pathname === "/users") {
@@ -2841,7 +2824,33 @@ function responseForRoute(
         payload: errorPayload("User permission denied", "FORBIDDEN"),
       }
     }
-    return slicePage([], url)
+    const email = url.searchParams.get("email")
+    const users = [
+      {
+        ...FEEDBACK_OWNER,
+        phone: null,
+        birthday: null,
+        currentWorkspace: null,
+        preferredLanguage: null,
+        mainImage: null,
+        role_name: null,
+        permissions: [],
+      },
+    ]
+    return slicePage(
+      users.filter(
+        (user) =>
+          (!email || user.email === email) &&
+          matchesKeyword(
+            url,
+            user.email,
+            user.firstName,
+            user.lastName,
+            user.phone
+          )
+      ),
+      url
+    )
   }
 
   if (method === "GET" && pathname === "/me") {
@@ -2943,11 +2952,14 @@ function responseForRoute(
       return {}
     }
 
-    if (getScenario(state, method, pathname) === "short") {
-      return slicePage(shortCronjobDesignRecords(state.cronjobs), url)
-    }
-
-    return slicePage(state.cronjobs, url)
+    const jobs =
+      getScenario(state, method, pathname) === "short"
+        ? shortCronjobDesignRecords(state.cronjobs)
+        : state.cronjobs
+    return slicePage(
+      jobs.filter((job) => matchesKeyword(url, job.jobName)),
+      url
+    )
   }
 
   const cronjobDetailMatch = pathname.match(/^\/cronjobs\/(\d+)$/)
@@ -3010,13 +3022,7 @@ function responseForRoute(
         ),
       }
     }
-    const response = page(
-      state.systemPrompts,
-      Number(url.searchParams.get("page") ?? 0),
-      Number(url.searchParams.get("size") ?? 20),
-      state.systemPrompts.length
-    )
-    return response
+    return slicePage(state.systemPrompts, url)
   }
 
   const systemPromptMatch = pathname.match(/^\/system-prompts\/([^/]+)$/)
@@ -3227,6 +3233,62 @@ function responseForRoute(
   const feedbackResult = feedbackRouteResult(state, method, pathname, url, body)
   if (feedbackResult) return feedbackResult
 
+  if (method === "GET" && pathname === "/market-conversations") {
+    if (!hasFixturePermission(state, "query:execute"))
+      return {
+        __status: 403,
+        payload: errorPayload(
+          "Market conversation permission denied",
+          "FORBIDDEN"
+        ),
+      }
+    const current = state.workspaces.find((item) => item.currentWorkspace)
+    if (!current)
+      return {
+        __status: 409,
+        payload: errorPayload("Select a workspace first", "WORKSPACE_REQUIRED"),
+      }
+    const assetId = url.searchParams.get("assetId")
+    return slicePage(
+      state.marketConversations.filter(
+        (item) =>
+          item.workspaceId === current.id &&
+          (!assetId || item.assetId === Number(assetId)) &&
+          matchesKeyword(url, item.title)
+      ),
+      url
+    )
+  }
+
+  if (method === "GET" && pathname === "/assets") {
+    if (!hasFixturePermission(state, "asset:read"))
+      return {
+        __status: 403,
+        payload: errorPayload("Asset permission denied", "FORBIDDEN"),
+      }
+    const name = url.searchParams.get("name")
+    const symbol = url.searchParams.get("symbol")
+    return slicePage(
+      state.catalog.filter(
+        (asset) =>
+          (!name || asset.name === name) &&
+          (!symbol || asset.symbol === symbol) &&
+          matchesKeyword(url, asset.name, asset.symbol)
+      ),
+      url
+    )
+  }
+
+  if (method === "GET" && ["/medias", "/narratives"].includes(pathname)) {
+    const permission = pathname === "/medias" ? "media:read" : "narrative:read"
+    if (!hasFixturePermission(state, permission))
+      return {
+        __status: 403,
+        payload: errorPayload("Permission denied", "FORBIDDEN"),
+      }
+    return slicePage([], url)
+  }
+
   if (method === "POST" && pathname === "/market-conversations") {
     if (!hasFixturePermission(state, "query:execute")) {
       return {
@@ -3254,6 +3316,7 @@ function responseForRoute(
     }
     const conversation = {
       id: state.nextIds.conversation++,
+      assetId: body.assetId,
       title,
       workspaceId: currentWorkspace.id,
       createdDate: NOW,
@@ -3564,24 +3627,20 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       }
     }
 
-    const searchTerm = getNewsArticleFilterValue(
-      url.searchParams.get("$filter") ?? "",
-      /containsIgnoreCase\(sourceName,'((?:[^']|'')*)'\)/i
-    )?.toLowerCase()
     return [
       ...new Set(
         state.newsArticles
           .map((article) => article.sourceName)
           .filter((sourceName) => typeof sourceName === "string" && sourceName)
-          .filter(
-            (sourceName) =>
-              !searchTerm || sourceName.toLowerCase().includes(searchTerm)
-          )
+          .filter((sourceName) => matchesKeyword(url, sourceName))
       ),
-    ]
+    ].sort()
   }
 
-  if (method === "GET" && pathname === "/news-outlets") {
+  if (
+    method === "GET" &&
+    ["/news-outlets", "/news-outlets/active"].includes(pathname)
+  ) {
     if (!hasFixturePermission(state, "news-outlet:read")) {
       return {
         __status: 403,
@@ -3589,7 +3648,14 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       }
     }
 
-    return slicePage(state.newsOutlets, url)
+    return slicePage(
+      state.newsOutlets.filter(
+        (outlet) =>
+          (pathname === "/news-outlets" || outlet.active) &&
+          matchesKeyword(url, outlet.name)
+      ),
+      url
+    )
   }
 
   if (method === "POST" && pathname === "/news-outlets") {
@@ -3822,12 +3888,28 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       },
     ]
 
-    return page(
-      entries,
-      Number(url.searchParams.get("page") ?? 0),
-      Number(url.searchParams.get("size") ?? 20),
-      entries.length
+    const currency = url.searchParams.get("currencyCode")
+    const impact = url.searchParams.get("impact")
+    const from = url.searchParams.get("scheduledFrom")
+    const before = url.searchParams.get("scheduledBefore")
+    if (
+      (impact && !["HIGH", "MEDIUM", "LOW"].includes(impact)) ||
+      (from && before && Date.parse(from) >= Date.parse(before))
     )
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid calendar query", "VALIDATION_ERROR"),
+      }
+    const filtered = entries.filter(
+      (item) =>
+        matchesKeyword(url, item.title) &&
+        (!currency || item.currencyCode === currency) &&
+        (!impact || item.impact === impact) &&
+        (!from || Date.parse(item.scheduledAt) >= Date.parse(from)) &&
+        (!before || Date.parse(item.scheduledAt) < Date.parse(before))
+    )
+    if (url.searchParams.get("sort") === "scheduledAt,desc") filtered.reverse()
+    return slicePage(filtered, url)
   }
 
   const economicCalendarDetailMatch = pathname.match(
@@ -4378,7 +4460,10 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     if (!connection) {
       return {
         __status: 404,
-        payload: errorPayload("Telegram bot connection not found.", "NOT_FOUND"),
+        payload: errorPayload(
+          "Telegram bot connection not found.",
+          "NOT_FOUND"
+        ),
       }
     }
     if (connection.status !== "ACTIVE" && connection.status !== "INVALID") {
@@ -4469,11 +4554,27 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       )
       state.scenarios[`${method} ${pathname}`] = "success"
     }
-    const filter = url.searchParams.get("$filter") ?? ""
-    const featureKey = filter.match(/\bfeatureKey eq '([^']+)'/)?.[1]
-    const workspaceId = filter.match(/\bworkspace\.id eq (\d+)/)?.[1]
+    const featureKey = url.searchParams.get("featureKey")
+    const workspaceId = url.searchParams.get("workspaceId")
+    const permissions = {
+      MARKET_NEWS_ALERT: "telegram-market-news-routing:read",
+      ECONOMIC_CALENDAR_ALERT: "telegram-economic-calendar-routing:read",
+      SCHEDULED_MARKET_ANALYSIS: "telegram-feature-setting:read",
+      SIGNAL_ENGINE: "signal-engine:use",
+    }
+    if (featureKey && !Object.hasOwn(permissions, featureKey))
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid feature", "VALIDATION_ERROR"),
+      }
+    if (featureKey && !hasFixturePermission(state, permissions[featureKey]))
+      return {
+        __status: 403,
+        payload: errorPayload("Feature permission denied", "FORBIDDEN"),
+      }
     return state.featureSettings.filter(
       (setting) =>
+        hasFixturePermission(state, permissions[setting.featureKey]) &&
         (!featureKey || setting.featureKey === featureKey) &&
         (!workspaceId || setting.workspaceId === Number(workspaceId))
     )
@@ -5034,6 +5135,16 @@ const server = createServer(async (request, response) => {
         "P0 fixture rejects authenticated network calls",
         "UNEXPECTED_AUTH"
       )
+    )
+    return
+  }
+
+  if (method === "GET" && url.searchParams.has("$filter")) {
+    state.violations.push({ ...logEntry, reason: "unsupported-query" })
+    sendJson(
+      response,
+      400,
+      errorPayload("Unsupported query parameter", "VALIDATION_ERROR")
     )
     return
   }

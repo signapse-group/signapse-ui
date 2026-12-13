@@ -1,5 +1,5 @@
 import { ECONOMIC_CALENDAR_IMPACT_LEVELS } from "@/app/lib/economic-calendar/definitions"
-import { buildFilterQuery } from "@/app/lib/utils"
+import { firstQueryValue } from "@/app/lib/utils"
 
 const UTC7_OFFSET_MINUTES = 7 * 60
 const UTC7_OFFSET_MS = UTC7_OFFSET_MINUTES * 60 * 1000
@@ -12,9 +12,9 @@ export const ECONOMIC_CALENDAR_SCHEDULED_SORTS = [
   "scheduledAt_desc",
 ] as const
 export const ECONOMIC_CALENDAR_FILTER_PARAMS = {
-  title: "title[containsIgnoreCase]",
-  currencyCode: "currencyCode[eq]",
-  impact: "impact[eq]",
+  title: "q",
+  currencyCode: "currencyCode",
+  impact: "impact",
 } as const
 
 export type EconomicCalendarScheduledSort =
@@ -172,34 +172,11 @@ export function normalizeEconomicCalendarSort(
     : ECONOMIC_CALENDAR_DEFAULT_SORT
 }
 
-export function buildScheduledAtDayFilter(date: string) {
-  const nextDate = addUtc7Days(date, 1)
-
-  return `scheduledAt ge '${formatUtc7Boundary(
-    date
-  )}' and scheduledAt lt '${formatUtc7Boundary(nextDate)}'`
-}
-
-export function combineEconomicCalendarFilters(
-  scheduledAtFilter: string,
-  searchFilter: string
-) {
-  if (!searchFilter) {
-    return scheduledAtFilter
-  }
-
-  return `${scheduledAtFilter} and ${searchFilter}`
-}
-
-function firstParamValue(value: string | string[] | undefined) {
-  return Array.isArray(value) ? value[0] : value
-}
-
-export function buildEconomicCalendarFilter(
+export function buildEconomicCalendarQuery(
   date: string,
   searchParams: Record<string, string | string[] | undefined>
 ) {
-  const impactValue = firstParamValue(
+  const impactValue = firstQueryValue(
     searchParams[ECONOMIC_CALENDAR_FILTER_PARAMS.impact]
   )
     ?.trim()
@@ -207,20 +184,13 @@ export function buildEconomicCalendarFilter(
   const impact = ECONOMIC_CALENDAR_IMPACT_LEVELS.find(
     (level) => level === impactValue
   )
-  const searchFilter = buildFilterQuery({
-    [ECONOMIC_CALENDAR_FILTER_PARAMS.title]: firstParamValue(
-      searchParams[ECONOMIC_CALENDAR_FILTER_PARAMS.title]
-    ),
-    [ECONOMIC_CALENDAR_FILTER_PARAMS.currencyCode]: firstParamValue(
-      searchParams[ECONOMIC_CALENDAR_FILTER_PARAMS.currencyCode]
-    ),
-    [ECONOMIC_CALENDAR_FILTER_PARAMS.impact]: impact,
-  })
-
-  return combineEconomicCalendarFilters(
-    buildScheduledAtDayFilter(date),
-    searchFilter
-  )
+  return {
+    scheduledFrom: formatUtc7Boundary(date),
+    scheduledBefore: formatUtc7Boundary(addUtc7Days(date, 1)),
+    q: firstQueryValue(searchParams.q)?.trim() || undefined,
+    currencyCode: firstQueryValue(searchParams.currencyCode),
+    impact,
+  }
 }
 
 export function setEconomicCalendarFilter(
@@ -229,6 +199,7 @@ export function setEconomicCalendarFilter(
   value: string
 ) {
   const params = new URLSearchParams(searchParams)
+  params.delete("page")
 
   if (value) {
     params.set(key, value)
@@ -241,6 +212,7 @@ export function setEconomicCalendarFilter(
 
 export function clearEconomicCalendarFilters(searchParams: URLSearchParams) {
   const params = new URLSearchParams(searchParams)
+  params.delete("page")
   params.delete(ECONOMIC_CALENDAR_FILTER_PARAMS.currencyCode)
   params.delete(ECONOMIC_CALENDAR_FILTER_PARAMS.impact)
   return params

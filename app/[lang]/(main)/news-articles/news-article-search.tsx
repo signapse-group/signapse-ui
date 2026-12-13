@@ -24,15 +24,12 @@ export function NewsArticleSearch({ className }: { className?: string }) {
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
   const currentSearch =
-    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.keyword) ||
-    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.legacyKeyword) ||
-    ""
+    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.keyword) || ""
 
   const handleSearch = useDebouncedCallback((term: string) => {
     const trimmedTerm = term.trim()
     const params = new URLSearchParams(searchParams)
     params.set("page", "1")
-    params.delete(NEWS_ARTICLE_SEARCH_PARAMS.legacyKeyword)
 
     if (trimmedTerm) {
       params.set(NEWS_ARTICLE_SEARCH_PARAMS.keyword, trimmedTerm)

@@ -11,7 +11,7 @@ import { AccessDenied } from "@/components/access-denied"
 
 import {
   type EconomicCalendarScheduledSort,
-  buildEconomicCalendarFilter,
+  buildEconomicCalendarQuery,
   getEconomicCalendarDateState,
   normalizeEconomicCalendarSort,
 } from "../economic-calendar-date"
@@ -62,12 +62,9 @@ async function EconomicCalendarListContent({
   searchParams: { [key: string]: string | string[] | undefined }
   dateState: ReturnType<typeof getEconomicCalendarDateState>
 }) {
-  const filter = buildEconomicCalendarFilter(
-    dateState.selectedDate,
-    searchParams
-  )
+  const query = buildEconomicCalendarQuery(dateState.selectedDate, searchParams)
   const economicCalendarEntries = await getAllEconomicCalendarEntries({
-    filter,
+    ...query,
     sort: buildSortQuery(sort),
   })
 

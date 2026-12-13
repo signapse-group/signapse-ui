@@ -27,15 +27,14 @@ import {
   type AiProviderModelCatalogResponse,
 } from "@/app/lib/ai-provider-configs/definitions"
 import { AI_PROVIDER_CONFIG_PERMISSIONS } from "@/app/lib/ai-provider-configs/permissions"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import { getServerDictionary } from "@/app/lib/i18n/server"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildPageParams } from "@/app/lib/utils"
 
 const aiProviderConfigListQuerySchema = z
   .object({
-    filter: z.string(),
     page: z.number().int().nonnegative(),
     size: z.number().int().positive().max(2000),
     sort: z.array(
@@ -124,20 +123,20 @@ function revalidateAiProviderConfig(id?: number) {
   }
 }
 
-async function fetchAiProviderConfigPage(searchParams: SearchParams): Promise<{
+async function fetchAiProviderConfigPage(searchParams: PageQuery): Promise<{
   page: Page<AiProviderConfigListResponse>
   invalidResponseMessage: string
 }> {
   const dictionary = await getServerDictionary()
-  const parsedSearchParams =
+  const parsedPageQuery =
     aiProviderConfigListQuerySchema.safeParse(searchParams)
 
-  if (!parsedSearchParams.success) {
+  if (!parsedPageQuery.success) {
     throw new Error(dictionary.aiProviderConfigs.listErrorDescription)
   }
 
   const value = await fetchAuthenticated<unknown>(
-    `/ai-provider-configs?${queryParamsToString(parsedSearchParams.data)}`
+    `/ai-provider-configs?${buildPageParams(parsedPageQuery.data)}`
   )
 
   return {
@@ -151,7 +150,7 @@ async function fetchAiProviderConfigPage(searchParams: SearchParams): Promise<{
 }
 
 export async function getAiProviderConfigs(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<Page<AiProviderConfigListItem>> {
   const { page, invalidResponseMessage } =
     await fetchAiProviderConfigPage(searchParams)
@@ -183,7 +182,7 @@ export async function getAiProviderConfigs(
 }
 
 export async function getAiProviderConfigsRaw(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<Page<AiProviderConfigListResponse>> {
   const { page } = await fetchAiProviderConfigPage(searchParams)
   return page

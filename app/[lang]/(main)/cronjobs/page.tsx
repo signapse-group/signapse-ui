@@ -12,7 +12,7 @@ import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { buildFilterQuery, buildSortQuery } from "@/app/lib/utils"
+import { buildSortQuery, firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 
 import { CronjobDetailContent, CronjobDetailSkeleton } from "./cronjob-detail"
@@ -66,7 +66,7 @@ async function CronjobListContent({
     size: sizeParam,
     sort = "",
     detail,
-    ...filterParams
+    q,
   } = resolvedParams
   const { page, size } = parsePaginationQuery({
     page: pageParam,
@@ -76,10 +76,10 @@ async function CronjobListContent({
   let cronjobResponse: CronjobPageResponse
   try {
     cronjobResponse = await getCronjobs({
-      filter: buildFilterQuery(filterParams),
+      q: firstQueryValue(q),
       page: page - 1,
       size,
-      sort: buildSortQuery(sort as string),
+      sort: buildSortQuery(sort),
     })
   } catch (error) {
     if (getBackendStatus(error) === 403) {

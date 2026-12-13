@@ -273,7 +273,6 @@ function PersonalNotesQuickSheet() {
     startTransition(async () => {
       try {
         const nextPage = await getPersonalNotes({
-          filter: "",
           page,
           size: PERSONAL_NOTES_PAGE_SIZE,
           sort: [],

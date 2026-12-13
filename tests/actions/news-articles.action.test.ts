@@ -31,7 +31,7 @@ describe("news article actions", () => {
 
   afterEach(() => vi.clearAllMocks())
 
-  it("searches publisher options through sourceName containsIgnoreCase", async () => {
+  it("searches publisher options through q", async () => {
     mocks.fetchAuthenticated.mockResolvedValue(["CNBC", "CNBC Indonesia"])
 
     await expect(getNewsArticlePublisherOptions("  cnbc  ")).resolves.toEqual([
@@ -42,9 +42,7 @@ describe("news article actions", () => {
     const [path] = mocks.fetchAuthenticated.mock.calls[0] as [string]
     const requestUrl = new URL(path, "https://api.example")
     expect(requestUrl.pathname).toBe("/news-articles/publisher-options")
-    expect(requestUrl.searchParams.get("$filter")).toBe(
-      "containsIgnoreCase(sourceName,'cnbc')"
-    )
+    expect([...requestUrl.searchParams]).toEqual([["q", "cnbc"]])
   })
 
   it("does not send an empty publisher filter", async () => {

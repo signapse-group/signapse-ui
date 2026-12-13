@@ -143,14 +143,14 @@ describe("feedback query contract", () => {
   it("normalizes moderation filters and clamps unsupported pagination", () => {
     expect(
       parseFeedbackModerationQuery({
-        search: "  chart  ",
+        q: "  chart  ",
         status: "REVIEWED",
         sort: "createdDate_asc",
         page: "3",
         size: "50",
       })
     ).toEqual({
-      search: "chart",
+      q: "chart",
       status: "REVIEWED",
       sort: "createdDate_asc",
       page: 3,
@@ -169,9 +169,9 @@ describe("feedback query contract", () => {
     ).toMatchObject({ page: 1, size: 10 })
   })
 
-  it("serializes OData filters, zero-based pages, and repeated sort params", () => {
+  it("serializes literal keywords and status, zero-based pages, and repeated sort params", () => {
     const serialized = serializeFeedbackModerationQuery({
-      search: "O'Reilly",
+      q: "O'Reilly",
       status: "PENDING_REVIEW",
       sort: "createdDate_desc",
       page: 2,
@@ -179,9 +179,9 @@ describe("feedback query contract", () => {
     })
     const params = new URLSearchParams(serialized)
 
-    expect(params.get("$filter")).toBe(
-      "containsIgnoreCase(content,'O''Reilly') and status eq 'PENDING_REVIEW'"
-    )
+    expect(params.get("q")).toBe("O'Reilly")
+    expect(params.get("status")).toBe("PENDING_REVIEW")
+    expect(params.has("$filter")).toBe(false)
     expect(params.get("page")).toBe("1")
     expect(params.get("size")).toBe("20")
     expect(params.getAll("sort")).toEqual(["createdDate,desc", "id,desc"])
@@ -189,7 +189,7 @@ describe("feedback query contract", () => {
 
   it("preserves unrelated URL parameters when canonicalizing moderation state", () => {
     const query = parseFeedbackModerationQuery({
-      search: " chart ",
+      q: " chart ",
       status: "REVIEWED",
       sort: "createdDate_asc",
       page: "2",
@@ -202,7 +202,7 @@ describe("feedback query contract", () => {
         new URLSearchParams("campaign=autumn&tag=one&tag=two&size=25")
       )
     ).toBe(
-      "search=chart&status=REVIEWED&sort=createdDate_asc&page=2&size=50&campaign=autumn&tag=one&tag=two"
+      "q=chart&status=REVIEWED&sort=createdDate_asc&page=2&size=50&campaign=autumn&tag=one&tag=two"
     )
   })
 })

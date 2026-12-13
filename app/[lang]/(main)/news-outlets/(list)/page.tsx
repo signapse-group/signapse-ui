@@ -8,7 +8,7 @@ import { NEWS_OUTLET_READ_PERMISSION } from "@/app/lib/news-outlets/permissions"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { buildFilterQuery, buildSortQuery } from "@/app/lib/utils"
+import { buildSortQuery, firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 
 import { NewsOutletListPage } from "../news-outlet-list"
@@ -52,14 +52,13 @@ async function NewsOutletContent({
     page: pageParam,
     size: sizeParam,
     sort = "id_desc",
-    ...filterParams
+    q,
   } = resolvedParams
   const { page, size } = parsePaginationQuery({
     page: pageParam,
     size: sizeParam,
   })
-  const filter = buildFilterQuery(filterParams)
-  const sortQuery = buildSortQuery(sort as string)
+  const sortQuery = buildSortQuery(sort)
 
   let newsOutletPage: Awaited<ReturnType<typeof getNewsOutlets>>
   try {
@@ -67,7 +66,7 @@ async function NewsOutletContent({
       page: page - 1,
       size,
       sort: sortQuery,
-      filter,
+      q: firstQueryValue(q),
     })
   } catch (error) {
     if (error instanceof Error && "status" in error && error.status === 403) {

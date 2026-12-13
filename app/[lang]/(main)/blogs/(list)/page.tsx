@@ -1,9 +1,10 @@
+import { BLOG_POST_STATUSES } from "@/app/lib/blogs/definitions"
 import { getBlogs } from "@/app/api/blogs/action"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
-import { buildFilterQuery, buildSortQuery } from "@/app/lib/utils"
+import { buildSortQuery, firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 import { Suspense } from "react"
 import { BlogListPage } from "../blog-list"
@@ -39,24 +40,20 @@ async function BlogListContent({
   searchParamsPromise: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const resolvedParams = await searchParamsPromise
-  const {
-    page: pageParam,
-    size: sizeParam,
-    sort = "",
-    ...filterParams
-  } = resolvedParams
+  const { page: pageParam, size: sizeParam, sort = "", q } = resolvedParams
   const { page, size } = parsePaginationQuery({
     page: pageParam,
     size: sizeParam,
   })
 
-  const filter = buildFilterQuery(filterParams)
-
   const blogPage = await getBlogs({
-    filter: filter,
+    q: firstQueryValue(q),
+    status: BLOG_POST_STATUSES.find(
+      (status) => status === firstQueryValue(resolvedParams.status)
+    ),
     page: page - 1,
     size,
-    sort: buildSortQuery(sort as string),
+    sort: buildSortQuery(sort),
   })
 
   return <BlogListPage blogPage={blogPage} />

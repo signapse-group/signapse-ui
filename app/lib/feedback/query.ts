@@ -1,6 +1,7 @@
 import type { FeedbackStatus } from "./definitions"
 import { FEEDBACK_PAGE_SIZE, isFeedbackStatus } from "./definitions"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
+import { buildPageParams, firstQueryValue } from "@/app/lib/utils"
 
 export const FEEDBACK_DEFAULT_SORT = "createdDate_desc"
 
@@ -10,15 +11,11 @@ export interface FeedbackPersonalQuery {
 }
 
 export interface FeedbackModerationQuery {
-  search: string
+  q: string
   status: FeedbackStatus
   sort: "createdDate_asc" | "createdDate_desc"
   page: number
   size: number
-}
-
-function firstValue(value: string | string[] | undefined): string | undefined {
-  return Array.isArray(value) ? value[0] : value
 }
 
 export function parseFeedbackModerationQuery(
@@ -27,13 +24,13 @@ export function parseFeedbackModerationQuery(
   const get = (key: string) =>
     input instanceof URLSearchParams
       ? (input.get(key) ?? undefined)
-      : firstValue(input[key])
+      : firstQueryValue(input[key])
   const pagination = parsePaginationQuery(input)
   const requestedStatus = get("status")
   const requestedSort = get("sort")
 
   return {
-    search: (get("search") ?? "").trim(),
+    q: (get("q") ?? "").trim(),
     status: isFeedbackStatus(requestedStatus)
       ? requestedStatus
       : "PENDING_REVIEW",
@@ -46,51 +43,37 @@ export function parseFeedbackModerationQuery(
   }
 }
 
-function escapeFilterValue(value: string): string {
-  return value.replace(/'/g, "''")
-}
-
-export function buildFeedbackFilter(query: FeedbackModerationQuery): string {
-  const filters: string[] = []
-  if (query.search) {
-    filters.push(
-      `containsIgnoreCase(content,'${escapeFilterValue(query.search)}')`
-    )
-  }
-  if (query.status) {
-    filters.push(`status eq '${query.status}'`)
-  }
-  return filters.join(" and ")
+function feedbackPageParams(
+  query: FeedbackPersonalQuery,
+  direction: "asc" | "desc"
+) {
+  return buildPageParams({
+    page: Math.max(0, query.page - 1),
+    size: query.size ?? FEEDBACK_PAGE_SIZE,
+    sort: [
+      { field: "createdDate", direction },
+      { field: "id", direction },
+    ],
+  })
 }
 
 export function serializeFeedbackModerationQuery(
   query: FeedbackModerationQuery
 ): string {
-  const params = new URLSearchParams()
-  const filter = buildFeedbackFilter(query)
-  if (filter) params.set("$filter", filter)
-  params.set("page", String(Math.max(0, query.page - 1)))
-  params.set("size", String(query.size))
-  params.append(
-    "sort",
-    `createdDate,${query.sort === "createdDate_asc" ? "asc" : "desc"}`
+  const params = feedbackPageParams(
+    query,
+    query.sort === "createdDate_asc" ? "asc" : "desc"
   )
-  params.append(
-    "sort",
-    `id,${query.sort === "createdDate_asc" ? "asc" : "desc"}`
-  )
+  const q = query.q.trim()
+  if (q) params.set("q", q)
+  params.set("status", query.status)
   return params.toString()
 }
 
 export function serializeFeedbackPersonalQuery(
   query: FeedbackPersonalQuery
 ): string {
-  const params = new URLSearchParams()
-  params.set("page", String(Math.max(0, query.page - 1)))
-  params.set("size", String(query.size ?? FEEDBACK_PAGE_SIZE))
-  params.append("sort", "createdDate,desc")
-  params.append("sort", "id,desc")
-  return params.toString()
+  return feedbackPageParams(query, "desc").toString()
 }
 
 export function serializeFeedbackModerationUrlQuery(
@@ -98,13 +81,13 @@ export function serializeFeedbackModerationUrlQuery(
   currentParams?: URLSearchParams
 ): string {
   const params = new URLSearchParams()
-  if (query.search) params.set("search", query.search)
+  if (query.q) params.set("q", query.q)
   params.set("status", query.status)
   params.set("sort", query.sort)
   params.set("page", String(query.page))
   params.set("size", String(query.size))
 
-  const paginationParams = new Set(["search", "status", "sort", "page", "size"])
+  const paginationParams = new Set(["q", "status", "sort", "page", "size"])
   for (const [key, value] of currentParams ?? []) {
     if (!paginationParams.has(key)) params.append(key, value)
   }
