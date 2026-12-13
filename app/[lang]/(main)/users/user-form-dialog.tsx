@@ -243,7 +243,7 @@ export function UserFormDialog({
     const changes = getProfileChanges(values, profileBaseline)
     profileForm.clearErrors()
 
-    let hasInvalidValue = false
+    let firstInvalidField: UserProfileField | undefined
     const today = new Date().toISOString().slice(0, 10)
 
     for (const field of profileFields) {
@@ -253,11 +253,16 @@ export function UserFormDialog({
       const message = getProfileFieldError(field, value, today, t)
       if (message) {
         profileForm.setError(field, { type: "validate", message })
-        hasInvalidValue = true
+        firstInvalidField ??= field
       }
     }
 
-    if (hasInvalidValue || Object.keys(changes).length === 0) {
+    if (firstInvalidField) {
+      profileForm.setFocus(firstInvalidField)
+      return
+    }
+
+    if (Object.keys(changes).length === 0) {
       return
     }
 
@@ -286,6 +291,7 @@ export function UserFormDialog({
       !roles.some((role) => role.id === roleId)
     ) {
       roleForm.setError("roleId", { type: "validate", message: t.roleRequired })
+      roleForm.setFocus("roleId")
       return
     }
 
@@ -550,6 +556,7 @@ export function UserFormDialog({
                       >
                         <SelectTrigger
                           id="user-role"
+                          ref={field.ref}
                           className="w-full"
                           aria-invalid={fieldState.invalid}
                           aria-describedby={

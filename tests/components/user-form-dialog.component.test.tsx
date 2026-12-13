@@ -233,6 +233,38 @@ describe("UserFormDialog", () => {
     expect(mocks.updateManagedUser).not.toHaveBeenCalled()
   })
 
+  it("focuses the first invalid profile field after submit", async () => {
+    renderDialog()
+    const lastName = screen.getByLabelText(dictionary.lastNameLabel)
+    const firstName = screen.getByLabelText(dictionary.firstNameLabel)
+    fireEvent.change(lastName, { target: { value: "" } })
+    fireEvent.change(firstName, { target: { value: "" } })
+    fireEvent.click(
+      screen.getByRole("button", { name: dictionary.saveProfile })
+    )
+
+    await waitFor(() => expect(document.activeElement).toBe(firstName))
+    expect(lastName).toHaveAttribute("aria-invalid", "true")
+    expect(mocks.updateManagedUser).not.toHaveBeenCalled()
+  })
+
+  it("focuses the role control when role validation fails", async () => {
+    const interaction = userEvent.setup()
+    renderDialog({
+      selectedUser: { ...user, role_name: "UNKNOWN" },
+      canAssignRole: true,
+      roleOptions: [{ ...roles[0], id: 1.5 }],
+    })
+    const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
+    await interaction.click(role)
+    await interaction.click(screen.getByRole("option", { name: "User" }))
+    fireEvent.click(screen.getByRole("button", { name: dictionary.saveRole }))
+
+    await waitFor(() => expect(document.activeElement).toBe(role))
+    expect(screen.getByText(dictionary.roleRequired)).toBeVisible()
+    expect(mocks.assignManagedUserRole).not.toHaveBeenCalled()
+  })
+
   it("keeps the edited value and dialog open when the profile API returns an error", async () => {
     mocks.updateManagedUser.mockResolvedValueOnce({
       success: false,
