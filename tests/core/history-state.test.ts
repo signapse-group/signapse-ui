@@ -47,9 +47,14 @@ const message = (
 describe("conversation history behavior", () => {
   it("normalizes filters, paging, and page merges", () => {
     expect(buildConversationHistorySearchParams("   ", 0)).toEqual({
+      q: undefined,
+      assetId: undefined,
       page: 0,
       size: 10,
-      sort: [{ field: "lastModifiedDate", direction: "desc" }],
+      sort: [
+        { field: "lastModifiedDate", direction: "desc" },
+        { field: "id", direction: "desc" },
+      ],
     })
 
     expect(

@@ -160,21 +160,45 @@ const stoppedTurn = {
   eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
 }
 
-function renderAssistant(
+function assistantTree(
   locale: "en" | "vi" = "vi",
-  permissions: readonly string[] = []
+  permissions: readonly string[] = [],
+  workspaceId: number | null = 7
 ) {
-  return render(
+  return (
     <LocalizationProvider
       locale={locale}
       dictionary={locale === "vi" ? viDictionary : enDictionary}
     >
       <PermissionProvider permissions={permissions}>
         <SidebarProvider defaultOpen>
-          <MarketConversationAssistant displayName="Tam" workspaceId={7} />
+          <MarketConversationAssistant
+            key={workspaceId ?? "no-workspace"}
+            displayName="Tam"
+            workspaceId={workspaceId}
+          />
         </SidebarProvider>
       </PermissionProvider>
     </LocalizationProvider>
+  )
+}
+
+function renderAssistant(
+  locale: "en" | "vi" = "vi",
+  permissions: readonly string[] = [],
+  workspaceId: number | null = 7
+) {
+  return render(assistantTree(locale, permissions, workspaceId))
+}
+
+function stubResizeObserver() {
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
   )
 }
 
@@ -1108,6 +1132,447 @@ describe("MarketConversationAssistant submission contract", () => {
     )
     expect(await screen.findByText("History unavailable")).toBeVisible()
     expect(screen.queryByText(labels.historyEmpty)).toBeNull()
+
+    getMarketConversations.mockResolvedValueOnce({
+      content: [conversation],
+      last: true,
+    })
+    await user.click(screen.getByRole("button", { name: labels.historyRetry }))
+    expect(await screen.findByText(conversation.title)).toBeVisible()
+    expect(screen.queryByText(labels.historyEmpty)).toBeNull()
+  })
+
+  it("searches saved titles and reads the selected transcript without starting a turn", async () => {
+    stubResizeObserver()
+    const olderConversation = {
+      ...conversation,
+      id: 41,
+      title: "Earlier market outlook",
+    }
+    getMarketConversations
+      .mockResolvedValueOnce({
+        content: [olderConversation, conversation],
+        last: true,
+      })
+      .mockResolvedValueOnce({ content: [conversation], last: true })
+    getMarketConversationMessages.mockResolvedValueOnce({
+      content: [
+        {
+          id: 501,
+          role: "USER",
+          status: "COMPLETED",
+          content: "What did the saved report say?",
+          failureReason: null,
+          createdDate: "2026-09-24T00:00:00Z",
+        },
+        {
+          id: 502,
+          role: "ASSISTANT",
+          status: "COMPLETED",
+          content: "The saved source was [CNBC](https://www.cnbc.com/article).",
+          failureReason: null,
+          createdDate: "2026-09-24T00:00:01Z",
+        },
+        {
+          id: 503,
+          role: "USER",
+          status: "COMPLETED",
+          content: "What happened next?",
+          failureReason: null,
+          createdDate: "2026-09-24T00:00:02Z",
+        },
+        {
+          id: 504,
+          role: "ASSISTANT",
+          status: "FAILED",
+          content: null,
+          failureReason: "provider failure",
+          createdDate: "2026-09-24T00:00:03Z",
+        },
+      ],
+      stoppedTurns: [],
+      hasMore: false,
+      nextBeforeMessageId: null,
+    })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    const labels = viDictionary.demoConversation
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    const search = screen.getByPlaceholderText(labels.historySearchPlaceholder)
+    await user.type(search, "gold")
+    await waitFor(() => expect(getMarketConversations).toHaveBeenCalledTimes(2))
+    expect(getMarketConversations.mock.calls[1]?.[0]).toMatchObject({
+      q: "gold",
+      page: 0,
+    })
+
+    await user.keyboard("{ArrowDown}{Enter}")
+    const sourceLink = await screen.findByRole("link", { name: "CNBC" })
+    const failed = screen.getByText(labels.messageFailed)
+    expect(sourceLink).toHaveAttribute("href", "https://www.cnbc.com/article")
+    expect(screen.getByText("What did the saved report say?")).toBeVisible()
+    expect(failed).toBeVisible()
+    expect(
+      screen
+        .getByText("What did the saved report say?")
+        .compareDocumentPosition(sourceLink) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      sourceLink.compareDocumentPosition(failed) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(getMarketConversationMessages).toHaveBeenCalledWith(conversation.id)
+    expect(createMarketConversation).not.toHaveBeenCalled()
+    expect(submitMarketConversationMessage).not.toHaveBeenCalled()
+    expect(streamMarketConversationTurn).not.toHaveBeenCalled()
+  })
+
+  it("keeps an open failure distinct from an empty transcript and retries it", async () => {
+    stubResizeObserver()
+    const labels = viDictionary.demoConversation
+    getMarketConversations.mockResolvedValueOnce({
+      content: [conversation],
+      last: true,
+    })
+    getMarketConversationMessages
+      .mockRejectedValueOnce(new Error(labels.conversationError))
+      .mockResolvedValueOnce({
+        content: [],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    await user.click(await screen.findByText(conversation.title))
+
+    expect(await screen.findByText(labels.conversationError)).toBeVisible()
+    expect(screen.queryByText(labels.conversationEmpty)).toBeNull()
+    await user.click(
+      screen.getByRole("button", { name: labels.conversationRetry })
+    )
+    expect(await screen.findByText(labels.conversationEmpty)).toBeVisible()
+  })
+
+  it("loads list and transcript pages, retries older-message failures, and keeps chronology", async () => {
+    stubResizeObserver()
+    const firstConversation = {
+      ...conversation,
+      title: "Recent outlook",
+    }
+    const nextConversation = {
+      ...conversation,
+      id: 43,
+      title: "Archived outlook",
+    }
+    getMarketConversations
+      .mockResolvedValueOnce({ content: [firstConversation], last: false })
+      .mockResolvedValueOnce({ content: [nextConversation], last: true })
+    getMarketConversationMessages
+      .mockResolvedValueOnce({
+        content: [
+          {
+            id: 20,
+            role: "USER",
+            status: "COMPLETED",
+            content: "Recent question",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:02Z",
+          },
+          {
+            id: 21,
+            role: "ASSISTANT",
+            status: "COMPLETED",
+            content: "Recent answer",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:03Z",
+          },
+        ],
+        stoppedTurns: [],
+        hasMore: true,
+        nextBeforeMessageId: 20,
+      })
+      .mockRejectedValueOnce(new Error("Could not load older messages."))
+      .mockResolvedValueOnce({
+        content: [
+          {
+            id: 10,
+            role: "USER",
+            status: "COMPLETED",
+            content: "Earlier question",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:00Z",
+          },
+          {
+            id: 11,
+            role: "ASSISTANT",
+            status: "COMPLETED",
+            content: "Earlier answer",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:01Z",
+          },
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    const labels = viDictionary.demoConversation
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    expect(await screen.findByText(firstConversation.title)).toBeVisible()
+
+    const historyList = screen.getByRole("listbox")
+    Object.defineProperties(historyList, {
+      scrollHeight: { configurable: true, value: 300 },
+      clientHeight: { configurable: true, value: 100 },
+      scrollTop: { configurable: true, writable: true, value: 200 },
+    })
+    fireEvent.scroll(historyList)
+    expect(await screen.findByText(nextConversation.title)).toBeVisible()
+    expect(getMarketConversations.mock.calls[1]?.[0]).toMatchObject({
+      page: 1,
+    })
+
+    await user.click(screen.getByText(nextConversation.title))
+    expect(await screen.findByText("Recent answer")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: labels.loadOlderMessages })
+    )
+    expect(
+      await screen.findByText("Could not load older messages.")
+    ).toBeVisible()
+    expect(screen.getByText("Recent answer")).toBeVisible()
+    expect(screen.queryByText("Earlier answer")).toBeNull()
+
+    await user.click(
+      screen.getByRole("button", { name: labels.conversationRetry })
+    )
+    expect(await screen.findByText("Earlier answer")).toBeVisible()
+    expect(
+      screen
+        .getByText("Earlier question")
+        .compareDocumentPosition(screen.getByText("Earlier answer")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(
+      screen
+        .getByText("Earlier answer")
+        .compareDocumentPosition(screen.getByText("Recent question")) &
+        Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy()
+    expect(getMarketConversationMessages).toHaveBeenNthCalledWith(
+      2,
+      nextConversation.id,
+      20
+    )
+  })
+
+  it("does not show a late history response from the previous workspace", async () => {
+    stubResizeObserver()
+    let resolveOldWorkspace!: (page: {
+      content: (typeof conversation)[]
+      last: boolean
+    }) => void
+    getMarketConversations
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOldWorkspace = resolve
+        })
+      )
+      .mockResolvedValueOnce({
+        content: [{ ...conversation, title: "Workspace eight history" }],
+        last: true,
+      })
+
+    const view = renderAssistant("vi", [], 7)
+    const user = userEvent.setup()
+    const labels = viDictionary.demoConversation
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    expect(await screen.findByText(labels.historyLoading)).toBeVisible()
+
+    view.rerender(assistantTree("vi", [], 8))
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    expect(await screen.findByText("Workspace eight history")).toBeVisible()
+
+    await act(async () => {
+      resolveOldWorkspace({
+        content: [{ ...conversation, title: "Workspace seven history" }],
+        last: true,
+      })
+    })
+    expect(screen.queryByText("Workspace seven history")).toBeNull()
+    expect(screen.getByText("Workspace eight history")).toBeVisible()
+  })
+
+  it("ignores an older-page response after another conversation is selected", async () => {
+    stubResizeObserver()
+    const otherConversation = {
+      ...conversation,
+      id: 43,
+      title: "Other saved conversation",
+    }
+    let resolveOldPage!: (page: {
+      content: {
+        id: number
+        role: string
+        status: string
+        content: string
+        failureReason: null
+        createdDate: string
+      }[]
+      stoppedTurns: never[]
+      hasMore: boolean
+      nextBeforeMessageId: number | null
+    }) => void
+    getMarketConversations
+      .mockResolvedValueOnce({
+        content: [conversation, otherConversation],
+        last: true,
+      })
+      .mockResolvedValueOnce({
+        content: [conversation, otherConversation],
+        last: true,
+      })
+    getMarketConversationMessages
+      .mockResolvedValueOnce({
+        content: [
+          {
+            id: 50,
+            role: "USER",
+            status: "COMPLETED",
+            content: "Current first conversation",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:01Z",
+          },
+          {
+            id: 51,
+            role: "ASSISTANT",
+            status: "COMPLETED",
+            content: "Current first answer",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:02Z",
+          },
+        ],
+        stoppedTurns: [],
+        hasMore: true,
+        nextBeforeMessageId: 50,
+      })
+      .mockReturnValueOnce(
+        new Promise((resolve) => {
+          resolveOldPage = resolve
+        })
+      )
+      .mockResolvedValueOnce({
+        content: [
+          {
+            id: 60,
+            role: "USER",
+            status: "COMPLETED",
+            content: "Other conversation question",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:01Z",
+          },
+          {
+            id: 61,
+            role: "ASSISTANT",
+            status: "COMPLETED",
+            content: "Other conversation answer",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:02Z",
+          },
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+
+    renderAssistant()
+    const user = userEvent.setup()
+    const labels = viDictionary.demoConversation
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+    )
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${labels.title}`,
+      })
+    )
+    await user.click(await screen.findByText(conversation.title))
+    expect(await screen.findByText("Current first answer")).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: labels.loadOlderMessages })
+    )
+    await waitFor(() =>
+      expect(getMarketConversationMessages).toHaveBeenCalledTimes(2)
+    )
+
+    await user.click(
+      screen.getByRole("button", {
+        name: `${labels.historyTitle}: ${conversation.title}`,
+      })
+    )
+    await user.click(await screen.findByText(otherConversation.title))
+    expect(await screen.findByText("Other conversation answer")).toBeVisible()
+    await act(async () => {
+      resolveOldPage({
+        content: [
+          {
+            id: 49,
+            role: "USER",
+            status: "COMPLETED",
+            content: "Stale older question",
+            failureReason: null,
+            createdDate: "2026-09-24T00:00:00Z",
+          },
+        ],
+        stoppedTurns: [],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+    })
+
+    expect(screen.queryByText("Stale older question")).toBeNull()
+    expect(screen.getByText("Other conversation answer")).toBeVisible()
   })
 
   it("preserves Shift+Enter and ignores Enter while an IME composition is active", async () => {
