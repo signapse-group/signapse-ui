@@ -803,6 +803,76 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     }
   )
 
+  it("keeps a name-only draft when editing continues and discards it back to the current workspace", async () => {
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    const nameInput = within(dialog).getByLabelText(
+      viDictionary.workspace.nameLabel
+    )
+    await user.type(nameInput, "Macro Research")
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: viDictionary.common.cancel,
+      })
+    )
+
+    const confirmation = await screen.findByRole("alertdialog")
+    expect(
+      within(confirmation).getByRole("heading", {
+        name: form.discardTitle,
+      })
+    ).toBeVisible()
+    await user.click(
+      within(confirmation).getByRole("button", {
+        name: form.keepEditing,
+      })
+    )
+
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    const nameStepDialog = screen.getByRole("dialog")
+    expect(nameStepDialog).toBeVisible()
+    expect(
+      within(nameStepDialog).getByRole("heading", {
+        name: form.nameStepTitle,
+      })
+    ).toBeVisible()
+    expect(
+      within(nameStepDialog).getByRole("button", {
+        name: viDictionary.common.cancel,
+      })
+    ).toHaveFocus()
+    expect(
+      within(nameStepDialog).getByLabelText(viDictionary.workspace.nameLabel)
+    ).toHaveValue("Macro Research")
+
+    await user.click(
+      within(nameStepDialog).getByRole("button", {
+        name: viDictionary.common.cancel,
+      })
+    )
+    const discardConfirmation = await screen.findByRole("alertdialog")
+    await user.click(
+      within(discardConfirmation).getByRole("button", {
+        name: form.discardChanges,
+      })
+    )
+
+    expect(screen.queryByRole("dialog")).toBeNull()
+    expect(screen.queryByRole("alertdialog")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: currentWorkspace.name })
+    ).toBeVisible()
+  })
+
   it("keeps the two-step draft when editing continues and Back does not confirm", async () => {
     const user = userEvent.setup()
     renderWorkspaceSwitcher()
