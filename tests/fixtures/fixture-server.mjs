@@ -3454,6 +3454,12 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
   }
 
   if (method === "GET" && pathname === "/me/workspaces") {
+    if (!hasFixturePermission(state, "workspace:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Workspace permission denied", "FORBIDDEN"),
+      }
+    }
     return slicePage(state.workspaces, url)
   }
 
@@ -3536,6 +3542,12 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     method === "GET" &&
     (pathname === "/watchlists" || pathname === "/watchlists/assets")
   ) {
+    if (!hasFixturePermission(state, "watchlist:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Watchlist permission denied", "FORBIDDEN"),
+      }
+    }
     const currentWorkspace = state.workspaces.find(
       (item) => item.currentWorkspace
     )
@@ -3980,7 +3992,10 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
 
   if (method === "GET" && pathname === "/events") {
     const scenario = getScenario(state, method, pathname)
-    if (scenario === "event-list-denied") {
+    if (
+      scenario === "event-list-denied" ||
+      !hasFixturePermission(state, "event:read")
+    ) {
       return {
         __status: 403,
         payload: errorPayload("Event permission denied", "FORBIDDEN"),
@@ -4376,6 +4391,12 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
   }
 
   if (method === "GET" && pathname === "/me/notes") {
+    if (!hasFixturePermission(state, "personal-note:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
     return slicePage(
       state.notes.map((item) => ({ ...item, content: undefined })),
       url
