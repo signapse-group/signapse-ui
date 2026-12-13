@@ -243,8 +243,9 @@ describe("UserFormDialog", () => {
       screen.getByRole("button", { name: dictionary.saveProfile })
     )
 
-    await waitFor(() => expect(document.activeElement).toBe(firstName))
+    await waitFor(() => expect(document.activeElement).toBe(lastName))
     expect(lastName).toHaveAttribute("aria-invalid", "true")
+    expect(firstName).toHaveAttribute("aria-invalid", "true")
     expect(mocks.updateManagedUser).not.toHaveBeenCalled()
   })
 

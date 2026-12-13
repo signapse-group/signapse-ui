@@ -64,8 +64,8 @@ interface RoleFormValues {
 type UserProfileField = keyof UpdateManagedUserRequest
 
 const profileFields: UserProfileField[] = [
-  "firstName",
   "lastName",
+  "firstName",
   "phone",
   "birthday",
 ]
