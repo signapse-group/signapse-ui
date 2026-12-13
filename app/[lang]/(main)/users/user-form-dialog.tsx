@@ -495,7 +495,7 @@ export function UserFormDialog({
             </FieldGroup>
 
             {canUpdateProfile ? (
-              <DialogFooter className="mx-0 mt-5 mb-0 justify-start border-0 bg-transparent p-0">
+              <DialogFooter className="mx-0 mt-5 mb-0 justify-start border-0 bg-transparent p-0 sm:justify-start">
                 <Button
                   type="submit"
                   disabled={
