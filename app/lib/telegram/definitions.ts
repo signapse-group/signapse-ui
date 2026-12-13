@@ -128,6 +128,10 @@ export const TelegramFeatureSettingResponseSchema = z.object({
   enabled: z.boolean().optional(),
   destination: TelegramFeatureSettingDestinationResponseSchema.nullable(),
   outputLanguage: LanguageResponseSchema.nullable(),
+  timezone: z
+    .string()
+    .min(1)
+    .refine(isValidIanaTimezone, "Saved Telegram routing timezone is invalid."),
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
 })
@@ -207,6 +211,7 @@ export function getUpdateTelegramFeatureSettingSchema(dictionary?: Dictionary) {
         workspaceId,
         destinationId: z.union([destinationId, z.null()]).optional(),
         enabled: z.boolean().optional(),
+        timezone: z.never().optional(),
         outputLanguageIsoCode: z.preprocess(
           (value) => (typeof value === "string" ? value.trim() || null : value),
           z.string().trim().nullable().optional()
@@ -217,6 +222,16 @@ export function getUpdateTelegramFeatureSettingSchema(dictionary?: Dictionary) {
         workspaceId,
         destinationId: z.union([destinationId, z.null()]).optional(),
         enabled: z.boolean().optional(),
+        timezone: z
+          .string()
+          .trim()
+          .min(1, dictionary?.telegram.timezoneRequired ?? "Enter a timezone.")
+          .refine(
+            isValidIanaTimezone,
+            dictionary?.telegram.timezoneInvalid ??
+              "Choose a valid IANA timezone."
+          )
+          .optional(),
         outputLanguageIsoCode: z.preprocess(
           (value) => (typeof value === "string" ? value.trim() || null : value),
           z.string().trim().nullable().optional()
@@ -227,6 +242,7 @@ export function getUpdateTelegramFeatureSettingSchema(dictionary?: Dictionary) {
         workspaceId,
         destinationId: z.union([destinationId, z.null()]).optional(),
         enabled: z.boolean().optional(),
+        timezone: z.never().optional(),
         outputLanguageIsoCode: z.preprocess(
           (value) => (typeof value === "string" ? value.trim() || null : value),
           z.string().trim().nullable().optional()
@@ -237,6 +253,7 @@ export function getUpdateTelegramFeatureSettingSchema(dictionary?: Dictionary) {
         workspaceId,
         destinationId,
         enabled: z.boolean().optional(),
+        timezone: z.never().optional(),
         outputLanguageIsoCode: z.preprocess(
           (value) =>
             typeof value === "string" && value.trim()

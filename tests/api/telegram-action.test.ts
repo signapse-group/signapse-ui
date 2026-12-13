@@ -102,7 +102,10 @@ import {
   updateTelegramFeatureSetting,
 } from "@/app/api/telegram/action"
 import { revalidatePath } from "next/cache"
-import type { SaveTelegramMarketAnalysisScheduleRequest } from "@/app/lib/telegram/definitions"
+import {
+  getUpdateTelegramFeatureSettingSchema,
+  type SaveTelegramMarketAnalysisScheduleRequest,
+} from "@/app/lib/telegram/definitions"
 
 const scheduleRequest = (): SaveTelegramMarketAnalysisScheduleRequest => ({
   name: "  Morning analysis ",
@@ -236,11 +239,14 @@ describe("Telegram scheduled asset analysis actions", () => {
         enabled: false,
         destination: null,
         outputLanguage: null,
+        timezone: "UTC",
       },
     ])
     await expect(
       getTelegramFeatureSettings({ featureKey: "ECONOMIC_CALENDAR_ALERT" })
-    ).resolves.toMatchObject([{ enabled: false, destination: null }])
+    ).resolves.toMatchObject([
+      { enabled: false, destination: null, timezone: "UTC" },
+    ])
 
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
       {
@@ -249,6 +255,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         workspaceId: 7,
         enabled: false,
         outputLanguage: null,
+        timezone: "UTC",
       },
     ])
     await expect(
@@ -287,6 +294,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         status: "DISABLED" as const,
       },
       outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "UTC",
     }
 
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce(savedSetting)
@@ -338,6 +346,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         status: "ACTIVE" as const,
       },
       outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated)
       .mockRejectedValueOnce(new Error("Response lost after commit"))
@@ -382,6 +391,7 @@ describe("Telegram scheduled asset analysis actions", () => {
       enabled: false,
       destination: group,
       outputLanguage: null,
+      timezone: "UTC",
     }
     const localized = {
       ...assigned,
@@ -530,6 +540,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         status: "ACTIVE" as const,
       },
       outputLanguage: null,
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated)
       .mockResolvedValueOnce([setting])
@@ -577,12 +588,13 @@ describe("Telegram scheduled asset analysis actions", () => {
           status: "ACTIVE",
         },
         outputLanguage: null,
+        timezone: "UTC",
       }
       vi.mocked(fetchAuthenticated).mockResolvedValueOnce([setting])
 
-      await expect(getTelegramFeatureSettings({ featureKey })).resolves.toEqual([
-        setting,
-      ])
+      await expect(getTelegramFeatureSettings({ featureKey })).resolves.toEqual(
+        [setting]
+      )
     }
   )
 
@@ -688,6 +700,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         status: "ACTIVE" as const,
       },
       outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "Asia/Bangkok",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValue(featureResponse)
 
@@ -737,6 +750,112 @@ describe("Telegram scheduled asset analysis actions", () => {
     )
   })
 
+  it("saves only an Economic calendar timezone and reads back UTC resets", async () => {
+    const savedSetting = {
+      id: 41,
+      featureKey: "ECONOMIC_CALENDAR_ALERT" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        chatId: "chat-8",
+        chatType: "PRIVATE" as const,
+        displayLabel: "Operations",
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "Asia/Ho_Chi_Minh",
+    }
+    const resetSetting = { ...savedSetting, timezone: "UTC" }
+
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(savedSetting)
+      .mockResolvedValueOnce(resetSetting)
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "Asia/Ho_Chi_Minh",
+      })
+    ).resolves.toEqual({ success: true, data: savedSetting })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      1,
+      "/telegram/feature-settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          featureKey: "ECONOMIC_CALENDAR_ALERT",
+          workspaceId: 7,
+          timezone: "Asia/Ho_Chi_Minh",
+        }),
+      }
+    )
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    ).resolves.toEqual({ success: true, data: resetSetting })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      2,
+      "/telegram/feature-settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          featureKey: "ECONOMIC_CALENDAR_ALERT",
+          workspaceId: 7,
+          timezone: "UTC",
+        }),
+      }
+    )
+  })
+
+  it("does not confirm a timezone write until the requested value is read back", async () => {
+    const savedSetting = {
+      id: 41,
+      featureKey: "ECONOMIC_CALENDAR_ALERT" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: null,
+      outputLanguage: null,
+      timezone: "Asia/Bangkok",
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(savedSetting)
+      .mockResolvedValueOnce([savedSetting])
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    ).resolves.toEqual({ success: true, data: { readbackUnverified: true } })
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects invalid timezones and keeps timezone writes off other routes", async () => {
+    const invalidTimezone = await updateTelegramFeatureSetting({
+      featureKey: "ECONOMIC_CALENDAR_ALERT",
+      workspaceId: 7,
+      timezone: "Mars/Olympus",
+    })
+    expect(invalidTimezone).toMatchObject({ success: false })
+
+    const otherRouteTimezone =
+      getUpdateTelegramFeatureSettingSchema().safeParse({
+        featureKey: "MARKET_NEWS_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    expect(otherRouteTimezone.success).toBe(false)
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
   it("sends sparse market-news updates with nullable destination and language", async () => {
     const savedSetting = {
       id: 42,
@@ -745,6 +864,7 @@ describe("Telegram scheduled asset analysis actions", () => {
       enabled: false,
       destination: null,
       outputLanguage: null,
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValue(savedSetting)
 
@@ -822,6 +942,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         enabled: false,
         destination: null,
         outputLanguage: null,
+        timezone: "UTC",
       }
       vi.mocked(fetchAuthenticated)
         .mockResolvedValueOnce({
@@ -862,6 +983,7 @@ describe("Telegram scheduled asset analysis actions", () => {
       enabled: false,
       destination: null,
       outputLanguage: { id: 1, isoCode: "vi", name: "Tiếng Việt" },
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce(savedSetting)
 
@@ -1269,9 +1391,7 @@ describe("Telegram bot reconnection", () => {
       "/telegram/bot-connections/12/reconnect",
       { method: "POST", body: JSON.stringify({ botToken: "fake-token" }) }
     )
-    expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/telegram/bot-connections"
-    )
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/telegram/bot-connections")
     expect(revalidatePath).toHaveBeenCalledWith("/telegram")
   })
 
@@ -1349,7 +1469,11 @@ describe("Telegram bot reconnection", () => {
     },
   ])("maps HTTP $status ($code) to localized copy", async (testCase) => {
     vi.mocked(fetchAuthenticatedWithStatus).mockRejectedValueOnce(
-      backendError("Do not expose backend details", testCase.status, testCase.code)
+      backendError(
+        "Do not expose backend details",
+        testCase.status,
+        testCase.code
+      )
     )
 
     await expect(

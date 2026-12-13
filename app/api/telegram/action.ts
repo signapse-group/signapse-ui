@@ -572,7 +572,9 @@ export async function updateTelegramFeatureSetting(
     if (
       responseReadback.success &&
       responseReadback.data.featureKey === parsed.data.featureKey &&
-      responseReadback.data.workspaceId === parsed.data.workspaceId
+      responseReadback.data.workspaceId === parsed.data.workspaceId &&
+      (parsed.data.timezone === undefined ||
+        responseReadback.data.timezone === parsed.data.timezone)
     ) {
       return { success: true, data: responseReadback.data }
     }
@@ -590,7 +592,11 @@ export async function updateTelegramFeatureSetting(
       const savedReadback =
         TelegramFeatureSettingReadbackSchema.safeParse(savedSetting)
 
-      if (savedReadback.success) {
+      if (
+        savedReadback.success &&
+        (parsed.data.timezone === undefined ||
+          savedReadback.data.timezone === parsed.data.timezone)
+      ) {
         return { success: true, data: savedReadback.data }
       }
     } catch {

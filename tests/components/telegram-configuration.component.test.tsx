@@ -103,6 +103,7 @@ const featureSettings = [
     enabled: true,
     destination,
     outputLanguage: { id: 2, isoCode: "en", name: "English" },
+    timezone: "Asia/Ho_Chi_Minh",
   },
   {
     id: 42,
@@ -112,6 +113,7 @@ const featureSettings = [
     enabled: false,
     destination,
     outputLanguage: { id: 1, isoCode: "vi", name: "Tiếng Việt" },
+    timezone: "UTC",
   },
   {
     id: 43,
@@ -121,6 +123,7 @@ const featureSettings = [
     enabled: true,
     destination,
     outputLanguage: { id: 2, isoCode: "en", name: "English" },
+    timezone: "UTC",
   },
 ]
 
@@ -191,10 +194,12 @@ function renderConfiguration(
   configurationData: TelegramConfigurationData = data,
   access: {
     canCreateBotConnections?: boolean
-  } = {}
+  } = {},
+  locale: "vi" | "en" = "vi"
 ) {
+  const dictionary = locale === "en" ? enDictionary : viDictionary
   return render(
-    <LocalizationProvider locale="vi" dictionary={viDictionary}>
+    <LocalizationProvider locale={locale} dictionary={dictionary}>
       <TelegramConfigurationPage data={configurationData} {...access} />
     </LocalizationProvider>
   )
@@ -234,6 +239,7 @@ const signalEngineSetting = {
   enabled: true,
   destination: signalEngineGroup,
   outputLanguage: { id: 2, isoCode: "en", name: "English" },
+  timezone: "UTC",
 }
 
 function signalEngineData(
@@ -635,7 +641,9 @@ describe("Signal Engine routing", () => {
     ).toBeChecked()
     expect(
       screen.getByTestId("signal-engine-routing-card")
-    ).not.toHaveTextContent(viDictionary.telegram.routing.signalEngineUpdateUnknown)
+    ).not.toHaveTextContent(
+      viDictionary.telegram.routing.signalEngineUpdateUnknown
+    )
     view.rerender(
       <LocalizationProvider locale="vi" dictionary={viDictionary}>
         <TelegramConfigurationPage data={first} />
@@ -1765,6 +1773,253 @@ describe("Economic calendar route permissions and persistence", () => {
     routerRefresh.mockReset()
   })
 
+  it("defaults a new route to UTC and shows the selected workspace timezone after reload", () => {
+    const view = renderConfiguration(economicCalendarData())
+    const routeLabel =
+      viDictionary.telegram.routeDefinitions.ECONOMIC_CALENDAR_ALERT.label
+    const timezoneName = viDictionary.telegram.routing.timezoneAria.replace(
+      "{route}",
+      routeLabel
+    )
+
+    expect(
+      (
+        within(screen.getByTestId("economic-calendar-routing-card")).getByRole(
+          "combobox",
+          { name: timezoneName }
+        ) as HTMLInputElement
+      ).value
+    ).toContain("UTC")
+
+    const reloadedSetting = {
+      ...economicCalendarSetting,
+      workspaceId: 12,
+      workspaceName: "Research",
+      timezone: "America/New_York",
+    }
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage
+          data={economicCalendarData([reloadedSetting], {
+            economicCalendarWorkspace: { id: 12, name: "Research" },
+          })}
+        />
+      </LocalizationProvider>
+    )
+
+    expect(
+      (
+        within(screen.getByTestId("economic-calendar-routing-card")).getByRole(
+          "combobox",
+          { name: timezoneName }
+        ) as HTMLInputElement
+      ).value
+    ).toContain("America/New_York")
+  })
+
+  it.each([
+    ["vi", viDictionary],
+    ["en", enDictionary],
+  ] as const)(
+    "keeps timezone copy and control order in %s at a narrow viewport",
+    (locale, dictionary) => {
+      const previousWidth = window.innerWidth
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 390,
+      })
+
+      try {
+        renderConfiguration(
+          economicCalendarData([economicCalendarSetting], {
+            destinations: [destination],
+            sectionAccess: {
+              ...economicCalendarData().sectionAccess,
+              destinations: true,
+            },
+          }),
+          {},
+          locale
+        )
+        const routeLabel =
+          dictionary.telegram.routeDefinitions.ECONOMIC_CALENDAR_ALERT.label
+        const card = screen.getByTestId("economic-calendar-routing-card")
+        const destinationControl = within(card).getByRole("combobox", {
+          name: dictionary.telegram.routing.destinationSelectorAria.replace(
+            "{route}",
+            routeLabel
+          ),
+        })
+        const language = within(card).getByRole("combobox", {
+          name: dictionary.telegram.routing.languageAria.replace(
+            "{route}",
+            routeLabel
+          ),
+        })
+        const timezone = within(card).getByRole("combobox", {
+          name: dictionary.telegram.routing.timezoneAria.replace(
+            "{route}",
+            routeLabel
+          ),
+        })
+        const controlsGrid = timezone.closest(".col-span-2.grid")
+
+        expect(
+          destinationControl.compareDocumentPosition(language) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+        expect(
+          language.compareDocumentPosition(timezone) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        ).toBeTruthy()
+        expect(timezone).toHaveAttribute(
+          "placeholder",
+          dictionary.telegram.routing.timezonePlaceholder
+        )
+        expect(
+          within(card).getByText(
+            dictionary.telegram.routing.timezoneDescription.replace(
+              "{route}",
+              routeLabel
+            )
+          )
+        ).toBeVisible()
+        expect(controlsGrid?.className).toContain(
+          "@2xl:grid-cols-[minmax(0,1fr)_12rem_minmax(0,14rem)]"
+        )
+      } finally {
+        cleanup()
+        Object.defineProperty(window, "innerWidth", {
+          configurable: true,
+          value: previousWidth,
+        })
+      }
+    }
+  )
+
+  it("updates only the calendar timezone, confirms the readback, and resets to UTC", async () => {
+    const user = userEvent.setup()
+    const initial = { ...economicCalendarSetting, timezone: "Asia/Bangkok" }
+    const newYork = { ...initial, timezone: "America/New_York" }
+    const utc = { ...initial, timezone: "UTC" }
+    const view = renderConfiguration(economicCalendarData([initial]))
+    const getTimezoneInput = () =>
+      within(screen.getByTestId("economic-calendar-routing-card")).getByRole(
+        "combobox",
+        {
+          name: viDictionary.telegram.routing.timezoneAria.replace(
+            "{route}",
+            viDictionary.telegram.routeDefinitions.ECONOMIC_CALENDAR_ALERT.label
+          ),
+        }
+      ) as HTMLInputElement
+
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: newYork,
+    })
+    await user.click(getTimezoneInput())
+    await user.clear(getTimezoneInput())
+    await user.type(getTimezoneInput(), "America/New_York")
+    expect(
+      await screen.findByRole("option", { name: /America\/New_York$/ })
+    ).toBeVisible()
+    await user.keyboard("{ArrowDown}{Enter}")
+
+    await waitFor(() =>
+      expect(updateTelegramFeatureSetting).toHaveBeenNthCalledWith(1, {
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "America/New_York",
+      })
+    )
+    expect(getTimezoneInput().value).toContain("Asia/Bangkok")
+
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={economicCalendarData([newYork])} />
+      </LocalizationProvider>
+    )
+    expect(getTimezoneInput().value).toContain("America/New_York")
+    const card = screen.getByTestId("economic-calendar-routing-card")
+    expect(card).toHaveTextContent(destination.displayLabel)
+    expect(card).toHaveTextContent("English")
+    expect(within(card).getByRole("switch")).toBeChecked()
+
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: true,
+      data: utc,
+    })
+    await user.click(getTimezoneInput())
+    await user.clear(getTimezoneInput())
+    await user.type(getTimezoneInput(), "UTC")
+    expect(
+      await screen.findByRole("option", { name: /UTC — UTC$/ })
+    ).toBeVisible()
+    await user.keyboard("{ArrowDown}{Enter}")
+
+    await waitFor(() =>
+      expect(updateTelegramFeatureSetting).toHaveBeenNthCalledWith(2, {
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    )
+    view.rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <TelegramConfigurationPage data={economicCalendarData([utc])} />
+      </LocalizationProvider>
+    )
+    expect(getTimezoneInput().value).toContain("UTC")
+    expect(routerRefresh).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps the saved timezone visible and reports an update permission error", async () => {
+    const user = userEvent.setup()
+    const saved = { ...economicCalendarSetting, timezone: "Asia/Bangkok" }
+    const view = renderConfiguration(economicCalendarData([saved]))
+    const timezoneName = viDictionary.telegram.routing.timezoneAria.replace(
+      "{route}",
+      viDictionary.telegram.routeDefinitions.ECONOMIC_CALENDAR_ALERT.label
+    )
+    const getTimezoneInput = () =>
+      within(screen.getByTestId("economic-calendar-routing-card")).getByRole(
+        "combobox",
+        { name: timezoneName }
+      ) as HTMLInputElement
+    const permissionError = viDictionary.telegram.routing.updatePermissionDenied
+
+    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
+      success: false,
+      error: permissionError,
+    })
+    await user.click(getTimezoneInput())
+    await user.clear(getTimezoneInput())
+    await user.type(getTimezoneInput(), "UTC")
+    expect(
+      await screen.findByRole("option", { name: /UTC — UTC$/ })
+    ).toBeVisible()
+    await user.keyboard("{ArrowDown}{Enter}")
+
+    await waitFor(() =>
+      expect(updateTelegramFeatureSetting).toHaveBeenCalledWith({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    )
+    expect(getTimezoneInput().value).toContain("Asia/Bangkok")
+    expect(
+      await within(
+        screen.getByTestId("economic-calendar-routing-card")
+      ).findByRole("alert")
+    ).toHaveTextContent(permissionError)
+    expect(toast.error).toHaveBeenCalledWith(permissionError)
+    expect(routerRefresh).not.toHaveBeenCalled()
+
+    view.unmount()
+  })
+
   it("keeps Market News before Economic Calendar when both routes are readable", () => {
     const bothRouteAccess = economicCalendarData([], {
       sectionAccess: {
@@ -1806,6 +2061,14 @@ describe("Economic calendar route permissions and persistence", () => {
         ),
       })
     ).not.toBeInTheDocument()
+    const timezone = within(card).getByRole("combobox", {
+      name: viDictionary.telegram.routing.timezoneAria.replace(
+        "{route}",
+        viDictionary.telegram.routeDefinitions.ECONOMIC_CALENDAR_ALERT.label
+      ),
+    })
+    expect((timezone as HTMLInputElement).value).toContain("Asia/Ho_Chi_Minh")
+    expect(timezone).toBeDisabled()
     expect(screen.queryByTestId("market-news-routing-card")).toBeNull()
     expect(
       screen.queryByText(viDictionary.telegram.schedule.panelTitle)
@@ -3218,6 +3481,7 @@ describe("Telegram schedule destructive actions", () => {
         enabled: false,
         destination,
         outputLanguage: null,
+        timezone: "UTC",
       },
     })
 
