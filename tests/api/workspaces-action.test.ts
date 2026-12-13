@@ -379,6 +379,27 @@ describe("additional workspace creation action", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
   })
 
+  it("reconciles a created workspace without requiring watchlist read permission", async () => {
+    getCurrentDashboardEntry.mockResolvedValue({
+      kind: "ready",
+      profile: {
+        permissions: ["workspace:read", "workspace:create", "watchlist:create"],
+      },
+    })
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(createdContext)
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "created",
+      workspace: secondaryWorkspace,
+    })
+
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
   it("replays the same request and verifies the exact workspace after an uncertain response", async () => {
     fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
     readWorkspaceContext

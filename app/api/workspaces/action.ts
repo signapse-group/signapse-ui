@@ -179,16 +179,23 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "workspace-exists", error: workspaceChangedError }
     }
 
-    const assets = await getAllWorkspaceWatchlistAssets(
-      INITIAL_WATCHLIST_SEARCH
-    )
-    if (
-      !Array.isArray(assets) ||
-      !assets.every(
-        (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+    // The API creates the initial watchlist atomically; reading it is a separate permission.
+    const permissions = await getDashboardPermissions()
+    let assetsToVerify: Awaited<
+      ReturnType<typeof getAllWorkspaceWatchlistAssets>
+    > | null = null
+    if (permissions && hasPermission(permissions, "watchlist:read")) {
+      assetsToVerify = await getAllWorkspaceWatchlistAssets(
+        INITIAL_WATCHLIST_SEARCH
       )
-    ) {
-      return { status: "uncertain" }
+      if (
+        !Array.isArray(assetsToVerify) ||
+        !assetsToVerify.every(
+          (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+        )
+      ) {
+        return { status: "uncertain" }
+      }
     }
 
     const latestContext = await readWorkspaceContext(true)
@@ -204,14 +211,14 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "workspace-exists", error: workspaceChangedError }
     }
     if (
+      assetsToVerify &&
       !sameAssetIds(
         request.assetIds,
-        assets.map((asset) => asset.assetId)
+        assetsToVerify.map((asset) => asset.assetId)
       )
     ) {
       return { status: "uncertain" }
     }
-
     revalidatePath("/", "layout")
     return { status: "created", workspace: latestContext.currentWorkspace }
   } catch {
