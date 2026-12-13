@@ -19,7 +19,7 @@ import type {
 import { retryDashboardRecentEvents } from "@/app/api/dashboard/action"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
-import { formatDateTime, formatPercent } from "@/app/lib/i18n/format"
+import { formatPercent } from "@/app/lib/i18n/format"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { LocalizedLink } from "@/components/localized-link"
 import { AppTimeMetadata } from "@/components/app-time-metadata"
@@ -265,6 +265,7 @@ function EventTimelineItems({
   items: DashboardSummaryResponse["recentEvents"]["items"]
   locale: AppLocale
 }) {
+  const { formatDateTime } = useLocalization()
   const t = dictionary.workspaceOverview.eventTimeline
   const titledItems = items.map((item) => ({
     ...item,
@@ -306,7 +307,6 @@ function EventTimelineItems({
                 <AppTimeMetadata icon={CalendarClockIcon}>
                   {formatDateTime(
                     item.occurredAt,
-                    locale,
                     { dateStyle: "medium", timeStyle: "short" },
                     t.invalidDate
                   )}

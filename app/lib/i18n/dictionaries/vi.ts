@@ -904,6 +904,8 @@ export const vi = {
     edit: "Chỉnh sửa",
     editTooltip: "Chỉnh sửa nguồn tin",
     emptyTitle: "Chưa có nguồn tin",
+    noResultsTitle: "Không tìm thấy nguồn tin phù hợp",
+    noResultsDescription: "Thử từ khóa khác hoặc xóa từ khóa tìm kiếm.",
     emptyDescription:
       "Thêm nguồn tin đầu tiên để hệ thống thu thập và xử lý nội dung tin tức từ RSS.",
     enabled: "Đang bật",
