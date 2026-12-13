@@ -132,8 +132,8 @@ export function WorkspaceCreationForm({
         return
       }
 
-      pendingRequestRef.current = null
-      setCreateState("idle")
+      // The request may have committed; retry reconciliation with the same ID.
+      setCreateState("uncertain")
       setCreateError(result.error)
       return
     }
