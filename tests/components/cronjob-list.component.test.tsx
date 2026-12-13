@@ -824,7 +824,7 @@ describe("CronjobListPage", () => {
     expect(within(card).getByText("Running")).toBeVisible()
     expect(within(card).getByText("Succeeded")).toBeVisible()
     expect(within(card).getByText("No next run")).toBeVisible()
-    expect(resume).toHaveFocus()
+    await waitFor(() => expect(resume).toHaveFocus())
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Cronjob paused.")
   })
 
