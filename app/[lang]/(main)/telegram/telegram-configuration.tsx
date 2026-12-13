@@ -3,6 +3,7 @@
 import {
   useEffect,
   useId,
+  useMemo,
   useRef,
   useState,
   useTransition,
@@ -10,7 +11,14 @@ import {
   type SetStateAction,
 } from "react"
 import { useRouter } from "next/navigation"
-import { Activity, CalendarClock, Newspaper, Trash2, X } from "lucide-react"
+import {
+  Activity,
+  CalendarClock,
+  GlobeIcon,
+  Newspaper,
+  Trash2,
+  X,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -31,6 +39,7 @@ import {
   TelegramMarketAnalysisScheduleResponse,
   getUpdateTelegramFeatureSettingSchema,
 } from "@/app/lib/telegram/definitions"
+import { getTimezoneGroups } from "@/app/lib/telegram/timezones"
 import {
   AppListTable,
   AppListTableEmptyState,
@@ -40,10 +49,13 @@ import {
 import { Button } from "@/components/ui/button"
 import {
   Combobox,
+  ComboboxCollection,
   ComboboxContent,
   ComboboxEmpty,
+  ComboboxGroup,
   ComboboxInput,
   ComboboxItem,
+  ComboboxLabel,
   ComboboxList,
 } from "@/components/ui/combobox"
 import {
@@ -62,6 +74,13 @@ import {
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldLabel,
+} from "@/components/ui/field"
+import { InputGroupAddon } from "@/components/ui/input-group"
 import {
   Table,
   TableBody,
@@ -165,6 +184,8 @@ function isCompleteEconomicCalendarSetting(
     setting.workspaceId === workspaceId &&
     typeof setting.id === "number" &&
     typeof setting.enabled === "boolean" &&
+    typeof setting.timezone === "string" &&
+    Boolean(setting.timezone.trim()) &&
     (setting.outputLanguage === null ||
       Boolean(setting.outputLanguage?.isoCode?.trim())) &&
     !(setting.enabled && setting.destination === null)
@@ -594,7 +615,8 @@ function FeatureRoutingSection({
                 key={rowId}
                 className={cn(
                   "p-4",
-                  isSignalEngineRoute && "@container",
+                  (isSignalEngineRoute || isEconomicCalendarRoute) &&
+                    "@container",
                   index < routes.length - 1 && "border-b border-border"
                 )}
                 data-feature-key={route.featureKey}
@@ -1088,6 +1110,7 @@ function FeatureRouteControls({
     null
   )
   const languageFocusTarget = useRef<HTMLButtonElement | null>(null)
+  const timezoneFocusTarget = useRef<HTMLInputElement | null>(null)
   const switchFocusTarget = useRef<HTMLButtonElement | null>(null)
   const previewFocusTarget = useRef<HTMLButtonElement | null>(null)
   const restoreFocusAfterClear = useRef(false)
@@ -1096,6 +1119,18 @@ function FeatureRouteControls({
   const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
   const [localUnverifiedUpdate, setLocalUnverifiedUpdate] =
     useState<UnverifiedRouteUpdate | null>(null)
+  const timezoneValue = route.setting?.timezone ?? "UTC"
+  const [timezoneQueryState, setTimezoneQueryState] = useState<{
+    timezone: string
+    query: string | null
+  }>({ timezone: timezoneValue, query: null })
+  const timezoneQuery =
+    timezoneQueryState.timezone === timezoneValue
+      ? timezoneQueryState.query
+      : null
+  const [timezoneUpdateError, setTimezoneUpdateError] = useState<string | null>(
+    null
+  )
   const isSignalEngineRoute = route.featureKey === "SIGNAL_ENGINE"
   const unverifiedUpdate = isSignalEngineRoute
     ? unverifiedSignalEngineUpdate
@@ -1116,6 +1151,17 @@ function FeatureRouteControls({
   const t = dictionary.telegram
   const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
   const isEconomicCalendarRoute = route.featureKey === "ECONOMIC_CALENDAR_ALERT"
+  const timezoneGroups = useMemo(
+    () =>
+      isEconomicCalendarRoute
+        ? getTimezoneGroups(dictionary, timezoneValue)
+        : [],
+    [dictionary, isEconomicCalendarRoute, timezoneValue]
+  )
+  const selectedTimezone =
+    timezoneGroups
+      .flatMap((group) => group.items)
+      .find((item) => item.value === timezoneValue) ?? null
   const previewConfigurationUnverified =
     route.loadError || route.readbackUnverified || updateReadbackUnverified
   const previewLanguageIsoCode = previewConfigurationUnverified
@@ -1169,6 +1215,7 @@ function FeatureRouteControls({
       switchFocusTarget.current,
       destinationFocusTarget.current,
       languageFocusTarget.current,
+      timezoneFocusTarget.current,
       previewFocusTarget.current,
     ]) {
       if (
@@ -1411,6 +1458,7 @@ function FeatureRouteControls({
       destinationId?: number | null
       enabled?: boolean
       outputLanguageIsoCode?: string | null
+      timezone?: string
     },
     successMessage: string
   ) {
@@ -1422,7 +1470,10 @@ function FeatureRouteControls({
       ? {
           featureKey: route.featureKey,
           workspaceId: currentWorkspaceId,
-          ...(route.setting ? {} : { enabled: false }),
+          ...(!route.setting &&
+          !(isEconomicCalendarRoute && overrides.timezone !== undefined)
+            ? { enabled: false }
+            : {}),
           ...overrides,
         }
       : {
@@ -1441,6 +1492,9 @@ function FeatureRouteControls({
       getUpdateTelegramFeatureSettingSchema(dictionary).safeParse(requestInput)
 
     if (!request.success) {
+      if (overrides.timezone !== undefined) {
+        setTimezoneUpdateError(t.timezoneInvalid)
+      }
       toast.error(t.routing.updateError)
       return
     }
@@ -1465,11 +1519,19 @@ function FeatureRouteControls({
         result = await updateTelegramFeatureSetting(parsedRequest)
       } catch {
         if (isSignalEngineRoute) markUnverified(true)
-        else toast.error(t.routing.updateError)
+        else {
+          if (overrides.timezone !== undefined) {
+            setTimezoneUpdateError(t.routing.updateError)
+          }
+          toast.error(t.routing.updateError)
+        }
         return
       }
 
       if (result.success) {
+        if (overrides.timezone !== undefined) {
+          setTimezoneUpdateError(null)
+        }
         if ("readbackUnverified" in result.data) {
           markUnverified(result.data.outcomeUnknown === true)
           return
@@ -1493,6 +1555,9 @@ function FeatureRouteControls({
         toast.success(successMessage)
         router.refresh()
       } else {
+        if (overrides.timezone !== undefined) {
+          setTimezoneUpdateError(result.error)
+        }
         toast.error(result.error)
       }
     })
@@ -1523,6 +1588,13 @@ function FeatureRouteControls({
         ? t.routing.languageUpdateSuccess
         : t.routing.languageClearSuccess
     )
+  }
+
+  function handleTimezoneChange(value: string | null) {
+    if (!value || !isEconomicCalendarRoute) return
+
+    setTimezoneUpdateError(null)
+    updateRoute({ timezone: value }, t.routing.timezoneUpdateSuccess)
   }
 
   function handleCheckedChange(enabled: boolean) {
@@ -1575,6 +1647,76 @@ function FeatureRouteControls({
     : !isPersistedRoute && !hasSelectedActiveDestination
       ? t.routing.languageDestinationRequired
       : null
+  const timezoneInputId = `telegram-route-timezone-${controlId}`
+  const timezoneDescriptionId = `${timezoneInputId}-description`
+  const timezoneErrorId = `${timezoneInputId}-error`
+  const timezoneDescribedBy = timezoneUpdateError
+    ? `${timezoneDescriptionId} ${timezoneErrorId}`
+    : timezoneDescriptionId
+  const timezoneControl = isEconomicCalendarRoute ? (
+    <Field
+      data-invalid={Boolean(timezoneUpdateError)}
+      data-disabled={!canUpdateRoute || isPending}
+    >
+      <FieldLabel htmlFor={timezoneInputId}>
+        {t.routing.timezoneColumn}
+      </FieldLabel>
+      <Combobox
+        items={timezoneGroups}
+        value={selectedTimezone}
+        inputValue={timezoneQuery ?? selectedTimezone?.label ?? ""}
+        onInputValueChange={(query, details) => {
+          if (details.reason === "input-change") {
+            setTimezoneQueryState({ timezone: timezoneValue, query })
+          }
+        }}
+        onOpenChange={(open) => {
+          if (!open)
+            setTimezoneQueryState({ timezone: timezoneValue, query: null })
+        }}
+        onValueChange={(item) => handleTimezoneChange(item?.value ?? null)}
+        disabled={!canUpdateRoute || isPending}
+      >
+        <ComboboxInput
+          ref={timezoneFocusTarget}
+          id={timezoneInputId}
+          placeholder={t.routing.timezonePlaceholder}
+          disabled={!canUpdateRoute || isPending}
+          aria-label={formatMessage(t.routing.timezoneAria, {
+            route: route.label,
+          })}
+          aria-busy={isPending}
+          aria-invalid={Boolean(timezoneUpdateError)}
+          aria-describedby={timezoneDescribedBy}
+        >
+          <InputGroupAddon>
+            <GlobeIcon />
+          </InputGroupAddon>
+        </ComboboxInput>
+        <ComboboxContent alignOffset={-28} className="w-60">
+          <ComboboxEmpty>{t.routing.timezoneEmpty}</ComboboxEmpty>
+          <ComboboxList>
+            {(group) => (
+              <ComboboxGroup key={group.value} items={group.items}>
+                <ComboboxLabel>{group.label}</ComboboxLabel>
+                <ComboboxCollection>
+                  {(item) => (
+                    <ComboboxItem key={item.value} value={item}>
+                      {item.label}
+                    </ComboboxItem>
+                  )}
+                </ComboboxCollection>
+              </ComboboxGroup>
+            )}
+          </ComboboxList>
+        </ComboboxContent>
+      </Combobox>
+      <FieldDescription id={timezoneDescriptionId}>
+        {formatMessage(t.routing.timezoneDescription, { route: route.label })}
+      </FieldDescription>
+      <FieldError id={timezoneErrorId}>{timezoneUpdateError}</FieldError>
+    </Field>
+  ) : null
   const switchDescriptionId = `telegram-route-switch-description-${controlId}`
   const clearDestinationLabel = formatMessage(t.routing.destinationClearAria, {
     route: route.label,
@@ -1835,7 +1977,9 @@ function FeatureRouteControls({
           "col-span-2 grid gap-3",
           isSignalEngineRoute
             ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
-            : "md:grid-cols-[minmax(0,1fr)_12rem]"
+            : isEconomicCalendarRoute
+              ? "md:grid-cols-[minmax(0,1fr)_12rem] @2xl:grid-cols-[minmax(0,1fr)_12rem_minmax(0,14rem)]"
+              : "md:grid-cols-[minmax(0,1fr)_12rem]"
         )}
       >
         <div className="flex min-w-0 flex-col gap-1">
@@ -1850,6 +1994,7 @@ function FeatureRouteControls({
           </span>
           {languageControl}
         </div>
+        {timezoneControl}
       </div>
       {isSignalEngineRoute && unverifiedUpdate?.outcomeUnknown ? (
         <div className="col-span-2 flex min-w-0 flex-col items-start gap-2">

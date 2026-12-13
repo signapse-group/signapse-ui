@@ -2941,6 +2941,7 @@ export const vi = {
       workspaceColumn: "Không gian",
       destinationColumn: "Điểm nhận",
       languageColumn: "Ngôn ngữ đầu ra",
+      timezoneColumn: "Múi giờ",
       enabledColumn: "Bật gửi",
       accessLimited: "Không có quyền xem định tuyến",
       noWorkspaceSelected: "Chưa chọn không gian",
@@ -2987,6 +2988,12 @@ export const vi = {
       disabledSuccess: "Đã tạm dừng định tuyến Telegram.",
       switchAria: "Bật hoặc tắt định tuyến {route}",
       languageAria: "Chọn ngôn ngữ đầu ra cho {route}",
+      timezoneAria: "Chọn múi giờ cho {route}",
+      timezonePlaceholder: "Tìm múi giờ",
+      timezoneDescription:
+        "Dùng múi giờ này để hiển thị giờ sự kiện của {route}.",
+      timezoneEmpty: "Không tìm thấy múi giờ.",
+      timezoneUpdateSuccess: "Đã cập nhật múi giờ định tuyến.",
       defaultLanguage: "Theo mặc định hệ thống",
       languageDescription: "Chọn ngôn ngữ đầu ra hoặc dùng mặc định hệ thống.",
       languageCatalogError:

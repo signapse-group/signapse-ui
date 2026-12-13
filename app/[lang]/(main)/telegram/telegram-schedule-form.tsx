@@ -21,6 +21,7 @@ import {
   TelegramDestinationResponse,
   TelegramMarketAnalysisScheduleResponse,
 } from "@/app/lib/telegram/definitions"
+import { getTimezoneGroups } from "@/app/lib/telegram/timezones"
 import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import {
   AlertDialog,
@@ -77,18 +78,6 @@ import { Spinner } from "@/components/ui/spinner"
 import { getDestinationLabel } from "./telegram-configuration-shared"
 
 const DEFAULT_LANGUAGE_VALUE = "__default__"
-const TIMEZONE_GROUP_ORDER = [
-  "Africa",
-  "America",
-  "Antarctica",
-  "Asia",
-  "Atlantic",
-  "Australia",
-  "Europe",
-  "Indian",
-  "Pacific",
-  "Etc",
-] as const
 
 type ScheduleFormValues = {
   name: string
@@ -139,17 +128,6 @@ type LanguageOption = LanguageResponse & {
   unavailable?: boolean
 }
 
-type TimezoneItem = {
-  value: string
-  label: string
-}
-
-type TimezoneGroup = {
-  value: string
-  label: string
-  items: TimezoneItem[]
-}
-
 function getScheduleFieldId(idPrefix: string, field: keyof ScheduleFormValues) {
   if (field === "localTimes") return `${idPrefix}-local-time-0`
   return `${idPrefix}-${field}`
@@ -173,101 +151,6 @@ function formatAssetOption(asset: AssetOption, unavailableLabel: string) {
   return asset.unavailable
     ? `${label || asset.assetId} — ${unavailableLabel}`
     : label || String(asset.assetId)
-}
-
-function getTimezoneGroupLabel(value: string, dictionary: Dictionary): string {
-  const schedule = dictionary.telegram.schedule
-
-  switch (value) {
-    case "Africa":
-      return schedule.timezoneGroupAfrica
-    case "America":
-      return schedule.timezoneGroupAmericas
-    case "Asia":
-      return schedule.timezoneGroupAsia
-    case "Australia":
-      return schedule.timezoneGroupAustralia
-    case "Europe":
-      return schedule.timezoneGroupEurope
-    case "Pacific":
-      return schedule.timezoneGroupPacific
-    case "Etc":
-      return schedule.timezoneGroupEtc
-    default:
-      return value
-  }
-}
-
-function getTimezoneOffset(timeZone: string) {
-  try {
-    const part = new Intl.DateTimeFormat("en-US", {
-      timeZone,
-      timeZoneName: "longOffset",
-    })
-      .formatToParts(new Date())
-      .find((item) => item.type === "timeZoneName")?.value
-
-    if (!part || part === "GMT") return "GMT+00:00"
-
-    const match = part.match(/^GMT([+-])(\d{1,2})(?::?(\d{2}))?$/)
-    if (!match) return part
-
-    return `GMT${match[1]}${match[2].padStart(2, "0")}:${match[3] ?? "00"}`
-  } catch {
-    return "GMT+00:00"
-  }
-}
-
-function getTimezoneLocation(timeZone: string) {
-  const parts = timeZone.split("/")
-  return (parts[parts.length - 1] ?? timeZone).replaceAll("_", " ")
-}
-
-function getTimezoneGroups(
-  dictionary: Dictionary,
-  selectedTimezone?: string
-): TimezoneGroup[] {
-  const zones = new Set<string>(["Asia/Bangkok", "UTC"])
-
-  if (selectedTimezone) zones.add(selectedTimezone)
-
-  if (typeof Intl.supportedValuesOf === "function") {
-    Intl.supportedValuesOf("timeZone").forEach((timeZone) =>
-      zones.add(timeZone)
-    )
-  }
-
-  const groups = new Map<string, TimezoneItem[]>()
-
-  Array.from(zones)
-    .sort()
-    .forEach((timeZone) => {
-      const group = timeZone.includes("/") ? timeZone.split("/")[0] : "Etc"
-      const label = getTimezoneLocation(timeZone)
-      const offset = getTimezoneOffset(timeZone)
-      const item = {
-        value: timeZone,
-        label: `(${offset}) ${label} — ${timeZone}`,
-      }
-
-      groups.set(group, [...(groups.get(group) ?? []), item])
-    })
-
-  return Array.from(groups.entries())
-    .sort(
-      ([left], [right]) =>
-        TIMEZONE_GROUP_ORDER.indexOf(
-          left as (typeof TIMEZONE_GROUP_ORDER)[number]
-        ) -
-        TIMEZONE_GROUP_ORDER.indexOf(
-          right as (typeof TIMEZONE_GROUP_ORDER)[number]
-        )
-    )
-    .map(([value, items]) => ({
-      value,
-      label: getTimezoneGroupLabel(value, dictionary),
-      items,
-    }))
 }
 
 function getSelectableLanguageIsoCodes(
@@ -1035,7 +918,9 @@ export function CreateTelegramScheduleDialog({
           handleOpenChange(nextOpen)
         }}
       >
-        <DialogTrigger render={<Button variant="outline" disabled={!canOpen} />}>
+        <DialogTrigger
+          render={<Button variant="outline" disabled={!canOpen} />}
+        >
           <Plus data-icon="inline-start" />
           {dictionary.telegram.schedule.createSchedule}
         </DialogTrigger>
@@ -1378,7 +1263,11 @@ export function UpdateTelegramScheduleDialog({
             >
               {dictionary.common.cancel}
             </Button>
-            <Button form={idPrefix + "-form"} type="submit" disabled={isPending}>
+            <Button
+              form={idPrefix + "-form"}
+              type="submit"
+              disabled={isPending}
+            >
               {isPending ? (
                 <Spinner data-icon="inline-start" />
               ) : (

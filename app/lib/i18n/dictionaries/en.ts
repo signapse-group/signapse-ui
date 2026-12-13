@@ -2966,6 +2966,7 @@ export const en: Dictionary = {
       workspaceColumn: "Workspace",
       destinationColumn: "Destination",
       languageColumn: "Output language",
+      timezoneColumn: "Timezone",
       enabledColumn: "Sending enabled",
       accessLimited: "No permission to view routing",
       noWorkspaceSelected: "No workspace selected",
@@ -3012,6 +3013,12 @@ export const en: Dictionary = {
       disabledSuccess: "Telegram routing paused.",
       switchAria: "Toggle route {route}",
       languageAria: "Choose an output language for {route}",
+      timezoneAria: "Choose a timezone for {route}",
+      timezonePlaceholder: "Search timezones",
+      timezoneDescription:
+        "Use this timezone to display event times for {route}.",
+      timezoneEmpty: "No timezones found.",
+      timezoneUpdateSuccess: "Route timezone updated.",
       defaultLanguage: "Use system default",
       languageDescription:
         "Choose an output language or use the system default.",
