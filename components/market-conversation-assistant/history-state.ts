@@ -35,7 +35,10 @@ export function buildConversationHistorySearchParams(
     assetId: assetId ?? undefined,
     page,
     size: HISTORY_PAGE_SIZE,
-    sort: [{ field: "lastModifiedDate", direction: "desc" }],
+    sort: [
+      { field: "lastModifiedDate", direction: "desc" },
+      { field: "id", direction: "desc" },
+    ],
   }
 }
 

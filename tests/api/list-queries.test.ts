@@ -87,8 +87,16 @@ const cases: [string, () => Promise<unknown>, Record<string, string>][] = [
   ["/events", () => getEvents(search), { ...paging, q }],
   [
     "/market-conversations",
-    () => getMarketConversations({ ...search, assetId: 8 }),
-    { ...paging, q, assetId: "8" },
+    () =>
+      getMarketConversations({
+        ...search,
+        assetId: 8,
+        sort: [
+          { field: "lastModifiedDate", direction: "desc" },
+          { field: "id", direction: "desc" },
+        ],
+      }),
+    { ...paging, q, assetId: "8", sort: "id,desc" },
   ],
   [
     "/telegram/feature-settings",
@@ -180,6 +188,12 @@ it.each(cases)(
     if (path.endsWith("feedback-submissions")) {
       expect(url.searchParams.getAll("sort")).toEqual([
         "createdDate,desc",
+        "id,desc",
+      ])
+    }
+    if (path === "/market-conversations") {
+      expect(url.searchParams.getAll("sort")).toEqual([
+        "lastModifiedDate,desc",
         "id,desc",
       ])
     }
