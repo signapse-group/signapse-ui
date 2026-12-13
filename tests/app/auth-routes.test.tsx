@@ -63,8 +63,9 @@ describe("localized Clerk authentication routes", () => {
     const page = await SignInPage({ params: Promise.resolve({ lang: locale }) })
     const element = findElement(page, signIn)
 
+    // Clerk's combined flow hides the separate sign-up link.
+    expect(element?.props.withSignUp).not.toBe(true)
     expect(element?.props).toMatchObject({
-      withSignUp: true,
       signUpUrl: `/${locale}/sign-up`,
       signUpFallbackRedirectUrl: `/${locale}`,
       fallbackRedirectUrl: `/${locale}`,
