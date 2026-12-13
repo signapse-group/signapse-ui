@@ -7,6 +7,7 @@ import { ActionResult } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
+  AssignManagedUserRoleRequest,
   BackendMeResponse,
   UpdateManagedUserRequest,
   UpdateUserProfileRequest,
@@ -15,6 +16,18 @@ import {
   UserSearchResponse,
 } from "@/app/lib/users/definitions"
 import { buildKeywordParams } from "@/app/lib/utils"
+
+function getUserActionErrorMessage(error: unknown, fallback: string) {
+  if (
+    error instanceof Error &&
+    "status" in error &&
+    typeof error.status === "number"
+  ) {
+    return error.message
+  }
+
+  return fallback
+}
 
 export async function getMe(): Promise<BackendMeResponse> {
   return fetchAuthenticated<BackendMeResponse>("/me")
@@ -32,12 +45,51 @@ export async function updateManagedUser(
   id: number,
   request: UpdateManagedUserRequest
 ): Promise<ActionResult<UserResponse>> {
+  const dictionary = await getDictionary(await getRequestLocale())
+  const body = {
+    ...(request.firstName !== undefined && { firstName: request.firstName }),
+    ...(request.lastName !== undefined && { lastName: request.lastName }),
+    ...(request.birthday !== undefined && { birthday: request.birthday }),
+    ...(request.phone !== undefined && { phone: request.phone }),
+  }
+
+  if (Object.keys(body).length === 0) {
+    return { success: false, error: dictionary.users.noProfileChanges }
+  }
+
   try {
     const user = await fetchAuthenticated<UserResponse>(
       `/users/${encodeURIComponent(id)}`,
       {
         method: "PATCH",
-        body: JSON.stringify(request),
+        body: JSON.stringify(body),
+      }
+    )
+
+    revalidatePath("/users")
+
+    return { success: true, data: user }
+  } catch (error: unknown) {
+    return {
+      success: false,
+      error: getUserActionErrorMessage(
+        error,
+        dictionary.users.profileUpdateError
+      ),
+    }
+  }
+}
+
+export async function assignManagedUserRole(
+  id: number,
+  request: AssignManagedUserRoleRequest
+): Promise<ActionResult<UserResponse>> {
+  try {
+    const user = await fetchAuthenticated<UserResponse>(
+      `/users/${encodeURIComponent(id)}/role`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ roleId: request.roleId }),
       }
     )
 
@@ -46,10 +98,11 @@ export async function updateManagedUser(
     return { success: true, data: user }
   } catch (error: unknown) {
     const dictionary = await getDictionary(await getRequestLocale())
-    const errorMessage =
-      error instanceof Error ? error.message : dictionary.users.updateError
 
-    return { success: false, error: errorMessage }
+    return {
+      success: false,
+      error: getUserActionErrorMessage(error, dictionary.users.roleUpdateError),
+    }
   }
 }
 

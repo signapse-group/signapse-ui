@@ -45,10 +45,13 @@ export interface UserResponse {
 export type UserSearchResponse = Page<UserResponse>
 
 export interface UpdateManagedUserRequest {
-  firstName: string
-  lastName: string
+  firstName?: string
+  lastName?: string
   phone?: string
   birthday?: string
+}
+
+export interface AssignManagedUserRoleRequest {
   roleId: number
 }
 

@@ -43,6 +43,8 @@ import { UserSearch } from "./user-search"
 interface UserListPageProps {
   roles: RoleResponse[]
   rolesAvailable: boolean
+  canUpdateProfile: boolean
+  canAssignRole: boolean
   userPage: Page<UserResponse>
 }
 
@@ -78,6 +80,8 @@ function getAvatarUrl(user: UserResponse) {
 export function UserListPage({
   roles,
   rolesAvailable,
+  canUpdateProfile,
+  canAssignRole,
   userPage,
 }: UserListPageProps) {
   const { dictionary } = useLocalization()
@@ -180,27 +184,29 @@ export function UserListPage({
                     </TableCell>
                     <TableCell className="w-28 text-center">
                       <div className="flex justify-center">
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => openUpdateDialog(user)}
-                                aria-label={dictionary.users.edit}
-                              />
-                            }
-                          >
-                            <SquarePen data-icon="inline-start" />
-                            <span className="sr-only">
-                              {dictionary.users.edit}
-                            </span>
-                          </TooltipTrigger>
-                          <TooltipContentInOverlay>
-                            {dictionary.users.editTooltip}
-                          </TooltipContentInOverlay>
-                        </Tooltip>
+                        {canUpdateProfile || canAssignRole ? (
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => openUpdateDialog(user)}
+                                  aria-label={dictionary.users.edit}
+                                />
+                              }
+                            >
+                              <SquarePen data-icon="inline-start" />
+                              <span className="sr-only">
+                                {dictionary.users.edit}
+                              </span>
+                            </TooltipTrigger>
+                            <TooltipContentInOverlay>
+                              {dictionary.users.editTooltip}
+                            </TooltipContentInOverlay>
+                          </Tooltip>
+                        ) : null}
                       </div>
                     </TableCell>
                   </TableRow>
@@ -229,6 +235,8 @@ export function UserListPage({
         open={dialogOpen}
         roles={roles}
         rolesAvailable={rolesAvailable}
+        canUpdateProfile={canUpdateProfile}
+        canAssignRole={canAssignRole}
         user={selectedUser}
         onOpenChange={(open) => {
           setDialogOpen(open)

@@ -1,15 +1,14 @@
 "use client"
 
-import { zodResolver } from "@hookform/resolvers/zod"
 import { Save } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useEffect, useMemo } from "react"
+import { useEffect, useMemo, useState } from "react"
 import { Controller, useForm } from "react-hook-form"
 import { toast } from "sonner"
-import * as z from "zod"
 
-import { updateManagedUser } from "@/app/api/user/action"
+import { assignManagedUserRole, updateManagedUser } from "@/app/api/user/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
 import type {
   UpdateManagedUserRequest,
@@ -19,7 +18,6 @@ import { Button } from "@/components/ui/button"
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -46,18 +44,31 @@ interface UserFormDialogProps {
   open: boolean
   roles: RoleResponse[]
   rolesAvailable: boolean
+  canUpdateProfile: boolean
+  canAssignRole: boolean
   user: UserResponse | null
   onOpenChange: (open: boolean) => void
 }
 
 interface UserFormValues {
-  email: string
   firstName: string
   lastName: string
   phone: string
   birthday: string
+}
+
+interface RoleFormValues {
   roleId: string
 }
+
+type UserProfileField = keyof UpdateManagedUserRequest
+
+const profileFields: UserProfileField[] = [
+  "lastName",
+  "firstName",
+  "phone",
+  "birthday",
+]
 
 function getFirstNonEmptyValue(...values: unknown[]) {
   for (const value of values) {
@@ -115,97 +126,153 @@ function getInitialRoleId(user: UserResponse | null, roles: RoleResponse[]) {
   )
 }
 
-function getInitialValues(
-  user: UserResponse | null,
-  roles: RoleResponse[]
-): UserFormValues {
-  if (user) {
-    return {
-      birthday: getDateInputValue(user.birthday),
-      email: user.email || "",
-      firstName: user.firstName || "",
-      lastName: user.lastName || "",
-      phone:
-        user.phone === null || user.phone === undefined
-          ? ""
-          : String(user.phone),
-      roleId: getInitialRoleId(user, roles),
+function getInitialValues(user: UserResponse | null): UserFormValues {
+  return {
+    birthday: getDateInputValue(user?.birthday),
+    firstName: user?.firstName ?? "",
+    lastName: user?.lastName ?? "",
+    phone:
+      user?.phone === null || user?.phone === undefined
+        ? ""
+        : String(user.phone),
+  }
+}
+
+function normalizeProfileValue(field: UserProfileField, value: string) {
+  return field === "phone" ? value.replace(/\s/g, "") : value.trim()
+}
+
+function getProfileChanges(
+  values: UserFormValues,
+  baseline: UserFormValues
+): UpdateManagedUserRequest {
+  const changes: UpdateManagedUserRequest = {}
+
+  for (const field of profileFields) {
+    const value = normalizeProfileValue(field, values[field])
+    const originalValue = normalizeProfileValue(field, baseline[field])
+
+    if (value !== originalValue) {
+      changes[field] = value
     }
   }
 
-  return {
-    birthday: "",
-    email: "",
-    firstName: "",
-    lastName: "",
-    phone: "",
-    roleId: "",
+  return changes
+}
+
+function isValidBirthday(value: string, today: string) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false
   }
+
+  const date = new Date(`${value}T00:00:00.000Z`)
+
+  return (
+    !Number.isNaN(date.getTime()) &&
+    date.toISOString().slice(0, 10) === value &&
+    value <= today
+  )
+}
+
+function getProfileFieldError(
+  field: UserProfileField,
+  value: string,
+  today: string,
+  users: Dictionary["users"]
+) {
+  if (field === "firstName" && !value) return users.firstNameRequired
+  if (field === "lastName" && !value) return users.lastNameRequired
+  if (field === "phone" && !/^\d{10}$/.test(value)) return users.phoneInvalid
+  if (field === "birthday" && !isValidBirthday(value, today)) {
+    return users.birthdayInvalid
+  }
+
+  return undefined
 }
 
 export function UserFormDialog({
   open,
   roles,
   rolesAvailable,
+  canUpdateProfile,
+  canAssignRole,
   user,
   onOpenChange,
 }: UserFormDialogProps) {
   const router = useRouter()
   const { dictionary } = useLocalization()
   const t = dictionary.users
-  const initialValues = useMemo(
-    () => getInitialValues(user, roles),
+  const initialValues = useMemo(() => getInitialValues(user), [user])
+  const initialRoleId = useMemo(
+    () => getInitialRoleId(user, roles),
     [roles, user]
   )
-  const schema = useMemo(
-    () =>
-      z.object({
-        email: z.string().trim(),
-        firstName: z.string().trim().min(1, t.firstNameRequired),
-        lastName: z.string().trim().min(1, t.lastNameRequired),
-        phone: z.string().trim(),
-        birthday: z
-          .string()
-          .trim()
-          .refine((value) => !value || /^\d{4}-\d{2}-\d{2}$/.test(value), {
-            message: t.birthdayInvalid,
-          }),
-        roleId: z.string().trim().min(1, t.roleRequired),
-      }),
-    [t]
-  )
-  const form = useForm<UserFormValues>({
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    resolver: zodResolver(schema as any),
-    defaultValues: initialValues,
+  const [savedProfileBaseline, setSavedProfileBaseline] = useState<{
+    user: UserResponse
+    values: UserFormValues
+  } | null>(null)
+  const profileBaseline =
+    savedProfileBaseline?.user === user
+      ? savedProfileBaseline.values
+      : initialValues
+  const profileForm = useForm<UserFormValues>({ defaultValues: initialValues })
+  const roleForm = useForm<RoleFormValues>({
+    defaultValues: { roleId: initialRoleId },
   })
-  const isSubmitting = form.formState.isSubmitting
+  const isProfileSubmitting = profileForm.formState.isSubmitting
+  const isProfileDirty = profileForm.formState.isDirty
+  const isRoleSubmitting = roleForm.formState.isSubmitting
+  const isSaving = isProfileSubmitting || isRoleSubmitting
+  const profileChanges = getProfileChanges(
+    profileForm.getValues(),
+    profileBaseline
+  )
 
   useEffect(() => {
     if (open) {
-      form.reset(initialValues)
+      profileForm.reset(initialValues)
+      roleForm.reset({ roleId: initialRoleId })
     }
-  }, [form, initialValues, open])
+  }, [initialRoleId, initialValues, open, profileForm, roleForm])
 
-  async function onSubmit(values: UserFormValues) {
-    if (!user) {
+  async function onProfileSubmit(values: UserFormValues) {
+    if (!user || !canUpdateProfile) {
       return
     }
 
-    const names = {
-      firstName: values.firstName.trim(),
-      lastName: values.lastName.trim(),
+    const changes = getProfileChanges(values, profileBaseline)
+    profileForm.clearErrors()
+
+    let firstInvalidField: UserProfileField | undefined
+    const today = new Date().toISOString().slice(0, 10)
+
+    for (const field of profileFields) {
+      const value = changes[field]
+      if (value === undefined) continue
+
+      const message = getProfileFieldError(field, value, today, t)
+      if (message) {
+        profileForm.setError(field, { type: "validate", message })
+        firstInvalidField ??= field
+      }
     }
-    const result = await updateManagedUser(user.id, {
-      ...names,
-      birthday: values.birthday.trim(),
-      phone: values.phone.trim(),
-      roleId: Number(values.roleId),
-    } satisfies UpdateManagedUserRequest)
+
+    if (firstInvalidField) {
+      profileForm.setFocus(firstInvalidField)
+      return
+    }
+
+    if (Object.keys(changes).length === 0) {
+      return
+    }
+
+    const result = await updateManagedUser(user.id, changes)
 
     if (result.success) {
-      toast.success(t.updateSuccess)
-      onOpenChange(false)
+      const normalizedValues = getInitialValues(result.data)
+      setSavedProfileBaseline({ user, values: normalizedValues })
+      profileForm.reset(normalizedValues)
+      toast.success(t.profileUpdateSuccess)
       router.refresh()
       return
     }
@@ -213,209 +280,355 @@ export function UserFormDialog({
     toast.error(result.error)
   }
 
-  function handleCancel() {
-    form.reset(initialValues)
+  async function onRoleSubmit(values: RoleFormValues) {
+    if (!user || !canAssignRole || !rolesAvailable) {
+      return
+    }
+
+    const roleId = Number(values.roleId)
+    if (
+      !Number.isSafeInteger(roleId) ||
+      !roles.some((role) => role.id === roleId)
+    ) {
+      roleForm.setError("roleId", { type: "validate", message: t.roleRequired })
+      roleForm.setFocus("roleId")
+      return
+    }
+
+    const result = await assignManagedUserRole(user.id, { roleId })
+
+    if (result.success) {
+      roleForm.reset(values)
+      toast.success(t.roleUpdateSuccess)
+      router.refresh()
+      return
+    }
+
+    toast.error(result.error)
+  }
+
+  function handleOpenChange(nextOpen: boolean) {
+    if (!nextOpen && isSaving) return
+    onOpenChange(nextOpen)
+  }
+
+  function handleClose() {
+    if (isSaving) return
+    profileForm.reset(profileBaseline)
+    roleForm.reset({ roleId: initialRoleId })
     onOpenChange(false)
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-2xl">
+    <Dialog open={open} onOpenChange={handleOpenChange}>
+      <DialogContent
+        closeLabel={t.close}
+        className="max-h-[calc(100vh-2rem)] overflow-y-auto sm:max-w-2xl"
+      >
         <DialogHeader>
           <DialogTitle>{t.updateTitle}</DialogTitle>
-          <DialogDescription>{t.updateDescription}</DialogDescription>
         </DialogHeader>
 
-        <form onSubmit={form.handleSubmit(onSubmit)}>
-          <FieldGroup>
-            <Controller
-              name="email"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid} data-disabled>
-                  <FieldLabel htmlFor="user-email">{t.emailLabel}</FieldLabel>
-                  <Input
-                    {...field}
-                    id="user-email"
-                    type="email"
-                    placeholder={t.emailPlaceholder}
-                    aria-invalid={fieldState.invalid}
-                    disabled
-                  />
-                  <FieldDescription>
-                    {t.emailReadOnlyDescription}
-                  </FieldDescription>
-                  {fieldState.invalid ? (
-                    <FieldError errors={[fieldState.error]} />
-                  ) : null}
-                </Field>
-              )}
-            />
+        <section aria-labelledby="user-profile-heading">
+          <h3 id="user-profile-heading" className="mb-4 font-medium">
+            {t.profileSection}
+          </h3>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Controller
-                name="lastName"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="user-last-name">
-                      {t.lastNameLabel}{" "}
-                      <span className="text-destructive">*</span>
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id="user-last-name"
-                      placeholder={t.lastNamePlaceholder}
-                      aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
-                    />
-                    {fieldState.invalid ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
+          <form
+            aria-busy={isProfileSubmitting}
+            onSubmit={profileForm.handleSubmit(onProfileSubmit)}
+          >
+            <FieldGroup>
+              <Field data-disabled>
+                <FieldLabel htmlFor="user-email">{t.emailLabel}</FieldLabel>
+                <Input
+                  id="user-email"
+                  type="email"
+                  value={user?.email ?? ""}
+                  placeholder={t.emailPlaceholder}
+                  disabled
+                />
+                <FieldDescription>
+                  {t.emailReadOnlyDescription}
+                </FieldDescription>
+              </Field>
 
-              <Controller
-                name="firstName"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="user-first-name">
-                      {t.firstNameLabel}{" "}
-                      <span className="text-destructive">*</span>
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id="user-first-name"
-                      placeholder={t.firstNamePlaceholder}
-                      aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
-                    />
-                    {fieldState.invalid ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Controller
+                  name="lastName"
+                  control={profileForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="user-last-name">
+                        {t.lastNameLabel}
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="user-last-name"
+                        autoComplete="family-name"
+                        placeholder={t.lastNamePlaceholder}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          fieldState.error ? "user-last-name-error" : undefined
+                        }
+                        disabled={!canUpdateProfile || isSaving}
+                        onChange={(event) => {
+                          field.onChange(event)
+                          if (fieldState.error) {
+                            profileForm.clearErrors(field.name)
+                          }
+                        }}
+                      />
+                      {fieldState.invalid ? (
+                        <FieldError
+                          id="user-last-name-error"
+                          errors={[fieldState.error]}
+                        />
+                      ) : null}
+                    </Field>
+                  )}
+                />
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Controller
-                name="phone"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="user-phone">{t.phoneLabel}</FieldLabel>
-                    <Input
-                      {...field}
-                      id="user-phone"
-                      type="tel"
-                      placeholder={t.phonePlaceholder}
-                      aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
-                    />
-                    {fieldState.invalid ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
+                <Controller
+                  name="firstName"
+                  control={profileForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="user-first-name">
+                        {t.firstNameLabel}
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="user-first-name"
+                        autoComplete="given-name"
+                        placeholder={t.firstNamePlaceholder}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          fieldState.error ? "user-first-name-error" : undefined
+                        }
+                        disabled={!canUpdateProfile || isSaving}
+                        onChange={(event) => {
+                          field.onChange(event)
+                          if (fieldState.error) {
+                            profileForm.clearErrors(field.name)
+                          }
+                        }}
+                      />
+                      {fieldState.invalid ? (
+                        <FieldError
+                          id="user-first-name-error"
+                          errors={[fieldState.error]}
+                        />
+                      ) : null}
+                    </Field>
+                  )}
+                />
+              </div>
 
-              <Controller
-                name="birthday"
-                control={form.control}
-                render={({ field, fieldState }) => (
-                  <Field data-invalid={fieldState.invalid}>
-                    <FieldLabel htmlFor="user-birthday">
-                      {t.birthdayLabel}
-                    </FieldLabel>
-                    <Input
-                      {...field}
-                      id="user-birthday"
-                      type="date"
-                      aria-invalid={fieldState.invalid}
-                      disabled={isSubmitting}
-                    />
-                    {fieldState.invalid ? (
-                      <FieldError errors={[fieldState.error]} />
-                    ) : null}
-                  </Field>
-                )}
-              />
-            </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Controller
+                  name="phone"
+                  control={profileForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="user-phone">
+                        {t.phoneLabel}
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="user-phone"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel"
+                        placeholder={t.phonePlaceholder}
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          fieldState.error ? "user-phone-error" : undefined
+                        }
+                        disabled={!canUpdateProfile || isSaving}
+                        onChange={(event) => {
+                          field.onChange(event)
+                          if (fieldState.error) {
+                            profileForm.clearErrors(field.name)
+                          }
+                        }}
+                      />
+                      {fieldState.invalid ? (
+                        <FieldError
+                          id="user-phone-error"
+                          errors={[fieldState.error]}
+                        />
+                      ) : null}
+                    </Field>
+                  )}
+                />
 
-            <Controller
-              name="roleId"
-              control={form.control}
-              render={({ field, fieldState }) => (
-                <Field data-invalid={fieldState.invalid}>
-                  <FieldLabel htmlFor="user-role">
-                    {t.roleLabel} <span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <Select
-                    items={roles.map((role) => ({
-                      value: role.id.toString(),
-                      label: role.name,
-                    }))}
-                    value={field.value}
-                    onValueChange={(value) => field.onChange(value ?? "")}
-                    disabled={isSubmitting || !rolesAvailable}
-                  >
-                    <SelectTrigger
-                      id="user-role"
-                      className="w-full"
-                      aria-invalid={fieldState.invalid}
-                    >
-                      <SelectValue placeholder={t.rolePlaceholder} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectGroup>
-                        {roles.map((role) => (
-                          <SelectItem key={role.id} value={role.id.toString()}>
-                            {role.name}
-                          </SelectItem>
-                        ))}
-                      </SelectGroup>
-                    </SelectContent>
-                  </Select>
-                  {fieldState.invalid ? (
-                    <FieldError errors={[fieldState.error]} />
-                  ) : null}
-                  {!rolesAvailable ? (
-                    <FieldDescription>
-                      {t.roleCatalogUnavailable}
-                    </FieldDescription>
-                  ) : null}
-                </Field>
-              )}
-            />
-          </FieldGroup>
+                <Controller
+                  name="birthday"
+                  control={profileForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="user-birthday">
+                        {t.birthdayLabel}
+                      </FieldLabel>
+                      <Input
+                        {...field}
+                        id="user-birthday"
+                        type="date"
+                        autoComplete="bday"
+                        aria-invalid={fieldState.invalid}
+                        aria-describedby={
+                          fieldState.error ? "user-birthday-error" : undefined
+                        }
+                        disabled={!canUpdateProfile || isSaving}
+                        onChange={(event) => {
+                          field.onChange(event)
+                          if (fieldState.error) {
+                            profileForm.clearErrors(field.name)
+                          }
+                        }}
+                      />
+                      {fieldState.invalid ? (
+                        <FieldError
+                          id="user-birthday-error"
+                          errors={[fieldState.error]}
+                        />
+                      ) : null}
+                    </Field>
+                  )}
+                />
+              </div>
+            </FieldGroup>
 
-          <DialogFooter className="mt-5">
-            <Button
-              type="button"
-              variant="ghost"
-              onClick={handleCancel}
-              disabled={isSubmitting}
+            {canUpdateProfile ? (
+              <DialogFooter className="mx-0 mt-5 mb-0 items-start justify-start border-0 bg-transparent p-0 sm:items-stretch sm:justify-start">
+                <Button
+                  type="submit"
+                  disabled={
+                    isSaving ||
+                    !isProfileDirty ||
+                    Object.keys(profileChanges).length === 0
+                  }
+                >
+                  {isProfileSubmitting ? (
+                    <>
+                      <Spinner aria-hidden="true" data-icon="inline-start" />
+                      <span aria-live="polite">{t.profileUpdatePending}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save data-icon="inline-start" />
+                      {t.saveProfile}
+                    </>
+                  )}
+                </Button>
+              </DialogFooter>
+            ) : null}
+          </form>
+        </section>
+
+        {canAssignRole ? (
+          <section className="mt-5 border-t pt-5" aria-label={t.roleLabel}>
+            <form
+              aria-busy={isRoleSubmitting}
+              onSubmit={roleForm.handleSubmit(onRoleSubmit)}
             >
-              {dictionary.common.cancel}
-            </Button>
-            <Button type="submit" disabled={isSubmitting || !rolesAvailable}>
-              {isSubmitting ? (
-                <>
-                  <Spinner data-icon="inline-start" />
-                  {t.updatePending}
-                </>
-              ) : (
-                <>
-                  <Save data-icon="inline-start" />
-                  {dictionary.common.update}
-                </>
-              )}
-            </Button>
-          </DialogFooter>
-        </form>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-4">
+                <Controller
+                  name="roleId"
+                  control={roleForm.control}
+                  render={({ field, fieldState }) => (
+                    <Field data-invalid={fieldState.invalid}>
+                      <FieldLabel htmlFor="user-role">{t.roleLabel}</FieldLabel>
+                      <Select
+                        items={roles.map((role) => ({
+                          value: role.id.toString(),
+                          label: role.name,
+                        }))}
+                        value={field.value}
+                        onValueChange={(value) => {
+                          field.onChange(value ?? "")
+                          if (fieldState.error) {
+                            roleForm.clearErrors(field.name)
+                          }
+                        }}
+                        disabled={!rolesAvailable || isSaving}
+                      >
+                        <SelectTrigger
+                          id="user-role"
+                          ref={field.ref}
+                          className="w-full"
+                          aria-invalid={fieldState.invalid}
+                          aria-describedby={
+                            fieldState.error ? "user-role-error" : undefined
+                          }
+                        >
+                          <SelectValue placeholder={t.rolePlaceholder} />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectGroup>
+                            {roles.map((role) => (
+                              <SelectItem
+                                key={role.id}
+                                value={role.id.toString()}
+                              >
+                                {role.name}
+                              </SelectItem>
+                            ))}
+                          </SelectGroup>
+                        </SelectContent>
+                      </Select>
+                      {fieldState.invalid ? (
+                        <FieldError
+                          id="user-role-error"
+                          errors={[fieldState.error]}
+                        />
+                      ) : null}
+                      {!rolesAvailable ? (
+                        <FieldDescription>
+                          {t.roleCatalogUnavailable}
+                        </FieldDescription>
+                      ) : null}
+                    </Field>
+                  )}
+                />
+
+                <Button
+                  type="submit"
+                  disabled={
+                    !rolesAvailable ||
+                    isSaving ||
+                    !roleForm.formState.isDirty ||
+                    !roleForm.getValues("roleId")
+                  }
+                >
+                  {isRoleSubmitting ? (
+                    <>
+                      <Spinner aria-hidden="true" data-icon="inline-start" />
+                      <span aria-live="polite">{t.roleUpdatePending}</span>
+                    </>
+                  ) : (
+                    <>
+                      <Save data-icon="inline-start" />
+                      {t.saveRole}
+                    </>
+                  )}
+                </Button>
+              </div>
+            </form>
+          </section>
+        ) : null}
+
+        <DialogFooter className="mx-0 mt-5 mb-0 border-0 bg-transparent p-0">
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={handleClose}
+            disabled={isSaving}
+          >
+            {t.close}
+          </Button>
+        </DialogFooter>
       </DialogContent>
     </Dialog>
   )

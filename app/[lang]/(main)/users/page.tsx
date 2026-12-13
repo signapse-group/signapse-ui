@@ -7,7 +7,13 @@ import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
+import { ROLE_READ_PERMISSION } from "@/app/lib/roles/permissions"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
+import {
+  USER_ROLE_ASSIGN_PERMISSION,
+  USER_UPDATE_PERMISSION,
+  USER_VIEW_PERMISSION,
+} from "@/app/lib/users/permissions"
 import { firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 
@@ -21,7 +27,10 @@ async function getRoleOptions(permissions: string[]): Promise<{
   roles: RoleResponse[]
   rolesAvailable: boolean
 }> {
-  if (!hasPermission(permissions, "role:update")) {
+  if (
+    !hasPermission(permissions, USER_ROLE_ASSIGN_PERMISSION) ||
+    !hasPermission(permissions, ROLE_READ_PERMISSION)
+  ) {
     return { roles: [], rolesAvailable: false }
   }
 
@@ -39,30 +48,34 @@ export default async function UsersPage({ searchParams }: PageProps) {
     getServerDictionary(),
   ])
 
-  if (!hasPermission(permissions, "user:search")) {
+  if (!hasPermission(permissions, USER_VIEW_PERMISSION)) {
     return (
       <AccessDenied
         description={dictionary.users.accessDeniedDescription}
-        permission="user:search"
+        permission={USER_VIEW_PERMISSION}
       />
     )
   }
 
   return (
     <Suspense fallback={<ListSkeleton dictionary={dictionary} />}>
-      <UserListContent searchParamsPromise={searchParams} />
+      <UserListContent
+        searchParamsPromise={searchParams}
+        permissions={permissions}
+      />
     </Suspense>
   )
 }
 
 async function UserListContent({
   searchParamsPromise,
+  permissions,
 }: {
   searchParamsPromise: Promise<{ [key: string]: string | string[] | undefined }>
+  permissions: string[]
 }) {
   const resolvedParams = await searchParamsPromise
   const { page, size } = parsePaginationQuery(resolvedParams)
-  const permissions = await getCurrentPermissions()
   const userPage = await getUsers({
     q: firstQueryValue(resolvedParams.q),
     email: firstQueryValue(resolvedParams.email),
@@ -77,6 +90,8 @@ async function UserListContent({
       userPage={userPage}
       roles={roles}
       rolesAvailable={rolesAvailable}
+      canUpdateProfile={hasPermission(permissions, USER_UPDATE_PERMISSION)}
+      canAssignRole={hasPermission(permissions, USER_ROLE_ASSIGN_PERMISSION)}
     />
   )
 }
