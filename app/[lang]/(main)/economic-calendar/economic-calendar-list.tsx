@@ -76,6 +76,7 @@ interface EconomicCalendarDayGroup {
 }
 
 type DateTimeFormatter = ReturnType<typeof useLocalization>["formatDateTime"]
+const CALENDAR_TIME_ZONE = "Asia/Ho_Chi_Minh"
 
 function subscribeToMinute(callback: () => void) {
   const intervalId = window.setInterval(callback, 60_000)
@@ -131,6 +132,7 @@ function getScheduledDayLabel(
   return formatDateTime(
     formatUtc7DayTimestamp(dateKey),
     {
+      timeZone: CALENDAR_TIME_ZONE,
       year: "numeric",
       month: "long",
       day: "numeric",
@@ -333,6 +335,7 @@ function EconomicCalendarDateStrip({
     start: formatDateTime(
       formatUtc7DayTimestamp(dateState.weekStart),
       {
+        timeZone: CALENDAR_TIME_ZONE,
         day: "2-digit",
         month: "short",
       },
@@ -341,6 +344,7 @@ function EconomicCalendarDateStrip({
     end: formatDateTime(
       formatUtc7DayTimestamp(dateState.weekEnd),
       {
+        timeZone: CALENDAR_TIME_ZONE,
         day: "2-digit",
         month: "short",
         year: "numeric",
@@ -407,6 +411,7 @@ function EconomicCalendarDateStrip({
                   date: formatDateTime(
                     day.timestamp,
                     {
+                      timeZone: CALENDAR_TIME_ZONE,
                       day: "2-digit",
                       month: "short",
                       weekday: "long",
@@ -420,6 +425,7 @@ function EconomicCalendarDateStrip({
                 {formatDateTime(
                   day.timestamp,
                   {
+                    timeZone: CALENDAR_TIME_ZONE,
                     day: "2-digit",
                     weekday: "short",
                   },

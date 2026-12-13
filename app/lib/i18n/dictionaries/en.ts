@@ -907,6 +907,8 @@ export const en: Dictionary = {
     edit: "Edit",
     editTooltip: "Edit news outlet",
     emptyTitle: "No news outlets yet",
+    noResultsTitle: "No matching news outlets",
+    noResultsDescription: "Try a different keyword or clear your search.",
     emptyDescription:
       "Add the first news outlet so the system can collect and process RSS content.",
     enabled: "Enabled",

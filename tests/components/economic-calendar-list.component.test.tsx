@@ -96,6 +96,12 @@ beforeEach(() => {
 afterEach(cleanup)
 
 describe("EconomicCalendarList", () => {
+  it("keeps the UTC+7 week and selected day on a UTC host", () => {
+    renderList([])
+    expect(screen.getByText("05 thg 1 - 11 thg 1, 2026")).toBeVisible()
+    expect(screen.getByText("Thứ Hai, 5 tháng 1, 2026")).toBeVisible()
+  })
+
   it("groups same-day releases by UTC+07 time and currency and preserves zero versus missing values", () => {
     renderList([entry(1, "0"), entry(2, null)])
 

@@ -59,6 +59,7 @@ async function NewsOutletContent({
     size: sizeParam,
   })
   const sortQuery = buildSortQuery(sort)
+  const keyword = firstQueryValue(q)?.trim()
 
   let newsOutletPage: Awaited<ReturnType<typeof getNewsOutlets>>
   try {
@@ -66,7 +67,7 @@ async function NewsOutletContent({
       page: page - 1,
       size,
       sort: sortQuery,
-      q: firstQueryValue(q),
+      q: keyword,
     })
   } catch (error) {
     if (error instanceof Error && "status" in error && error.status === 403) {
@@ -81,5 +82,10 @@ async function NewsOutletContent({
     throw error
   }
 
-  return <NewsOutletListPage newsOutletPage={newsOutletPage} />
+  return (
+    <NewsOutletListPage
+      newsOutletPage={newsOutletPage}
+      hasSearch={Boolean(keyword)}
+    />
+  )
 }
