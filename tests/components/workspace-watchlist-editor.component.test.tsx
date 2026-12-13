@@ -234,7 +234,6 @@ describe("WorkspaceWatchlistEditor", () => {
     expect(await screen.findByRole("button", { name: /BTC/ })).toBeVisible()
     expect(await screen.findByRole("button", { name: /ETH/ })).toBeVisible()
     expect(getWorkspaceWatchlistAssets).toHaveBeenNthCalledWith(2, {
-      filter: "",
       page: 1,
       size: 200,
       sort: [{ field: "createdDate", direction: "desc" }],
@@ -270,7 +269,6 @@ describe("WorkspaceWatchlistEditor", () => {
     expect(await within(dialog).findByText(selectedQuotaText(0))).toBeVisible()
     await waitFor(() =>
       expect(getWorkspaceWatchlistAssets).toHaveBeenCalledWith({
-        filter: "",
         page: 0,
         size: 200,
         sort: [{ field: "createdDate", direction: "desc" }],
@@ -326,8 +324,8 @@ describe("WorkspaceWatchlistEditor", () => {
     getWorkspaceWatchlistAssets.mockResolvedValue(
       watchlistPage([first, second, replaced], 0, 1)
     )
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes("SOL") ? [replacement] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes("SOL") ? [replacement] : [], 0, 1)
     )
 
     const onOpenChange = vi.fn()
@@ -410,8 +408,8 @@ describe("WorkspaceWatchlistEditor", () => {
 
   it("keeps additions available when delete permission is missing", async () => {
     const added = asset(2, "Ethereum", "ETH")
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes("ETH") ? [added] : [], 0, 1)
     )
     const user = userEvent.setup()
     renderEditor({ canDeleteWatchlist: false })
@@ -499,8 +497,8 @@ describe("WorkspaceWatchlistEditor", () => {
     getWorkspaceWatchlistAssets.mockResolvedValue(
       watchlistPage([saved, retained], 0, 1)
     )
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes(saved.symbol) ? [saved] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes(saved.symbol) ? [saved] : [], 0, 1)
     )
     const user = userEvent.setup()
     renderEditor({ canCreateWatchlist: false })
@@ -559,8 +557,8 @@ describe("WorkspaceWatchlistEditor", () => {
     getWorkspaceWatchlistAssets.mockResolvedValue(
       watchlistPage([original], 0, 1)
     )
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes("ETH") ? [added] : [], 0, 1)
     )
     saveWorkspaceWatchlistChanges.mockResolvedValue({
       success: false,
@@ -601,8 +599,8 @@ describe("WorkspaceWatchlistEditor", () => {
 
   it("saves to the workspace captured at open after current workspace changes", async () => {
     const added = asset(2, "Ethereum", "ETH")
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes("ETH") ? [added] : [], 0, 1)
     )
     const user = userEvent.setup()
     const view = renderEditor()
@@ -747,8 +745,8 @@ describe("WorkspaceWatchlistEditor", () => {
 
   it("keeps dirty edits behind a Cancel confirmation", async () => {
     const added = asset(2, "Ethereum", "ETH")
-    getAssets.mockImplementation(async ({ filter }: { filter: string }) =>
-      assetPage(filter.includes("ETH") ? [added] : [], 0, 1)
+    getAssets.mockImplementation(async ({ q }: { q?: string }) =>
+      assetPage(q?.includes("ETH") ? [added] : [], 0, 1)
     )
     const onOpenChange = vi.fn()
     const user = userEvent.setup()

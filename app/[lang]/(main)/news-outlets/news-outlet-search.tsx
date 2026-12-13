@@ -19,9 +19,7 @@ export function NewsOutletSearch() {
   const { replace } = useRouter()
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
-  const [value, setValue] = useState(
-    searchParams.get("name[containsIgnoreCase]")?.toString() || ""
-  )
+  const [value, setValue] = useState(searchParams.get("q")?.toString() || "")
 
   const handleSearch = useDebouncedCallback((term: string) => {
     const params = new URLSearchParams(searchParams)
@@ -29,9 +27,9 @@ export function NewsOutletSearch() {
     params.set("page", "1")
 
     if (term.trim()) {
-      params.set("name[containsIgnoreCase]", term.trim())
+      params.set("q", term.trim())
     } else {
-      params.delete("name[containsIgnoreCase]")
+      params.delete("q")
     }
 
     startTransition(() => {

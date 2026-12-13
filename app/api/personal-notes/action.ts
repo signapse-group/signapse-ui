@@ -1,7 +1,7 @@
 "use server"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import type { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import type { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import {
   personalNoteMutationSchema,
@@ -9,13 +9,13 @@ import {
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
 } from "@/app/lib/personal-notes/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildPageParams } from "@/app/lib/utils"
 
 export async function getPersonalNotes(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<Page<PersonalNoteSummaryResponse>> {
   return fetchAuthenticated<Page<PersonalNoteSummaryResponse>>(
-    `/me/notes?${queryParamsToString(searchParams)}`
+    `/me/notes?${buildPageParams(searchParams)}`
   )
 }
 

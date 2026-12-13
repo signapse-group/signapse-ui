@@ -79,14 +79,12 @@ import { WorkspaceOverviewActions } from "../workspace-overview-actions"
 const PAGE_SIZE = 2000
 
 const WATCHLIST_SEARCH = {
-  filter: "",
   page: 0,
   size: PAGE_SIZE,
   sort: [{ field: "createdDate", direction: "desc" as const }],
 }
 
 const LATEST_NEWS_SEARCH = {
-  filter: "",
   page: 0,
   size: 5,
   sort: [{ field: "publishedAt", direction: "desc" as const }],

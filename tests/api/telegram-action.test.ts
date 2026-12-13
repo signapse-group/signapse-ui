@@ -227,9 +227,9 @@ describe("Telegram scheduled asset analysis actions", () => {
     ).resolves.toEqual([])
     const requestPath = vi.mocked(fetchAuthenticated).mock.calls[0]?.[0]
     expect(typeof requestPath).toBe("string")
-    expect(new URLSearchParams(requestPath!.split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 7 and featureKey eq 'ECONOMIC_CALENDAR_ALERT'"
-    )
+    expect(
+      Object.fromEntries(new URLSearchParams(requestPath!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "ECONOMIC_CALENDAR_ALERT" })
 
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
       {
@@ -266,7 +266,7 @@ describe("Telegram scheduled asset analysis actions", () => {
   it("rejects untrusted feature-setting filters before making a request", async () => {
     await expect(
       getTelegramFeatureSettings({
-        workspaceId: "7 or workspace.id eq 8" as unknown as number,
+        workspaceId: "7invalid" as unknown as number,
         featureKey: "SIGNAL_ENGINE",
       })
     ).rejects.toThrow()
@@ -326,9 +326,9 @@ describe("Telegram scheduled asset analysis actions", () => {
     ).resolves.toEqual([savedSetting])
     const requestPath = vi.mocked(fetchAuthenticated).mock.calls.at(-1)?.[0]
     expect(typeof requestPath).toBe("string")
-    expect(new URLSearchParams(requestPath!.split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 7 and featureKey eq 'SIGNAL_ENGINE'"
-    )
+    expect(
+      Object.fromEntries(new URLSearchParams(requestPath!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
   })
 
   it("marks a lost Signal Engine response as unknown and allows a scoped readback of a committed write", async () => {
@@ -370,9 +370,9 @@ describe("Telegram scheduled asset analysis actions", () => {
       })
     ).resolves.toEqual([committed])
     const path = vi.mocked(fetchAuthenticated).mock.calls[1]?.[0]
-    expect(new URLSearchParams(path!.split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 7 and featureKey eq 'SIGNAL_ENGINE'"
-    )
+    expect(
+      Object.fromEntries(new URLSearchParams(path!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
   })
 
   it("sends the saved Signal Engine sequence and reads each workspace independently", async () => {
@@ -451,12 +451,12 @@ describe("Telegram scheduled asset analysis actions", () => {
       ...common,
       enabled: true,
     })
-    expect(new URLSearchParams(calls[3]![0].split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 7 and featureKey eq 'SIGNAL_ENGINE'"
-    )
-    expect(new URLSearchParams(calls[4]![0].split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 8 and featureKey eq 'SIGNAL_ENGINE'"
-    )
+    expect(
+      Object.fromEntries(new URLSearchParams(calls[3]![0].split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
+    expect(
+      Object.fromEntries(new URLSearchParams(calls[4]![0].split("?")[1]))
+    ).toEqual({ workspaceId: "8", featureKey: "SIGNAL_ENGINE" })
     expect(JSON.parse(calls[5]![1]!.body as string)).toEqual({
       ...common,
       enabled: false,

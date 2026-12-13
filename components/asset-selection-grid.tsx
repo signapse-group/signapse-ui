@@ -20,7 +20,6 @@ import {
 import { getAssets } from "@/app/api/assets/action"
 import type { AssetListResponse } from "@/app/lib/assets/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import { buildFilterQuery } from "@/app/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -172,9 +171,7 @@ export function AssetSelectionGrid({
 
       try {
         const response = await getAssets({
-          filter: buildFilterQuery({
-            "name[containsIgnoreCase],symbol[containsIgnoreCase]": query,
-          }),
+          q: query || undefined,
           page: nextPage,
           size: ASSET_PAGE_SIZE,
           sort: [{ field: "name", direction: "asc" }],

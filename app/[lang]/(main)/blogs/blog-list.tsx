@@ -72,8 +72,8 @@ export function BlogListPage({ blogPage }: BlogListProps) {
   const searchParams = useSearchParams()
   const detailQuery = searchParams.toString()
   const currentPage = Number(searchParams.get("page")) || 1
-  const hasActiveFilters = Array.from(searchParams.keys()).some(
-    (key) => !["page", "size", "sort"].includes(key)
+  const hasActiveFilters = Boolean(
+    searchParams.get("q")?.trim() || searchParams.get(BLOG_STATUS_FILTER_KEY)
   )
   const hasNoResults = hasActiveFilters || currentPage > 1
   const blogs = blogPage.content
@@ -297,7 +297,7 @@ function DeleteBlogButton({ id }: { id: number }) {
   )
 }
 
-const BLOG_STATUS_FILTER_KEY = "status[eq]"
+const BLOG_STATUS_FILTER_KEY = "status"
 
 function BlogStatusFilter() {
   const { dictionary } = useLocalization()

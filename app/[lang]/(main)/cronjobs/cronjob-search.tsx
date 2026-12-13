@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY = "jobName[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "cronjob-search"
 
 export function CronjobSearch() {

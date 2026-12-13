@@ -1,6 +1,9 @@
-import type { Page } from "@/app/lib/definitions"
+import type { KeywordPageQuery, Page } from "@/app/lib/definitions"
 import type { LanguageResponse } from "@/app/lib/languages/definitions"
-import type { PermissionResponse } from "@/app/lib/roles/definitions"
+
+export interface UserQuery extends KeywordPageQuery {
+  email?: string
+}
 
 export interface BackendWorkspaceSummary {
   id: number
@@ -36,10 +39,10 @@ export interface UserResponse {
   preferredLanguage: LanguageResponse | null
   mainImage: BackendMediaResponse | null
   role_name: string | null
-  permissions: PermissionResponse[]
+  permissions: string[]
 }
 
-export type UserSearchResponse = UserResponse[] | Page<UserResponse>
+export type UserSearchResponse = Page<UserResponse>
 
 export interface UpdateManagedUserRequest {
   firstName: string

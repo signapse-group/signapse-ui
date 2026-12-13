@@ -40,7 +40,7 @@ it("searches publishers without filtering articles until an exact option is chos
   await user.click(option)
   const params = new URL(replace.mock.lastCall?.[0], "http://localhost")
     .searchParams
-  expect(params.get("sourceName[eq]")).toBe("CNBC Indonesia")
+  expect(params.get("sourceName")).toBe("CNBC Indonesia")
   expect(params.get("publishedFrom")).toBe("2026-12-01")
   expect(params.get("page")).toBe("1")
 })

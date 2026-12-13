@@ -3,70 +3,18 @@ import { ListSkeleton } from "./page-skeleton"
 
 import { getRoles } from "@/app/api/roles/action"
 import { getUsers } from "@/app/api/user/action"
-import type { Page } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
-import type {
-  UserResponse,
-  UserSearchResponse,
-} from "@/app/lib/users/definitions"
-import { buildFilterQuery } from "@/app/lib/utils"
+import { firstQueryValue } from "@/app/lib/utils"
 import { AccessDenied } from "@/components/access-denied"
 
 import { UserListPage } from "./user-list"
 
 interface PageProps {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>
-}
-
-function buildClientPage(
-  users: UserResponse[],
-  page: number,
-  size: number
-): Page<UserResponse> {
-  const totalElements = users.length
-  const totalPages = totalElements > 0 ? Math.ceil(totalElements / size) : 0
-  const pageIndex = Math.max(0, page - 1)
-  const start = pageIndex * size
-  const content = users.slice(start, start + size)
-
-  return {
-    content,
-    empty: content.length === 0,
-    first: pageIndex <= 0,
-    last: totalPages === 0 || pageIndex >= totalPages - 1,
-    number: pageIndex,
-    numberOfElements: content.length,
-    pageable: {
-      offset: start,
-      pageNumber: pageIndex,
-      pageSize: size,
-      paged: true,
-      unpaged: false,
-    },
-    size,
-    totalElements,
-    totalPages,
-  }
-}
-
-function isUserPageResponse(
-  response: UserSearchResponse
-): response is Page<UserResponse> {
-  return !Array.isArray(response) && Array.isArray(response.content)
-}
-
-function normalizeUserPage(
-  response: UserSearchResponse,
-  page: number,
-  size: number
-) {
-  return isUserPageResponse(response)
-    ? response
-    : buildClientPage(response, page, size)
 }
 
 async function getRoleOptions(permissions: string[]): Promise<{
@@ -113,21 +61,16 @@ async function UserListContent({
   searchParamsPromise: Promise<{ [key: string]: string | string[] | undefined }>
 }) {
   const resolvedParams = await searchParamsPromise
-  const { page: pageParam, size: sizeParam, ...filterParams } = resolvedParams
-  const { page, size } = parsePaginationQuery({
-    page: pageParam,
-    size: sizeParam,
-  })
-  const filter = buildFilterQuery(filterParams)
+  const { page, size } = parsePaginationQuery(resolvedParams)
   const permissions = await getCurrentPermissions()
-  const userResponse = await getUsers({
-    filter,
+  const userPage = await getUsers({
+    q: firstQueryValue(resolvedParams.q),
+    email: firstQueryValue(resolvedParams.email),
     page: page - 1,
     size,
     sort: [],
   })
   const { roles, rolesAvailable } = await getRoleOptions(permissions)
-  const userPage = normalizeUserPage(userResponse, page, size)
 
   return (
     <UserListPage

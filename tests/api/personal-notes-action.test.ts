@@ -60,13 +60,12 @@ describe("Personal Notes actions", () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(noteResponse)
 
     await getPersonalNotes({
-      filter: "title eq 'Gold'",
       page: 1,
       size: 20,
       sort: [{ field: "lastModifiedDate", direction: "desc" }],
     })
     expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/me/notes?%24filter=title+eq+%27Gold%27&page=1&size=20&sort=lastModifiedDate%2Cdesc"
+      "/me/notes?page=1&size=20&sort=lastModifiedDate%2Cdesc"
     )
 
     await getPersonalNote(3)
@@ -75,12 +74,21 @@ describe("Personal Notes actions", () => {
 
   it("requires an explicit nullable title and sends null without substituting UI copy", async () => {
     const noteWithoutTitle = { content: noteContent, contentSchemaVersion: 1 }
-    expect(personalNoteMutationSchema.safeParse(noteWithoutTitle).success).toBe(false)
+    expect(personalNoteMutationSchema.safeParse(noteWithoutTitle).success).toBe(
+      false
+    )
 
     const untitled = { ...noteRequest, title: null }
-    vi.mocked(fetchAuthenticated).mockResolvedValue({ ...noteResponse, title: null })
-    await expect(createPersonalNote(untitled)).resolves.toMatchObject({ success: true })
-    await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({ success: true })
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: null,
+    })
+    await expect(createPersonalNote(untitled)).resolves.toMatchObject({
+      success: true,
+    })
+    await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({
+      success: true,
+    })
     expect(fetchAuthenticated).toHaveBeenNthCalledWith(1, "/me/notes", {
       method: "POST",
       body: JSON.stringify(untitled),

@@ -131,7 +131,6 @@ import {
 } from "./assistant-launcher"
 import styles from "./market-conversation-assistant.module.css"
 import {
-  buildConversationHistoryFilter,
   buildConversationHistorySearchParams,
   getMessagePreviewText,
   getMessageText,
@@ -575,7 +574,6 @@ export function MarketConversationAssistant({
 
     let ignore = false
     void getWorkspaceWatchlistAssets({
-      filter: "",
       page: 0,
       size: 1,
       sort: [],
@@ -637,8 +635,9 @@ export function MarketConversationAssistant({
       }
 
       const requestId = ++historyRequestIdRef.current
-      const filter = buildConversationHistoryFilter(
+      const params = buildConversationHistorySearchParams(
         query,
+        page,
         chartContextModeRef.current ? chartContextRef.current?.assetId : null
       )
       historyLoadingRef.current = true
@@ -652,9 +651,7 @@ export function MarketConversationAssistant({
       }
 
       try {
-        const result = await getMarketConversations(
-          buildConversationHistorySearchParams(filter, page)
-        )
+        const result = await getMarketConversations(params)
 
         if (requestId !== historyRequestIdRef.current) {
           return
@@ -969,9 +966,7 @@ export function MarketConversationAssistant({
 
     try {
       const result = await getMarketConversations(
-        buildConversationHistorySearchParams(
-          buildConversationHistoryFilter("", context.assetId)
-        )
+        buildConversationHistorySearchParams("", 0, context.assetId)
       )
       if (
         requestId !== chartConversationLoadRef.current ||

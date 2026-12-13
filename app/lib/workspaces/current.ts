@@ -11,7 +11,6 @@ import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 const PAGE_SIZE = 2000
 
 const WORKSPACE_SEARCH = {
-  filter: "",
   page: 0,
   size: PAGE_SIZE,
   sort: [{ field: "id", direction: "asc" as const }],

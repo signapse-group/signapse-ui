@@ -5,9 +5,7 @@ import type {
   MarketChatMessageResponse,
 } from "@/app/lib/market-query/definitions"
 import {
-  buildConversationHistoryFilter,
   buildConversationHistorySearchParams,
-  getConversationHistoryFilterFields,
   getMessagePreviewText,
   getRenderableConversationMessages,
   getResponseRevealCount,
@@ -48,15 +46,7 @@ const message = (
 
 describe("conversation history behavior", () => {
   it("normalizes filters, paging, and page merges", () => {
-    expect(getConversationHistoryFilterFields("   ")).toEqual({
-      "title[containsIgnoreCase]": "",
-    })
-    expect(getConversationHistoryFilterFields("  inflation  ")).toEqual({
-      "title[containsIgnoreCase]": "inflation",
-    })
-
-    expect(buildConversationHistorySearchParams("", 0)).toEqual({
-      filter: "",
+    expect(buildConversationHistorySearchParams("   ", 0)).toEqual({
       page: 0,
       size: 10,
       sort: [{ field: "lastModifiedDate", direction: "desc" }],
@@ -79,13 +69,17 @@ describe("conversation history behavior", () => {
     expect(merged[1]?.title).toBe("Updated")
   })
 
-  it("filters chart history by asset ID without quoting the numeric value", () => {
-    expect(buildConversationHistoryFilter(" gold ", 8)).toBe(
-      "containsIgnoreCase(title,'gold') and asset.id eq 8"
-    )
-    expect(buildConversationHistoryFilter("gold")).toBe(
-      "containsIgnoreCase(title,'gold')"
-    )
+  it("keeps the asset in chart history and omits it for global history", () => {
+    expect(buildConversationHistorySearchParams(" gold ", 2, 8)).toMatchObject({
+      q: "gold",
+      assetId: 8,
+      page: 2,
+    })
+    expect(buildConversationHistorySearchParams("gold").assetId).toBeUndefined()
+    expect(buildConversationHistorySearchParams("", 0, 8)).toMatchObject({
+      q: undefined,
+      assetId: 8,
+    })
   })
 
   it("renders only meaningful messages and reveals assistant responses deterministically", () => {
@@ -115,7 +109,13 @@ describe("conversation history behavior", () => {
     ).toBe("Lượt trả lời thất bại")
     expect(
       getMessagePreviewText(
-        message(7, "ASSISTANT", "Partial answer", "FAILED", "UPSTREAM_INVARIANT_124"),
+        message(
+          7,
+          "ASSISTANT",
+          "Partial answer",
+          "FAILED",
+          "UPSTREAM_INVARIANT_124"
+        ),
         "Fallback"
       )
     ).toBe("Partial answer")

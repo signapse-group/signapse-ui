@@ -1,6 +1,14 @@
+import type { KeywordPageQuery } from "@/app/lib/definitions"
 import { z } from "zod"
 
 import type { EventStatus } from "@/app/lib/events/definitions"
+
+export interface NewsArticleQuery extends KeywordPageQuery {
+  status?: NewsArticleStatus
+  sourceName?: string
+  publishedFrom?: string
+  publishedBefore?: string
+}
 
 export const NEWS_ARTICLE_STATUSES = [
   "INGESTED",

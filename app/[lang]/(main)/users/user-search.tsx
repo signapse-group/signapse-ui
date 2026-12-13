@@ -12,8 +12,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY =
-  "email[containsIgnoreCase],firstName[containsIgnoreCase],lastName[containsIgnoreCase],phone[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "user-search"
 
 export function UserSearch() {

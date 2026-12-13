@@ -3,30 +3,29 @@
 import { revalidatePath } from "next/cache"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, SearchParams } from "@/app/lib/definitions"
+import { ActionResult } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
   BackendMeResponse,
   UpdateManagedUserRequest,
   UpdateUserProfileRequest,
+  UserQuery,
   UserResponse,
   UserSearchResponse,
 } from "@/app/lib/users/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 export async function getMe(): Promise<BackendMeResponse> {
   return fetchAuthenticated<BackendMeResponse>("/me")
 }
 
 export async function getUsers(
-  request: SearchParams
+  request: UserQuery
 ): Promise<UserSearchResponse> {
-  const query = queryParamsToString(request)
-
-  return fetchAuthenticated<UserSearchResponse>(
-    `/users${query ? `?${query}` : ""}`
-  )
+  const query = buildKeywordParams(request)
+  if (request.email) query.set("email", request.email)
+  return fetchAuthenticated<UserSearchResponse>(`/users?${query}`)
 }
 
 export async function updateManagedUser(

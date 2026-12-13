@@ -5,7 +5,7 @@ import { z } from "zod"
 
 import { getAllWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { hasPermission } from "@/app/lib/permissions"
 import {
@@ -20,10 +20,9 @@ import {
   WorkspaceResponse,
   WorkspaceUpdateRequest,
 } from "@/app/lib/workspaces/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildPageParams } from "@/app/lib/utils"
 
-const INITIAL_WATCHLIST_SEARCH: SearchParams = {
-  filter: "",
+const INITIAL_WATCHLIST_SEARCH: PageQuery = {
   page: 0,
   size: 2000,
   sort: [{ field: "createdDate", direction: "desc" }],
@@ -267,10 +266,10 @@ export async function reconcileInitialWorkspaceCreation(
 }
 
 export async function getMyWorkspaces(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<Page<WorkspaceResponse>> {
   return fetchAuthenticated<Page<WorkspaceResponse>>(
-    `/me/workspaces?${queryParamsToString(searchParams)}`
+    `/me/workspaces?${buildPageParams(searchParams)}`
   )
 }
 

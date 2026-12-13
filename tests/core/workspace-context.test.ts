@@ -122,13 +122,11 @@ describe("readWorkspaceContext", () => {
     expect(result.currentWorkspace).toEqual(lastWorkspace)
     expect(result.workspaces).toHaveLength(2001)
     expect(getMyWorkspaces).toHaveBeenNthCalledWith(1, {
-      filter: "",
       page: 0,
       size: 2000,
       sort: [{ field: "id", direction: "asc" }],
     })
     expect(getMyWorkspaces).toHaveBeenNthCalledWith(2, {
-      filter: "",
       page: 1,
       size: 2000,
       sort: [{ field: "id", direction: "asc" }],

@@ -222,17 +222,10 @@ export async function getTelegramFeatureSettings({
       featureKey: z.enum(TELEGRAM_FEATURE_KEYS).optional(),
     })
     .parse({ workspaceId, featureKey })
-  const filters = [
-    filtersInput.workspaceId === undefined
-      ? null
-      : `workspace.id eq ${filtersInput.workspaceId}`,
-    filtersInput.featureKey === undefined
-      ? null
-      : `featureKey eq '${filtersInput.featureKey}'`,
-  ].filter((filter): filter is string => filter !== null)
   const query = new URLSearchParams()
-
-  if (filters.length > 0) query.set("$filter", filters.join(" and "))
+  if (filtersInput.workspaceId !== undefined)
+    query.set("workspaceId", String(filtersInput.workspaceId))
+  if (filtersInput.featureKey) query.set("featureKey", filtersInput.featureKey)
   const queryString = query.toString()
 
   const response = await fetchAuthenticated<unknown>(

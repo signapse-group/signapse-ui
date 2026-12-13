@@ -138,7 +138,7 @@ describe("EconomicCalendarList", () => {
   })
 
   it("shows localized filtered-empty and unfiltered-day messages", () => {
-    const view = renderList([], "title%5BcontainsIgnoreCase%5D=inflation")
+    const view = renderList([], "q=inflation")
     expect(screen.getByRole("status")).toHaveTextContent(
       viDictionary.economicCalendar.emptyDescription
     )

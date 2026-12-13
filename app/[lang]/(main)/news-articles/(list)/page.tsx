@@ -7,7 +7,7 @@ import { getServerDictionary } from "@/app/lib/i18n/server"
 import { getRequestTimeZone } from "@/app/lib/i18n/time-zone-server"
 import { NEWS_ARTICLE_READ_PERMISSIONS } from "@/app/lib/news-articles/permissions"
 import {
-  buildNewsArticleFilter,
+  buildNewsArticleQuery,
   resolveNewsArticleSort,
 } from "@/app/lib/news-articles/query"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
@@ -73,10 +73,10 @@ async function NewsArticleListContent({
   timeZone: string
   dictionary: Dictionary
 }) {
-  let filter: string
+  let query: ReturnType<typeof buildNewsArticleQuery>
   let sortQuery
   try {
-    filter = buildNewsArticleFilter(searchParams, timeZone)
+    query = buildNewsArticleQuery(searchParams, timeZone)
     sortQuery = buildSortQuery(resolveNewsArticleSort(searchParams.sort))
   } catch {
     return <NewsArticleListError kind="query" dictionary={dictionary} />
@@ -89,7 +89,7 @@ async function NewsArticleListContent({
     newsArticlePage = await getNewsArticles({
       page: page - 1,
       size,
-      filter,
+      ...query,
       sort: sortQuery,
     })
   } catch (error) {

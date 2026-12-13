@@ -19,7 +19,7 @@ import {
   getAllWorkspaceWatchlistAssets,
   saveWorkspaceWatchlistChanges,
 } from "@/app/api/watchlists/action"
-import type { Page, SearchParams } from "@/app/lib/definitions"
+import type { Page, PageQuery } from "@/app/lib/definitions"
 import type { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 
 function watchlistPage(
@@ -79,8 +79,7 @@ describe("getAllWorkspaceWatchlistAssets", () => {
       .mockResolvedValueOnce(watchlistPage([firstPageAsset], 0, 2))
       .mockResolvedValueOnce(watchlistPage([laterPageAsset], 1, 2))
 
-    const searchParams: SearchParams = {
-      filter: "",
+    const searchParams: PageQuery = {
       page: 0,
       size: 1,
       sort: [],

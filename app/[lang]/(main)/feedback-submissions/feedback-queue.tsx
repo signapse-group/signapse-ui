@@ -77,7 +77,7 @@ export function FeedbackQueuePage({
   const router = useRouter()
   const searchParams = useSearchParams()
   const query = parseFeedbackModerationQuery(searchParams)
-  const [searchValue, setSearchValue] = React.useState(query.search)
+  const [searchValue, setSearchValue] = React.useState(query.q)
   const records = initialPage?.content ?? []
   const hasNoPageResults =
     Boolean(initialPage) && records.length === 0 && query.page > 1
@@ -94,8 +94,8 @@ export function FeedbackQueuePage({
   React.useEffect(() => {
     // URL-backed draft state must follow browser Back/Forward changes.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSearchValue(query.search)
-  }, [query.search])
+    setSearchValue(query.q)
+  }, [query.q])
 
   React.useEffect(() => {
     if (searchParams.size > 0 && searchParams.toString() !== canonicalQuery) {
@@ -114,10 +114,10 @@ export function FeedbackQueuePage({
 
   function submitSearch(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    updateQuery({ search: searchValue.trim() || null, page: "1" })
+    updateQuery({ q: searchValue.trim() || null, page: "1" })
   }
 
-  const hasFilters = Boolean(query.search || query.status !== "PENDING_REVIEW")
+  const hasFilters = Boolean(query.q || query.status !== "PENDING_REVIEW")
 
   return (
     <div className="flex min-w-0 flex-col gap-6">
@@ -236,7 +236,7 @@ export function FeedbackQueuePage({
           onAction={() =>
             hasFilters
               ? updateQuery({
-                  search: null,
+                  q: null,
                   status: null,
                   sort: null,
                   page: "1",

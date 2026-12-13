@@ -23,9 +23,7 @@ const mocks = vi.hoisted(() => ({
   routerPush: vi.fn(),
   routerReplace: vi.fn(),
   routerRefresh: vi.fn(),
-  searchParams: new URLSearchParams(
-    "page=2&size=20&jobName%5BcontainsIgnoreCase%5D=market"
-  ),
+  searchParams: new URLSearchParams("page=2&size=20&q=market"),
 }))
 
 vi.mock("next/navigation", () => ({
@@ -190,9 +188,7 @@ function renderCronjobList(
 
 describe("CronjobListPage", () => {
   beforeEach(() => {
-    mocks.searchParams = new URLSearchParams(
-      "page=2&size=20&jobName%5BcontainsIgnoreCase%5D=market"
-    )
+    mocks.searchParams = new URLSearchParams("page=2&size=20&q=market")
     mocks.startCronjob.mockResolvedValue({ success: true, data: undefined })
     mocks.resumeCronjob.mockResolvedValue({
       success: true,
@@ -828,7 +824,7 @@ describe("CronjobListPage", () => {
     expect(within(card).getByText("Running")).toBeVisible()
     expect(within(card).getByText("Succeeded")).toBeVisible()
     expect(within(card).getByText("No next run")).toBeVisible()
-    expect(resume).toHaveFocus()
+    await waitFor(() => expect(resume).toHaveFocus())
     expect(mocks.toastSuccess).toHaveBeenCalledWith("Cronjob paused.")
   })
 
@@ -1614,9 +1610,7 @@ describe("CronjobListPage", () => {
     expect(screen.getAllByText("No cronjobs yet")).toHaveLength(2)
     emptyRender.unmount()
 
-    mocks.searchParams = new URLSearchParams(
-      "jobName%5BcontainsIgnoreCase%5D=unmatched"
-    )
+    mocks.searchParams = new URLSearchParams("q=unmatched")
     renderCronjobList(["cronjob:read"], emptyPage)
     expect(screen.getAllByText("No cronjobs match your search")).toHaveLength(2)
     expect(screen.queryByText("No cronjobs yet")).not.toBeInTheDocument()

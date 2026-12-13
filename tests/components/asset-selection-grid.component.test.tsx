@@ -120,13 +120,15 @@ describe("AssetSelectionGrid", () => {
 
   it("loads more on scroll with one indicator and no load-more button in compact mode", async () => {
     const observe = vi.fn()
-    let onIntersect: ((entries: { isIntersecting: boolean }[]) => void) | undefined
-    vi.stubGlobal("IntersectionObserver", function (
-      callback: (entries: { isIntersecting: boolean }[]) => void
-    ) {
-      onIntersect = callback
-      return { observe, disconnect: vi.fn() }
-    })
+    let onIntersect:
+      ((entries: { isIntersecting: boolean }[]) => void) | undefined
+    vi.stubGlobal(
+      "IntersectionObserver",
+      function (callback: (entries: { isIntersecting: boolean }[]) => void) {
+        onIntersect = callback
+        return { observe, disconnect: vi.fn() }
+      }
+    )
     getAssets
       .mockResolvedValueOnce(assetPage([asset(1, "Asset One", "ONE")], 0, 2))
       .mockReturnValueOnce(new Promise(() => undefined))
@@ -134,13 +136,19 @@ describe("AssetSelectionGrid", () => {
     const { container } = render(<SelectionHarness compact />)
     expect(container.querySelectorAll(".animate-spin")).toHaveLength(1)
     await waitFor(() => expect(observe).toHaveBeenCalled())
-    expect(screen.queryByRole("button", { name: viDictionary.assets.loadMore })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: viDictionary.assets.loadMore })
+    ).toBeNull()
 
     act(() => onIntersect?.([{ isIntersecting: true }]))
-    expect(getAssets).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }))
+    expect(getAssets).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1 })
+    )
     expect(screen.getByText(viDictionary.assets.loadingMore)).toBeVisible()
     expect(container.querySelectorAll(".animate-spin")).toHaveLength(1)
-    expect(screen.queryByRole("button", { name: viDictionary.assets.loadMore })).toBeNull()
+    expect(
+      screen.queryByRole("button", { name: viDictionary.assets.loadMore })
+    ).toBeNull()
   })
 
   it("searches again from page zero, keeps selected assets, and clears no-result queries", async () => {
@@ -171,7 +179,6 @@ describe("AssetSelectionGrid", () => {
     expect(input).toHaveValue("")
     await waitFor(() =>
       expect(getAssets).toHaveBeenLastCalledWith({
-        filter: "",
         page: 0,
         size: 20,
         sort: [{ field: "name", direction: "asc" }],
@@ -192,7 +199,10 @@ describe("AssetSelectionGrid", () => {
     const checkbox = await screen.findByRole("checkbox", {
       name: viDictionary.assets.selectAsset.replace("{symbol}", first.symbol),
     })
-    expect(checkbox.closest('[role="listitem"]')).toHaveAttribute("data-variant", "outline")
+    expect(checkbox.closest('[role="listitem"]')).toHaveAttribute(
+      "data-variant",
+      "outline"
+    )
 
     await user.click(checkbox)
     expect(screen.queryByText(notice)).not.toBeInTheDocument()
@@ -204,7 +214,11 @@ describe("AssetSelectionGrid", () => {
 
   it("shows only the compact count at quota and still blocks additional assets", async () => {
     const first = asset(1, "Asset One", "ONE")
-    const selected = [first, asset(2, "Asset Two", "TWO"), asset(3, "Asset Three", "THREE")]
+    const selected = [
+      first,
+      asset(2, "Asset Two", "TWO"),
+      asset(3, "Asset Three", "THREE"),
+    ]
     const fourth = asset(4, "Asset Four", "FOUR")
     getAssets.mockResolvedValue(assetPage([...selected, fourth], 0, 1))
     const user = userEvent.setup()
@@ -215,11 +229,18 @@ describe("AssetSelectionGrid", () => {
     })
     expect(extra).toHaveAttribute("aria-disabled", "true")
     expect(screen.getByText("Đã chọn 3/3 tài sản.")).toBeVisible()
-    expect(screen.queryByText(/Watchlist đã đạt hạn mức/)).not.toBeInTheDocument()
+    expect(
+      screen.queryByText(/Watchlist đã đạt hạn mức/)
+    ).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole("button", {
-      name: viDictionary.assets.removeSelected.replace("{symbol}", first.symbol),
-    }))
+    await user.click(
+      screen.getByRole("button", {
+        name: viDictionary.assets.removeSelected.replace(
+          "{symbol}",
+          first.symbol
+        ),
+      })
+    )
     expect(extra).not.toHaveAttribute("aria-disabled", "true")
   })
 
@@ -227,14 +248,8 @@ describe("AssetSelectionGrid", () => {
     const first = asset(1, "Bitcoin", "BTC")
     const second = asset(2, "Ethereum", "ETH")
     getAssets.mockImplementation(
-      async ({
-        filter,
-        page: pageNumber,
-      }: {
-        filter: string
-        page: number
-      }) => {
-        if (!filter) return assetPage([], 0, 1)
+      async ({ q, page: pageNumber }: { q?: string; page: number }) => {
+        if (!q) return assetPage([], 0, 1)
         if (pageNumber === 0) return assetPage([first], 0, 2)
         if (
           getAssets.mock.calls.filter((call) => call[0].page === 1).length === 1
