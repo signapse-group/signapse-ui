@@ -37,6 +37,7 @@ type WorkspaceCreationFormProps = {
   onDraftChange?: (dirty: boolean) => void
   onWorkspaceExists?: (message: string) => void
   onLockChange?: (locked: boolean) => void
+  stepHeadingRef?: React.RefObject<HTMLHeadingElement | null>
 }
 
 type CreateState = "idle" | "creating" | "checking" | "uncertain"
@@ -51,6 +52,7 @@ export function WorkspaceCreationForm({
   onDraftChange,
   onWorkspaceExists,
   onLockChange,
+  stepHeadingRef: providedStepHeadingRef,
 }: WorkspaceCreationFormProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const t = dictionary.workspace.onboarding
@@ -64,7 +66,8 @@ export function WorkspaceCreationForm({
   const [createError, setCreateError] = React.useState<string | null>(null)
   const [createState, setCreateState] = React.useState<CreateState>("idle")
   const nameInputRef = React.useRef<HTMLInputElement>(null)
-  const stepHeadingRef = React.useRef<HTMLHeadingElement>(null)
+  const internalStepHeadingRef = React.useRef<HTMLHeadingElement>(null)
+  const stepHeadingRef = providedStepHeadingRef ?? internalStepHeadingRef
   const pendingRequestRef = React.useRef<WorkspaceCreationRequest | null>(null)
   const nameId = React.useId()
   const nameErrorId = `${nameId}-error`
@@ -80,7 +83,7 @@ export function WorkspaceCreationForm({
 
   React.useEffect(() => {
     stepHeadingRef.current?.focus()
-  }, [step])
+  }, [step, stepHeadingRef])
 
   React.useEffect(() => {
     onLockChange?.(isLocked)

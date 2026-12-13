@@ -101,6 +101,8 @@ export function WorkspaceSwitcher({
   const [isCreateOpen, setIsCreateOpen] = React.useState(false)
   const [isCreateDirty, setIsCreateDirty] = React.useState(false)
   const [isCreateLocked, setIsCreateLocked] = React.useState(false)
+  const workspaceTriggerRef = React.useRef<HTMLButtonElement>(null)
+  const createStepHeadingRef = React.useRef<HTMLHeadingElement>(null)
   const [isDiscardConfirmationOpen, setIsDiscardConfirmationOpen] =
     React.useState(false)
   const [createFormKey, setCreateFormKey] = React.useState(0)
@@ -141,7 +143,7 @@ export function WorkspaceSwitcher({
       setIsMenuOpen(false)
       setIsCreateDirty(false)
       setIsCreateLocked(false)
-      setIsCreateOpen(true)
+      window.setTimeout(() => setIsCreateOpen(true), 0)
       return
     }
 
@@ -271,6 +273,7 @@ export function WorkspaceSwitcher({
         <DropdownMenuTrigger
           render={
             <Button
+              ref={workspaceTriggerRef}
               type="button"
               variant="outline"
               className={cn(
@@ -431,6 +434,8 @@ export function WorkspaceSwitcher({
       <Dialog open={isCreateOpen} onOpenChange={handleCreateOpenChange}>
         <DialogContent
           showCloseButton={false}
+          initialFocus={createStepHeadingRef}
+          finalFocus={workspaceTriggerRef}
           className="max-w-[calc(100%-2rem)] gap-0 overflow-hidden p-0 sm:max-w-3xl"
         >
           <DialogHeader className="sr-only">
@@ -463,6 +468,7 @@ export function WorkspaceSwitcher({
             onCancel={() => handleCreateOpenChange(false)}
             onDraftChange={setIsCreateDirty}
             onLockChange={handleCreateLockChange}
+            stepHeadingRef={createStepHeadingRef}
           />
         </DialogContent>
       </Dialog>

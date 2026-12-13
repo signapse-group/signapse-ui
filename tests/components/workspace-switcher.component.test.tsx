@@ -698,6 +698,60 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     }
   )
 
+  it.each([
+    ["blank name", "", viDictionary.workspace.nameRequired],
+    ["failed save", "New research", "Could not update workspace."],
+  ] as const)(
+    "keeps the rename dialog and input after a %s",
+    async (failure, value, message) => {
+      if (failure === "failed save") {
+        vi.mocked(updateWorkspace).mockResolvedValue({
+          success: false,
+          error: message,
+        })
+      }
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher()
+
+      await user.click(screen.getByRole("button", { name: /Workspace/ }))
+      const menu = await screen.findByRole("menu")
+      await user.click(
+        within(getWorkspaceRow(menu, secondaryWorkspace.name)).getByRole(
+          "menuitem",
+          {
+            name: viDictionary.workspace.renameNamed.replace(
+              "{name}",
+              secondaryWorkspace.name
+            ),
+          }
+        )
+      )
+
+      const dialog = await screen.findByRole("dialog")
+      const nameInput = within(dialog).getByLabelText(
+        viDictionary.workspace.nameLabel
+      )
+      await user.clear(nameInput)
+      if (value) await user.type(nameInput, value)
+      await user.click(
+        within(dialog).getByRole("button", {
+          name: viDictionary.workspace.saveChanges,
+        })
+      )
+
+      await waitFor(() => expect(toast.error).toHaveBeenCalledWith(message))
+      expect(screen.getByRole("dialog")).toBeVisible()
+      expect(nameInput).toHaveValue(value)
+      if (failure === "blank name") {
+        expect(updateWorkspace).not.toHaveBeenCalled()
+      } else {
+        expect(updateWorkspace).toHaveBeenCalledWith(secondaryWorkspace.id, {
+          name: value,
+        })
+      }
+    }
+  )
+
   it.each(["cancel", "close", "escape", "outside"] as const)(
     "closes an empty name-step draft immediately with %s",
     async (method) => {
@@ -710,6 +764,12 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
         })
       )
       const dialog = await screen.findByRole("dialog")
+      const form = viDictionary.workspace.onboarding
+      await waitFor(() =>
+        expect(
+          within(dialog).getByRole("heading", { name: form.nameStepTitle })
+        ).toHaveFocus()
+      )
 
       if (method === "cancel") {
         await user.click(
@@ -733,6 +793,13 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
       await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
       expect(screen.queryByRole("alertdialog")).toBeNull()
+      if (method !== "outside") {
+        await waitFor(() =>
+          expect(
+            screen.getByRole("button", { name: currentWorkspace.name })
+          ).toHaveFocus()
+        )
+      }
     }
   )
 
@@ -748,12 +815,22 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
     const dialog = await screen.findByRole("dialog")
     const form = viDictionary.workspace.onboarding
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("heading", { name: form.nameStepTitle })
+      ).toHaveFocus()
+    )
     const nameInput = within(dialog).getByLabelText(
       viDictionary.workspace.nameLabel
     )
     await user.type(nameInput, "Macro Research")
     await user.click(
       within(dialog).getByRole("button", { name: form.continue })
+    )
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("heading", { name: form.assetsStepTitle })
+      ).toHaveFocus()
     )
     const assetCheckbox = await within(dialog).findByRole("checkbox", {
       name: /SPY/,
@@ -763,8 +840,18 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
     expect(screen.queryByRole("alertdialog")).toBeNull()
     expect(nameInput).toHaveValue("Macro Research")
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("heading", { name: form.nameStepTitle })
+      ).toHaveFocus()
+    )
     await user.click(
       within(dialog).getByRole("button", { name: form.continue })
+    )
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole("heading", { name: form.assetsStepTitle })
+      ).toHaveFocus()
     )
     expect(
       await within(dialog).findByRole("checkbox", {
