@@ -28,7 +28,6 @@ export default async function Page({
           fallbackRedirectUrl={dashboardHref}
           signUpFallbackRedirectUrl={dashboardHref}
           signUpUrl={signUpHref}
-          withSignUp
         />
       </div>
     </div>
