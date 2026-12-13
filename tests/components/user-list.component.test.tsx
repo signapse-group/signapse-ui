@@ -59,7 +59,13 @@ it("renders users without roles and retains exact email on a new search", () => 
   }
   render(
     <LocalizationProvider locale="vi" dictionary={dictionary}>
-      <UserListPage userPage={userPage} roles={[]} rolesAvailable={false} />
+      <UserListPage
+        userPage={userPage}
+        roles={[]}
+        rolesAvailable={false}
+        canUpdateProfile={false}
+        canAssignRole={false}
+      />
     </LocalizationProvider>
   )
 
