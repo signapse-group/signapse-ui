@@ -6,7 +6,7 @@ import { getServerDictionary } from "@/app/lib/i18n/server"
 import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentPermissions } from "@/app/lib/permissions-server"
 import {
-  SMTP_CONFIGURATION_MANAGE_PERMISSION,
+  getSmtpConfigurationAccess,
   SMTP_CONFIGURATION_READ_PERMISSION,
 } from "@/app/lib/smtp-configuration/permissions"
 import { AccessDenied } from "@/components/access-denied"
@@ -28,25 +28,21 @@ export default async function EmailDeliveryPage() {
     )
   }
 
-  const canManage = hasPermission(
-    permissions,
-    SMTP_CONFIGURATION_MANAGE_PERMISSION
-  )
+  const access = getSmtpConfigurationAccess(permissions)
 
   return (
     <Suspense fallback={<EmailDeliverySkeleton dictionary={dictionary} />}>
-      <EmailDeliveryContent canManage={canManage} />
+      <EmailDeliveryContent access={access} />
     </Suspense>
   )
 }
 
-async function EmailDeliveryContent({ canManage }: { canManage: boolean }) {
+async function EmailDeliveryContent({
+  access,
+}: {
+  access: ReturnType<typeof getSmtpConfigurationAccess>
+}) {
   const configuration = await getSmtpConfiguration()
 
-  return (
-    <SmtpConfigurationForm
-      configuration={configuration}
-      canManage={canManage}
-    />
-  )
+  return <SmtpConfigurationForm configuration={configuration} access={access} />
 }

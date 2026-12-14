@@ -2206,17 +2206,34 @@ function smtpConfigurationResponse(configuration) {
         securityMode: null,
         fromAddress: null,
         fromName: null,
-        createdDate: null,
-        lastModifiedDate: null,
       }
 }
 
 function smtpConfigurationRouteResult(state, method, pathname, body) {
   if (!pathname.startsWith("/smtp-configuration")) return null
 
-  const permission =
-    method === "GET" ? "smtp-configuration:read" : "smtp-configuration:manage"
-  if (!hasFixturePermission(state, permission)) {
+  const current = state.smtpConfiguration
+  const requiredPermissions =
+    method === "GET" && pathname === "/smtp-configuration"
+      ? ["smtp-configuration:read"]
+      : method === "PUT" && pathname === "/smtp-configuration"
+        ? ["smtp-configuration:create", "smtp-configuration:update"]
+        : method === "POST" && pathname === "/smtp-configuration/test"
+          ? ["smtp-configuration:test"]
+          : method === "POST" &&
+              (pathname === "/smtp-configuration/enable" ||
+                pathname === "/smtp-configuration/disable")
+            ? ["smtp-configuration:toggle"]
+            : method === "DELETE" && pathname === "/smtp-configuration"
+              ? ["smtp-configuration:delete"]
+              : null
+  if (!requiredPermissions) return null
+
+  if (
+    !requiredPermissions.some((permission) =>
+      hasFixturePermission(state, permission)
+    )
+  ) {
     return {
       __status: 403,
       payload: errorPayload(
@@ -2226,7 +2243,6 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     }
   }
 
-  const current = state.smtpConfiguration
   if (method === "GET" && pathname === "/smtp-configuration") {
     return smtpConfigurationResponse(current)
   }

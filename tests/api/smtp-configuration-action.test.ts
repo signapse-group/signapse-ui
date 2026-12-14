@@ -93,7 +93,7 @@ describe("SMTP configuration authenticated actions", () => {
     expect(fetchAuthenticated).toHaveBeenCalledWith("/smtp-configuration")
   })
 
-  it("loads an unconfigured status when the backend returns null audit timestamps", async () => {
+  it("loads an unconfigured status when the backend omits audit timestamps", async () => {
     const unconfigured = {
       configured: false,
       enabled: false,
@@ -105,12 +105,37 @@ describe("SMTP configuration authenticated actions", () => {
       securityMode: null,
       fromAddress: null,
       fromName: null,
-      createdDate: null,
-      lastModifiedDate: null,
     }
     vi.mocked(fetchAuthenticated).mockResolvedValue(unconfigured)
 
     await expect(getSmtpConfiguration()).resolves.toEqual(unconfigured)
+  })
+
+  it("rejects a status response that omits OpenAPI-required nullable properties", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      configured: false,
+      enabled: false,
+      passwordConfigured: false,
+      version: null,
+    })
+
+    await expect(getSmtpConfiguration()).rejects.toThrow(
+      "SMTP response invalid"
+    )
+  })
+
+  it("rejects whitespace-only required request fields before sending", async () => {
+    await expect(
+      saveSmtpConfiguration({
+        ...draft,
+        host: "   ",
+        username: " \t ",
+        fromAddress: " \n ",
+        password: "new-password",
+      })
+    ).resolves.toEqual({ success: false, error: "Host required" })
+
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
   })
 
   it("saves the update draft with its version and omits an empty password", async () => {
@@ -125,6 +150,32 @@ describe("SMTP configuration authenticated actions", () => {
       body: JSON.stringify({ ...draft, version: 7 }),
     })
     expect(revalidatePath).toHaveBeenCalledWith("/email-delivery")
+  })
+
+  it("trims the fields the API trims before sending a Save request", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(configuration)
+
+    await saveSmtpConfiguration({
+      ...draft,
+      host: " smtp.example.net ",
+      username: " notifications@example.net ",
+      fromAddress: " alerts@example.net ",
+      fromName: " Signapse ",
+      password: " keep surrounding spaces ",
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/smtp-configuration", {
+      method: "PUT",
+      body: JSON.stringify({
+        host: draft.host,
+        port: draft.port,
+        username: draft.username,
+        password: " keep surrounding spaces ",
+        securityMode: draft.securityMode,
+        fromAddress: draft.fromAddress,
+        fromName: draft.fromName,
+      }),
+    })
   })
 
   it("tests the current draft without saving or adding a recipient", async () => {
@@ -202,6 +253,21 @@ describe("SMTP configuration authenticated actions", () => {
       error: "Port must be from 1 to 65535",
     })
     expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it.each([1, 65535])("accepts port boundary %i", async (port) => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(configuration)
+
+    await expect(
+      saveSmtpConfiguration({ ...draft, port, password: "new-password" })
+    ).resolves.toMatchObject({ success: true })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/smtp-configuration",
+      expect.objectContaining({
+        body: expect.stringContaining(`"port":${port}`),
+      })
+    )
   })
 
   it("preserves the backend conflict code for draft recovery", async () => {
