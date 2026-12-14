@@ -838,6 +838,54 @@ describe("MarketConversationAssistant submission contract", () => {
     ["before", "2099-01-01T00:00:00Z"],
     ["after", "2020-01-01T00:00:00Z"],
   ])(
+    "shows a saved timeout %s its deadline from the persisted reason",
+    async (_, expiresAt) => {
+      const timedOutAssistant = {
+        id: 502,
+        role: "ASSISTANT" as const,
+        status: "FAILED" as const,
+        content: null,
+        failureReason: "message.market-conversation-turn-timed-out",
+      }
+      getMarketConversations.mockResolvedValue({
+        content: [conversation],
+        last: true,
+      })
+      getMarketConversationMessages.mockResolvedValue({
+        content: [acceptedTurn.userMessage, timedOutAssistant],
+        hasMore: false,
+        nextBeforeMessageId: null,
+      })
+      getCurrentMarketConversationTurn.mockResolvedValue({
+        submissionId: 108,
+        status: "FAILED",
+        expiresAt,
+        userMessage: acceptedTurn.userMessage,
+        assistantMessage: timedOutAssistant,
+        progress: [],
+        eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
+      })
+
+      renderAssistant()
+      const user = userEvent.setup()
+      await user.click(
+        screen.getByRole("button", { name: viDictionary.aiAssistant.launcher })
+      )
+      await openHistoryConversation(user, conversation.title)
+
+      expect(
+        await screen.findByText(viDictionary.demoConversation.turnExpired)
+      ).toBeVisible()
+      expect(
+        screen.queryByText(viDictionary.demoConversation.messageFailed)
+      ).not.toBeInTheDocument()
+    }
+  )
+
+  it.each([
+    ["before", "2099-01-01T00:00:00Z"],
+    ["after", "2020-01-01T00:00:00Z"],
+  ])(
     "retains a generic failure and offers retry %s its deadline",
     async (_, expiresAt) => {
       const failedAssistant = {
@@ -926,6 +974,34 @@ describe("MarketConversationAssistant submission contract", () => {
 
     expect(
       await screen.findByText(viDictionary.demoConversation.messageFailed)
+    ).toBeVisible()
+    expect(
+      screen.getByRole("button", {
+        name: viDictionary.demoConversation.retryTurn,
+      })
+    ).toBeEnabled()
+  })
+
+  it("labels a live timeout from its persisted failure reason", async () => {
+    submitMarketConversationMessage.mockResolvedValue({
+      success: true,
+      data: acceptedTurn,
+    })
+    streamMarketConversationTurn.mockResolvedValue({
+      ...successfulTurn,
+      assistantMessage: {
+        ...successfulTurn.assistantMessage,
+        status: "FAILED",
+        content: null,
+        failureReason: "message.market-conversation-turn-timed-out",
+      },
+    })
+
+    renderAssistant()
+    await openAndSubmit(acceptedTurn.userMessage.content)
+
+    expect(
+      await screen.findByText(viDictionary.demoConversation.turnExpired)
     ).toBeVisible()
     expect(
       screen.getByRole("button", {

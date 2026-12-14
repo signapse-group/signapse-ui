@@ -159,6 +159,8 @@ const ASSISTANT_PREVIEW_LIMIT = 160
 const HISTORY_SCROLL_THRESHOLD = 32
 const INTERRUPTED_TURN_FAILURE_REASON =
   "message.market-conversation-turn-interrupted"
+const TIMED_OUT_TURN_FAILURE_REASON =
+  "message.market-conversation-turn-timed-out"
 const STOPPED_TURN_FAILURE_REASON = "message.market-conversation-turn-stopped"
 
 function getAssistantResponseForTurn(
@@ -221,6 +223,18 @@ interface ConversationTurnProgressState {
   error?: string
 }
 
+function getTurnFailureMessage(
+  failureReason: string | null | undefined,
+  labels: DemoConversationLabels
+) {
+  if (failureReason === INTERRUPTED_TURN_FAILURE_REASON) {
+    return labels.turnInterrupted
+  }
+  if (failureReason === TIMED_OUT_TURN_FAILURE_REASON) {
+    return labels.turnExpired
+  }
+}
+
 function createConversationTurnProgressState(
   conversationId: number,
   turn: MarketConversationTurnCurrentResponse,
@@ -242,9 +256,6 @@ function createConversationTurnProgressState(
     undefined
   )
   const failed = turn.status === "FAILED"
-  const interrupted =
-    failed &&
-    turn.assistantMessage?.failureReason === INTERRUPTED_TURN_FAILURE_REASON
   const stopped =
     failed &&
     turn.assistantMessage?.failureReason === STOPPED_TURN_FAILURE_REASON
@@ -265,7 +276,7 @@ function createConversationTurnProgressState(
             ? "stopped"
             : "failed",
     retryable: failed && !stopped,
-    error: interrupted ? labels.turnInterrupted : undefined,
+    error: getTurnFailureMessage(turn.assistantMessage?.failureReason, labels),
   }
 }
 
@@ -830,17 +841,16 @@ export function MarketConversationAssistant({
         const latest = current[turn.userMessage.id]
         if (!latest) return current
 
-        const interrupted =
-          failed &&
-          result.assistantMessage.failureReason ===
-            INTERRUPTED_TURN_FAILURE_REASON
         return {
           ...current,
           [turn.userMessage.id]: {
             ...latest,
             status: stopped ? "stopped" : failed ? "failed" : "completed",
             retryable: failed && !stopped,
-            error: interrupted ? labels.turnInterrupted : undefined,
+            error: getTurnFailureMessage(
+              result.assistantMessage.failureReason,
+              labels
+            ),
           },
         }
       })
@@ -1309,11 +1319,10 @@ export function MarketConversationAssistant({
                 ...previousTurn,
                 status: stopped ? "stopped" : failed ? "failed" : "completed",
                 retryable: failed && !stopped,
-                error:
-                  assistantMessage.failureReason ===
-                  INTERRUPTED_TURN_FAILURE_REASON
-                    ? labels.turnInterrupted
-                    : undefined,
+                error: getTurnFailureMessage(
+                  assistantMessage.failureReason,
+                  labels
+                ),
               },
             }
           })
@@ -2231,9 +2240,8 @@ function DemoMessage({
   )
   const failureText = isStoppedAssistant
     ? labels.turnStopped
-    : message.failureReason === INTERRUPTED_TURN_FAILURE_REASON
-      ? labels.turnInterrupted
-      : labels.messageFailed
+    : (getTurnFailureMessage(message.failureReason, labels) ??
+      labels.messageFailed)
   const hasContent = text.trim().length > 0
   const hasStableAssistantContent =
     message.role === "ASSISTANT" &&
