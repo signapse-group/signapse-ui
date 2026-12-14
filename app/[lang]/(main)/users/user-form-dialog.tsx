@@ -43,8 +43,8 @@ import { Spinner } from "@/components/ui/spinner"
 
 interface UserFormDialogProps {
   open: boolean
-  roles: UserRoleOption[]
-  rolesAvailable: boolean
+  assignableRoles: UserRoleOption[]
+  assignableRolesAvailable: boolean
   canUpdateProfile: boolean
   canAssignRole: boolean
   user: UserListItem | null
@@ -179,8 +179,8 @@ function getProfileFieldError(
 
 export function UserFormDialog({
   open,
-  roles,
-  rolesAvailable,
+  assignableRoles,
+  assignableRolesAvailable,
   canUpdateProfile,
   canAssignRole,
   user,
@@ -190,8 +190,16 @@ export function UserFormDialog({
   const { dictionary } = useLocalization()
   const t = dictionary.users
   const initialValues = useMemo(() => getInitialValues(user), [user])
-  const initialRoleId =
-    roles.find((role) => role.id === user?.roleId)?.id.toString() ?? ""
+  const initialRoleId = user?.roleId?.toString() ?? ""
+  const assignableRoleIds = new Set(assignableRoles.map((role) => role.id))
+  const currentRoleOption =
+    user?.roleId != null && user.role_name
+      ? { id: user.roleId, name: user.role_name }
+      : null
+  const roleOptions =
+    currentRoleOption && !assignableRoleIds.has(currentRoleOption.id)
+      ? [currentRoleOption, ...assignableRoles]
+      : assignableRoles
   const [savedProfileBaseline, setSavedProfileBaseline] = useState<{
     user: UserListItem
     values: UserFormValues
@@ -266,14 +274,14 @@ export function UserFormDialog({
   }
 
   async function onRoleSubmit(values: RoleFormValues) {
-    if (!user || !canAssignRole || !rolesAvailable) {
+    if (!user || !canAssignRole || !assignableRolesAvailable) {
       return
     }
 
     const roleId = Number(values.roleId)
     if (
       !Number.isSafeInteger(roleId) ||
-      !roles.some((role) => role.id === roleId)
+      !assignableRoles.some((role) => role.id === roleId)
     ) {
       roleForm.setError("roleId", { type: "validate", message: t.roleRequired })
       roleForm.setFocus("roleId")
@@ -283,12 +291,16 @@ export function UserFormDialog({
     const result = await assignManagedUserRole(user.id, { roleId })
 
     if (result.success) {
-      roleForm.reset(values)
+      const savedRoleId =
+        assignableRoles.find((role) => role.name === result.data.role_name)
+          ?.id ?? roleId
+      roleForm.reset({ roleId: savedRoleId.toString() })
       toast.success(t.roleUpdateSuccess)
       router.refresh()
       return
     }
 
+    roleForm.reset({ roleId: initialRoleId })
     toast.error(result.error)
   }
 
@@ -526,9 +538,12 @@ export function UserFormDialog({
                     <Field data-invalid={fieldState.invalid}>
                       <FieldLabel htmlFor="user-role">{t.roleLabel}</FieldLabel>
                       <Select
-                        items={roles.map((role) => ({
+                        items={roleOptions.map((role) => ({
                           value: role.id.toString(),
                           label: role.name,
+                          disabled:
+                            !assignableRoleIds.has(role.id) &&
+                            role.id !== currentRoleOption?.id,
                         }))}
                         value={field.value}
                         onValueChange={(value) => {
@@ -537,7 +552,7 @@ export function UserFormDialog({
                             roleForm.clearErrors(field.name)
                           }
                         }}
-                        disabled={!rolesAvailable || isSaving}
+                        disabled={!assignableRolesAvailable || isSaving}
                       >
                         <SelectTrigger
                           id="user-role"
@@ -552,10 +567,14 @@ export function UserFormDialog({
                         </SelectTrigger>
                         <SelectContent>
                           <SelectGroup>
-                            {roles.map((role) => (
+                            {roleOptions.map((role) => (
                               <SelectItem
                                 key={role.id}
                                 value={role.id.toString()}
+                                disabled={
+                                  !assignableRoleIds.has(role.id) &&
+                                  role.id !== currentRoleOption?.id
+                                }
                               >
                                 {role.name}
                               </SelectItem>
@@ -569,7 +588,7 @@ export function UserFormDialog({
                           errors={[fieldState.error]}
                         />
                       ) : null}
-                      {!rolesAvailable ? (
+                      {!assignableRolesAvailable ? (
                         <FieldDescription>
                           {t.roleCatalogUnavailable}
                         </FieldDescription>
@@ -581,7 +600,7 @@ export function UserFormDialog({
                 <Button
                   type="submit"
                   disabled={
-                    !rolesAvailable ||
+                    !assignableRolesAvailable ||
                     isSaving ||
                     !roleForm.formState.isDirty ||
                     !roleForm.getValues("roleId")

@@ -57,6 +57,8 @@ import { UserSearch } from "./user-search"
 interface UserListPageProps {
   roles: UserRoleOption[]
   rolesAvailable: boolean
+  assignableRoles: UserRoleOption[]
+  assignableRolesAvailable: boolean
   canUpdateProfile: boolean
   canUpdateStatus: boolean
   canAssignRole: boolean
@@ -86,6 +88,8 @@ function getAvatarFallback(name: string, email: string) {
 export function UserListPage({
   roles,
   rolesAvailable,
+  assignableRoles,
+  assignableRolesAvailable,
   canUpdateProfile,
   canUpdateStatus,
   canAssignRole,
@@ -440,8 +444,8 @@ export function UserListPage({
 
       <UserFormDialog
         open={dialogOpen}
-        roles={roles}
-        rolesAvailable={rolesAvailable}
+        assignableRoles={assignableRoles}
+        assignableRolesAvailable={assignableRolesAvailable}
         canUpdateProfile={canUpdateProfile}
         canAssignRole={canAssignRole}
         user={selectedUser}

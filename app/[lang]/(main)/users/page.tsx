@@ -1,7 +1,11 @@
 import { Suspense } from "react"
 import { ListSkeleton } from "./page-skeleton"
 
-import { getUsers, getUserRoleOptions } from "@/app/api/user/action"
+import {
+  getAssignableUserRoles,
+  getUsers,
+  getUserRoleOptions,
+} from "@/app/api/user/action"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { parsePaginationQuery } from "@/app/lib/pagination/query"
 import { hasPermission } from "@/app/lib/permissions"
@@ -31,6 +35,21 @@ async function getRoleOptions(): Promise<{
   } catch (error) {
     console.error("Failed to load user management roles:", error)
     return { roles: [], rolesAvailable: false }
+  }
+}
+
+async function getAssignableRoleOptions(): Promise<{
+  assignableRoles: UserRoleOption[]
+  assignableRolesAvailable: boolean
+}> {
+  try {
+    return {
+      assignableRoles: await getAssignableUserRoles(),
+      assignableRolesAvailable: true,
+    }
+  } catch (error) {
+    console.error("Failed to load assignable user roles:", error)
+    return { assignableRoles: [], assignableRolesAvailable: false }
   }
 }
 
@@ -71,13 +90,18 @@ async function UserListContent({
   const role = firstQueryValue(resolvedParams.roleId)
   const status = firstQueryValue(resolvedParams.active)
   const roleId = role ? Number(role) : undefined
+  const canAssignRole = hasPermission(permissions, USER_ROLE_ASSIGN_PERMISSION)
   if (
     (role && (!/^[1-9]\d*$/.test(role) || !Number.isSafeInteger(roleId))) ||
     (status && status !== "true" && status !== "false")
   ) {
     throw new Error("Invalid user filters")
   }
-  const [userPage, { roles, rolesAvailable }] = await Promise.all([
+  const [
+    userPage,
+    { roles, rolesAvailable },
+    { assignableRoles, assignableRolesAvailable },
+  ] = await Promise.all([
     getUsers({
       roleId,
       active: status ? status === "true" : undefined,
@@ -88,6 +112,12 @@ async function UserListContent({
       sort: [],
     }),
     getRoleOptions(),
+    canAssignRole
+      ? getAssignableRoleOptions()
+      : Promise.resolve({
+          assignableRoles: [] as UserRoleOption[],
+          assignableRolesAvailable: false,
+        }),
   ])
 
   return (
@@ -95,12 +125,14 @@ async function UserListContent({
       userPage={userPage}
       roles={roles}
       rolesAvailable={rolesAvailable}
+      assignableRoles={assignableRoles}
+      assignableRolesAvailable={assignableRolesAvailable}
       canUpdateProfile={hasPermission(permissions, USER_UPDATE_PERMISSION)}
       canUpdateStatus={hasPermission(
         permissions,
         USER_STATUS_UPDATE_PERMISSION
       )}
-      canAssignRole={hasPermission(permissions, USER_ROLE_ASSIGN_PERMISSION)}
+      canAssignRole={canAssignRole}
     />
   )
 }

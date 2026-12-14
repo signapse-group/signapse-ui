@@ -1421,8 +1421,7 @@ export const vi = {
     birthdayLabel: "Ngày sinh",
     roleLabel: "Vai trò",
     rolePlaceholder: "Chọn vai trò",
-    roleCatalogUnavailable:
-      "Không thể tải danh sách vai trò. Bạn vẫn có thể lưu thay đổi hồ sơ.",
+    roleCatalogUnavailable: "Không thể tải danh sách vai trò.",
     firstNameRequired: "Vui lòng nhập tên.",
     lastNameRequired: "Vui lòng nhập họ.",
     phoneInvalid: "Nhập đúng 10 chữ số, gồm cả số 0 đầu tiên.",
