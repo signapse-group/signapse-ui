@@ -31,3 +31,20 @@ Code candidate `455b0d7d4da38ccf91c22457d22c5a2acb4e5998` on `codex/SIGN-398-wor
 - The full local Vitest suite was not rerun. Focused tests and local checks ran on code candidate `455b0d7`; current PR HEAD changes only evidence documentation, and its required CI/Preview checks passed.
 
 The local visual comparison remains unavailable because the authenticated Preview fetch was challenged as recorded above. Manual dev checks assigned to QA are listed above; this evidence does not claim those checks have run.
+
+## Follow-up implementation and contract check — 2026-12-14
+
+Code commit `6240c716` addresses the remaining keyboard/focus check for renaming a non-current workspace: the rename dialog focuses the name field when it opens and restores focus to the workspace selector when it closes. A component regression opens the non-current row action by keyboard, verifies focus in the name field, and closes with both Escape and Cancel.
+
+Local checks on that code commit:
+
+- `pnpm exec vitest run tests/api/workspaces-action.test.ts tests/components/workspace-switcher.component.test.tsx tests/components/asset-selection-grid.component.test.tsx --reporter=dot` — 3 files, 65 tests passed.
+- `pnpm lint` — 0 errors, 10 warnings in unchanged files.
+- `pnpm typecheck` — passed after the production build generated `.next/types`.
+- `pnpm build` — passed.
+- `pnpm test:contract` — fixture consistency passed for 99 operations.
+- Prettier check and `git diff --check` — passed.
+
+The current dev OpenAPI was fetched at 2026-12-14 17:36 UTC from <https://dev-api.signapse.cloud/v3/api-docs>, producer revision `8f613efb5970317e1607ac283291cfda373876fe`. `GET /me/workspaces` returns owned workspace IDs, names and current selection. `GET /watchlists` requires `watchlist:read` and only returns the current workspace's watchlists; `PUT /me/workspaces/{id}` requires `workspace:update` and returns the saved workspace, not its watchlist. There is no published non-current watchlist read. The FE rename request sends only `{ name }`, so it does not change the target watchlist, but FE cannot read back B's saved watchlist while A remains current. Jira comment 12527 asks the coordinator/API owner to resolve this AC-3 verification gap; no accepted resolution is recorded yet. Do not change current workspace to work around the missing read contract.
+
+The current-candidate visual comparison is not claimed: Preview access for the previous candidate returned HTTP 429, and this follow-up did not generate a local render. The assigned Verification does not require `test:browser` or a local render for In Review. The accepted Jira references were rechecked against the live attachment list: SIGN-36 IDs 10350, 10353, 10357, 10361, 10369, 10371, 10374, 10377 and 10380; SIGN-37 IDs 10351 and 10355. The authorized Pen Desktop MCP is unavailable on this server; no Pen operation was attempted.
