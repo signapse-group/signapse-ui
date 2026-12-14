@@ -1382,6 +1382,7 @@ export const vi = {
     },
   },
   users: {
+    loadingLabel: "Đang tải danh sách tài khoản",
     accessDeniedDescription:
       "Tài khoản hiện tại chưa có quyền quản lý người dùng.",
     searchLabel: "Tìm người dùng",

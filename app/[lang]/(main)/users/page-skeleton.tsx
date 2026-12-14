@@ -16,8 +16,17 @@ import {
 
 export function ListSkeleton({ dictionary }: { dictionary: Dictionary }) {
   return (
-    <div className="flex flex-col">
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+    <div
+      className="flex flex-col"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
+      <span className="sr-only">{dictionary.users.loadingLabel}</span>
+      <div
+        className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between"
+        aria-hidden="true"
+      >
         <div className="flex w-full flex-1 flex-col gap-2 sm:flex-row sm:items-center">
           <Skeleton className="h-8 w-full sm:w-[160px]" />
           <Skeleton className="h-8 w-full sm:w-80 lg:w-96" />
@@ -27,7 +36,7 @@ export function ListSkeleton({ dictionary }: { dictionary: Dictionary }) {
         </div>
       </div>
 
-      <AppListTable>
+      <AppListTable aria-hidden="true">
         <Table>
           <TableHeader>
             <AppListTableHeaderRow>

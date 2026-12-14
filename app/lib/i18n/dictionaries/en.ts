@@ -1389,6 +1389,7 @@ export const en: Dictionary = {
     },
   },
   users: {
+    loadingLabel: "Loading users",
     accessDeniedDescription:
       "The current account does not have permission to manage users.",
     searchLabel: "Search users",

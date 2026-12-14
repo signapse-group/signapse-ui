@@ -12,9 +12,12 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { UserListPage } from "@/app/[lang]/(main)/users/user-list"
+import { ListSkeleton } from "@/app/[lang]/(main)/users/page-skeleton"
 import UsersError from "@/app/[lang]/(main)/users/error"
+import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as dictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import type { UserSearchResponse } from "@/app/lib/users/definitions"
 
 const mocks = vi.hoisted(() => ({
@@ -37,6 +40,7 @@ vi.mock("@/app/api/user/action", () => ({
 }))
 vi.mock("@/components/app-pagination-controls", () => ({
   AppPaginationControls: () => null,
+  AppPaginationSkeleton: () => null,
 }))
 
 afterEach(() => {
@@ -88,15 +92,19 @@ function userList({
   canAssignRole = false,
   active = true,
   empty = false,
+  locale = "vi",
+  localizedDictionary = dictionary,
 }: {
   canUpdateProfile?: boolean
   canUpdateStatus?: boolean
   canAssignRole?: boolean
   active?: boolean
   empty?: boolean
+  locale?: "en" | "vi"
+  localizedDictionary?: Dictionary
 } = {}) {
   return (
-    <LocalizationProvider locale="vi" dictionary={dictionary}>
+    <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
       <UserListPage
         userPage={{
           ...userPage,
@@ -162,6 +170,62 @@ it("renders users without roles", () => {
 
   expect(screen.getAllByText(dictionary.users.noRole)).toHaveLength(2)
 })
+
+it.each([
+  { locale: "en" as const, dictionary: en },
+  { locale: "vi" as const, dictionary },
+])(
+  "announces the localized loading state separately from loaded, empty, and error states in $locale",
+  ({ locale, dictionary: localizedDictionary }) => {
+    const view = render(
+      <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
+        <ListSkeleton dictionary={localizedDictionary} />
+      </LocalizationProvider>
+    )
+
+    const loadingStatus = screen.getByRole("status")
+    expect(loadingStatus).toHaveTextContent(
+      localizedDictionary.users.loadingLabel
+    )
+    expect(loadingStatus).toHaveAttribute("aria-busy", "true")
+    expect(loadingStatus).toHaveAttribute("aria-live", "polite")
+    expect(
+      view.container.querySelectorAll('[data-slot="skeleton"]')
+    ).not.toHaveLength(0)
+    expect(
+      Array.from(
+        view.container.querySelectorAll('[data-slot="skeleton"]')
+      ).every((skeleton) => skeleton.closest('[aria-hidden="true"]'))
+    ).toBe(true)
+
+    view.rerender(userList({ locale, localizedDictionary }))
+    expect(screen.getAllByText("Nguyễn An")).toHaveLength(2)
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+
+    view.rerender(userList({ locale, localizedDictionary, empty: true }))
+    expect(screen.getByText(localizedDictionary.users.emptyTitle)).toBeVisible()
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+
+    view.rerender(
+      <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
+        <UsersError error={new Error("GET /users failed")} reset={vi.fn()} />
+      </LocalizationProvider>
+    )
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: localizedDictionary.users.loadErrorTitle,
+      })
+    ).toBeVisible()
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+  }
+)
 
 it("debounces search, preserves filters, and restores the input with browser history", async () => {
   vi.useFakeTimers()
