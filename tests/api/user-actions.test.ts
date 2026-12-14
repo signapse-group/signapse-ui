@@ -23,6 +23,7 @@ vi.mock("@/app/lib/i18n/dictionaries", () => ({
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   assignManagedUserRole,
+  getUserRoleOptions,
   updateManagedUser,
   updateManagedUserStatus,
 } from "@/app/api/user/action"
@@ -31,6 +32,14 @@ import type { UpdateManagedUserRequest } from "@/app/lib/users/definitions"
 beforeEach(() => vi.clearAllMocks())
 
 describe("managed user actions", () => {
+  it("uses the viewer endpoint and forwards only role IDs and names", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
+      { id: 3, name: "Reader", permissions: ["extra"] },
+    ])
+    expect(await getUserRoleOptions()).toEqual([{ id: 3, name: "Reader" }])
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/users/role-options")
+  })
+
   it("sends only profile keys to the profile endpoint", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce({ id: 12 } as never)
 

@@ -5,11 +5,13 @@ const mocks = vi.hoisted(() => ({
   getCurrentPermissions: vi.fn(),
   getServerDictionary: vi.fn(),
   getUsers: vi.fn(),
-  getRoles: vi.fn(),
+  getUserRoleOptions: vi.fn(),
 }))
 
-vi.mock("@/app/api/roles/action", () => ({ getRoles: mocks.getRoles }))
-vi.mock("@/app/api/user/action", () => ({ getUsers: mocks.getUsers }))
+vi.mock("@/app/api/user/action", () => ({
+  getUsers: mocks.getUsers,
+  getUserRoleOptions: mocks.getUserRoleOptions,
+}))
 vi.mock("@/app/lib/permissions-server", () => ({
   getCurrentPermissions: mocks.getCurrentPermissions,
 }))
@@ -36,7 +38,7 @@ describe("Users page permission gate", () => {
     expect(page.type).toBe(AccessDenied)
     expect(page.props.permission).toBe(USER_VIEW_PERMISSION)
     expect(mocks.getUsers).not.toHaveBeenCalled()
-    expect(mocks.getRoles).not.toHaveBeenCalled()
+    expect(mocks.getUserRoleOptions).not.toHaveBeenCalled()
   })
 
   it("admits a user:view caller to the Users route", async () => {
@@ -46,5 +48,37 @@ describe("Users page permission gate", () => {
 
     expect(page.type).toBe(Suspense)
     expect(page.props.fallback).toBeTruthy()
+  })
+
+  it("restores all URL criteria for a viewer without write permissions", async () => {
+    mocks.getCurrentPermissions.mockResolvedValue(["user:view"])
+    mocks.getUserRoleOptions.mockResolvedValue([{ id: 7, name: "Analyst" }])
+    const page = await UsersPage({
+      searchParams: Promise.resolve({
+        q: "an",
+        email: "an@example.org",
+        roleId: "7",
+        active: "false",
+        page: "3",
+        size: "20",
+      }),
+    })
+    const content = page.props.children
+    const view = await content.type(content.props)
+    expect(mocks.getUsers).toHaveBeenCalledWith({
+      q: "an",
+      email: "an@example.org",
+      roleId: 7,
+      active: false,
+      page: 2,
+      size: 20,
+      sort: [],
+    })
+    expect(view.props).toMatchObject({
+      roles: [{ id: 7, name: "Analyst" }],
+      canUpdateProfile: false,
+      canUpdateStatus: false,
+      canAssignRole: false,
+    })
   })
 })

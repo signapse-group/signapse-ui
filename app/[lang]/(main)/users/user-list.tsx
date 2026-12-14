@@ -14,11 +14,11 @@ import { useState } from "react"
 import { updateManagedUserStatus } from "@/app/api/user/action"
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import type { RoleResponse } from "@/app/lib/roles/definitions"
-import type { UserResponse } from "@/app/lib/users/definitions"
+import type { UserListItem, UserRoleOption } from "@/app/lib/users/definitions"
 import {
   AppListToolbar,
   AppListToolbarLeading,
+  AppListToolbarTrailing,
 } from "@/components/app-list-toolbar"
 import {
   AppListTable,
@@ -26,7 +26,7 @@ import {
   AppListTableHeaderRow,
 } from "@/components/app-list-table"
 import { AppPaginationControls } from "@/components/app-pagination-controls"
-import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar"
+import { Avatar, AvatarFallback } from "@/components/ui/avatar"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import {
@@ -51,18 +51,19 @@ import {
 } from "@/components/ui/table"
 
 import { UserFormDialog } from "./user-form-dialog"
+import { UserFilters } from "./user-filters"
 import { UserSearch } from "./user-search"
 
 interface UserListPageProps {
-  roles: RoleResponse[]
+  roles: UserRoleOption[]
   rolesAvailable: boolean
   canUpdateProfile: boolean
   canUpdateStatus: boolean
   canAssignRole: boolean
-  userPage: Page<UserResponse>
+  userPage: Page<UserListItem>
 }
 
-function getDisplayName(user: UserResponse, fallback: string) {
+function getDisplayName(user: UserListItem, fallback: string) {
   const displayName = [user.lastName, user.firstName]
     .filter(Boolean)
     .join(" ")
@@ -82,15 +83,6 @@ function getAvatarFallback(name: string, email: string) {
   return initials || "U"
 }
 
-function getAvatarUrl(user: UserResponse) {
-  return (
-    user.mainImage?.urlThumbnail ??
-    user.mainImage?.urlMedium ??
-    user.mainImage?.urlOriginal ??
-    ""
-  )
-}
-
 export function UserListPage({
   roles,
   rolesAvailable,
@@ -101,11 +93,11 @@ export function UserListPage({
 }: UserListPageProps) {
   const { dictionary } = useLocalization()
   const router = useRouter()
-  const [selectedUser, setSelectedUser] = useState<UserResponse | null>(null)
+  const [selectedUser, setSelectedUser] = useState<UserListItem | null>(null)
   const [dialogOpen, setDialogOpen] = useState(false)
   const [statusReadback, setStatusReadback] = useState<{
-    source: Page<UserResponse>
-    users: UserResponse[]
+    source: Page<UserListItem>
+    users: UserListItem[]
   } | null>(null)
   const [pendingUserId, setPendingUserId] = useState<number | null>(null)
   const [statusError, setStatusError] = useState<string | null>(null)
@@ -115,12 +107,12 @@ export function UserListPage({
       ? statusReadback.users
       : (userPage.content ?? [])
 
-  function openUpdateDialog(user: UserResponse) {
+  function openUpdateDialog(user: UserListItem) {
     setSelectedUser(user)
     setDialogOpen(true)
   }
 
-  async function updateStatus(user: UserResponse) {
+  async function updateStatus(user: UserListItem) {
     if (!canUpdateStatus || pendingUserId !== null) return
 
     setPendingUserId(user.id)
@@ -165,7 +157,7 @@ export function UserListPage({
     }
   }
 
-  function renderAccessStatus(user: UserResponse) {
+  function renderAccessStatus(user: UserListItem) {
     const isPending = pendingUserId === user.id
 
     return (
@@ -194,7 +186,7 @@ export function UserListPage({
     )
   }
 
-  function renderUserActions(user: UserResponse, displayName: string) {
+  function renderUserActions(user: UserListItem, displayName: string) {
     const canEdit = canUpdateProfile || canAssignRole
 
     if (!canEdit && !canUpdateStatus) return null
@@ -255,6 +247,9 @@ export function UserListPage({
         <AppListToolbarLeading className="lg:items-start">
           <UserSearch />
         </AppListToolbarLeading>
+        <AppListToolbarTrailing>
+          <UserFilters roles={roles} rolesAvailable={rolesAvailable} />
+        </AppListToolbarTrailing>
       </AppListToolbar>
 
       {users.length > 0 ? (
@@ -275,9 +270,6 @@ export function UserListPage({
                     </AppListTableHead>
                     <AppListTableHead className="w-36">
                       {dictionary.users.statusColumn}
-                    </AppListTableHead>
-                    <AppListTableHead className="w-48">
-                      {dictionary.users.workspaceColumn}
                     </AppListTableHead>
                     <AppListTableHead className="w-28 text-center">
                       {dictionary.users.actionsColumn}
@@ -300,10 +292,6 @@ export function UserListPage({
                         <TableCell className="align-top whitespace-normal">
                           <div className="flex min-w-0 items-center gap-3">
                             <Avatar className="size-9 rounded-lg">
-                              <AvatarImage
-                                src={getAvatarUrl(user)}
-                                alt={displayName}
-                              />
                               <AvatarFallback className="rounded-lg">
                                 {getAvatarFallback(displayName, email)}
                               </AvatarFallback>
@@ -339,12 +327,6 @@ export function UserListPage({
                         <TableCell className="w-36">
                           {renderAccessStatus(user)}
                         </TableCell>
-                        <TableCell className="w-48 max-w-[12rem]">
-                          <span className="block truncate text-sm text-muted-foreground">
-                            {user.currentWorkspace?.name ||
-                              dictionary.users.noWorkspace}
-                          </span>
-                        </TableCell>
                         <TableCell className="w-28 text-center">
                           <div className="flex justify-center">
                             {renderUserActions(user, displayName)}
@@ -374,10 +356,6 @@ export function UserListPage({
                   <div className="flex min-w-0 items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
                       <Avatar className="size-9 shrink-0 rounded-lg">
-                        <AvatarImage
-                          src={getAvatarUrl(user)}
-                          alt={displayName}
-                        />
                         <AvatarFallback className="rounded-lg">
                           {getAvatarFallback(displayName, email)}
                         </AvatarFallback>
@@ -418,15 +396,6 @@ export function UserListPage({
                         {user.phone === null || user.phone === undefined
                           ? dictionary.users.noPhone
                           : String(user.phone)}
-                      </dd>
-                    </div>
-                    <div className="mt-4 min-w-0">
-                      <dt className="text-xs font-medium text-muted-foreground">
-                        {dictionary.users.workspaceColumn}
-                      </dt>
-                      <dd className="mt-1 text-sm break-words text-muted-foreground">
-                        {user.currentWorkspace?.name ||
-                          dictionary.users.noWorkspace}
                       </dd>
                     </div>
                   </dl>

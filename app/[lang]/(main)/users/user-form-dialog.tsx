@@ -9,10 +9,11 @@ import { toast } from "sonner"
 import { assignManagedUserRole, updateManagedUser } from "@/app/api/user/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
-import type { RoleResponse } from "@/app/lib/roles/definitions"
 import type {
   UpdateManagedUserRequest,
-  UserResponse,
+  UserIdentity,
+  UserListItem,
+  UserRoleOption,
 } from "@/app/lib/users/definitions"
 import { Button } from "@/components/ui/button"
 import {
@@ -42,11 +43,11 @@ import { Spinner } from "@/components/ui/spinner"
 
 interface UserFormDialogProps {
   open: boolean
-  roles: RoleResponse[]
+  roles: UserRoleOption[]
   rolesAvailable: boolean
   canUpdateProfile: boolean
   canAssignRole: boolean
-  user: UserResponse | null
+  user: UserListItem | null
   onOpenChange: (open: boolean) => void
 }
 
@@ -112,21 +113,7 @@ function getDateInputValue(...values: unknown[]) {
   return year && month && day ? `${year}-${month}-${day}` : ""
 }
 
-function getInitialRoleId(user: UserResponse | null, roles: RoleResponse[]) {
-  if (!user?.role_name) {
-    return ""
-  }
-
-  return (
-    roles
-      .find(
-        (role) => role.key === user.role_name || role.name === user.role_name
-      )
-      ?.id.toString() ?? ""
-  )
-}
-
-function getInitialValues(user: UserResponse | null): UserFormValues {
+function getInitialValues(user: UserIdentity | null): UserFormValues {
   return {
     birthday: getDateInputValue(user?.birthday),
     firstName: user?.firstName ?? "",
@@ -203,12 +190,10 @@ export function UserFormDialog({
   const { dictionary } = useLocalization()
   const t = dictionary.users
   const initialValues = useMemo(() => getInitialValues(user), [user])
-  const initialRoleId = useMemo(
-    () => getInitialRoleId(user, roles),
-    [roles, user]
-  )
+  const initialRoleId =
+    roles.find((role) => role.id === user?.roleId)?.id.toString() ?? ""
   const [savedProfileBaseline, setSavedProfileBaseline] = useState<{
-    user: UserResponse
+    user: UserListItem
     values: UserFormValues
   } | null>(null)
   const profileBaseline =

@@ -33,18 +33,18 @@ import { UserFormDialog } from "@/app/[lang]/(main)/users/user-form-dialog"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
-import type { UserResponse } from "@/app/lib/users/definitions"
+import type { UserListItem, UserResponse } from "@/app/lib/users/definitions"
 
 const dictionary = viDictionary.users
 
-const user: UserResponse = {
+const user: UserResponse & UserListItem = {
   id: 12,
   email: "user@example.org",
   firstName: "An",
   lastName: "Nguyễn",
   phone: "0123456789",
   birthday: "1990-05-03",
-  currentWorkspace: null,
+  roleId: 1,
   preferredLanguage: null,
   mainImage: null,
   role_name: "USER",
@@ -70,7 +70,7 @@ function renderDialog({
   roleOptions = roles,
   rolesAvailable = true,
 }: {
-  selectedUser?: UserResponse | null
+  selectedUser?: UserListItem | null
   canUpdateProfile?: boolean
   canAssignRole?: boolean
   roleOptions?: RoleResponse[]

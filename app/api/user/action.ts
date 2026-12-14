@@ -12,6 +12,7 @@ import {
   UpdateManagedUserRequest,
   UpdateUserProfileRequest,
   UserQuery,
+  UserRoleOption,
   UserResponse,
   UserSearchResponse,
 } from "@/app/lib/users/definitions"
@@ -33,11 +34,31 @@ export async function getMe(): Promise<BackendMeResponse> {
   return fetchAuthenticated<BackendMeResponse>("/me")
 }
 
+export async function getUserRoleOptions(): Promise<UserRoleOption[]> {
+  const options = await fetchAuthenticated<UserRoleOption[]>(
+    "/users/role-options"
+  )
+  if (
+    !Array.isArray(options) ||
+    !options.every(
+      (role) =>
+        Number.isSafeInteger(role?.id) &&
+        role.id > 0 &&
+        typeof role.name === "string"
+    )
+  ) {
+    throw new Error("Invalid user role options")
+  }
+  return options.map(({ id, name }) => ({ id, name }))
+}
+
 export async function getUsers(
   request: UserQuery
 ): Promise<UserSearchResponse> {
   const query = buildKeywordParams(request)
   if (request.email) query.set("email", request.email)
+  if (request.roleId !== undefined) query.set("roleId", String(request.roleId))
+  if (request.active !== undefined) query.set("active", String(request.active))
   return fetchAuthenticated<UserSearchResponse>(`/users?${query}`)
 }
 
