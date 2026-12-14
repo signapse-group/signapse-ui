@@ -4,7 +4,7 @@
 
 The approved Jira PNGs on [SIGN-36](https://signapse-group.atlassian.net/browse/SIGN-36) were downloaded and inspected: create name step 10350 (`pkQ9p.png`, 1520×1024) and 10353 (`Qt4hz.png`, 390×844); asset step 10357 (`NuEHG.png`, 1520×1024) and 10361 (`b1CDBn.png`, 390×844); selected-assets boundary 10369 (`DTBJR.png`); discard confirmation 10371 (`Q6TUO.png`, 1520×1024) and 10374 (`I8iOa.png`, 390×844); and created Overview 10377 (`J1t7m.png`, 1520×1375). Rename reference 10380 (`uof7S.png`, 1520×1568) shows a non-current workspace. [SIGN-37](https://signapse-group.atlassian.net/browse/SIGN-37) selector references are 10351 (`uHIMN.png`, 1520×1568) and 10355 (`voYI4.png`, 360×844).
 
-The implementation follows the approved two-step form, fixed modal title and footer, scrollable asset list, selected-asset summary, discard confirmation and row-specific rename patterns. SIGN-398's 13 December resolution removed `test:browser` and local-render output as In Review requirements. The earlier authenticated Preview fetch returned HTTP 429 with the Vercel Security Checkpoint; no candidate render or visual comparison is claimed. After the updated candidate is pushed, FE will try its Preview if available. Before merge, the independent reviewer should compare the blank name and selected-assets steps with fixed Selected/footer at desktop 1520×1024 and modal mobile 390×844; dirty-draft confirmation at desktop/mobile; Overview B; non-current row rename; and selector at desktop 1520×1568 and mobile 360×844. Record candidate SHA, locale, dark theme, state, viewport, text fit and matching/differing layout relationships in Vietnamese and English. Manual dev verification remains with QA in Vietnamese and English at desktop and mobile sizes, as assigned to SIGN-400 and SIGN-403.
+The approved composition calls for a two-step form, fixed modal title/footer, scrollable asset list, persistent selected-asset summary, discard confirmation and row-specific rename. SIGN-398's 13 December resolution removed `test:browser` and local-render output as In Review requirements. On 2026-12-14 at 16:26 UTC, the authenticated fetch for code candidate `455b0d7d4da38ccf91c22457d22c5a2acb4e5998` returned HTTP 429 with the Vercel Security Checkpoint. No candidate render or visual comparison is claimed. Before merge, the independent reviewer should compare the blank name and selected-assets steps with fixed Selected/footer at desktop 1520×1024 and modal mobile 390×844; dirty-draft confirmation at desktop/mobile; Overview B; non-current row rename; and selector at desktop 1520×1568 and mobile 360×844. Record candidate SHA, locale, dark theme, state, viewport, text fit and matching/differing layout relationships in Vietnamese and English. Manual dev verification remains with QA in Vietnamese and English at desktop and mobile sizes, as assigned to SIGN-400 and SIGN-403.
 
 Pen operations are restricted to the Pen Desktop MCP on the coordinator's Windows workstation. That authorized MCP is unavailable on this server, so no Pen operation was attempted.
 
@@ -19,13 +19,15 @@ The current dev OpenAPI was fetched without cache on 2026-12-14 at 16:17 UTC fro
 
 ## Local verification
 
-The candidate branch `codex/SIGN-398-workspace-management` is based on current `origin/dev` revision `5885dc563c8c7bd281a5fc9e71f001b5e9ed3c1e`; PR #241 targets `dev`.
+Code candidate `455b0d7d4da38ccf91c22457d22c5a2acb4e5998` on `codex/SIGN-398-workspace-management` is based on `origin/dev` revision `5885dc563c8c7bd281a5fc9e71f001b5e9ed3c1e`; PR #241 targets `dev`.
 
 - `pnpm exec vitest run tests/api/workspaces-action.test.ts tests/components/workspace-switcher.component.test.tsx tests/components/asset-selection-grid.component.test.tsx --reporter=dot` — 3 files, 63 tests passed. Includes action/HTTP behavior, keyboard/focus and asset selection, name-only dirty-draft confirmation, same-ID reconciliation, and preserving a later current workspace.
 - `pnpm lint` — 0 errors and 10 warnings in unchanged files.
 - `pnpm typecheck` and `pnpm build` passed after `pnpm install --frozen-lockfile` restored four packages already present in the lockfile.
 - `pnpm test:contract` — fixture consistency passed for 99 operations.
 - Prettier check and `git diff --check` passed.
-- The full Vitest suite was not rerun for this focused recovery change. Historical checks on earlier candidates are preserved in PR #241; they are not evidence for the rebased candidate.
+- GitHub `Verify / check` from this PR's `pull_request` event passed on code candidate `455b0d7d4da38ccf91c22457d22c5a2acb4e5998` ([run](https://github.com/signapse-group/signapse-ui/actions/runs/49333319063/job/151808193647)); this ran the repository's `pnpm test:quality` suite.
+- Vercel Preview builds passed for [signapse-ui](https://vercel.com/signapse/signapse-ui/8LG87s4Vqyhq1L26MekgHDfeCGmB) and [signapse-prod](https://vercel.com/signapse/signapse-prod/CuJAQkJNQpNmoPcuwrPSsBTBeWfy) on this code candidate.
+- The full local Vitest suite was not rerun. Historical checks on earlier candidates are preserved in PR #241; they are not evidence for the rebased candidate.
 
-Current-head GitHub Verify and Vercel Preview checks will be recorded in PR #241 after push. Manual dev checks assigned to QA are listed above; this evidence does not claim those checks have run.
+The local visual comparison remains unavailable because the authenticated Preview fetch was challenged as recorded above. Manual dev checks assigned to QA are listed above; this evidence does not claim those checks have run.
