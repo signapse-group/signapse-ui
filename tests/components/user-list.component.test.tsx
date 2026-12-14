@@ -17,15 +17,15 @@ import type { UserSearchResponse } from "@/app/lib/users/definitions"
 
 const mocks = vi.hoisted(() => ({
   refresh: vi.fn(),
-  replace: vi.fn(),
+  push: vi.fn(),
+  query: "page=3&size=20&q=old&email=user%40example.org",
   updateManagedUserStatus: vi.fn(),
 }))
 
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: mocks.refresh, replace: mocks.replace }),
+  useRouter: () => ({ refresh: mocks.refresh, push: mocks.push }),
   usePathname: () => "/vi/users",
-  useSearchParams: () =>
-    new URLSearchParams("page=3&size=20&q=old&email=user%40example.org"),
+  useSearchParams: () => new URLSearchParams(mocks.query),
 }))
 vi.mock("@/app/[lang]/(main)/users/user-form-dialog", () => ({
   UserFormDialog: () => null,
@@ -43,6 +43,7 @@ afterEach(() => {
 })
 beforeEach(() => {
   vi.clearAllMocks()
+  mocks.query = "page=3&size=20&q=old&email=user%40example.org"
   vi.stubGlobal("PointerEvent", MouseEvent)
 })
 
@@ -53,11 +54,8 @@ const user = {
   lastName: "Nguyễn",
   phone: "0123456789",
   birthday: "1990-05-03",
-  currentWorkspace: { id: 7, name: "Workspace" },
-  preferredLanguage: null,
-  mainImage: null,
+  roleId: 7,
   role_name: "USER",
-  permissions: [],
   active: true,
 }
 
@@ -95,8 +93,8 @@ function renderUserList({
     <LocalizationProvider locale="vi" dictionary={dictionary}>
       <UserListPage
         userPage={{ ...userPage, content: [{ ...user, active }] }}
-        roles={[]}
-        rolesAvailable={false}
+        roles={[{ id: 7, name: "Analyst" }]}
+        rolesAvailable={true}
         canUpdateProfile={canUpdateProfile}
         canUpdateStatus={canUpdateStatus}
         canAssignRole={canAssignRole}
@@ -124,7 +122,7 @@ it("renders users without roles and retains exact email on a new search", () => 
         id: 1,
         firstName: null,
         lastName: null,
-        currentWorkspace: null,
+        roleId: null,
         role_name: null,
         email: "user@example.org",
       },
@@ -150,8 +148,39 @@ it("renders users without roles and retains exact email on a new search", () => 
   expect(input).toHaveValue("old")
   fireEvent.change(input, { target: { value: " O'Brien " } })
   fireEvent.keyDown(input, { key: "Enter" })
-  expect(mocks.replace).toHaveBeenCalledWith(
+  expect(mocks.push).toHaveBeenCalledWith(
     "/vi/users?page=1&size=20&q=O%27Brien&email=user%40example.org"
+  )
+})
+
+it("lets a read-only user filter by role and inactive status without exposing workspace data", async () => {
+  const interaction = userEvent.setup()
+  mocks.query += "&active=false"
+  const view = renderUserList({ canUpdateStatus: false })
+  expect(
+    screen.getByRole("combobox", { name: dictionary.users.statusColumn })
+  ).toHaveTextContent(dictionary.users.inactive)
+  expect(screen.queryByText("Workspace")).not.toBeInTheDocument()
+  await interaction.click(
+    screen.getByRole("combobox", { name: dictionary.users.roleColumn })
+  )
+  await interaction.click(
+    await screen.findByRole("option", { name: "Analyst" })
+  )
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    "/vi/users?page=1&size=20&q=old&email=user%40example.org&active=false&roleId=7"
+  )
+  view.unmount()
+  mocks.query = "page=3&size=20&q=old&email=user%40example.org&roleId=7"
+  renderUserList({ canUpdateStatus: false })
+  await interaction.click(
+    screen.getByRole("combobox", { name: dictionary.users.statusColumn })
+  )
+  await interaction.click(
+    await screen.findByRole("option", { name: dictionary.users.inactive })
+  )
+  expect(mocks.push).toHaveBeenLastCalledWith(
+    "/vi/users?page=1&size=20&q=old&email=user%40example.org&roleId=7&active=false"
   )
 })
 

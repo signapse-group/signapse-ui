@@ -62,6 +62,11 @@ const sourceName = "Today's News & Co"
 
 const cases: [string, () => Promise<unknown>, Record<string, string>][] = [
   ["/users", () => getUsers({ ...search, email }), { ...paging, q, email }],
+  [
+    "/users",
+    () => getUsers({ ...search, email, roleId: 7, active: false }),
+    { ...paging, q, email, roleId: "7", active: "false" },
+  ],
   ["/cronjobs", () => getCronjobs(search), { ...paging, q }],
   [
     "/assets",

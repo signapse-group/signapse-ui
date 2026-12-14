@@ -49,6 +49,7 @@ export const fixtureContracts = [
   { method: "DELETE", path: "/feedback-submissions/{id}", mapping: "deleteFeedback", status: 204 },
   { method: "GET", path: "/me/workspaces", mapping: "getMyWorkspaces", status: 200 },
   { method: "GET", path: "/users", mapping: "search", status: 200 },
+  { method: "GET", path: "/users/role-options", mapping: "roleOptions", status: 200 },
   {
     method: "PATCH",
     path: "/users/{id}/activate",

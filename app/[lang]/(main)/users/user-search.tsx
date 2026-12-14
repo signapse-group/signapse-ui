@@ -18,7 +18,7 @@ const SEARCH_INPUT_ID = "user-search"
 export function UserSearch() {
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const { replace } = useRouter()
+  const { push } = useRouter()
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
   const currentSearch = searchParams.get(SEARCH_PARAM_KEY)?.toString() || ""
@@ -38,7 +38,7 @@ export function UserSearch() {
     const query = params.toString()
 
     startTransition(() => {
-      replace(query ? `${pathname}?${query}` : pathname)
+      push(query ? `${pathname}?${query}` : pathname)
     })
   }
 

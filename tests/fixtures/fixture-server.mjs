@@ -2817,30 +2817,34 @@ function responseForRoute(
     )
   }
 
-  if (method === "GET" && pathname === "/users") {
-    if (!hasFixturePermission(state, "user:search")) {
+  if (method === "GET" && ["/users", "/users/role-options"].includes(pathname)) {
+    if (!hasFixturePermission(state, "user:view")) {
       return {
         __status: 403,
         payload: errorPayload("User permission denied", "FORBIDDEN"),
       }
     }
+    if (pathname === "/users/role-options") {
+      return [...roleReadFixtures(locale), ...state.createdRoles].map(({ id, name }) => ({ id, name }))
+    }
+    const roleId = url.searchParams.get("roleId")
+    const active = url.searchParams.get("active")
     const email = url.searchParams.get("email")
     const users = [
       {
         ...FEEDBACK_OWNER,
         phone: null,
         birthday: null,
-        currentWorkspace: null,
-        preferredLanguage: null,
-        mainImage: null,
+        roleId: null,
         role_name: null,
-        permissions: [],
       },
     ]
     return slicePage(
       users.filter(
         (user) =>
           (!email || user.email === email) &&
+          (!roleId || String(user.roleId) === roleId) &&
+          (!active || String(user.active) === active) &&
           matchesKeyword(
             url,
             user.email,

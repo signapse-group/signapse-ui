@@ -41,7 +41,7 @@ export function ListSkeleton({ dictionary }: { dictionary: Dictionary }) {
                 {dictionary.users.roleColumn}
               </AppListTableHead>
               <AppListTableHead className="w-48">
-                {dictionary.users.workspaceColumn}
+                {dictionary.users.statusColumn}
               </AppListTableHead>
               <AppListTableHead className="w-28 text-center">
                 {dictionary.users.actionsColumn}
