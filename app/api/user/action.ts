@@ -116,6 +116,10 @@ export async function updateManagedUserStatus(
       { method: "PATCH" }
     )
 
+    if (typeof user?.active !== "boolean") {
+      throw new Error("Status response did not include an active value")
+    }
+
     revalidatePath("/users")
 
     return { success: true, data: user }
