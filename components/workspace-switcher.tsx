@@ -511,6 +511,7 @@ export function WorkspaceSwitcher({
         name={renameName}
         submitLabel={dictionary.workspace.saveChanges}
         isPending={isPending}
+        finalFocus={workspaceTriggerRef}
         onNameChange={setRenameName}
         onOpenChange={setIsRenameOpen}
         onSubmit={handleRenameWorkspace}
@@ -536,6 +537,7 @@ function WorkspaceFormDialog({
   name,
   submitLabel,
   isPending,
+  finalFocus,
   onNameChange,
   onOpenChange,
   onSubmit,
@@ -546,15 +548,21 @@ function WorkspaceFormDialog({
   name: string
   submitLabel: string
   isPending: boolean
+  finalFocus: React.RefObject<HTMLButtonElement | null>
   onNameChange: (value: string) => void
   onOpenChange: (open: boolean) => void
   onSubmit: () => void
 }) {
   const { dictionary } = useLocalization()
+  const nameInputRef = React.useRef<HTMLInputElement>(null)
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent showCloseButton={false}>
+      <DialogContent
+        showCloseButton={false}
+        initialFocus={nameInputRef}
+        finalFocus={finalFocus}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
@@ -579,6 +587,7 @@ function WorkspaceFormDialog({
           <label className="flex flex-col gap-2 text-sm font-medium">
             {dictionary.workspace.nameLabel}
             <Input
+              ref={nameInputRef}
               value={name}
               onChange={(event) => onNameChange(event.target.value)}
               placeholder={dictionary.workspace.namePlaceholder}

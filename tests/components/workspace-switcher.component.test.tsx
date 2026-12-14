@@ -818,6 +818,57 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     }
   )
 
+  it.each(["escape", "cancel"] as const)(
+    "opens a non-current rename by keyboard and restores focus after %s",
+    async (closeMethod) => {
+      const user = userEvent.setup()
+      renderWorkspaceSwitcher()
+      const trigger = screen.getByRole("button", { name: /Workspace/ })
+
+      trigger.focus()
+      await user.keyboard("{Enter}")
+
+      const menu = await screen.findByRole("menu")
+      const renameItem = within(
+        getWorkspaceRow(menu, secondaryWorkspace.name)
+      ).getByRole("menuitem", {
+        name: viDictionary.workspace.renameNamed.replace(
+          "{name}",
+          secondaryWorkspace.name
+        ),
+      })
+      for (
+        let step = 0;
+        step < 10 && document.activeElement !== renameItem;
+        step++
+      ) {
+        await user.keyboard("{ArrowDown}")
+      }
+      expect(renameItem).toHaveFocus()
+      await user.keyboard("{Enter}")
+
+      const dialog = await screen.findByRole("dialog")
+      const nameInput = within(dialog).getByLabelText(
+        viDictionary.workspace.nameLabel
+      )
+      await waitFor(() => expect(nameInput).toHaveFocus())
+
+      if (closeMethod === "escape") {
+        await user.keyboard("{Escape}")
+      } else {
+        await user.keyboard("{Tab}")
+        const cancel = within(dialog).getByRole("button", {
+          name: viDictionary.common.cancel,
+        })
+        expect(cancel).toHaveFocus()
+        await user.keyboard("{Enter}")
+      }
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+      expect(trigger).toHaveFocus()
+    }
+  )
+
   it.each([
     ["blank name", "", viDictionary.workspace.nameRequired],
     ["failed save", "New research", "Could not update workspace."],
