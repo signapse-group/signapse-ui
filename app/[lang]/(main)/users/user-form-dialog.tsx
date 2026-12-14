@@ -191,6 +191,14 @@ export function UserFormDialog({
   const t = dictionary.users
   const initialValues = useMemo(() => getInitialValues(user), [user])
   const initialRoleId = user?.roleId?.toString() ?? ""
+  const [savedRoleBaselines, setSavedRoleBaselines] = useState<
+    Record<number, { initialRoleId: string; roleId: string }>
+  >({})
+  const savedRoleBaseline = user ? savedRoleBaselines[user.id] : undefined
+  const roleBaselineId =
+    savedRoleBaseline?.initialRoleId === initialRoleId
+      ? savedRoleBaseline.roleId
+      : initialRoleId
   const assignableRoleIds = new Set(assignableRoles.map((role) => role.id))
   const currentRoleOption =
     user?.roleId != null && user.role_name
@@ -222,11 +230,12 @@ export function UserFormDialog({
   )
 
   useEffect(() => {
-    if (open) {
-      profileForm.reset(initialValues)
-      roleForm.reset({ roleId: initialRoleId })
-    }
-  }, [initialRoleId, initialValues, open, profileForm, roleForm])
+    if (open) profileForm.reset(initialValues)
+  }, [initialValues, open, profileForm])
+
+  useEffect(() => {
+    if (open) roleForm.reset({ roleId: roleBaselineId })
+  }, [open, roleBaselineId, roleForm])
 
   async function onProfileSubmit(values: UserFormValues) {
     if (!user || !canUpdateProfile) {
@@ -291,16 +300,23 @@ export function UserFormDialog({
     const result = await assignManagedUserRole(user.id, { roleId })
 
     if (result.success) {
-      const savedRoleId =
+      const assignedRoleId =
         assignableRoles.find((role) => role.name === result.data.role_name)
           ?.id ?? roleId
-      roleForm.reset({ roleId: savedRoleId.toString() })
+      setSavedRoleBaselines((current) => ({
+        ...current,
+        [user.id]: {
+          initialRoleId,
+          roleId: assignedRoleId.toString(),
+        },
+      }))
+      roleForm.reset({ roleId: assignedRoleId.toString() })
       toast.success(t.roleUpdateSuccess)
       router.refresh()
       return
     }
 
-    roleForm.reset({ roleId: initialRoleId })
+    roleForm.reset({ roleId: roleBaselineId })
     toast.error(result.error)
   }
 
@@ -312,7 +328,7 @@ export function UserFormDialog({
   function handleClose() {
     if (isSaving) return
     profileForm.reset(profileBaseline)
-    roleForm.reset({ roleId: initialRoleId })
+    roleForm.reset({ roleId: roleBaselineId })
     onOpenChange(false)
   }
 

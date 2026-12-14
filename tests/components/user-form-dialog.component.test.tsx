@@ -370,7 +370,7 @@ describe("UserFormDialog", () => {
     const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
     await interaction.click(role)
     await interaction.click(
-      screen.getByRole("option", { name: "Empty custom role" })
+      await screen.findByRole("option", { name: "Empty custom role" })
     )
     await interaction.click(
       screen.getByRole("button", { name: dictionary.saveRole })
@@ -386,6 +386,52 @@ describe("UserFormDialog", () => {
     expect(screen.getByLabelText(dictionary.lastNameLabel)).toHaveValue(
       "Nguyễn"
     )
+    expect(mocks.updateManagedUser).not.toHaveBeenCalled()
+  })
+
+  it("restores the latest role saved in the dialog when the next assignment fails", async () => {
+    const interaction = userEvent.setup()
+    const error = "Role no longer exists."
+    mocks.assignManagedUserRole
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...user, role_name: "Administrator" },
+      })
+      .mockResolvedValueOnce({ success: false, error })
+
+    renderDialog({ canAssignRole: true, locale: "en" })
+    const firstName = screen.getByLabelText(en.users.firstNameLabel)
+    fireEvent.change(firstName, { target: { value: "Linh" } })
+    const role = screen.getByRole("combobox", { name: en.users.roleLabel })
+    const saveRole = screen.getByRole("button", {
+      name: en.users.saveRole,
+    })
+
+    await interaction.click(role)
+    await interaction.click(
+      screen.getByRole("option", { name: "Administrator" })
+    )
+    await interaction.click(saveRole)
+
+    await waitFor(() => expect(role).toHaveTextContent("Administrator"))
+    expect(firstName).toHaveValue("Linh")
+
+    await interaction.click(role)
+    await interaction.click(
+      await screen.findByRole("option", { name: "Empty custom role" })
+    )
+    await interaction.click(saveRole)
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(error))
+    expect(role).toHaveTextContent("Administrator")
+    expect(firstName).toHaveValue("Linh")
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(mocks.assignManagedUserRole).toHaveBeenNthCalledWith(1, 12, {
+      roleId: 2,
+    })
+    expect(mocks.assignManagedUserRole).toHaveBeenNthCalledWith(2, 12, {
+      roleId: 3,
+    })
     expect(mocks.updateManagedUser).not.toHaveBeenCalled()
   })
 
