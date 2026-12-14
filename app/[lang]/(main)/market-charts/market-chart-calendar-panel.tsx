@@ -1,7 +1,13 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { RefreshCw, SlidersHorizontal, X } from "lucide-react"
+import { useEffect, useMemo, useRef, useState } from "react"
+import {
+  ArrowDown,
+  ArrowUp,
+  RefreshCw,
+  SlidersHorizontal,
+  X,
+} from "lucide-react"
 
 import {
   ECONOMIC_CALENDAR_IMPACT_LEVELS,
@@ -25,7 +31,7 @@ import { Popover, PopoverTrigger } from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 import {
   getMarketChartCalendarActualDirection,
@@ -90,6 +96,11 @@ export function MarketChartCalendarPanel({
   const { dictionary, formatDateTime } = useLocalization()
   const [tab, setTab] = useState<CalendarTab>("all")
   const [filterOpen, setFilterOpen] = useState(false)
+  const panelRef = useRef<HTMLElement>(null)
+  const detailBackButtonRef = useRef<HTMLButtonElement>(null)
+  const focusOriginRef = useRef<HTMLElement | null>(null)
+  const focusOriginEventKeyRef = useRef<string | null>(null)
+  const wasDetailOpenRef = useRef(false)
   const events = useMemo(
     () =>
       sortMarketChartCalendarEvents(tab === "all" ? allEvents : upcomingEvents),
@@ -102,6 +113,57 @@ export function MarketChartCalendarPanel({
       (impact) => dictionary.marketCharts.controls.impactOptionLabels[impact]
     )
     .join(", ")
+
+  useEffect(() => {
+    if (showDetail && !wasDetailOpenRef.current) {
+      if (
+        !focusOriginRef.current &&
+        document.activeElement instanceof HTMLElement
+      ) {
+        focusOriginRef.current = document.activeElement
+        focusOriginEventKeyRef.current =
+          document.activeElement.dataset.eventKey ?? null
+      }
+      detailBackButtonRef.current?.focus()
+    } else if (!showDetail && wasDetailOpenRef.current) {
+      const focusOrigin = focusOriginRef.current
+      const eventKey = focusOriginEventKeyRef.current
+      const eventRow = eventKey
+        ? Array.from(
+            panelRef.current?.querySelectorAll<HTMLButtonElement>(
+              "[data-event-key]"
+            ) ?? []
+          ).find((row) => row.dataset.eventKey === eventKey)
+        : undefined
+      const activeTab = panelRef.current?.querySelector<HTMLButtonElement>(
+        '[role="tab"][aria-selected="true"]'
+      )
+
+      if (focusOrigin?.isConnected) {
+        focusOrigin.focus()
+      } else {
+        ;(eventRow ?? activeTab)?.focus()
+      }
+
+      focusOriginRef.current = null
+      focusOriginEventKeyRef.current = null
+    }
+
+    wasDetailOpenRef.current = showDetail
+  }, [showDetail])
+
+  function handleSelectEvent(
+    event: MarketChartEconomicCalendarEventResponse,
+    groupEvents?: MarketChartEconomicCalendarEventResponse[]
+  ) {
+    if (!showDetail && document.activeElement instanceof HTMLElement) {
+      focusOriginRef.current = document.activeElement
+      focusOriginEventKeyRef.current =
+        document.activeElement.dataset.eventKey ?? null
+    }
+
+    onSelectEvent(event, groupEvents)
+  }
 
   function getDayLabel(timestamp: number | null) {
     if (timestamp === null) {
@@ -167,11 +229,12 @@ export function MarketChartCalendarPanel({
         type="button"
         aria-pressed={selectedEventKey === eventKey}
         data-testid="market-chart-calendar-event-row"
+        data-event-key={eventKey}
         className={cn(
           "flex min-h-11 w-full flex-col gap-2 border-b px-3 py-3 text-left transition-colors outline-none hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
           selectedEventKey === eventKey && "bg-muted/70"
         )}
-        onClick={() => onSelectEvent(event, [event])}
+        onClick={() => handleSelectEvent(event, [event])}
       >
         <span className="flex min-w-0 items-start justify-between gap-2">
           <span className="flex min-w-0 flex-col gap-1">
@@ -228,10 +291,30 @@ export function MarketChartCalendarPanel({
                 </span>
                 <span
                   className={cn(
-                    "block text-sm font-medium break-words tabular-nums",
+                    "inline-flex min-h-5 items-center gap-0.5 text-sm font-medium break-words tabular-nums",
                     valueTone
                   )}
                 >
+                  {item.key === "actualValue" && direction ? (
+                    <>
+                      <span className="sr-only">
+                        {direction === "higher"
+                          ? dictionary.marketCharts.calendar.higherThanForecast
+                          : dictionary.marketCharts.calendar.lowerThanForecast}
+                      </span>
+                      <span
+                        aria-hidden="true"
+                        data-icon=""
+                        className="inline-flex shrink-0"
+                      >
+                        {direction === "higher" ? (
+                          <ArrowUp className="size-3" />
+                        ) : (
+                          <ArrowDown className="size-3" />
+                        )}
+                      </span>
+                    </>
+                  ) : null}
                   {value}
                 </span>
               </span>
@@ -283,12 +366,12 @@ export function MarketChartCalendarPanel({
           <div
             key="now"
             data-testid="market-chart-calendar-now"
-            className="sticky z-[1] flex h-8 items-center gap-2 bg-background px-3 text-xs font-medium text-primary"
+            className="sticky z-[1] flex h-8 items-center gap-2 bg-background px-3 text-xs font-medium text-sky-700 dark:text-sky-300"
           >
-            <span className="rounded-full bg-primary px-2 py-0.5 text-primary-foreground">
+            <span className="rounded-full bg-sky-500 px-2 py-0.5 text-sky-950">
               {dictionary.marketCharts.calendar.now}
             </span>
-            <Separator className="flex-1 bg-primary/60" />
+            <Separator className="flex-1 bg-sky-500/60" />
           </div>
         )
       }
@@ -319,12 +402,12 @@ export function MarketChartCalendarPanel({
         <div
           key="now"
           data-testid="market-chart-calendar-now"
-          className="sticky z-[1] flex h-8 items-center gap-2 bg-background px-3 text-xs font-medium text-primary"
+          className="sticky z-[1] flex h-8 items-center gap-2 bg-background px-3 text-xs font-medium text-sky-700 dark:text-sky-300"
         >
-          <span className="rounded-full bg-primary px-2 py-0.5 text-primary-foreground">
+          <span className="rounded-full bg-sky-500 px-2 py-0.5 text-sky-950">
             {dictionary.marketCharts.calendar.now}
           </span>
-          <Separator className="flex-1 bg-primary/60" />
+          <Separator className="flex-1 bg-sky-500/60" />
         </div>
       )
     }
@@ -334,6 +417,7 @@ export function MarketChartCalendarPanel({
 
   return (
     <section
+      ref={panelRef}
       id="market-chart-calendar-panel"
       data-testid="market-chart-calendar-panel"
       aria-label={dictionary.marketCharts.calendar.legendLabel}
@@ -452,6 +536,7 @@ export function MarketChartCalendarPanel({
       {showDetail && selectedEvent ? (
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
           <Button
+            ref={detailBackButtonRef}
             type="button"
             variant="ghost"
             size="sm"
@@ -465,7 +550,7 @@ export function MarketChartCalendarPanel({
               selectedEventGroup.length ? selectedEventGroup : [selectedEvent]
             }
             selectedEventKey={selectedEventKey}
-            onSelectEvent={onSelectEvent}
+            onSelectEvent={handleSelectEvent}
           />
         </div>
       ) : (
@@ -475,7 +560,7 @@ export function MarketChartCalendarPanel({
             onValueChange={(value) => {
               if (value === "all" || value === "upcoming") setTab(value)
             }}
-            className="min-h-0 flex-1"
+            className="min-h-0 flex-1 gap-0"
           >
             <TabsList
               variant="line"
@@ -489,10 +574,12 @@ export function MarketChartCalendarPanel({
                 {dictionary.marketCharts.calendar.upcoming}
               </TabsTrigger>
             </TabsList>
+            <TabsContent value={tab} className="min-h-0 flex-1">
+              <ScrollArea className="h-full min-h-0">
+                {renderEventList()}
+              </ScrollArea>
+            </TabsContent>
           </Tabs>
-          <ScrollArea className="min-h-0 flex-1">
-            {renderEventList()}
-          </ScrollArea>
         </>
       )}
     </section>

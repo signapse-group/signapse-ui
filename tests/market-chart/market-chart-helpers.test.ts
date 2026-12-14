@@ -1020,6 +1020,35 @@ describe("market-chart calendar lookahead helpers", () => {
     ).toEqual([2])
   })
 
+  it("uses the exclusive rolling 7-day end for Upcoming and Next", () => {
+    const endOfWindow = currentTimestamp + 7 * 24 * 60 * 60 * 1000
+    const events = [
+      event(10, new Date(endOfWindow - 1).toISOString()),
+      event(11, new Date(endOfWindow).toISOString()),
+      event(12, new Date(endOfWindow + 1).toISOString()),
+    ]
+
+    expect(
+      getUpcomingMarketChartCalendarEvents({
+        currentTimestamp,
+        events,
+        lookaheadDays: 7,
+      }).map(({ id }) => id)
+    ).toEqual([10])
+    expect(
+      getNextMarketChartCalendarEvent({
+        currentTimestamp,
+        events,
+        lookaheadDays: 7,
+      })?.id
+    ).toBe(10)
+    expect(events.map(({ status }) => status)).toEqual([
+      "PENDING",
+      "PENDING",
+      "PENDING",
+    ])
+  })
+
   it("orders all events by scheduled time and leaves unscheduled entries last", () => {
     const events = [
       event(3, "2026-09-09T10:00:00.000Z"),

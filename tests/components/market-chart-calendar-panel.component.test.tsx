@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import type { ComponentProps } from "react"
+import { useState, type ComponentProps } from "react"
 
 vi.mock("klinecharts", () => ({
   registerOverlay: vi.fn(),
@@ -107,6 +107,11 @@ describe("MarketChartCalendarPanel", () => {
     renderPanel()
 
     await user.click(screen.getByRole("tab", { name: "Sắp tới" }))
+
+    const upcomingTab = screen.getByRole("tab", { name: "Sắp tới" })
+    const tabPanel = screen.getByRole("tabpanel")
+    expect(upcomingTab).toHaveAttribute("aria-controls", tabPanel.id)
+    expect(tabPanel).toHaveAttribute("aria-labelledby", upcomingTab.id)
 
     expect(
       screen.queryByText("Past publication", { exact: false })
@@ -308,5 +313,101 @@ describe("MarketChartCalendarPanel", () => {
     expect(
       screen.getByRole("heading", { name: "Second upcoming publication" })
     ).toBeVisible()
+  })
+
+  it("announces Actual direction and shows an arrow only when it differs from Forecast", () => {
+    const higher = {
+      ...pastEvent,
+      actualValue: "3.1%",
+      forecastValue: "3.0%",
+    }
+    const lower = {
+      ...firstUpcoming,
+      actualValue: "2.9%",
+      forecastValue: "3.0%",
+    }
+    const equal = {
+      ...secondUpcoming,
+      actualValue: "3.0%",
+      forecastValue: "3.0%",
+    }
+
+    renderPanel({ allEvents: [higher, lower, equal] })
+
+    const rows = screen.getAllByTestId("market-chart-calendar-event-row")
+    const higherRow = rows.find((row) =>
+      row.textContent?.includes(higher.title!)
+    )!
+    const lowerRow = rows.find((row) =>
+      row.textContent?.includes(lower.title!)
+    )!
+    const equalRow = rows.find((row) =>
+      row.textContent?.includes(equal.title!)
+    )!
+
+    expect(higherRow).toHaveTextContent(
+      viDictionary.marketCharts.calendar.higherThanForecast
+    )
+    expect(higherRow.querySelector("[data-icon]")).toBeInTheDocument()
+    expect(lowerRow).toHaveTextContent(
+      viDictionary.marketCharts.calendar.lowerThanForecast
+    )
+    expect(lowerRow.querySelector("[data-icon]")).toBeInTheDocument()
+    expect(equalRow.querySelector("[data-icon]")).not.toBeInTheDocument()
+  })
+
+  it("moves focus into detail and restores it to the selected list row", async () => {
+    const user = userEvent.setup()
+
+    function SelectableCalendarPanel() {
+      const [selection, setSelection] = useState<{
+        event: MarketChartEconomicCalendarEventResponse
+        group: MarketChartEconomicCalendarEventResponse[]
+      } | null>(null)
+
+      return (
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartCalendarPanel
+            allEvents={[secondUpcoming, pastEvent, firstUpcoming]}
+            upcomingEvents={[firstUpcoming, secondUpcoming]}
+            currentTimestamp={now}
+            selectedImpacts={["HIGH"]}
+            selectedEvent={selection?.event ?? null}
+            selectedEventGroup={selection?.group ?? []}
+            selectedEventKey={
+              selection ? getMarketChartCalendarEventKey(selection.event) : null
+            }
+            detailInChart={false}
+            loading={false}
+            refreshing={false}
+            loadError={null}
+            onImpactChange={vi.fn()}
+            onRefresh={vi.fn()}
+            onClose={vi.fn()}
+            onBackToList={() => setSelection(null)}
+            onSelectEvent={(event, group) =>
+              setSelection({ event, group: group ?? [event] })
+            }
+          />
+        </LocalizationProvider>
+      )
+    }
+
+    render(<SelectableCalendarPanel />)
+    const row = screen.getByRole("button", {
+      name: /First upcoming publication/,
+    })
+    row.focus()
+    await user.keyboard("{Enter}")
+
+    const backButton = screen.getByRole("button", {
+      name: viDictionary.marketCharts.calendar.backToList,
+    })
+    expect(backButton).toHaveFocus()
+
+    await user.click(backButton)
+    expect(
+      screen.getByRole("button", { name: /First upcoming publication/ })
+    ).toHaveFocus()
   })
 })
