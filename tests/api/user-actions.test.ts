@@ -147,6 +147,18 @@ describe("managed user actions", () => {
     })
   })
 
+  it("does not accept a status readback for another user", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
+      id: 13,
+      active: false,
+    } as never)
+
+    await expect(updateManagedUserStatus(12, false)).resolves.toEqual({
+      success: false,
+      error: "Could not update account access.",
+    })
+  })
+
   it("localizes the final active admin conflict", async () => {
     vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
       Object.assign(
