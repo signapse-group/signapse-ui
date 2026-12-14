@@ -1818,6 +1818,182 @@ describe("MarketConversationAssistant submission contract", () => {
     ).toBeEnabled()
   })
 
+  it("keeps clarification in the conversation and waits for BE progress before showing a drawing", async () => {
+    const clarificationQuestion = "Which chart should I use, BTC 1h or BTC 4h?"
+    const firstTurn = {
+      ...acceptedTurn,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        content: "Draw support on the chart",
+      },
+    }
+    const clarificationReplyTurn = {
+      ...acceptedTurn,
+      submissionId: 109,
+      userMessage: {
+        ...acceptedTurn.userMessage,
+        id: 503,
+        content: "BTC 4h",
+      },
+    }
+    const drawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "4h",
+      },
+      analysisTimeframe: "4h",
+      analysisFrom: "2026-11-20T00:00:00Z",
+      analysisTo: "2026-11-30T00:00:00Z",
+      savedDrawings: [
+        {
+          id: "3a73cfd5-d888-4eae-8c92-32be12932ef8",
+          version: 1,
+          data: {
+            tool: "horizontal-line",
+            points: [{ timestamp: 1796403600000, price: 90000 }],
+            style: { color: "blue", size: 1 },
+          },
+          createRequestId: null,
+        },
+      ],
+      notDrawn: [],
+    }
+    let resolveClarification!: (result: typeof successfulTurn) => void
+    let resolveDrawing!: (
+      result: typeof successfulTurn & { drawingResult: typeof drawingResult }
+    ) => void
+    submitMarketConversationMessage
+      .mockResolvedValueOnce({ success: true, data: firstTurn })
+      .mockResolvedValueOnce({ success: true, data: clarificationReplyTurn })
+    streamMarketConversationTurn
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveClarification = resolve))
+      )
+      .mockImplementationOnce(
+        () => new Promise((resolve) => (resolveDrawing = resolve))
+      )
+
+    const resultEvent = vi.fn()
+    window.addEventListener(
+      MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+      resultEvent
+    )
+    renderAssistant()
+
+    try {
+      const { composer, user } = await openAndSubmit(
+        "Draw support on the chart"
+      )
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(1)
+      )
+      const taskProgressLabel = viDictionary.demoConversation.taskProgress
+      expect(
+        screen.queryByRole("button", { name: taskProgressLabel })
+      ).toBeNull()
+      expect(resultEvent).not.toHaveBeenCalled()
+
+      await act(async () =>
+        resolveClarification({
+          ...successfulTurn,
+          userMessage: firstTurn.userMessage,
+          assistantMessage: {
+            ...successfulTurn.assistantMessage,
+            content: clarificationQuestion,
+          },
+        })
+      )
+      expect(
+        await screen.findByText(clarificationQuestion, { selector: "p" })
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("button", { name: taskProgressLabel })
+      ).toBeNull()
+      expect(
+        screen.queryByText("Đã lưu 1 nét trên biểu đồ BTC · 4h")
+      ).toBeNull()
+      expect(resultEvent).not.toHaveBeenCalled()
+
+      await user.type(composer, "BTC 4h")
+      await user.click(
+        screen.getByRole("button", {
+          name: viDictionary.demoConversation.send,
+        })
+      )
+      await waitFor(() =>
+        expect(streamMarketConversationTurn).toHaveBeenCalledTimes(2)
+      )
+      expect(
+        submitMarketConversationMessage.mock.calls.map(([id, body]) => [
+          id,
+          body.message,
+        ])
+      ).toEqual([
+        [42, "Draw support on the chart"],
+        [42, "BTC 4h"],
+      ])
+      expect(createMarketConversation).toHaveBeenCalledOnce()
+      expect(
+        screen.queryByRole("button", { name: taskProgressLabel })
+      ).toBeNull()
+      expect(
+        screen.queryByText("Đã lưu 1 nét trên biểu đồ BTC · 4h")
+      ).toBeNull()
+      expect(resultEvent).not.toHaveBeenCalled()
+
+      const streamOptions = streamMarketConversationTurn.mock.calls[1]?.[0]
+      await act(async () =>
+        streamOptions.onProgress({
+          stepId: "read-candles",
+          sequenceNumber: 1,
+          stepType: "TOOL",
+          status: "IN_PROGRESS",
+          publicMessage: "Reading BTC 4h candles",
+        })
+      )
+      expect(
+        await screen.findByRole("status", { name: /Reading BTC 4h candles/ })
+      ).toBeVisible()
+
+      await act(async () =>
+        resolveDrawing({
+          userMessage: clarificationReplyTurn.userMessage,
+          assistantMessage: {
+            ...successfulTurn.assistantMessage,
+            id: 504,
+            content: "Support was saved on BTC 4h.",
+          },
+          drawingResult,
+        })
+      )
+      expect(
+        await screen.findByText("Đã lưu 1 nét trên biểu đồ BTC · 4h")
+      ).toBeVisible()
+      expect(screen.getByText(clarificationQuestion)).toBeVisible()
+      expect(
+        streamMarketConversationTurn.mock.calls.map(([request]) => [
+          request.conversationId,
+          request.submissionId,
+        ])
+      ).toEqual([
+        [42, 108],
+        [42, 109],
+      ])
+      expect(resultEvent).toHaveBeenCalledOnce()
+      expect(resultEvent.mock.calls[0]?.[0]).toMatchObject({
+        type: MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+        detail: drawingResult,
+      })
+    } finally {
+      window.removeEventListener(
+        MARKET_CONVERSATION_DRAWING_RESULT_EVENT,
+        resultEvent
+      )
+    }
+  })
+
   it("copies the original Markdown and briefly confirms on the selected message", async () => {
     submitMarketConversationMessage.mockResolvedValue({
       success: true,
