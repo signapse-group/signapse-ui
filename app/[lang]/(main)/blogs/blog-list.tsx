@@ -201,7 +201,9 @@ export function BlogListPage({ blogPage }: BlogListProps) {
                           status={blog.status}
                         />
                       ) : null}
-                      {canDeleteBlog ? <DeleteBlogButton id={blog.id} /> : null}
+                      {canDeleteBlog ? (
+                        <DeleteBlogButton id={blog.id} status={blog.status} />
+                      ) : null}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -234,7 +236,13 @@ export function BlogListPage({ blogPage }: BlogListProps) {
   )
 }
 
-function DeleteBlogButton({ id }: { id: number }) {
+function DeleteBlogButton({
+  id,
+  status,
+}: {
+  id: number
+  status: BlogPostListResponse["status"]
+}) {
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
@@ -272,7 +280,9 @@ function DeleteBlogButton({ id }: { id: number }) {
         <AlertDialogHeader>
           <AlertDialogTitle>{dictionary.blogs.deleteTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            {dictionary.blogs.deleteDescription}
+            {status === "PUBLISHED"
+              ? dictionary.blogs.deletePublishedDescription
+              : dictionary.blogs.deleteDescription}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>

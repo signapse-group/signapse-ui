@@ -826,6 +826,8 @@ export const en: Dictionary = {
     deleteTitle: "Are you sure you want to delete this?",
     deleteDescription:
       "This action cannot be undone. The selected post will be permanently deleted.",
+    deletePublishedDescription:
+      "This action cannot be undone. The published post will be permanently deleted, and its public URL will stop working immediately after deletion.",
     deletePending: "Deleting...",
     deleted: "Post deleted.",
     deleteError: "Could not delete post.",

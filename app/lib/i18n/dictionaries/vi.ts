@@ -825,6 +825,8 @@ export const vi = {
     deleteTitle: "Bạn có chắc chắn muốn xóa?",
     deleteDescription:
       "Hành động này không thể hoàn tác. Bài viết đã chọn sẽ bị xóa vĩnh viễn.",
+    deletePublishedDescription:
+      "Hành động này không thể hoàn tác. Bài viết đã xuất bản sẽ bị xóa vĩnh viễn và URL công khai sẽ ngừng hoạt động ngay sau khi xóa.",
     deletePending: "Đang xóa...",
     deleted: "Đã xóa bài viết.",
     deleteError: "Không thể xóa bài viết.",
