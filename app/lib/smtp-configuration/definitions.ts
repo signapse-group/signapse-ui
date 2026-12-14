@@ -11,14 +11,14 @@ export interface SmtpConfigurationResponse {
   enabled: boolean
   passwordConfigured: boolean
   version: number | null
-  host?: string | null
-  port?: number | null
-  username?: string | null
-  securityMode?: SmtpSecurityMode | null
-  fromAddress?: string | null
-  fromName?: string | null
-  createdDate?: string | null
-  lastModifiedDate?: string | null
+  host: string | null
+  port: number | null
+  username: string | null
+  securityMode: SmtpSecurityMode | null
+  fromAddress: string | null
+  fromName: string | null
+  createdDate?: string
+  lastModifiedDate?: string
 }
 
 export interface SmtpConfigurationRequest {
@@ -59,33 +59,21 @@ export function getSmtpConfigurationRequestSchema(
 ) {
   const schema = z
     .object({
-      host: z
-        .string()
-        .min(1, { error: messages.hostRequired })
-        .refine((value) => value.trim().length > 0, {
-          error: messages.hostRequired,
-        }),
+      host: z.string().trim().min(1, { error: messages.hostRequired }),
       port: z
         .number({ error: messages.portRequired })
         .int({ error: messages.portInteger })
         .min(1, { error: messages.portRange })
         .max(65535, { error: messages.portRange }),
-      username: z
-        .string()
-        .min(1, { error: messages.usernameRequired })
-        .refine((value) => value.trim().length > 0, {
-          error: messages.usernameRequired,
-        }),
+      username: z.string().trim().min(1, { error: messages.usernameRequired }),
       password: z.string().min(1, { error: messages.passwordBlank }).optional(),
       securityMode: smtpSecurityModeSchema,
       fromAddress: z
         .string()
+        .trim()
         .min(1, { error: messages.fromAddressRequired })
-        .refine((value) => value.trim().length > 0, {
-          error: messages.fromAddressRequired,
-        })
         .pipe(z.email({ error: messages.fromAddressInvalid })),
-      fromName: z.string().optional(),
+      fromName: z.string().trim().optional(),
       version: z.number().int().optional(),
     })
     .strict()
@@ -116,12 +104,12 @@ export const smtpConfigurationResponseSchema = z.object({
   enabled: z.boolean(),
   passwordConfigured: z.boolean(),
   version: z.number().int().nullable(),
-  host: z.string().nullable().optional(),
-  port: z.number().int().nullable().optional(),
-  username: z.string().nullable().optional(),
-  securityMode: smtpSecurityModeSchema.nullable().optional(),
-  fromAddress: z.string().nullable().optional(),
-  fromName: z.string().nullable().optional(),
-  createdDate: z.string().nullable().optional(),
-  lastModifiedDate: z.string().nullable().optional(),
+  host: z.string().nullable(),
+  port: z.number().int().nullable(),
+  username: z.string().nullable(),
+  securityMode: smtpSecurityModeSchema.nullable(),
+  fromAddress: z.string().nullable(),
+  fromName: z.string().nullable(),
+  createdDate: z.iso.datetime({ offset: true }).optional(),
+  lastModifiedDate: z.iso.datetime({ offset: true }).optional(),
 })
