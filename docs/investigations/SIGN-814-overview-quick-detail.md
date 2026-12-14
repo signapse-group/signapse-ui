@@ -2,9 +2,9 @@
 
 ## Kết luận
 
-Chưa đủ bằng chứng để quy lỗi cho kích hoạt tiêu đề, chọn sai ID, request hay render/placement. Run lỗi chỉ ghi entity kind, viewport và kết quả; không ghi ID entity, event click, request/response hoặc trạng thái DOM của panel. Không có trường hợp nào được ghi là panel mở sai vị trí; 7 trường hợp Fail được ghi là không có panel.
+Chưa đủ bằng chứng để quy lỗi cho handler, chọn sai ID, request hay render/placement. `failureObservation` trong `TC-11-actual.json` ghi nhận title button đã được kích hoạt; hai capture đại diện (Article 1520 px và Event 1440 px) vẫn ở `/en/dashboard` và không thấy panel. Mỗi variant Fail đều có reason `quick-detail-did-not-open`. Đây là bằng chứng không mở cho 2 capture và kết quả Fail của 7 tổ hợp, nhưng không có trace handler, ID được chọn, request/response hay trạng thái DOM riêng theo từng variant. Không có trường hợp nào được ghi là panel mở sai vị trí hoặc mở sai ID.
 
-FE chưa sửa mã, không thay đổi design/API/dữ liệu dùng chung và không chạy QA Retest. Báo cáo này bổ sung artifact trong repo cho kết quả đã ghi trên [Subtask SIGN-814](https://signapse-group.atlassian.net/browse/SIGN-814?focusedCommentId=12476); comment hiện hữu giữ nguyên làm bằng chứng run gốc.
+FE không sửa mã sản phẩm, không thay đổi design/API/dữ liệu dùng chung và không chạy QA Retest. Follow-up chỉ bổ sung phép kiểm cục bộ. Báo cáo này bổ sung artifact trong repo cho kết quả đã ghi trên [Subtask SIGN-814](https://signapse-group.atlassian.net/browse/SIGN-814?focusedCommentId=12476); comment hiện hữu giữ nguyên làm bằng chứng run gốc.
 
 ## Nguồn và phiên bản
 
@@ -18,17 +18,17 @@ FE chưa sửa mã, không thay đổi design/API/dữ liệu dùng chung và kh
 
 Vị trí mong đợi theo design: từ 1440 CSS px là panel phải; dưới 1440 px là panel dưới. Kết quả dưới đây là kết quả trong run Bug, không phải retest FE.
 
-| Viewport | Vị trí mong đợi | Event                 | Article               |
-| -------: | --------------- | --------------------- | --------------------- |
-|  1520 px | Phải            | Pass — panel phải     | Fail — không có panel |
-|  1440 px | Phải            | Fail — không có panel | Pass — panel phải     |
-|  1439 px | Dưới            | Pass — panel dưới     | Fail — không có panel |
-|  1024 px | Dưới            | Pass — panel dưới     | Fail — không có panel |
-|   768 px | Dưới            | Fail — không có panel | Fail — không có panel |
-|   767 px | Dưới            | Pass — panel dưới     | Pass — panel dưới     |
-|   390 px | Dưới            | Pass — panel dưới     | Fail — không có panel |
+| Viewport | Vị trí mong đợi | Event                              | Article                            |
+| -------: | --------------- | ---------------------------------- | ---------------------------------- |
+|  1520 px | Phải            | Pass — panel phải                  | Fail — `quick-detail-did-not-open` |
+|  1440 px | Phải            | Fail — `quick-detail-did-not-open` | Pass — panel phải                  |
+|  1439 px | Dưới            | Pass — panel dưới                  | Fail — `quick-detail-did-not-open` |
+|  1024 px | Dưới            | Pass — panel dưới                  | Fail — `quick-detail-did-not-open` |
+|   768 px | Dưới            | Fail — `quick-detail-did-not-open` | Fail — `quick-detail-did-not-open` |
+|   767 px | Dưới            | Pass — panel dưới                  | Pass — panel dưới                  |
+|   390 px | Dưới            | Pass — panel dưới                  | Fail — `quick-detail-did-not-open` |
 
-TC-11 ghi nhận đúng 7 Pass và 7 Fail. URL mong đợi khi mở/đóng quick detail là giữ `/en/dashboard`; Bug ghi URL vẫn là `/en/dashboard` cho các trường hợp lỗi. URL cho từng trường hợp Pass, thao tác đóng và khôi phục focus không được ghi trong actual file. Hành động mở trang đầy đủ phải đi tới `/events/{id}` hoặc `/news-articles/{id}` theo loại entity; hành động này cũng không được ghi trong TC-11. Hai ảnh Bug (Article 1520 px, Event 1440 px) cho thấy Overview không có panel.
+TC-11 ghi nhận đúng 7 Pass và 7 Fail. Observation tổng hợp nói title button được kích hoạt; chỉ hai capture đại diện xác nhận trực quan Overview không có panel và route còn `/en/dashboard`. Không có trace để xác nhận handler đã chạy cho từng variant, ID nào được chọn, request/response nào xảy ra hoặc trạng thái DOM theo từng lần. URL mong đợi khi mở/đóng quick detail là giữ `/en/dashboard`; Bug ghi URL vẫn ở đó cho các trường hợp lỗi. URL cho từng trường hợp Pass, thao tác đóng và khôi phục focus không được ghi trong actual file. Hành động mở trang đầy đủ phải đi tới `/events/{id}` hoặc `/news-articles/{id}` theo loại entity; hành động này cũng không được ghi trong TC-11. Hai ảnh Bug là Article 1520 px và Event 1440 px.
 
 Không thể xác nhận các viewport dùng cùng một Event/Article vì actual file không có ID. Không có evidence về ID được trigger chọn hoặc ID trong response, nên chưa thể phân loại mở sai ID. TC-11 không ghi trường hợp panel xuất hiện sai vị trí.
 
@@ -38,7 +38,7 @@ Không thể xác nhận các viewport dùng cùng một Event/Article vì actua
 
 - `(overview)/page.tsx` bọc nội dung bằng `DashboardQuickDetailProvider`. Event title truyền `item.id` cho `DashboardQuickDetailButton`; Article chỉ render button khi có `article.id`.
 - Provider giữ entity được chọn và chuyển entity cho `LocalEntityQuickDetailDrawer`. Drawer bắt đầu trạng thái loading và gọi `GET /events/{id}` hoặc `GET /news-articles/{id}` qua server actions. Nếu request thất bại, code đặt trạng thái missing/denied/error trong drawer; việc fetch lỗi sau khi đã chọn entity tự nó không giải thích được một panel hoàn toàn vắng mặt.
-- Đây là suy luận từ luồng mã hiện tại, không phải trace runtime. Do actual không có click, selected ID, request hoặc trạng thái panel, chưa biết activation/selection có xảy ra ở các trường hợp lỗi hay không. Nhánh Article không có ID là một khả năng cần kiểm tra, chưa thể gắn với case nào.
+- Đây là suy luận từ luồng mã hiện tại, không phải trace runtime. Actual ghi nhận title button đã được kích hoạt ở mức observation tổng hợp và hai capture không có panel; không có event-handler trace, selected ID, request hoặc trạng thái panel theo từng variant. Vì vậy chưa biết handler/selection đã chạy thế nào trong từng case. Nhánh Article không có ID là một khả năng cần kiểm tra, chưa thể gắn với case nào.
 - OpenAPI dev hiện hành công bố hai GET detail có bearer auth và phản hồi `200`, `401`, `403`, `404`, `409`, `503`, `500`. API của run lỗi có revision khác, nên hợp đồng hiện hành không chứng minh response của run đó.
 - Provider/drawer dùng chung cho Dashboard, Graph View và Market Charts. Nếu lần sau cần đổi seam dùng chung, regression cần giữ coverage cho các caller đó.
 
@@ -52,7 +52,22 @@ Comment hiện hữu trên SIGN-814 ghi lại phép kiểm cục bộ tại revi
 pnpm exec vitest run tests/components/event-timeline.component.test.tsx tests/components/local-entity-quick-detail-drawer.component.test.tsx tests/components/local-entity-quick-detail-presentation.test.ts tests/api/events-action.test.ts tests/api/news-articles-action.test.ts
 ```
 
-Kết quả đã ghi: 5 file, 48 test passed. Các test bao phủ Event trigger/ID, drawer/API states, canonical route và breakpoint. Follow-up này tái sử dụng kết quả đó trên cùng revision; không chạy lại. Đây không phải browser integration cho 14 tổ hợp, không kiểm tra close/full-page journey và không phải QA Retest.
+Kết quả đã ghi: 5 file, 48 test passed. Các test bao phủ Event trigger/ID, drawer/API states, canonical route và breakpoint; bộ này chưa kiểm tra đóng panel hoặc URL qua chu trình mở/đóng.
+
+Follow-up thêm kiểm tra cục bộ cô lập trong `tests/components/local-entity-quick-detail-drawer.component.test.tsx`. Input là Event/Article fixtures tổng hợp của test, detail actions được mock, locale `en` và `window.location.pathname` bắt đầu tại `/en/dashboard`.
+
+| Entity  | Thao tác                                                 | Mong đợi                                                                                    | Thực tế                                                   |
+| ------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------- | --------------------------------------------------------- |
+| Event   | Bấm title button; chờ dialog và detail action; bấm Close | Dialog mở cho Event đã chọn; action nhận fixture ID; dialog đóng; URL giữ `/en/dashboard`   | Đạt; URL giữ `/en/dashboard` trước mở, sau mở và sau đóng |
+| Article | Bấm title button; chờ dialog và detail action; bấm Close | Dialog mở cho Article đã chọn; action nhận fixture ID; dialog đóng; URL giữ `/en/dashboard` | Đạt; URL giữ `/en/dashboard` trước mở, sau mở và sau đóng |
+
+Lệnh chạy:
+
+```sh
+pnpm exec vitest run tests/components/local-entity-quick-detail-drawer.component.test.tsx --testNamePattern "dashboard quick detail URL behavior"
+```
+
+Kết quả: 1 file passed, 2 test passed, 19 test bị lọc khỏi lượt chạy. Các assertion canonical page có sẵn trong cùng file xác nhận `/vi/events/{id}` trong test “loads and opens the selected Event ID on its canonical page” và `/vi/news-articles/{id}` trong test “keeps the full localized body, snapshot, and actions across placements”. Phép kiểm mới chứng minh luồng local provider/drawer với mock; không phải browser integration cho 14 tổ hợp, không chứng minh run lỗi đã được sửa và không phải QA Retest.
 
 ## Phạm vi ảnh hưởng và bước tiếp theo
 
