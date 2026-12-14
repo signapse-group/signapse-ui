@@ -11,6 +11,7 @@ import { ROLE_READ_PERMISSION } from "@/app/lib/roles/permissions"
 import type { RoleResponse } from "@/app/lib/roles/definitions"
 import {
   USER_ROLE_ASSIGN_PERMISSION,
+  USER_STATUS_UPDATE_PERMISSION,
   USER_UPDATE_PERMISSION,
   USER_VIEW_PERMISSION,
 } from "@/app/lib/users/permissions"
@@ -91,6 +92,10 @@ async function UserListContent({
       roles={roles}
       rolesAvailable={rolesAvailable}
       canUpdateProfile={hasPermission(permissions, USER_UPDATE_PERMISSION)}
+      canUpdateStatus={hasPermission(
+        permissions,
+        USER_STATUS_UPDATE_PERMISSION
+      )}
       canAssignRole={hasPermission(permissions, USER_ROLE_ASSIGN_PERMISSION)}
     />
   )

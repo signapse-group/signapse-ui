@@ -40,6 +40,7 @@ export interface UserResponse {
   mainImage: BackendMediaResponse | null
   role_name: string | null
   permissions: string[]
+  active: boolean
 }
 
 export type UserSearchResponse = Page<UserResponse>
