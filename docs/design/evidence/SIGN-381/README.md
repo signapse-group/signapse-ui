@@ -1,12 +1,27 @@
 # SIGN-381 Users status controls: rendered evidence
 
-Captured on 2026-12-14 from candidate `86a1f56615aab110aa39ed0a4f48d85493dec75b`. The accepted design is in [SIGN-23](https://signapse-group.atlassian.net/browse/SIGN-23): attachment 10441 `y5rFi.png` (desktop) and attachment 10444 `c6OANc.png` (mobile).
+Captured on 2026-12-14 from UI code revision `f97a1e859433febcaea3c1e7523ba811f5af24ed`. The accepted samples are [SIGN-23](https://signapse-group.atlassian.net/browse/SIGN-23) attachment 10441 `y5rFi.png` (desktop) and attachment 10444 `c6OANc.png` (mobile).
 
-The renders use the Vietnamese locale and dark theme. Desktop is 1520×1024 with the sidebar expanded, both Active and Inactive users visible, and Deactivate open on the Active row. Mobile is 390×844 with navigation closed, both states visible, and Activate open on the Inactive card. The captures report no horizontal overflow at either viewport.
+## Design comparison
 
-- [Desktop render, 1520×1024](users-wide-dark-vi-1520x1024.png)
-- [Mobile render, 390×844](users-mobile-dark-vi-390x844.png)
+- Desktop follows the reference relationship: the Status column follows Role, and the open action belongs to the same user row.
+- Mobile places the Active/Inactive badge beside Role and keeps the open action inside the same user card.
+- At 767px the card layout is active. At 768px the table layout is active; its horizontal scroll stays inside the table surface so the status and row action remain reachable without page-level overflow.
+- At 1439px the sidebar is collapsed; at 1440px it is expanded. The table and row menu remain within the page at both widths.
+- In light theme, both status labels remain readable and distinguishable by their text and neutral badge treatment. This visual pass did not measure pixel contrast ratios.
 
-Compared with the approved references, the desktop Status column follows Role and the row action stays with that user; on mobile, the status badge sits beside Role and the action menu stays inside the same card. The source images also show role/status list filters; the current Users view renders search only, so those broader list controls are not represented in this status-control change.
+## Captures
 
-This is local fixture evidence: it renders synthetic `example.test` accounts through a local mock API and dev-auth mode. No live account data or activate/deactivate API was used. QA still owns live success/repeat/failure, permission, last-admin, self-deactivation/access-denied, keyboard/focus, and browser acceptance.
+All captures use synthetic `example.test` users, the local fixture API and dev-auth fixture mode. They were rendered at 100% device scale. No live user data or activate/deactivate request was used. The sidebar state, status state and open menu are recorded per view.
+
+| Capture                                                       |  Viewport | Theme / locale | Layout and state                                                                                    | Sidebar                  | Page overflow |
+| ------------------------------------------------------------- | --------: | -------------- | --------------------------------------------------------------------------------------------------- | ------------------------ | ------------- |
+| [Mobile reference frame](users-mobile-dark-vi-390x844.png)    |   390×844 | Dark / VI      | Card; Active and Inactive; Activate menu open on Inactive                                           | Mobile navigation closed | None          |
+| [767px breakpoint](users-breakpoint-dark-767x768.png)         |   767×768 | Dark / VI      | Card; Activate menu open on Inactive                                                                | Mobile navigation closed | None          |
+| [768px breakpoint](users-breakpoint-dark-768x768.png)         |   768×768 | Dark / VI      | Table; Status after Role; Deactivate menu open on Active; table scrolled to reveal trailing columns | Collapsed                | None          |
+| [Compact sidebar boundary](users-compact-dark-1439x1024.png)  | 1439×1024 | Dark / VI      | Table; Active and Inactive; Deactivate menu open                                                    | Collapsed                | None          |
+| [Wide sidebar boundary](users-wide-dark-1440x1024.png)        | 1440×1024 | Dark / VI      | Table; Active and Inactive; Deactivate menu open                                                    | Expanded                 | None          |
+| [Wide dark reference frame](users-wide-dark-vi-1520x1024.png) | 1520×1024 | Dark / VI      | Table; Active and Inactive; Deactivate menu open                                                    | Expanded                 | None          |
+| [Wide light theme](users-wide-light-vi-1520x1024.png)         | 1520×1024 | Light / VI     | Table; Active and Inactive badges visible                                                           | Expanded                 | None          |
+
+The source images also include role/status filters that are outside the status-control change. Browser keyboard/focus checks, live status transitions, permission combinations, last-admin rejection and self-deactivation followed by access refresh remain with QA.
