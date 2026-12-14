@@ -13,12 +13,19 @@ vi.mock("@/app/lib/i18n/dictionaries", () => ({
       noProfileChanges: "Change a profile field before saving.",
       profileUpdateError: "Could not update profile.",
       roleUpdateError: "Could not update role.",
+      statusUpdateError: "Could not update account access.",
+      lastActiveAdminRequired:
+        "At least one active administrator account must remain.",
     },
   }),
 }))
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { assignManagedUserRole, updateManagedUser } from "@/app/api/user/action"
+import {
+  assignManagedUserRole,
+  updateManagedUser,
+  updateManagedUserStatus,
+} from "@/app/api/user/action"
 import type { UpdateManagedUserRequest } from "@/app/lib/users/definitions"
 
 beforeEach(() => vi.clearAllMocks())
@@ -84,5 +91,99 @@ describe("managed user actions", () => {
     await expect(updateManagedUser(12, { firstName: "Linh" })).resolves.toEqual(
       { success: false, error: "Could not update profile." }
     )
+  })
+
+  it.each([
+    { active: true, endpoint: "/users/12/activate" },
+    { active: false, endpoint: "/users/12/deactivate" },
+  ])(
+    "uses the status endpoint and reads back active=$active",
+    async ({ active, endpoint }) => {
+      vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
+        id: 12,
+        active,
+      } as never)
+
+      await expect(updateManagedUserStatus(12, active)).resolves.toEqual({
+        success: true,
+        data: { id: 12, active },
+      })
+      expect(fetchAuthenticated).toHaveBeenCalledWith(endpoint, {
+        method: "PATCH",
+      })
+    }
+  )
+
+  it("repeats a status request through the same idempotent endpoint", async () => {
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce({ id: 12, active: false } as never)
+      .mockResolvedValueOnce({ id: 12, active: false } as never)
+
+    await updateManagedUserStatus(12, false)
+    await updateManagedUserStatus(12, false)
+
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(2)
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      1,
+      "/users/12/deactivate",
+      { method: "PATCH" }
+    )
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      2,
+      "/users/12/deactivate",
+      { method: "PATCH" }
+    )
+  })
+
+  it("does not accept a status response without a boolean readback", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
+      id: 12,
+      active: "false",
+    } as never)
+
+    await expect(updateManagedUserStatus(12, false)).resolves.toEqual({
+      success: false,
+      error: "Could not update account access.",
+    })
+  })
+
+  it("does not accept a status readback for another user", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
+      id: 13,
+      active: false,
+    } as never)
+
+    await expect(updateManagedUserStatus(12, false)).resolves.toEqual({
+      success: false,
+      error: "Could not update account access.",
+    })
+  })
+
+  it("localizes the final active admin conflict", async () => {
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(
+        new Error("At least one active ADMIN account must remain."),
+        {
+          status: 409,
+          code: "LAST_ACTIVE_ADMIN_REQUIRED",
+        }
+      )
+    )
+
+    await expect(updateManagedUserStatus(12, false)).resolves.toEqual({
+      success: false,
+      error: "At least one active administrator account must remain.",
+    })
+  })
+
+  it("does not report success when permission is denied", async () => {
+    vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+      Object.assign(new Error("Forbidden"), { status: 403, code: "FORBIDDEN" })
+    )
+
+    await expect(updateManagedUserStatus(12, true)).resolves.toEqual({
+      success: false,
+      error: "Could not update account access.",
+    })
   })
 })

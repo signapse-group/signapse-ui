@@ -106,6 +106,40 @@ export async function assignManagedUserRole(
   }
 }
 
+export async function updateManagedUserStatus(
+  id: number,
+  active: boolean
+): Promise<ActionResult<UserResponse>> {
+  try {
+    const user = await fetchAuthenticated<UserResponse>(
+      `/users/${encodeURIComponent(id)}/${active ? "activate" : "deactivate"}`,
+      { method: "PATCH" }
+    )
+
+    if (user?.id !== id || typeof user?.active !== "boolean") {
+      throw new Error("Status response did not match the requested user")
+    }
+
+    revalidatePath("/users")
+
+    return { success: true, data: user }
+  } catch (error: unknown) {
+    const dictionary = await getDictionary(await getRequestLocale())
+    const code =
+      typeof error === "object" && error !== null && "code" in error
+        ? error.code
+        : undefined
+
+    return {
+      success: false,
+      error:
+        code === "LAST_ACTIVE_ADMIN_REQUIRED"
+          ? dictionary.users.lastActiveAdminRequired
+          : dictionary.users.statusUpdateError,
+    }
+  }
+}
+
 export async function updateMyProfile(
   request: UpdateUserProfileRequest
 ): Promise<ActionResult<BackendMeResponse>> {

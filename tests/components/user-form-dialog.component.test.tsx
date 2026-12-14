@@ -49,6 +49,7 @@ const user: UserResponse = {
   mainImage: null,
   role_name: "USER",
   permissions: [],
+  active: true,
 }
 
 const roles: RoleResponse[] = [
