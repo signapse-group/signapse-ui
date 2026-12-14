@@ -1,0 +1,50 @@
+.market {
+  --brand-ink: #061d2c;
+  --brand-paper: #eafdf8;
+  --brand-signal: #12d6b1;
+  position: relative;
+  overflow: hidden;
+  color: var(--brand-paper);
+  background:
+    radial-gradient(
+      ellipse at 85% 45%,
+      color-mix(in srgb, var(--brand-signal) 15%, transparent),
+      transparent 65%
+    ),
+    var(--brand-ink);
+}
+.market::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(to right, currentColor 1px, transparent 1px),
+    linear-gradient(to bottom, currentColor 1px, transparent 1px);
+  background-size: 48px 48px;
+  opacity: 0.055;
+  mask-image: linear-gradient(transparent, black 45%, black 85%, transparent);
+}
+.chart {
+  position: absolute;
+  inset: auto 0 10%;
+  padding-right: 7%;
+  color: var(--brand-signal);
+}
+.market svg {
+  max-height: 54svh;
+}
+@media (width < 64rem) {
+  .market {
+    height: clamp(6rem, 18svh, 9rem);
+  }
+  .chart {
+    inset: 0;
+    padding: 0;
+    mask-image: linear-gradient(transparent 2.5rem, black 90%);
+  }
+  .market svg {
+    position: absolute;
+    bottom: 0;
+    transform: translateY(26%);
+  }
+}
