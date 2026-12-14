@@ -64,7 +64,13 @@ import {
   DrawerContentInOverlay,
   DrawerInOverlay,
 } from "@/components/ui/drawer-content-in-overlay"
-import { Popover, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Popover,
+  PopoverClose,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -3394,6 +3400,7 @@ export const MarketChartCanvas = forwardRef<
   const calendarDetail = markerDetail?.kind === "calendar" && (
     <MarketChartCalendarEventList events={markerDetail.group.events} />
   )
+  const markerCalendarCloseButtonRef = useRef<HTMLButtonElement>(null)
   const markerDetails = isMobile ? (
     <DrawerInOverlay
       open={markerDetailOpen}
@@ -3425,6 +3432,7 @@ export const MarketChartCanvas = forwardRef<
     </DrawerInOverlay>
   ) : (
     <Popover
+      modal={markerDetail?.kind === "calendar" ? "trap-focus" : false}
       open={markerDetailOpen}
       onOpenChange={handleMarkerDetailOpenChange}
     >
@@ -3444,6 +3452,7 @@ export const MarketChartCanvas = forwardRef<
           )}
           <PopoverContentInOverlay
             anchor={markerAnchorRef}
+            initialFocus={markerCalendarCloseButtonRef}
             align="start"
             side={markerDetail.kind === "calendar" ? "top" : "right"}
             className={
@@ -3452,9 +3461,29 @@ export const MarketChartCanvas = forwardRef<
                 : "w-[min(22rem,calc(100vw_-_1.5rem))] gap-1"
             }
           >
-            {markerDetail.kind === "calendar"
-              ? calendarDetail
-              : renderAnnotationDetail?.(markerDetail.group, false)}
+            {markerDetail.kind === "calendar" ? (
+              <>
+                <PopoverHeader className="flex-row items-center justify-between gap-2 border-b pb-2">
+                  <PopoverTitle className="sr-only">
+                    {dictionary.marketCharts.calendar.legendLabel}
+                  </PopoverTitle>
+                  <PopoverClose
+                    render={
+                      <Button
+                        ref={markerCalendarCloseButtonRef}
+                        variant="outline"
+                        size="sm"
+                      />
+                    }
+                  >
+                    {dictionary.common.close}
+                  </PopoverClose>
+                </PopoverHeader>
+                {calendarDetail}
+              </>
+            ) : (
+              renderAnnotationDetail?.(markerDetail.group, false)
+            )}
           </PopoverContentInOverlay>
         </>
       )}

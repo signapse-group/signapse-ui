@@ -163,12 +163,20 @@ vi.mock(
       MarketChartCalendarEventList: ({
         events,
       }: {
-        events: Array<{ id?: number | null; title?: string | null }>
+        events: Array<{
+          id?: number | null
+          title?: string | null
+          description?: string | null
+        }>
       }) =>
         React.createElement(
           "output",
           { "data-testid": "calendar-event-detail" },
-          events.map((event) => `${event.id}:${event.title}`).join(",")
+          events
+            .map(
+              (event) => `${event.id}:${event.title}:${event.description ?? ""}`
+            )
+            .join(",")
         ),
       MarketChartCanvas: ({
         assetId,
@@ -349,6 +357,7 @@ import {
   getMarketChartThemePalette,
 } from "@/app/[lang]/(main)/market-charts/market-chart-theme"
 import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
+import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { PermissionProvider } from "@/components/permission-provider"
@@ -3420,36 +3429,90 @@ describe("Market chart quote-driven candle flow", () => {
     ).toBeInTheDocument()
   })
 
-  it("opens a valid Next event when its optional API id is missing", async () => {
-    getCandles.mockResolvedValue({
-      success: true,
-      data: createCandleResponse(101, "1m"),
-    })
+  it.each([
+    ["vi", viDictionary],
+    ["en", enDictionary],
+  ] as const)(
+    "closes the Next event detail through the localized control (%s)",
+    async (locale, dictionary) => {
+      getCandles.mockResolvedValue({
+        success: true,
+        data: createCandleResponse(101, "1m"),
+      })
 
-    const eventWithoutId = createNextEvent(undefined, "US CPI")
-    getCalendarEvents.mockImplementation(async (request) =>
-      Date.parse(request.to) > Date.now()
-        ? { success: true, data: [eventWithoutId] }
-        : { success: true, data: [] }
-    )
+      const description =
+        "Synthetic, non-personal economic calendar detail for regression coverage. "
+          .repeat(12)
+          .slice(0, 445)
+      expect(description).toHaveLength(445)
+      const eventWithoutId = {
+        ...createNextEvent(undefined, "US CPI"),
+        description,
+      }
+      getCalendarEvents.mockImplementation(async (request) =>
+        Date.parse(request.to) > Date.now()
+          ? { success: true, data: [eventWithoutId] }
+          : { success: true, data: [] }
+      )
 
-    render(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <MarketChartWorkbench
-          watchlistAssets={watchlistAssets}
-          watchlistError={null}
-        />
-      </LocalizationProvider>
-    )
+      render(
+        <LocalizationProvider locale={locale} dictionary={dictionary}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </LocalizationProvider>
+      )
 
-    const nextBadge = await screen.findByRole("button", { name: /US CPI/ })
-    expect(nextBadge).toBeEnabled()
-    fireEvent.click(nextBadge)
+      const user = userEvent.setup()
+      const nextBadge = await screen.findByRole("button", { name: /US CPI/ })
+      expect(nextBadge).toBeEnabled()
+      const chartContext = routeSearchParams.current.toString()
+      await user.click(nextBadge)
 
-    expect(
-      await screen.findByTestId("calendar-event-detail")
-    ).toHaveTextContent("US CPI")
-  })
+      const detail = await screen.findByTestId("calendar-event-detail")
+      const closeButton = await screen.findByRole("button", {
+        name: dictionary.common.close,
+      })
+      expect(closeButton).toBeVisible()
+      expect(
+        screen.getAllByRole("button", { name: dictionary.common.close })
+      ).toHaveLength(1)
+      expect(detail).toHaveTextContent("US CPI")
+      expect(detail).toHaveTextContent(description)
+      expect(closeButton).toHaveFocus()
+
+      await user.tab()
+      await waitFor(() => expect(closeButton).toHaveFocus())
+      await user.keyboard("{Enter}")
+      await waitFor(() => expect(detail).not.toBeInTheDocument())
+      await waitFor(() => expect(nextBadge).toHaveFocus())
+      expect(routeSearchParams.current.toString()).toBe(chartContext)
+
+      await user.click(nextBadge)
+      const pointerClose = await screen.findByRole("button", {
+        name: dictionary.common.close,
+      })
+      await user.click(pointerClose)
+      await waitFor(() =>
+        expect(
+          screen.queryByTestId("calendar-event-detail")
+        ).not.toBeInTheDocument()
+      )
+      await waitFor(() => expect(nextBadge).toHaveFocus())
+
+      await user.click(nextBadge)
+      const escapeDetail = await screen.findByTestId("calendar-event-detail")
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(escapeDetail).not.toBeInTheDocument())
+
+      await user.click(nextBadge)
+      const outsideDetail = await screen.findByTestId("calendar-event-detail")
+      await user.click(document.body)
+      await waitFor(() => expect(outsideDetail).not.toBeInTheDocument())
+      expect(routeSearchParams.current.toString()).toBe(chartContext)
+    }
+  )
 
   it("distinguishes loading, an empty calendar, and no selected impacts", async () => {
     getCandles.mockResolvedValue({
