@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -11,8 +12,12 @@ import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
 import { UserListPage } from "@/app/[lang]/(main)/users/user-list"
+import { ListSkeleton } from "@/app/[lang]/(main)/users/page-skeleton"
+import UsersError from "@/app/[lang]/(main)/users/error"
+import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as dictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import type { UserSearchResponse } from "@/app/lib/users/definitions"
 
 const mocks = vi.hoisted(() => ({
@@ -35,15 +40,18 @@ vi.mock("@/app/api/user/action", () => ({
 }))
 vi.mock("@/components/app-pagination-controls", () => ({
   AppPaginationControls: () => null,
+  AppPaginationSkeleton: () => null,
 }))
 
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+  vi.useRealTimers()
 })
 beforeEach(() => {
   vi.clearAllMocks()
   mocks.query = "page=3&size=20&q=old&email=user%40example.org"
+  window.history.replaceState({}, "", `/vi/users?${mocks.query}`)
   vi.stubGlobal("PointerEvent", MouseEvent)
 })
 
@@ -78,21 +86,34 @@ const userPage: UserSearchResponse = {
   },
 }
 
-function renderUserList({
+function userList({
   canUpdateProfile = false,
   canUpdateStatus = true,
   canAssignRole = false,
   active = true,
+  empty = false,
+  locale = "vi",
+  localizedDictionary = dictionary,
 }: {
   canUpdateProfile?: boolean
   canUpdateStatus?: boolean
   canAssignRole?: boolean
   active?: boolean
+  empty?: boolean
+  locale?: "en" | "vi"
+  localizedDictionary?: Dictionary
 } = {}) {
-  return render(
-    <LocalizationProvider locale="vi" dictionary={dictionary}>
+  return (
+    <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
       <UserListPage
-        userPage={{ ...userPage, content: [{ ...user, active }] }}
+        userPage={{
+          ...userPage,
+          content: empty ? [] : [{ ...user, active }],
+          empty,
+          numberOfElements: empty ? 0 : 1,
+          totalElements: empty ? 0 : 1,
+          totalPages: empty ? 0 : 1,
+        }}
         roles={[{ id: 7, name: "Analyst" }]}
         rolesAvailable={true}
         canUpdateProfile={canUpdateProfile}
@@ -101,6 +122,10 @@ function renderUserList({
       />
     </LocalizationProvider>
   )
+}
+
+function renderUserList(options?: Parameters<typeof userList>[0]) {
+  return render(userList(options))
 }
 
 async function openActions() {
@@ -113,7 +138,7 @@ async function openActions() {
   return interaction
 }
 
-it("renders users without roles and retains exact email on a new search", () => {
+it("renders users without roles", () => {
   const page: UserSearchResponse = {
     ...userPage,
     content: [
@@ -144,13 +169,140 @@ it("renders users without roles and retains exact email on a new search", () => 
   )
 
   expect(screen.getAllByText(dictionary.users.noRole)).toHaveLength(2)
+})
+
+it.each([
+  { locale: "en" as const, dictionary: en },
+  { locale: "vi" as const, dictionary },
+])(
+  "announces the localized loading state separately from loaded, empty, and error states in $locale",
+  ({ locale, dictionary: localizedDictionary }) => {
+    const view = render(
+      <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
+        <ListSkeleton dictionary={localizedDictionary} />
+      </LocalizationProvider>
+    )
+
+    const loadingStatus = screen.getByRole("status")
+    expect(loadingStatus).toHaveTextContent(
+      localizedDictionary.users.loadingLabel
+    )
+    expect(loadingStatus).toHaveAttribute("aria-busy", "true")
+    expect(loadingStatus).toHaveAttribute("aria-live", "polite")
+    const mobileSkeleton = view.container.querySelector('[class~="md:hidden"]')
+    expect(
+      mobileSkeleton?.querySelector('[class~="grid-cols-2"]')
+    ).not.toBeNull()
+    expect(mobileSkeleton?.querySelectorAll("li")).toHaveLength(3)
+    const desktopSkeleton = view.container.querySelector(
+      '[class~="hidden"][class~="md:block"]'
+    )
+    expect(
+      desktopSkeleton?.querySelector('[data-slot="app-list-table"]')
+    ).not.toBeNull()
+    expect(
+      view.container.querySelectorAll('[data-slot="skeleton"]')
+    ).not.toHaveLength(0)
+    expect(
+      Array.from(
+        view.container.querySelectorAll('[data-slot="skeleton"]')
+      ).every((skeleton) => skeleton.closest('[aria-hidden="true"]'))
+    ).toBe(true)
+
+    view.rerender(userList({ locale, localizedDictionary }))
+    expect(screen.getAllByText("Nguyễn An")).toHaveLength(2)
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+
+    view.rerender(userList({ locale, localizedDictionary, empty: true }))
+    expect(screen.getByText(localizedDictionary.users.emptyTitle)).toBeVisible()
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+
+    view.rerender(
+      <LocalizationProvider locale={locale} dictionary={localizedDictionary}>
+        <UsersError error={new Error("GET /users failed")} reset={vi.fn()} />
+      </LocalizationProvider>
+    )
+    expect(
+      screen.getByRole("heading", {
+        level: 2,
+        name: localizedDictionary.users.loadErrorTitle,
+      })
+    ).toBeVisible()
+    expect(
+      screen.queryByText(localizedDictionary.users.loadingLabel)
+    ).toBeNull()
+  }
+)
+
+it("debounces search, preserves filters, and restores the input with browser history", async () => {
+  vi.useFakeTimers()
+  const view = renderUserList()
   const input = screen.getByRole("searchbox")
-  expect(input).toHaveValue("old")
+  input.focus()
   fireEvent.change(input, { target: { value: " O'Brien " } })
-  fireEvent.keyDown(input, { key: "Enter" })
+
+  await act(async () => vi.advanceTimersByTime(299))
+  expect(mocks.push).not.toHaveBeenCalled()
+  await act(async () => vi.advanceTimersByTime(1))
   expect(mocks.push).toHaveBeenCalledWith(
     "/vi/users?page=1&size=20&q=O%27Brien&email=user%40example.org"
   )
+
+  mocks.query = "page=1&size=20&q=O%27Brien&email=user%40example.org"
+  window.history.pushState({}, "", `/vi/users?${mocks.query}`)
+  await act(async () => view.rerender(userList()))
+  fireEvent(window, new PopStateEvent("popstate"))
+  expect(screen.getByRole("searchbox")).toBe(input)
+  expect(input).toHaveValue("O'Brien")
+  expect(input).toHaveFocus()
+
+  mocks.query = "page=3&size=20&q=old&email=user%40example.org"
+  window.history.pushState({}, "", `/vi/users?${mocks.query}`)
+  await act(async () => view.rerender(userList()))
+  fireEvent(window, new PopStateEvent("popstate"))
+  expect(input).toHaveValue("old")
+
+  mocks.query = "page=1&size=20&q=O%27Brien&email=user%40example.org"
+  window.history.pushState({}, "", `/vi/users?${mocks.query}`)
+  await act(async () => view.rerender(userList()))
+  fireEvent(window, new PopStateEvent("popstate"))
+  await act(async () => vi.advanceTimersByTime(300))
+  expect(input).toHaveValue("O'Brien")
+  expect(input).toHaveFocus()
+  expect(mocks.push).toHaveBeenCalledOnce()
+})
+
+it("renders the localized empty result state without a load error", () => {
+  renderUserList({ empty: true })
+
+  expect(screen.getByText(dictionary.users.emptyTitle)).toBeVisible()
+  expect(screen.getByText(dictionary.users.emptyDescription)).toBeVisible()
+  expect(screen.queryByText(dictionary.users.loadErrorTitle)).toBeNull()
+  expect(
+    screen.queryByRole("button", { name: dictionary.common.retry })
+  ).toBeNull()
+})
+
+it("renders a localized retry state for a failed user lookup", async () => {
+  const reset = vi.fn()
+  const interaction = userEvent.setup()
+  render(
+    <LocalizationProvider locale="vi" dictionary={dictionary}>
+      <UsersError error={new Error("GET /users failed")} reset={reset} />
+    </LocalizationProvider>
+  )
+
+  expect(screen.getByText(dictionary.users.loadErrorTitle)).toBeVisible()
+  expect(screen.getByText(dictionary.users.loadErrorDescription)).toBeVisible()
+  expect(screen.queryByText(dictionary.users.emptyTitle)).toBeNull()
+  await interaction.click(
+    screen.getByRole("button", { name: dictionary.common.retry })
+  )
+  expect(reset).toHaveBeenCalledOnce()
 })
 
 it("lets a read-only user filter by role and inactive status without exposing workspace data", async () => {
@@ -160,6 +312,14 @@ it("lets a read-only user filter by role and inactive status without exposing wo
   expect(
     screen.getByRole("combobox", { name: dictionary.users.statusColumn })
   ).toHaveTextContent(dictionary.users.inactive)
+  expect(screen.getAllByText("Nguyễn An")).toHaveLength(2)
+  expect(screen.getAllByText("0123456789")).toHaveLength(2)
+  expect(screen.getAllByText("USER")).toHaveLength(2)
+  expect(
+    screen.queryByRole("button", {
+      name: `${dictionary.users.actionsColumn}: Nguyễn An`,
+    })
+  ).toBeNull()
   expect(screen.queryByText("Workspace")).not.toBeInTheDocument()
   await interaction.click(
     screen.getByRole("combobox", { name: dictionary.users.roleColumn })

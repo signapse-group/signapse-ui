@@ -58,9 +58,12 @@ export function UserFilters({
   ]
 
   return (
-    <div className="flex w-full flex-wrap items-center gap-2">
+    <div className="grid w-full grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap">
       {!rolesAvailable && (
-        <span role="alert" className="text-sm text-destructive">
+        <span
+          role="alert"
+          className="col-span-2 text-sm text-destructive sm:col-span-1"
+        >
           {users.roleFilterError}
         </span>
       )}

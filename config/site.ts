@@ -25,6 +25,7 @@ import { TELEGRAM_NAV_PERMISSIONS } from "@/app/lib/telegram/permissions"
 import { FEEDBACK_READ_PERMISSION } from "@/app/lib/feedback/permissions"
 import { CONTACT_REQUEST_READ_PERMISSION } from "@/app/lib/contact-requests/permissions"
 import { ROLE_NAV_PERMISSIONS } from "@/app/lib/roles/permissions"
+import { USER_VIEW_PERMISSION } from "@/app/lib/users/permissions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 
 export interface NavSubItem {
@@ -212,7 +213,7 @@ export function createSiteConfig(dictionary: Dictionary) {
                 id: "users",
                 title: dictionary.navigation.users,
                 url: "/users",
-                permission: "user:update",
+                permission: USER_VIEW_PERMISSION,
               },
               {
                 id: "roles",
