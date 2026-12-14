@@ -674,6 +674,62 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     expect(routerRefresh).toHaveBeenCalledOnce()
   })
 
+  it("keeps the later current workspace when a replay confirms B is no longer current", async () => {
+    const createdWorkspace: WorkspaceResponse = {
+      ...secondaryWorkspace,
+      id: 9,
+      name: "Macro Research",
+      currentWorkspace: false,
+    }
+    vi.mocked(createWorkspace).mockResolvedValue({ status: "uncertain" })
+    vi.mocked(reconcileWorkspaceCreation).mockResolvedValue({
+      status: "created",
+      workspace: createdWorkspace,
+    })
+    const workspaceChanged = vi.fn()
+    window.addEventListener(CURRENT_WORKSPACE_CHANGED_EVENT, workspaceChanged)
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    await user.type(
+      within(dialog).getByLabelText(viDictionary.workspace.nameLabel),
+      "Macro Research"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    await user.click(
+      await within(dialog).findByRole("checkbox", { name: /SPY/ })
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.createAction })
+    )
+
+    await waitFor(() =>
+      expect(reconcileWorkspaceCreation).toHaveBeenCalledOnce()
+    )
+    const request = vi.mocked(createWorkspace).mock.calls[0][0]
+    expect(reconcileWorkspaceCreation).toHaveBeenCalledWith(request)
+    expect(createWorkspace).toHaveBeenCalledOnce()
+    expect(workspaceChanged).not.toHaveBeenCalled()
+    expect(routerReplace).toHaveBeenCalledWith("/vi")
+    expect(routerRefresh).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+
+    window.removeEventListener(
+      CURRENT_WORKSPACE_CHANGED_EVENT,
+      workspaceChanged
+    )
+  })
+
   it("keeps workspace A and the selected assets after a create error", async () => {
     vi.mocked(createWorkspace).mockResolvedValue({
       status: "failed",

@@ -159,11 +159,13 @@ export function WorkspaceSwitcher({
   function handleCreateSuccess(workspace: WorkspaceResponse) {
     toast.success(dictionary.workspace.created)
     closeCreateDraft()
-    window.dispatchEvent(
-      new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
-        detail: { workspaceId: workspace.id },
-      })
-    )
+    if (workspace.currentWorkspace) {
+      window.dispatchEvent(
+        new CustomEvent(CURRENT_WORKSPACE_CHANGED_EVENT, {
+          detail: { workspaceId: workspace.id },
+        })
+      )
+    }
     router.replace(withLocalePath("/", locale))
     router.refresh()
   }

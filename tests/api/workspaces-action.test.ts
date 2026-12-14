@@ -421,6 +421,55 @@ describe("additional workspace creation action", () => {
     expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
   })
 
+  it("confirms a replay without replacing a later current workspace", async () => {
+    const createdButNotCurrent = {
+      ...secondaryWorkspace,
+      currentWorkspace: false,
+    }
+    const laterSelectionContext = {
+      status: "ready",
+      workspaces: [activeWorkspace, createdButNotCurrent],
+      currentWorkspace: activeWorkspace,
+    }
+    fetchAuthenticated.mockResolvedValueOnce(createdButNotCurrent)
+    readWorkspaceContext.mockResolvedValueOnce(laterSelectionContext)
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "created",
+      workspace: createdButNotCurrent,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(readWorkspaceContext).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
+  it("keeps a later current workspace if the selection changes during readback", async () => {
+    const createdButNotCurrent = {
+      ...secondaryWorkspace,
+      currentWorkspace: false,
+    }
+    const laterSelectionContext = {
+      status: "ready",
+      workspaces: [activeWorkspace, createdButNotCurrent],
+      currentWorkspace: activeWorkspace,
+    }
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(readyContext)
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(laterSelectionContext)
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "created",
+      workspace: createdButNotCurrent,
+    })
+
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(3)
+    expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
+  })
+
   it("does not create when the existing workspace context cannot be confirmed", async () => {
     readWorkspaceContext.mockResolvedValueOnce({
       status: "error",

@@ -163,7 +163,8 @@ function sameAssetIds(first: number[], second: number[]): boolean {
 async function verifyReconciledWorkspaceCreation(
   request: InitialWorkspaceCreateRequest,
   workspace: WorkspaceResponse,
-  workspaceChangedError: string
+  workspaceChangedError: string,
+  preserveCurrentSelection = false
 ): Promise<InitialWorkspaceCreateResult> {
   try {
     const context = await readWorkspaceContext(true)
@@ -171,6 +172,24 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "uncertain" }
     }
     if (context.status === "empty") return { status: "uncertain" }
+
+    const findCreatedWorkspaceOutsideCurrent = (
+      workspaceContext: typeof context
+    ) => {
+      if (workspaceContext.currentWorkspace?.id === workspace.id) return null
+      return (
+        workspaceContext.workspaces.find(
+          (candidate) =>
+            candidate.id === workspace.id && candidate.name === request.name
+        ) ?? null
+      )
+    }
+    const createdWorkspace = findCreatedWorkspaceOutsideCurrent(context)
+    if (preserveCurrentSelection && createdWorkspace) {
+      revalidatePath("/", "layout")
+      return { status: "created", workspace: createdWorkspace }
+    }
+
     if (
       context.status !== "ready" ||
       context.currentWorkspace?.id !== workspace.id ||
@@ -203,6 +222,14 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "uncertain" }
     }
     if (latestContext.status === "empty") return { status: "uncertain" }
+
+    const latestCreatedWorkspace =
+      findCreatedWorkspaceOutsideCurrent(latestContext)
+    if (preserveCurrentSelection && latestCreatedWorkspace) {
+      revalidatePath("/", "layout")
+      return { status: "created", workspace: latestCreatedWorkspace }
+    }
+
     if (
       latestContext.status !== "ready" ||
       latestContext.currentWorkspace?.id !== workspace.id ||
@@ -332,12 +359,12 @@ export async function createWorkspace(
 
   const result = await requestInitialWorkspaceCreation(validRequest)
   if (result.status !== "response") return result
-  if (!result.workspace.currentWorkspace) return { status: "uncertain" }
 
   return verifyReconciledWorkspaceCreation(
     validRequest,
     result.workspace,
-    dictionary.workspace.onboarding.workspaceChanged
+    dictionary.workspace.onboarding.workspaceChanged,
+    true
   )
 }
 
@@ -359,7 +386,8 @@ export async function reconcileWorkspaceCreation(
   return verifyReconciledWorkspaceCreation(
     validRequest,
     replay.workspace,
-    dictionary.workspace.onboarding.workspaceChanged
+    dictionary.workspace.onboarding.workspaceChanged,
+    true
   )
 }
 
