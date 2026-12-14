@@ -189,6 +189,17 @@ it.each([
     )
     expect(loadingStatus).toHaveAttribute("aria-busy", "true")
     expect(loadingStatus).toHaveAttribute("aria-live", "polite")
+    const mobileSkeleton = view.container.querySelector('[class~="md:hidden"]')
+    expect(
+      mobileSkeleton?.querySelector('[class~="grid-cols-2"]')
+    ).not.toBeNull()
+    expect(mobileSkeleton?.querySelectorAll("li")).toHaveLength(3)
+    const desktopSkeleton = view.container.querySelector(
+      '[class~="hidden"][class~="md:block"]'
+    )
+    expect(
+      desktopSkeleton?.querySelector('[data-slot="app-list-table"]')
+    ).not.toBeNull()
     expect(
       view.container.querySelectorAll('[data-slot="skeleton"]')
     ).not.toHaveLength(0)
