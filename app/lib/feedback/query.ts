@@ -6,6 +6,8 @@ import { buildPageParams, firstQueryValue } from "@/app/lib/utils"
 export const FEEDBACK_DEFAULT_SORT = "createdDate_desc"
 
 export interface FeedbackPersonalQuery {
+  q?: string
+  status?: FeedbackStatus
   page: number
   size?: number
 }
@@ -16,6 +18,21 @@ export interface FeedbackModerationQuery {
   sort: "createdDate_asc" | "createdDate_desc"
   page: number
   size: number
+}
+
+export function parseFeedbackPersonalQuery(
+  input: URLSearchParams | Record<string, string | string[] | undefined>
+): FeedbackPersonalQuery {
+  const get = (key: string) =>
+    input instanceof URLSearchParams
+      ? input.get(key)
+      : firstQueryValue(input[key])
+  const status = get("status")
+  return {
+    ...parsePaginationQuery(input),
+    q: get("q")?.trim() || undefined,
+    status: isFeedbackStatus(status) ? status : undefined,
+  }
 }
 
 export function parseFeedbackModerationQuery(
@@ -73,7 +90,11 @@ export function serializeFeedbackModerationQuery(
 export function serializeFeedbackPersonalQuery(
   query: FeedbackPersonalQuery
 ): string {
-  return feedbackPageParams(query, "desc").toString()
+  const params = feedbackPageParams(query, "desc")
+  const q = query.q?.trim()
+  if (q) params.set("q", q)
+  if (query.status) params.set("status", query.status)
+  return params.toString()
 }
 
 export function serializeFeedbackModerationUrlQuery(

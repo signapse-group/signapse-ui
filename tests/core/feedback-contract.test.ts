@@ -14,6 +14,8 @@ import {
 import { normalizeFeedbackError } from "@/app/lib/feedback/errors"
 import { validateFeedbackScreenshot } from "@/app/lib/feedback/validation"
 import {
+  parseFeedbackPersonalQuery,
+  serializeFeedbackPersonalQuery,
   parseFeedbackModerationQuery,
   serializeFeedbackModerationQuery,
   serializeFeedbackModerationUrlQuery,
@@ -140,6 +142,25 @@ describe("feedback runtime contract", () => {
 })
 
 describe("feedback query contract", () => {
+  it("keeps personal filters and pagination without defaulting to pending", () => {
+    const query = parseFeedbackPersonalQuery({
+      q: "  50% & chart  ",
+      status: "REVIEWED",
+      page: "3",
+      size: "20",
+    })
+    const params = new URLSearchParams(serializeFeedbackPersonalQuery(query))
+    expect(params.get("q")).toBe("50% & chart")
+    expect(params.get("status")).toBe("REVIEWED")
+    expect(params.get("page")).toBe("2")
+    expect(params.get("size")).toBe("20")
+    expect(params.getAll("sort")).toEqual(["createdDate,desc", "id,desc"])
+    const empty = parseFeedbackPersonalQuery(
+      new URLSearchParams("q=+&status=all")
+    )
+    expect(serializeFeedbackPersonalQuery(empty)).not.toMatch(/q=|status=/)
+  })
+
   it("normalizes moderation filters and clamps unsupported pagination", () => {
     expect(
       parseFeedbackModerationQuery({
