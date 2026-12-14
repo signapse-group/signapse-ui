@@ -758,6 +758,13 @@ export const en: Dictionary = {
     invalidContent: "The note content is invalid.",
     createError: "Could not create the note.",
     updateError: "Could not update the note.",
+    imageInvalid:
+      "Image {index} must be a PNG or JPEG no larger than 5 MiB and 25 megapixels.",
+    imageMissing: "Remove this image and paste it again before saving.",
+    imageUploadFailed:
+      "One or more images could not be saved. Your draft is still here; retry or remove images and save again.",
+    imageAddToSavedNoteUnavailable:
+      "To add an image, create a new note and paste it before saving.",
     actionsLabel: "Actions for {title}",
     rename: "Rename",
     renameTitle: "Rename note",

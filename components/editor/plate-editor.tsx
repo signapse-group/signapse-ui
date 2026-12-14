@@ -6,6 +6,7 @@ import { KEYS, type Value } from "platejs"
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react"
 
 import { EditorKit } from "@/components/editor/editor-kit"
+import { getPersonalNotesImagePlugin } from "@/components/editor/plugins/media-kit"
 import {
   EditorModeProvider,
   type EditorMode,
@@ -18,6 +19,9 @@ interface PlateEditorProps {
   editorAriaDescribedBy?: string
   editorAriaInvalid?: boolean
   editorId?: string
+  imageUpload?: (
+    dataUrl: ArrayBuffer | string
+  ) => ArrayBuffer | Promise<ArrayBuffer | string> | string
   mode?: EditorMode
   initialValue: Value
   onValueChange?: (value: Value) => void
@@ -30,16 +34,28 @@ export function PlateEditor({
   editorAriaDescribedBy,
   editorAriaInvalid,
   editorId,
+  imageUpload,
   mode = "default",
   initialValue,
   onValueChange,
   readOnly = false,
 }: PlateEditorProps) {
+  const imagePlugin = React.useMemo(
+    () => (imageUpload ? getPersonalNotesImagePlugin(imageUpload) : null),
+    [imageUpload]
+  )
+  const plugins = React.useMemo(
+    () =>
+      EditorKit.map((plugin) =>
+        plugin.key === "img" && imagePlugin ? imagePlugin : plugin
+      ) as typeof EditorKit,
+    [imagePlugin]
+  )
   const editor = usePlateEditor(
     {
       id: editorId,
       plugins: [
-        ...EditorKit,
+        ...plugins,
         BlockPlaceholderPlugin.configure({
           options: {
             className:
@@ -54,7 +70,7 @@ export function PlateEditor({
       ],
       value: initialValue,
     },
-    [bodyPlaceholder, editorId]
+    [bodyPlaceholder, editorId, plugins]
   )
 
   return (

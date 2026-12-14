@@ -1,6 +1,7 @@
 "use client"
 
 import {
+  useCallback,
   type FormEvent,
   type KeyboardEvent,
   useEffect,
@@ -33,7 +34,15 @@ import {
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
+  buildPersonalNoteCreateFormData,
+  getPersonalNoteImageIds,
+  replaceSavedLocalImageUrls,
+} from "@/app/lib/personal-notes/create"
+import {
   PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
+  PERSONAL_NOTE_IMAGE_MAX_BYTES,
+  PERSONAL_NOTE_IMAGE_MAX_PIXELS,
+  hasMeaningfulPersonalNoteContent,
   type PersonalNoteMutationRequest,
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
@@ -123,6 +132,9 @@ function PersonalNotesQuickSheet() {
   const [editorReadOnly, setEditorReadOnly] = useState(true)
   const [editorKey, setEditorKey] = useState(0)
   const [saveStatus, setSaveStatus] = useState<PersonalNoteSaveStatus>("idle")
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [editorImageUploadEnabled, setEditorImageUploadEnabled] =
+    useState(false)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<PersonalNoteResponse | null>(
     null
@@ -144,7 +156,82 @@ function PersonalNotesQuickSheet() {
   const detailRequestRef = useRef(0)
   const editorKeyRef = useRef(0)
   const activeNoteRef = useRef<PersonalNoteResponse | null>(null)
+  const localImageFilesRef = useRef(new Map<string, File>())
+  const savedImageIdsRef = useRef(new Map<string, number[]>())
+  const pendingImageUrlsRef = useRef<string[]>([])
+  const imageSequenceRef = useRef(0)
   const lastActionTriggerRef = useRef<HTMLButtonElement | null>(null)
+
+  const uploadPastedImage = useCallback(
+    async (dataUrl: ArrayBuffer | string) => {
+      const blob =
+        typeof dataUrl === "string"
+          ? await (await fetch(dataUrl)).blob()
+          : new Blob([dataUrl])
+      const sequence = ++imageSequenceRef.current
+      const extension =
+        blob.type === "image/jpeg"
+          ? "jpg"
+          : blob.type === "image/png"
+            ? "png"
+            : "image"
+      const file = new File([blob], `pasted-image-${sequence}.${extension}`, {
+        type: blob.type,
+      })
+      const url = URL.createObjectURL(file)
+      localImageFilesRef.current.set(url, file)
+      return url
+    },
+    []
+  )
+
+  function clearLocalImages() {
+    for (const url of localImageFilesRef.current.keys()) {
+      URL.revokeObjectURL?.(url)
+    }
+    localImageFilesRef.current.clear()
+    savedImageIdsRef.current.clear()
+  }
+
+  useEffect(
+    () => () => {
+      for (const url of localImageFilesRef.current.keys()) {
+        URL.revokeObjectURL?.(url)
+      }
+    },
+    []
+  )
+
+  async function findInvalidImageIndex(imageUrls: string[]) {
+    for (const [index, url] of imageUrls.entries()) {
+      const file = localImageFilesRef.current.get(url)
+      if (
+        !file ||
+        !["image/png", "image/jpeg"].includes(file.type) ||
+        file.size > PERSONAL_NOTE_IMAGE_MAX_BYTES
+      ) {
+        return index
+      }
+
+      try {
+        const image = new Image()
+        image.src = url
+        await image.decode()
+        if (
+          !image.naturalWidth ||
+          !image.naturalHeight ||
+          image.naturalWidth * image.naturalHeight >
+            PERSONAL_NOTE_IMAGE_MAX_PIXELS
+        ) {
+          return index
+        }
+      } catch {
+        return index
+      }
+    }
+
+    return -1
+  }
 
   useEffect(() => {
     function handleFullscreenChange() {
@@ -188,10 +275,26 @@ function PersonalNotesQuickSheet() {
     })
   }
 
-  function syncActiveNote(note: PersonalNoteResponse) {
+  function syncActiveNote(note: PersonalNoteResponse, latestContent: Value) {
+    const isNewNote = activeNoteRef.current === null
+    if (isNewNote) {
+      setEditorImageUploadEnabled(false)
+      const imageIds = getPersonalNoteImageIds(note.content)
+      const savedImageIds = new Map<string, number[]>()
+      pendingImageUrlsRef.current.forEach((url, index) => {
+        const imageId = imageIds[index]
+        if (imageId) {
+          savedImageIds.set(url, [...(savedImageIds.get(url) ?? []), imageId])
+        }
+      })
+      savedImageIdsRef.current = savedImageIds
+      pendingImageUrlsRef.current = []
+    }
+
     activeNoteRef.current = note
     setSelectedNoteId(note.id)
-    setEditorInitialValue(note.content)
+    setEditorInitialValue(isNewNote ? latestContent : note.content)
+    setSaveError(null)
     reconcileSummary(note)
   }
 
@@ -199,11 +302,14 @@ function PersonalNotesQuickSheet() {
     note: PersonalNoteResponse | null,
     editable: boolean
   ) {
+    clearLocalImages()
     const content = note?.content ?? EMPTY_PERSONAL_NOTE
     activeNoteRef.current = note
     setEditorInitialValue(content)
     setEditorReadOnly(!editable)
+    setEditorImageUploadEnabled(note === null && editable)
     setSaveStatus("idle")
+    setSaveError(null)
     editorKeyRef.current += 1
     setEditorKey(editorKeyRef.current)
 
@@ -211,16 +317,68 @@ function PersonalNotesQuickSheet() {
       ? createPersonalNoteAutosave({
           noteId: note?.id ?? null,
           onSaved: syncActiveNote,
-          onStatusChange: setSaveStatus,
-          persist: (currentNoteId, currentContent) => {
+          onStatusChange: (status) => {
+            setSaveStatus(status)
+            if (status === "error") {
+              setSaveError((current) => current ?? personalNotes.saveError)
+            } else {
+              setSaveError(null)
+            }
+          },
+          shouldSave: (currentNoteId, currentContent) =>
+            currentNoteId !== null ||
+            hasMeaningfulPersonalNoteContent(currentContent),
+          persist: async (currentNoteId, currentContent) => {
             const request: PersonalNoteMutationRequest = {
               title: activeNoteRef.current?.title ?? null,
               content: currentContent,
               contentSchemaVersion: PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
             }
-            return currentNoteId === null
-              ? createPersonalNote(request)
-              : updatePersonalNote(currentNoteId, request)
+
+            if (currentNoteId === null) {
+              const submission = buildPersonalNoteCreateFormData(
+                request,
+                localImageFilesRef.current
+              )
+              if (submission.hasUnmappedImage) {
+                const error = personalNotes.imageMissing
+                setSaveError(error)
+                return { success: false, error }
+              }
+
+              const invalidImageIndex = await findInvalidImageIndex(
+                submission.imageUrls
+              )
+              if (invalidImageIndex >= 0) {
+                const error = personalNotes.imageInvalid.replace(
+                  "{index}",
+                  String(invalidImageIndex + 1)
+                )
+                setSaveError(error)
+                return { success: false, error }
+              }
+
+              pendingImageUrlsRef.current = submission.imageUrls
+              const result = await createPersonalNote(submission.formData)
+              if (!result.success) setSaveError(result.error)
+              return result
+            }
+
+            const converted = replaceSavedLocalImageUrls(
+              currentContent,
+              savedImageIdsRef.current,
+              localImageFilesRef.current
+            )
+            if (converted.hasUnmatchedImage) {
+              const error = personalNotes.imageAddToSavedNoteUnavailable
+              setSaveError(error)
+              return { success: false, error }
+            }
+
+            return updatePersonalNote(currentNoteId, {
+              ...request,
+              content: converted.content,
+            })
           },
         })
       : null
@@ -241,6 +399,7 @@ function PersonalNotesQuickSheet() {
 
     const requestId = ++detailRequestRef.current
     autosaveRef.current = null
+    clearLocalImages()
     setSelectedNoteId(noteId)
     setEditorInitialValue(null)
     setSaveStatus("idle")
@@ -520,10 +679,14 @@ function PersonalNotesQuickSheet() {
                   type="button"
                   variant="outline"
                   size="icon"
+                  className="md:w-auto md:px-3"
                   aria-label={personalNotes.draftLabel}
                   onClick={() => void handleNewNote()}
                 >
-                  <SquarePenIcon />
+                  <SquarePenIcon data-icon="inline-start" />
+                  <span className="hidden md:inline">
+                    {personalNotes.draftLabel}
+                  </span>
                 </Button>
               ) : null}
               <Button
@@ -769,6 +932,9 @@ function PersonalNotesQuickSheet() {
                     containerClassName="h-full"
                     key={editorKey}
                     initialValue={editorInitialValue}
+                    imageUpload={
+                      editorImageUploadEnabled ? uploadPastedImage : undefined
+                    }
                     onValueChange={
                       editorReadOnly ? undefined : handleEditorChange
                     }
@@ -781,7 +947,7 @@ function PersonalNotesQuickSheet() {
                           className="line-clamp-2 max-w-sm text-right text-xs text-destructive"
                           role="alert"
                         >
-                          {personalNotes.saveError}
+                          {saveError ?? personalNotes.saveError}
                         </span>
                       ) : null}
                       <span

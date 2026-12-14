@@ -1,18 +1,29 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { getNote, getNotes, updateNote } = vi.hoisted(() => ({
-  getNote: vi.fn(),
-  getNotes: vi.fn(),
-  updateNote: vi.fn(),
-}))
+const { createNote, deleteNote, getNote, getNotes, updateNote } = vi.hoisted(
+  () => ({
+    createNote: vi.fn(),
+    deleteNote: vi.fn(),
+    getNote: vi.fn(),
+    getNotes: vi.fn(),
+    updateNote: vi.fn(),
+  })
+)
 vi.mock("@/app/api/personal-notes/action", () => ({
-  createPersonalNote: vi.fn(),
-  deletePersonalNote: vi.fn(),
+  createPersonalNote: createNote,
+  deletePersonalNote: deleteNote,
   getPersonalNote: getNote,
   getPersonalNotes: getNotes,
   updatePersonalNote: updateNote,
@@ -74,6 +85,8 @@ const note: PersonalNoteResponse = {
 }
 
 beforeEach(() => {
+  createNote.mockReset()
+  deleteNote.mockReset()
   getNote.mockReset()
   getNotes.mockReset()
   updateNote.mockReset()
@@ -221,3 +234,309 @@ it.each(["closing the sheet", "switching notes", "creating a new note"])(
     expect(updateNote).toHaveBeenNthCalledWith(2, summary.id, request)
   }
 )
+
+it("does not save a blank new draft with Save, Ctrl+S, or close", async () => {
+  getNotes.mockResolvedValue({
+    content: [],
+    number: 0,
+    numberOfElements: 0,
+    totalElements: 0,
+    totalPages: 0,
+    empty: true,
+    last: true,
+  })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:create"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  const save = screen.getByRole("button", { name: en.common.save })
+  expect(save).toBeDisabled()
+
+  editor.focus()
+  await user.keyboard("{Control>}s{/Control}")
+  await user.keyboard("{Escape}")
+
+  expect(createNote).not.toHaveBeenCalled()
+  expect(
+    screen.queryByRole("dialog", { name: en.personalNotes.trigger })
+  ).toBeNull()
+})
+
+it("creates a meaningful note with a null title and no placeholder persistence", async () => {
+  const created: PersonalNoteResponse = {
+    id: 41,
+    title: null,
+    contentSchemaVersion: 1,
+    content: noteContent("A saved body"),
+    createdDate: "2026-07-29T00:00:00Z",
+    lastModifiedDate: "2026-07-29T00:00:00Z",
+  }
+  getNotes.mockResolvedValue({
+    content: [],
+    number: 0,
+    numberOfElements: 0,
+    totalElements: 0,
+    totalPages: 0,
+    empty: true,
+    last: true,
+  })
+  createNote.mockResolvedValue({ success: true, data: created })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:create"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  await user.type(editor, "A saved body")
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  await screen.findByText(en.personalNotes.saved)
+  expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
+    "A saved body"
+  )
+  expect(createNote).toHaveBeenCalledOnce()
+  const formData = createNote.mock.calls[0]?.[0] as FormData
+  expect(JSON.parse(String(formData.get("request")))).toEqual({
+    title: null,
+    content: noteContent("A saved body"),
+    contentSchemaVersion: 1,
+  })
+  expect(
+    screen.getByRole("button", { name: en.personalNotes.untitled })
+  ).toBeVisible()
+})
+
+it("shows the localized fallback for null and empty legacy titles and reads empty legacy content", async () => {
+  const untitledNotes: PersonalNoteSummaryResponse[] = [
+    { ...summary, id: 51, title: null },
+    { ...summary, id: 52, title: "" },
+  ]
+  getNotes.mockResolvedValue({
+    content: untitledNotes,
+    number: 0,
+    numberOfElements: 2,
+    totalElements: 2,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockImplementation(async (id: number) => ({
+    ...note,
+    id,
+    title: id === 51 ? null : "",
+    content: noteContent(""),
+  }))
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider permissions={["personal-note:read"]}>
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  expect(
+    await screen.findAllByRole("button", { name: en.personalNotes.untitled })
+  ).toHaveLength(2)
+  expect(await screen.findByTestId("note-content")).toHaveTextContent(
+    '"text":""'
+  )
+  expect(updateNote).not.toHaveBeenCalled()
+})
+
+it("keeps unsupported note versions read only", async () => {
+  const unsupported = { ...summary, contentSchemaVersion: 2 }
+  getNotes.mockResolvedValue({
+    content: [unsupported],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue({ ...note, contentSchemaVersion: 2 })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  expect(
+    await screen.findByText(en.personalNotes.unsupportedTitle)
+  ).toBeVisible()
+  expect(screen.queryByRole("textbox", { name: "Note content" })).toBeNull()
+  expect(updateNote).not.toHaveBeenCalled()
+})
+
+it("keeps the delete confirmation and selected note when deletion fails", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+  deleteNote.mockResolvedValue({ success: false, error: "Delete unavailable" })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:delete"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  await screen.findByTestId("note-content")
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Account research" })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.delete })
+  )
+  let dialog = screen.getByRole("alertdialog")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.cancel })
+  )
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(deleteNote).not.toHaveBeenCalled()
+
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Account research" })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.delete })
+  )
+  dialog = screen.getByRole("alertdialog")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.personalNotes.delete })
+  )
+
+  expect(await within(dialog).findByText("Delete unavailable")).toBeVisible()
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.cancel })
+  )
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  expect(screen.getByRole("button", { name: summary.title! })).toHaveAttribute(
+    "aria-current",
+    "true"
+  )
+  expect(deleteNote).toHaveBeenCalledExactlyOnceWith(summary.id)
+})
+
+it("selects the remaining note or returns to an empty draft after deletion", async () => {
+  const otherNote = { ...summary, id: 32, title: "Other research" }
+  getNotes.mockResolvedValue({
+    content: [summary, otherNote],
+    number: 0,
+    numberOfElements: 2,
+    totalElements: 2,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockImplementation(async (id: number) => ({
+    ...note,
+    id,
+    title: id === summary.id ? summary.title : otherNote.title,
+  }))
+  deleteNote.mockResolvedValue({ success: true, data: undefined })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={[
+          "personal-note:read",
+          "personal-note:create",
+          "personal-note:delete",
+        ]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  await screen.findByTestId("note-content")
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Account research" })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.delete })
+  )
+  let dialog = screen.getByRole("alertdialog")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.personalNotes.delete })
+  )
+
+  await waitFor(() =>
+    expect(
+      screen.getByRole("button", { name: otherNote.title })
+    ).toHaveAttribute("aria-current", "true")
+  )
+  expect(getNote).toHaveBeenLastCalledWith(otherNote.id)
+
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Other research" })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.delete })
+  )
+  dialog = screen.getByRole("alertdialog")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.personalNotes.delete })
+  )
+
+  expect(
+    await screen.findByRole("textbox", { name: "Note content" })
+  ).toBeVisible()
+  const noteList = screen.getByRole("complementary", {
+    name: en.personalNotes.listLabel,
+  })
+  const draftRow = within(noteList)
+    .getAllByText(en.personalNotes.draftLabel)
+    .find((element) => element.closest('[role="listitem"]'))
+  expect(draftRow).toBeVisible()
+  expect(deleteNote).toHaveBeenCalledTimes(2)
+})

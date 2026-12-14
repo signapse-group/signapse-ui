@@ -803,6 +803,7 @@ function createState() {
     nextIds: {
       workspace: 3,
       note: 32,
+      noteImage: 1001,
       schedule: 52,
       feedback: 13,
       newsOutlet: 8,
@@ -921,6 +922,66 @@ function multipartSubmission(body) {
     submission,
     hasScreenshot: /name="screenshot"/.test(text),
   }
+}
+
+function multipartPersonalNote(body) {
+  if (!body?.__multipart || !Buffer.isBuffer(body.raw)) return null
+  const boundary = body.contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)
+  const delimiter = boundary?.[1] ?? boundary?.[2]?.trim()
+  if (!delimiter) return null
+
+  const parts = body.raw.toString("utf8").split(`--${delimiter}`)
+  const requestPart = parts.find((part) =>
+    /Content-Disposition:\s*form-data;\s*name="request"/i.test(part)
+  )
+  const separator = requestPart?.indexOf("\r\n\r\n") ?? -1
+  const requestText =
+    separator >= 0
+      ? requestPart?.slice(separator + 4).replace(/\r\n$/, "")
+      : undefined
+  let request = null
+  try {
+    request = requestText ? JSON.parse(requestText) : null
+  } catch {
+    request = null
+  }
+
+  return {
+    request,
+    imageCount: parts.filter((part) =>
+      /Content-Disposition:\s*form-data;\s*name="images"/i.test(part)
+    ).length,
+  }
+}
+
+function saveNoteContent(content, imageCount, nextImageId) {
+  let valid = true
+  const visit = (node) => {
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
+      valid = false
+      return node
+    }
+
+    const saved = { ...node }
+    if (Array.isArray(node.children)) {
+      saved.children = node.children.map(visit)
+    }
+    if (node.type === "img") {
+      if (
+        !Number.isInteger(node.imageIndex) ||
+        node.imageIndex < 0 ||
+        node.imageIndex >= imageCount
+      ) {
+        valid = false
+      } else {
+        saved.imageId = nextImageId()
+        delete saved.imageIndex
+      }
+    }
+    return saved
+  }
+
+  return { content: Array.isArray(content) ? content.map(visit) : [], valid }
 }
 
 function getScenario(state, method, pathname) {
@@ -4512,6 +4573,39 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     )
   }
 
+  const noteImageMatch = pathname.match(/^\/me\/notes\/images\/(\d+)$/)
+  if (method === "GET" && noteImageMatch) {
+    if (!hasFixturePermission(state, "personal-note:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
+    const imageId = Number(noteImageMatch[1])
+    const containsImage = (nodes) =>
+      Array.isArray(nodes) &&
+      nodes.some(
+        (node) =>
+          (node?.type === "img" && node.imageId === imageId) ||
+          containsImage(node?.children)
+      )
+    if (!state.notes.some((item) => containsImage(item.content))) {
+      return {
+        __status: 404,
+        payload: errorPayload("Note image not found", "NOT_FOUND"),
+      }
+    }
+
+    return {
+      __binary: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=",
+        "base64"
+      ),
+      mimeType: "image/png",
+    }
+  }
+
   const noteMatch = pathname.match(/^\/me\/notes\/(\d+)$/)
   if (noteMatch) {
     const id = Number(noteMatch[1])
@@ -4522,6 +4616,34 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
         payload: errorPayload("Note not found", "NOT_FOUND"),
       }
 
+    if (
+      method === "GET" &&
+      !hasFixturePermission(state, "personal-note:read")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+    if (
+      method === "PUT" &&
+      !hasFixturePermission(state, "personal-note:update")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+    if (
+      method === "DELETE" &&
+      !hasFixturePermission(state, "personal-note:delete")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
     if (method === "PUT") {
       existing.title = body?.title ?? null
       existing.content = body?.content ?? existing.content
@@ -4529,20 +4651,70 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     }
     if (method === "DELETE") {
       state.notes = state.notes.filter((item) => item.id !== id)
-      return { __status: 204 }
+      return { __status: 200, __empty: true }
     }
     return existing
   }
 
   if (method === "POST" && pathname === "/me/notes") {
-    const created = note(
-      state.nextIds.note++,
-      body?.title ?? null,
-      extractText(body?.content)
+    if (!hasFixturePermission(state, "personal-note:create")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
+    const multipart = multipartPersonalNote(body)
+    const request = multipart?.request
+    if (
+      !request ||
+      request.contentSchemaVersion !== 1 ||
+      !Array.isArray(request.content) ||
+      request.content.length === 0
+    ) {
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid personal note", "VALIDATION_ERROR"),
+      }
+    }
+
+    if (
+      getScenario(state, method, pathname) === "image-upload-failure" &&
+      multipart.imageCount > 0
+    ) {
+      return {
+        __status: 502,
+        payload: errorPayload(
+          "Private image storage is unavailable.",
+          "UPSTREAM_FAILURE"
+        ),
+      }
+    }
+
+    const noteId = state.nextIds.note++
+    const savedContent = saveNoteContent(
+      request.content,
+      multipart.imageCount,
+      () => state.nextIds.noteImage++
     )
-    created.content = body?.content ?? created.content
+    if (!savedContent.valid) {
+      return {
+        __status: 400,
+        payload: errorPayload(
+          "Invalid personal note image reference",
+          "VALIDATION_ERROR"
+        ),
+      }
+    }
+
+    const title =
+      typeof request.title === "string" && request.title.trim()
+        ? request.title.trim()
+        : null
+    const created = note(noteId, title, extractText(request.content))
+    created.content = savedContent.content
     state.notes.unshift(created)
-    return created
+    return { __status: 201, payload: created }
   }
 
   if (method === "GET" && pathname === "/telegram/bot-connections")

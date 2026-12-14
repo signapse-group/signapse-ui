@@ -757,6 +757,13 @@ export const vi = {
     invalidContent: "Nội dung ghi chú không hợp lệ.",
     createError: "Không thể tạo ghi chú.",
     updateError: "Không thể cập nhật ghi chú.",
+    imageInvalid:
+      "Ảnh {index} phải là PNG hoặc JPEG, tối đa 5 MiB và 25 triệu điểm ảnh.",
+    imageMissing: "Hãy gỡ ảnh này rồi dán lại trước khi lưu.",
+    imageUploadFailed:
+      "Không thể lưu một hoặc nhiều ảnh. Bản nháp vẫn còn; hãy thử lại hoặc gỡ ảnh rồi lưu lại.",
+    imageAddToSavedNoteUnavailable:
+      "Để thêm ảnh, hãy tạo ghi chú mới rồi dán ảnh trước khi lưu.",
     actionsLabel: "Hành động cho {title}",
     rename: "Đổi tên",
     renameTitle: "Đổi tên ghi chú",
