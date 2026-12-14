@@ -30,10 +30,14 @@ vi.mock("@/app/api/user/action", () => ({
 }))
 
 import { UserFormDialog } from "@/app/[lang]/(main)/users/user-form-dialog"
+import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
-import type { RoleResponse } from "@/app/lib/roles/definitions"
-import type { UserListItem, UserResponse } from "@/app/lib/users/definitions"
+import type {
+  UserListItem,
+  UserResponse,
+  UserRoleOption,
+} from "@/app/lib/users/definitions"
 
 const dictionary = viDictionary.users
 
@@ -52,36 +56,36 @@ const user: UserResponse & UserListItem = {
   active: true,
 }
 
-const roles: RoleResponse[] = [
-  { id: 1, key: "USER", name: "User", description: null, permissions: [] },
-  {
-    id: 2,
-    key: "ADMIN",
-    name: "Administrator",
-    description: null,
-    permissions: [],
-  },
+const roles: UserRoleOption[] = [
+  { id: 1, name: "User" },
+  { id: 2, name: "Administrator" },
+  { id: 3, name: "Empty custom role" },
 ]
 
 function renderDialog({
   selectedUser = user,
   canUpdateProfile = true,
   canAssignRole = false,
-  roleOptions = roles,
-  rolesAvailable = true,
+  assignableRoles = roles,
+  assignableRolesAvailable = true,
+  locale = "vi",
 }: {
   selectedUser?: UserListItem | null
   canUpdateProfile?: boolean
   canAssignRole?: boolean
-  roleOptions?: RoleResponse[]
-  rolesAvailable?: boolean
+  assignableRoles?: UserRoleOption[]
+  assignableRolesAvailable?: boolean
+  locale?: "en" | "vi"
 } = {}) {
   return render(
-    <LocalizationProvider locale="vi" dictionary={viDictionary}>
+    <LocalizationProvider
+      locale={locale}
+      dictionary={locale === "en" ? en : viDictionary}
+    >
       <UserFormDialog
         open
-        roles={roleOptions}
-        rolesAvailable={rolesAvailable}
+        assignableRoles={assignableRoles}
+        assignableRolesAvailable={assignableRolesAvailable}
         canUpdateProfile={canUpdateProfile}
         canAssignRole={canAssignRole}
         user={selectedUser}
@@ -131,16 +135,23 @@ describe("UserFormDialog", () => {
     expect(screen.getByLabelText(dictionary.lastNameLabel)).toHaveValue("")
   })
 
-  it("keeps profile editing behind user:update while preserving role editing", () => {
+  it("keeps role assignment available without profile or role-management access", async () => {
+    const interaction = userEvent.setup()
     renderDialog({ canUpdateProfile: false, canAssignRole: true })
 
     expect(
       screen.queryByRole("button", { name: dictionary.saveProfile })
     ).toBeNull()
     expect(screen.getByLabelText(dictionary.firstNameLabel)).toBeDisabled()
+
+    const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
+    await interaction.click(role)
+    await interaction.click(
+      screen.getByRole("option", { name: "Administrator" })
+    )
     expect(
       screen.getByRole("button", { name: dictionary.saveRole })
-    ).toBeDisabled()
+    ).toBeEnabled()
   })
 
   it("keeps profile saving available when the role catalog fails", async () => {
@@ -149,7 +160,7 @@ describe("UserFormDialog", () => {
       data: { ...user, lastName: "Trần" },
     })
 
-    renderDialog({ canAssignRole: true, rolesAvailable: false })
+    renderDialog({ canAssignRole: true, assignableRolesAvailable: false })
     fireEvent.change(screen.getByLabelText(dictionary.lastNameLabel), {
       target: { value: "Trần" },
     })
@@ -255,11 +266,11 @@ describe("UserFormDialog", () => {
     renderDialog({
       selectedUser: { ...user, role_name: "UNKNOWN" },
       canAssignRole: true,
-      roleOptions: [{ ...roles[0], id: 1.5 }],
+      assignableRoles: [{ ...roles[0], id: 1.5 }],
     })
     const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
     await interaction.click(role)
-    await interaction.click(screen.getByRole("option", { name: "User" }))
+    await interaction.click(await screen.findByRole("option", { name: "User" }))
     fireEvent.click(screen.getByRole("button", { name: dictionary.saveRole }))
 
     await waitFor(() => expect(document.activeElement).toBe(role))
@@ -299,7 +310,7 @@ describe("UserFormDialog", () => {
     })
     mocks.assignManagedUserRole.mockResolvedValueOnce({
       success: true,
-      data: { ...user, role_name: "ADMIN" },
+      data: { ...user, role_name: "Administrator" },
     })
 
     renderDialog({ canAssignRole: true })
@@ -335,8 +346,208 @@ describe("UserFormDialog", () => {
         roleId: 2,
       })
     )
+    expect(mocks.success).toHaveBeenCalledWith(dictionary.roleUpdateSuccess)
+    expect(
+      screen.getByRole("combobox", { name: dictionary.roleLabel })
+    ).toHaveTextContent("Administrator")
     expect(mocks.updateManagedUser).toHaveBeenCalledTimes(1)
     expect(mocks.refresh).toHaveBeenCalledTimes(2)
+  })
+
+  it("assigns an empty-permission role and reflects the saved role for an inactive account", async () => {
+    const interaction = userEvent.setup()
+    const inactiveUser = { ...user, active: false }
+    mocks.assignManagedUserRole.mockResolvedValueOnce({
+      success: true,
+      data: {
+        ...inactiveUser,
+        role_name: "Empty custom role",
+        permissions: [],
+      },
+    })
+
+    renderDialog({ selectedUser: inactiveUser, canAssignRole: true })
+    const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
+    await interaction.click(role)
+    await interaction.click(
+      await screen.findByRole("option", { name: "Empty custom role" })
+    )
+    await interaction.click(
+      screen.getByRole("button", { name: dictionary.saveRole })
+    )
+
+    await waitFor(() =>
+      expect(mocks.assignManagedUserRole).toHaveBeenCalledWith(12, {
+        roleId: 3,
+      })
+    )
+    expect(role).toHaveTextContent("Empty custom role")
+    expect(screen.getByLabelText(dictionary.firstNameLabel)).toHaveValue("An")
+    expect(screen.getByLabelText(dictionary.lastNameLabel)).toHaveValue(
+      "Nguyễn"
+    )
+    expect(mocks.updateManagedUser).not.toHaveBeenCalled()
+  })
+
+  it("restores the latest role saved in the dialog when the next assignment fails", async () => {
+    const interaction = userEvent.setup()
+    const error = "Role no longer exists."
+    mocks.assignManagedUserRole
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...user, role_name: "Administrator" },
+      })
+      .mockResolvedValueOnce({ success: false, error })
+
+    renderDialog({ canAssignRole: true, locale: "en" })
+    const firstName = screen.getByLabelText(en.users.firstNameLabel)
+    fireEvent.change(firstName, { target: { value: "Linh" } })
+    const role = screen.getByRole("combobox", { name: en.users.roleLabel })
+    const saveRole = screen.getByRole("button", {
+      name: en.users.saveRole,
+    })
+
+    await interaction.click(role)
+    await interaction.click(
+      screen.getByRole("option", { name: "Administrator" })
+    )
+    await interaction.click(saveRole)
+
+    await waitFor(() => expect(role).toHaveTextContent("Administrator"))
+    expect(firstName).toHaveValue("Linh")
+
+    await interaction.click(role)
+    await interaction.click(
+      await screen.findByRole("option", { name: "Empty custom role" })
+    )
+    await interaction.click(saveRole)
+
+    await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(error))
+    expect(role).toHaveTextContent("Administrator")
+    expect(firstName).toHaveValue("Linh")
+    expect(screen.getByRole("dialog")).toBeVisible()
+    expect(mocks.assignManagedUserRole).toHaveBeenNthCalledWith(1, 12, {
+      roleId: 2,
+    })
+    expect(mocks.assignManagedUserRole).toHaveBeenNthCalledWith(2, 12, {
+      roleId: 3,
+    })
+    expect(mocks.updateManagedUser).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    "Role no longer exists.",
+    "At least one active administrator account must remain.",
+  ])(
+    "restores the saved role and reports a rejected assignment: %s",
+    async (error) => {
+      const interaction = userEvent.setup()
+      mocks.assignManagedUserRole.mockResolvedValueOnce({
+        success: false,
+        error,
+      })
+
+      renderDialog({ canAssignRole: true, locale: "en" })
+      const firstName = screen.getByLabelText(en.users.firstNameLabel)
+      fireEvent.change(firstName, { target: { value: "Linh" } })
+      const role = screen.getByRole("combobox", {
+        name: en.users.roleLabel,
+      })
+      await interaction.click(role)
+      await interaction.click(
+        screen.getByRole("option", { name: "Empty custom role" })
+      )
+      await interaction.click(
+        screen.getByRole("button", { name: en.users.saveRole })
+      )
+
+      await waitFor(() => expect(mocks.error).toHaveBeenCalledWith(error))
+      expect(role).toHaveTextContent("User")
+      expect(firstName).toHaveValue("Linh")
+      expect(screen.getByRole("dialog")).toBeVisible()
+      expect(mocks.success).not.toHaveBeenCalled()
+      expect(mocks.updateManagedUser).not.toHaveBeenCalled()
+    }
+  )
+
+  it("keeps a current role visible when it is no longer assignable", () => {
+    renderDialog({
+      selectedUser: { ...user, roleId: 99, role_name: "Retired role" },
+      canAssignRole: true,
+      assignableRoles: [{ id: 2, name: "Administrator" }],
+    })
+
+    expect(
+      screen.getByRole("combobox", { name: dictionary.roleLabel })
+    ).toHaveTextContent("Retired role")
+  })
+
+  it("supports keyboard role selection with the active locale labels", async () => {
+    const interaction = userEvent.setup()
+    renderDialog({ canAssignRole: true, locale: "en" })
+    const role = screen.getByRole("combobox", { name: en.users.roleLabel })
+    const originalPointerEvent = window.PointerEvent
+    Object.defineProperty(window, "PointerEvent", {
+      configurable: true,
+      value: MouseEvent,
+    })
+
+    try {
+      await interaction.click(role)
+      await interaction.keyboard("{ArrowDown}{Enter}")
+    } finally {
+      if (originalPointerEvent) {
+        Object.defineProperty(window, "PointerEvent", {
+          configurable: true,
+          value: originalPointerEvent,
+        })
+      } else {
+        Reflect.deleteProperty(window, "PointerEvent")
+      }
+    }
+
+    expect(role).toHaveTextContent("Administrator")
+    expect(
+      screen.getByRole("button", { name: en.users.saveRole })
+    ).toBeEnabled()
+  })
+
+  it("announces a pending role save and blocks duplicate assignments", async () => {
+    let finishAssignment: (result: {
+      success: true
+      data: UserResponse
+    }) => void = () => {}
+    mocks.assignManagedUserRole.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finishAssignment = resolve
+      })
+    )
+
+    const interaction = userEvent.setup()
+    renderDialog({ canAssignRole: true })
+    const role = screen.getByRole("combobox", { name: dictionary.roleLabel })
+    await interaction.click(role)
+    await interaction.click(
+      screen.getByRole("option", { name: "Administrator" })
+    )
+    await interaction.click(
+      screen.getByRole("button", { name: dictionary.saveRole })
+    )
+
+    const pending = await screen.findByText(dictionary.roleUpdatePending)
+    expect(pending).toHaveAttribute("aria-live", "polite")
+    expect(pending.closest("form")).toHaveAttribute("aria-busy", "true")
+    expect(
+      screen.getByRole("button", {
+        name: new RegExp(dictionary.roleUpdatePending),
+      })
+    ).toBeDisabled()
+
+    finishAssignment({
+      success: true,
+      data: { ...user, role_name: "Administrator" },
+    })
+    await waitFor(() => expect(mocks.refresh).toHaveBeenCalledOnce())
   })
 
   it("announces the pending state and disables duplicate profile saves", async () => {

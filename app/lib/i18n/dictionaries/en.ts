@@ -1428,8 +1428,7 @@ export const en: Dictionary = {
     birthdayLabel: "Date of birth",
     roleLabel: "Role",
     rolePlaceholder: "Choose role",
-    roleCatalogUnavailable:
-      "Could not load role options. Profile changes can still be saved.",
+    roleCatalogUnavailable: "Could not load role options.",
     firstNameRequired: "Please enter a first name.",
     lastNameRequired: "Please enter a last name.",
     phoneInvalid: "Enter 10 digits, including the leading 0.",

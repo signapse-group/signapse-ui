@@ -23,6 +23,7 @@ vi.mock("@/app/lib/i18n/dictionaries", () => ({
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   assignManagedUserRole,
+  getAssignableUserRoles,
   getUserRoleOptions,
   updateManagedUser,
   updateManagedUserStatus,
@@ -38,6 +39,17 @@ describe("managed user actions", () => {
     ])
     expect(await getUserRoleOptions()).toEqual([{ id: 3, name: "Reader" }])
     expect(fetchAuthenticated).toHaveBeenCalledWith("/users/role-options")
+  })
+
+  it("loads assignment choices from the permission-scoped endpoint", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
+      { id: 902, name: "Empty reader" },
+    ])
+
+    await expect(getAssignableUserRoles()).resolves.toEqual([
+      { id: 902, name: "Empty reader" },
+    ])
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/roles/assignable")
   })
 
   it("sends only profile keys to the profile endpoint", async () => {
@@ -71,14 +83,33 @@ describe("managed user actions", () => {
   })
 
   it("keeps role assignment on its separate endpoint", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValueOnce({ id: 12 } as never)
+    const savedUser = {
+      role_name: "Administrator",
+      permissions: [],
+      active: false,
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce(savedUser as never)
 
     const result = await assignManagedUserRole(12, { roleId: 44 })
 
-    expect(result.success).toBe(true)
+    expect(result).toEqual({ success: true, data: savedUser })
     expect(fetchAuthenticated).toHaveBeenCalledWith("/users/12/role", {
       method: "PATCH",
       body: JSON.stringify({ roleId: 44 }),
+    })
+  })
+
+  it("does not report a role update when the response cannot confirm it", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce({
+      id: 12,
+      role_name: null,
+      permissions: [],
+      active: false,
+    } as never)
+
+    await expect(assignManagedUserRole(12, { roleId: 44 })).resolves.toEqual({
+      success: false,
+      error: "Could not update role.",
     })
   })
 
