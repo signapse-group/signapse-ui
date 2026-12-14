@@ -1385,7 +1385,7 @@ export const vi = {
     accessDeniedDescription:
       "Tài khoản hiện tại chưa có quyền quản lý người dùng.",
     searchLabel: "Tìm người dùng",
-    searchPlaceholder: "Nhập email, tên hoặc số điện thoại rồi nhấn Enter...",
+    searchPlaceholder: "Tìm theo tên, email hoặc số điện thoại...",
     searchPending: "Đang tìm kiếm",
     userColumn: "Người dùng",
     phoneColumn: "Số điện thoại",

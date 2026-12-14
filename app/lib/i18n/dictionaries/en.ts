@@ -1392,8 +1392,7 @@ export const en: Dictionary = {
     accessDeniedDescription:
       "The current account does not have permission to manage users.",
     searchLabel: "Search users",
-    searchPlaceholder:
-      "Enter email, name, or phone number, then press Enter...",
+    searchPlaceholder: "Search by name, email, or phone number...",
     searchPending: "Searching",
     userColumn: "User",
     phoneColumn: "Phone number",

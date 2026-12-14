@@ -81,4 +81,17 @@ describe("Users page permission gate", () => {
       canAssignRole: false,
     })
   })
+
+  it("lets a failed GET /users reach the localized route error boundary", async () => {
+    mocks.getCurrentPermissions.mockResolvedValue(["user:view"])
+    mocks.getUsers.mockRejectedValueOnce(new Error("GET /users failed"))
+    mocks.getUserRoleOptions.mockResolvedValue([])
+
+    const page = await UsersPage({ searchParams: Promise.resolve({}) })
+    const content = page.props.children
+
+    await expect(content.type(content.props)).rejects.toThrow(
+      "GET /users failed"
+    )
+  })
 })
