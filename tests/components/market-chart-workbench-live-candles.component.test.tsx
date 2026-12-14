@@ -171,7 +171,10 @@ vi.mock(
           events.map((event) => `${event.id}:${event.title}`).join(",")
         ),
       MarketChartCanvas: ({
+        assetId,
         candles,
+        pricePrecision,
+        timeframe,
         annotations,
         calendarEvents,
         liveCandle,
@@ -185,7 +188,10 @@ vi.mock(
         onLoadOlderCandles,
         onLoadedDataChange,
       }: {
-        candles: unknown[]
+        assetId: number
+        candles: MarketChartCandleItemResponse[]
+        pricePrecision?: number | null
+        timeframe: MarketChartTimeframe
         annotations: Array<{ id?: string; time?: string }>
         calendarEvents: Array<{ id?: number; title?: string | null }>
         liveCandle: MarketChartCandleItemResponse | null
@@ -201,6 +207,35 @@ vi.mock(
         ) => Promise<{ success: boolean; data?: MarketChartLoadedData }>
         onLoadedDataChange: (data: MarketChartLoadedData) => void
       }) => {
+        const chartData = createKLineData(candles)
+        const latestCandle = chartData.at(-1) ?? null
+        const chartStyles = createChartStyles(
+          getMarketChartThemePalette("light"),
+          {
+            formatDateTime: (value, options, fallback) =>
+              formatDateTime(value, "vi", options, fallback),
+            formatNumber: (value, options) =>
+              formatNumber(value, "vi", options),
+            getReadoutCandle: () => latestCandle,
+            notAvailable: viDictionary.marketCharts.format.notAvailable,
+            pricePrecision: pricePrecision ?? 4,
+            timeframe,
+          }
+        )
+        const legend = latestCandle
+          ? chartStyles.candle.tooltip.legend
+              .template(
+                { current: latestCandle, next: null, prev: null },
+                {} as never
+              )
+              .map(({ title, value }) => [
+                title,
+                typeof value === "object" && value !== null
+                  ? value.text
+                  : value,
+              ])
+          : []
+
         chartDrawingFixture.current = savedDrawingsContextKey
           ? {
               contextKey: savedDrawingsContextKey,
@@ -213,6 +248,15 @@ vi.mock(
           React.Fragment,
           null,
           nextEventBadge,
+          React.createElement(
+            "output",
+            {
+              "data-testid": "chart-candle-readout",
+              "data-context": `${assetId}:${timeframe}`,
+              "data-readout": JSON.stringify(legend),
+            },
+            JSON.stringify(legend)
+          ),
           React.createElement(
             "output",
             { "data-testid": "chart-rest-candles" },
@@ -294,8 +338,17 @@ import {
   MARKET_CHART_ASK_CONTEXT_EVENT,
 } from "@/app/lib/market-query/chart-context-events"
 import { WORKSPACE_WATCHLIST_ASSET_REMOVAL_REQUESTED_EVENT } from "@/app/lib/watchlists/events"
+import { createKLineData } from "@/app/[lang]/(main)/market-charts/market-chart-candle-helpers"
 import { createInitialMarketChartCandleLoad } from "@/app/[lang]/(main)/market-charts/market-chart-candle-client"
 import { createMarketChartInitialLoadObserver } from "@/app/[lang]/(main)/market-charts/market-chart-initial-load-observability"
+import {
+  createChartStyles,
+  formatMarketChartPrice,
+  formatMarketChartVolume,
+  getMarketChartCandleTimeFormatOptions,
+  getMarketChartThemePalette,
+} from "@/app/[lang]/(main)/market-charts/market-chart-theme"
+import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { PermissionProvider } from "@/components/permission-provider"
@@ -435,6 +488,35 @@ function createCandleResponse(
     to: restCandles[1].time,
     candles: restCandles,
   }
+}
+
+function expectedNativeCandleReadout(
+  candle: MarketChartCandleItemResponse,
+  timeframe: MarketChartTimeframe
+) {
+  const formatViNumber = (value: number, options?: Intl.NumberFormatOptions) =>
+    formatNumber(value, "vi", options)
+  const volume =
+    typeof candle.volume === "number" && Number.isFinite(candle.volume)
+      ? formatMarketChartVolume(candle.volume, formatViNumber)
+      : viDictionary.marketCharts.format.notAvailable
+
+  return [
+    [
+      "",
+      formatDateTime(
+        candle.time,
+        "vi",
+        getMarketChartCandleTimeFormatOptions(timeframe),
+        viDictionary.marketCharts.format.notAvailable
+      ),
+    ],
+    ["· Vol ", volume],
+    ["O ", formatMarketChartPrice(candle.open, 2, formatViNumber)],
+    ["H ", formatMarketChartPrice(candle.high, 2, formatViNumber)],
+    ["L ", formatMarketChartPrice(candle.low, 2, formatViNumber)],
+    ["C ", formatMarketChartPrice(candle.close, 2, formatViNumber)],
+  ]
 }
 
 function createDrawingResponse(
@@ -2391,18 +2473,22 @@ describe("Market chart quote-driven candle flow", () => {
       expect(historicalCalendarRequested).toBe(true)
     })
 
-    const expectedCandles = JSON.stringify(
-      createRestCandles([
-        "2026-08-23T00:00:00.000Z",
-        "2026-08-23T00:01:00.000Z",
-      ])
+    const expectedRestCandles = createRestCandles([
+      "2026-08-23T00:00:00.000Z",
+      "2026-08-23T00:01:00.000Z",
+    ])
+    const expectedCandles = JSON.stringify(expectedRestCandles)
+    const expectedReadout = JSON.stringify(
+      expectedNativeCandleReadout(expectedRestCandles[1], "1m")
     )
     const candlesAreVisible = () => {
       const element = screen.queryByTestId("chart-rest-candles")
+      const readout = screen.queryByTestId("chart-candle-readout")
 
       return Boolean(
         element?.textContent === expectedCandles &&
-        element.parentElement?.classList.contains("visible")
+        element.parentElement?.classList.contains("visible") &&
+        readout?.getAttribute("data-readout") === expectedReadout
       )
     }
     let visibleWhileSupplementsPending = false
@@ -2431,6 +2517,10 @@ describe("Market chart quote-driven candle flow", () => {
       const candlesOnChart = screen.getByTestId("chart-rest-candles")
       expect(candlesOnChart).toHaveTextContent(expectedCandles)
       expect(candlesOnChart.parentElement).toHaveClass("visible")
+      expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+        "data-readout",
+        expectedReadout
+      )
       expect(mobileStatusRegion).toHaveTextContent(
         viDictionary.marketCharts.annotations.noEvents
       )
@@ -2793,7 +2883,7 @@ describe("Market chart quote-driven candle flow", () => {
     })
   })
 
-  it("keeps the active candle response when URL sync acknowledges a selection", async () => {
+  it("shows the selected candle readout and ignores the previous candle response", async () => {
     const previousCandleRequest = createDeferred<{
       success: true
       data: ReturnType<typeof createCandleResponse>
@@ -2802,6 +2892,31 @@ describe("Market chart quote-driven candle flow", () => {
       success: true
       data: ReturnType<typeof createCandleResponse>
     }>()
+    const previousResponse = createCandleResponse(101, "1m")
+    previousResponse.candles = [
+      previousResponse.candles[0],
+      {
+        ...previousResponse.candles[1],
+        open: 107,
+        high: 112,
+        low: 105,
+        close: 110,
+        volume: 1002,
+      },
+    ]
+    const selectedResponse = createCandleResponse(101, "5m")
+    selectedResponse.candles = [
+      selectedResponse.candles[0],
+      {
+        ...selectedResponse.candles[1],
+        open: 207,
+        high: 212,
+        low: 205,
+        close: 210,
+        volume: 2002,
+      },
+    ]
+    const selectedLatestCandle = selectedResponse.candles[1]
     getCandles
       .mockImplementationOnce(() => previousCandleRequest.promise)
       .mockImplementationOnce(() => selectedCandleRequest.promise)
@@ -2816,6 +2931,14 @@ describe("Market chart quote-driven candle flow", () => {
     )
 
     await waitFor(() => expect(getCandles).toHaveBeenCalledTimes(1))
+    const busyRegion = () =>
+      screen.getByTestId("market-chart-toolbar").parentElement?.parentElement
+    expect(busyRegion()).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+      "data-readout",
+      "[]"
+    )
+
     fireEvent.click(
       screen.getByRole("button", {
         name: viDictionary.marketCharts.timeframes["5m"],
@@ -2835,38 +2958,127 @@ describe("Market chart quote-driven candle flow", () => {
     await act(async () => {
       await new Promise((resolve) => window.setTimeout(resolve, 1))
     })
+    expect(busyRegion()).toHaveAttribute("aria-busy", "true")
+    expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+      "data-readout",
+      "[]"
+    )
 
+    const selectedResponseResolvedAt = performance.now()
     await act(async () => {
       selectedCandleRequest.resolve({
         success: true,
-        data: createCandleResponse(101, "5m"),
+        data: selectedResponse,
       })
     })
 
     const candles = screen.getByTestId("chart-rest-candles")
-    const selectedCandles = JSON.stringify(
-      createRestCandles([
-        "2026-08-23T00:00:00.000Z",
-        "2026-08-23T00:05:00.000Z",
-      ])
+    const selectedCandles = JSON.stringify(selectedResponse.candles)
+    const selectedReadout = JSON.stringify(
+      expectedNativeCandleReadout(selectedLatestCandle, "5m")
     )
     await waitFor(() => {
       expect(candles).toHaveTextContent(selectedCandles)
       expect(candles.parentElement).toHaveClass("visible")
-      expect(
-        screen.getByTestId("market-chart-toolbar").parentElement?.parentElement
-      ).toHaveAttribute("aria-busy", "false")
+      expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+        "data-context",
+        "101:5m"
+      )
+      expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+        "data-readout",
+        selectedReadout
+      )
+      expect(busyRegion()).toHaveAttribute("aria-busy", "false")
     })
+    console.info(
+      `MARKET_CHART_LOADING_EXIT_AFTER_RESPONSE_MS=${(performance.now() - selectedResponseResolvedAt).toFixed(1)}; context=101:5m`
+    )
 
     await act(async () => {
       previousCandleRequest.resolve({
         success: true,
-        data: createCandleResponse(101, "1m"),
+        data: previousResponse,
       })
     })
     expect(candles).toHaveTextContent(selectedCandles)
     expect(candles.parentElement).toHaveClass("visible")
+    expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+      "data-context",
+      "101:5m"
+    )
+    expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+      "data-readout",
+      selectedReadout
+    )
   })
+
+  it.each(["empty", "error"] as const)(
+    "exits initial loading into the %s state without a candle readout",
+    async (outcome) => {
+      const candleRequest = createDeferred<
+        | { success: true; data: ReturnType<typeof createCandleResponse> }
+        | { success: false; error: string }
+      >()
+      getCandles.mockReturnValue(candleRequest.promise)
+
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartWorkbench
+            watchlistAssets={watchlistAssets}
+            watchlistError={null}
+          />
+        </LocalizationProvider>
+      )
+
+      await waitFor(() => expect(getCandles).toHaveBeenCalledOnce())
+      const busyRegion = () =>
+        screen.getByTestId("market-chart-toolbar").parentElement?.parentElement
+      expect(busyRegion()).toHaveAttribute("aria-busy", "true")
+      expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+        "data-readout",
+        "[]"
+      )
+
+      const responseResolvedAt = performance.now()
+      await act(async () => {
+        if (outcome === "empty") {
+          const request = getCandles.mock
+            .calls[0]?.[0] as MarketChartCandleRequest
+          const emptyResponse = createCandleResponse(101, "1m")
+          emptyResponse.from = request.to
+          emptyResponse.to = request.to
+          emptyResponse.candles = []
+          candleRequest.resolve({ success: true, data: emptyResponse })
+        } else {
+          candleRequest.resolve({
+            success: false,
+            error: "Fixture candle request failed",
+          })
+        }
+      })
+
+      await waitFor(() =>
+        expect(busyRegion()).toHaveAttribute("aria-busy", "false")
+      )
+      const loadingExitMs = performance.now() - responseResolvedAt
+      expect(screen.getByTestId("chart-candle-readout")).toHaveAttribute(
+        "data-readout",
+        "[]"
+      )
+      if (outcome === "empty") {
+        expect(
+          screen.getByText(viDictionary.marketCharts.empty.noCandlesTitle)
+        ).toBeVisible()
+      } else {
+        expect(
+          screen.getAllByText("Fixture candle request failed")[0]
+        ).toBeVisible()
+      }
+      console.info(
+        `MARKET_CHART_${outcome.toUpperCase()}_LOADING_EXIT_AFTER_RESPONSE_MS=${loadingExitMs.toFixed(1)}; readout=[]`
+      )
+    }
+  )
 
   it("loads backfill candles and supplemental ranges through the page gap", async () => {
     routeSearchParams.current = new URLSearchParams("assetId=101&timeframe=1h")
