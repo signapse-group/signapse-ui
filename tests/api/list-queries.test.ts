@@ -156,7 +156,7 @@ const cases: [string, () => Promise<unknown>, Record<string, string>][] = [
   [
     "/me/feedback-submissions",
     () => getPersonalFeedback(feedback),
-    feedbackParams,
+    { ...feedbackParams, q, status: feedback.status },
   ],
   ["/ai-provider-configs", () => getAiProviderConfigsRaw(page), paging],
   ["/system-prompts", () => getSystemPrompts(), { page: "0", size: "100" }],
