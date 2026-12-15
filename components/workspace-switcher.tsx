@@ -479,7 +479,10 @@ export function WorkspaceSwitcher({
         open={isDiscardConfirmationOpen}
         onOpenChange={setIsDiscardConfirmationOpen}
       >
-        <AlertDialogContent>
+        <AlertDialogContent
+          size="sm"
+          className="data-[size=sm]:max-w-[calc(100%-2rem)] sm:data-[size=sm]:max-w-sm"
+        >
           <AlertDialogHeader>
             <AlertDialogMedia>
               <TrashIcon className="text-destructive" aria-hidden="true" />
