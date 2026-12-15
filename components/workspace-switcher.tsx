@@ -63,7 +63,6 @@ import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/component
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
-import { useIsMobile } from "@/hooks/use-mobile"
 
 import { WorkspaceCreationForm } from "./workspace-creation-form"
 import { WorkspaceWatchlistEditor } from "./workspace-watchlist-editor"
@@ -94,7 +93,6 @@ export function WorkspaceSwitcher({
   className,
 }: WorkspaceSwitcherProps) {
   const router = useRouter()
-  const isMobile = useIsMobile()
   const { dictionary, formatMessage, locale } = useLocalization()
   const [isPending, startTransition] = React.useTransition()
   const [isMenuOpen, setIsMenuOpen] = React.useState(false)
@@ -305,7 +303,7 @@ export function WorkspaceSwitcher({
         </DropdownMenuTrigger>
         <DropdownMenuContent
           className="w-72 max-w-[calc(100vw-1rem)]"
-          align={isMobile ? "start" : "end"}
+          align="start"
           aria-labelledby={WORKSPACE_SWITCHER_TRIGGER_ID}
         >
           <DropdownMenuGroup>
@@ -335,8 +333,7 @@ export function WorkspaceSwitcher({
                       closeOnClick={false}
                       className={cn(
                         "min-w-0 flex-1 gap-2 p-2",
-                        isSelected &&
-                          "max-md:bg-accent max-md:data-disabled:opacity-100"
+                        isSelected && "bg-accent data-disabled:opacity-100"
                       )}
                     >
                       <div className="flex size-8 shrink-0 items-center justify-center rounded-md border bg-muted/40">
