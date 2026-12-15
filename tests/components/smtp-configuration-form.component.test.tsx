@@ -245,6 +245,19 @@ describe("SmtpConfigurationForm", () => {
     }
   )
 
+  it.each(placeholderLocalizations)(
+    "explains the signed-in email destination in $locale",
+    ({ locale, dictionary }) => {
+      renderForm(configuredOff, accessWith({ test: true }), locale, dictionary)
+
+      const helper = screen.getByText(dictionary.smtpConfiguration.testHelper)
+      expect(helper).toBeInTheDocument()
+      expect(helper).toHaveTextContent(
+        locale === "en" ? "email address" : "địa chỉ email"
+      )
+    }
+  )
+
   it("renders saved settings without ever placing a saved password in the form", () => {
     renderForm(configuredOff)
 
@@ -497,47 +510,67 @@ describe("SmtpConfigurationForm", () => {
     expect(saveSmtpConfiguration).not.toHaveBeenCalled()
   })
 
-  it("tests an update draft without saving and locks related actions while pending", async () => {
-    const user = userEvent.setup()
-    const testResult =
-      deferred<Awaited<ReturnType<typeof testSmtpConfiguration>>>()
-    vi.mocked(testSmtpConfiguration).mockReturnValue(testResult.promise)
-    renderForm(configuredOff)
-    await user.clear(screen.getByLabelText(labelPattern(t.host)))
-    await user.type(
-      screen.getByLabelText(labelPattern(t.host)),
-      "smtp.draft.example.net"
-    )
-    await user.type(
-      screen.getByLabelText(labelPattern(t.password)),
-      "replacement-password"
-    )
-    await user.click(screen.getByRole("button", { name: t.test }))
+  it.each([
+    { configuration: configuredOff, status: t.deliveryOff },
+    {
+      configuration: { ...configuredOff, enabled: true },
+      status: t.deliveryOn,
+    },
+  ])(
+    "tests an update draft without saving and locks actions while $status",
+    async ({ configuration, status }) => {
+      const user = userEvent.setup()
+      const testResult =
+        deferred<Awaited<ReturnType<typeof testSmtpConfiguration>>>()
+      vi.mocked(testSmtpConfiguration).mockReturnValue(testResult.promise)
+      renderForm(configuration)
+      await user.clear(screen.getByLabelText(labelPattern(t.host)))
+      await user.type(
+        screen.getByLabelText(labelPattern(t.host)),
+        "smtp.draft.example.net"
+      )
+      await user.type(
+        screen.getByLabelText(labelPattern(t.password)),
+        "replacement-password"
+      )
+      await user.click(screen.getByRole("button", { name: t.test }))
 
-    expect(testSmtpConfiguration).toHaveBeenCalledWith({
-      host: "smtp.draft.example.net",
-      port: 587,
-      username: "notifications@example.net",
-      securityMode: "STARTTLS",
-      fromAddress: "alerts@example.net",
-      fromName: "Signapse",
-      password: "replacement-password",
-      version: 7,
-    })
-    expect(screen.getByRole("button", { name: t.save })).toBeDisabled()
-    expect(screen.getByRole("button", { name: t.testPending })).toBeDisabled()
+      expect(testSmtpConfiguration).toHaveBeenCalledWith({
+        host: "smtp.draft.example.net",
+        port: 587,
+        username: "notifications@example.net",
+        securityMode: "STARTTLS",
+        fromAddress: "alerts@example.net",
+        fromName: "Signapse",
+        password: "replacement-password",
+        version: 7,
+      })
+      expect(screen.getByRole("button", { name: t.save })).toBeDisabled()
+      const pendingButton = screen.getByRole("button", {
+        name: t.testPending,
+      })
+      expect(pendingButton).toBeDisabled()
+      expect(screen.getByRole("status")).toHaveTextContent(t.testPending)
+      expect(screen.getByText(status)).toBeInTheDocument()
+      expect(
+        screen.getByRole("switch", { name: t.deliveryToggleLabel })
+      ).toHaveAttribute("aria-checked", String(configuration.enabled))
 
-    testResult.resolve({ success: true, data: undefined })
-    await vi.waitFor(() =>
-      expect(toast.success).toHaveBeenCalledWith(t.testSuccess)
-    )
-    expect(saveSmtpConfiguration).not.toHaveBeenCalled()
-    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
-      "smtp.draft.example.net"
-    )
-  })
+      await user.click(pendingButton)
+      expect(testSmtpConfiguration).toHaveBeenCalledTimes(1)
 
-  it("allows Test with its own permission and does not infer Save", async () => {
+      testResult.resolve({ success: true, data: undefined })
+      await vi.waitFor(() =>
+        expect(toast.success).toHaveBeenCalledWith(t.testSuccess)
+      )
+      expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+      expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+        "smtp.draft.example.net"
+      )
+    }
+  )
+
+  it("allows keyboard Test with its own permission and does not infer Save", async () => {
     const user = userEvent.setup()
     renderForm(configuredOff, accessWith({ test: true }))
 
@@ -546,9 +579,153 @@ describe("SmtpConfigurationForm", () => {
     expect(
       screen.queryByRole("button", { name: t.save })
     ).not.toBeInTheDocument()
-    await user.click(screen.getByRole("button", { name: t.test }))
+    const testButton = screen.getByRole("button", { name: t.test })
+    testButton.focus()
+    expect(testButton).toHaveFocus()
+    await user.keyboard("{Enter}")
 
     await vi.waitFor(() => expect(testSmtpConfiguration).toHaveBeenCalled())
+    expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+  })
+
+  it("tests an unsaved first-use draft with TLS and only Test permission", async () => {
+    const user = userEvent.setup()
+    renderForm(unconfigured, accessWith({ test: true }))
+
+    await user.type(
+      screen.getByLabelText(labelPattern(t.host)),
+      "smtp.first-use.example.net"
+    )
+    await user.type(screen.getByLabelText(labelPattern(t.port)), "465")
+    await user.type(
+      screen.getByLabelText(labelPattern(t.username)),
+      "admin@example.net"
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      "first-use-password"
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.fromAddress)),
+      "alerts@example.net"
+    )
+    await user.click(
+      screen.getByRole("combobox", { name: labelPattern(t.securityMode) })
+    )
+    await user.click(await screen.findByRole("option", { name: "TLS" }))
+    await user.click(screen.getByRole("button", { name: t.test }))
+
+    await vi.waitFor(() => {
+      expect(testSmtpConfiguration).toHaveBeenCalledWith({
+        host: "smtp.first-use.example.net",
+        port: 465,
+        username: "admin@example.net",
+        password: "first-use-password",
+        securityMode: "TLS",
+        fromAddress: "alerts@example.net",
+        fromName: "",
+      })
+    })
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(t.deliveryOff)).toBeInTheDocument()
+    expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+  })
+
+  it.each(["host", "username"] as const)(
+    "reuses the saved password for Test when %s is unchanged after trimming",
+    async (field) => {
+      const user = userEvent.setup()
+      renderForm(configuredOff, accessWith({ test: true }))
+      const savedValue =
+        field === "host" ? "smtp.example.net" : "notifications@example.net"
+      const input = screen.getByLabelText(labelPattern(t[field]))
+      await user.clear(input)
+      await user.type(input, ` ${savedValue} `)
+      await user.click(screen.getByRole("button", { name: t.test }))
+
+      await vi.waitFor(() => {
+        expect(testSmtpConfiguration).toHaveBeenCalledWith({
+          host: "smtp.example.net",
+          port: 587,
+          username: "notifications@example.net",
+          securityMode: "STARTTLS",
+          fromAddress: "alerts@example.net",
+          fromName: "Signapse",
+          version: 7,
+        })
+      })
+      expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(["host", "username"] as const)(
+    "requires a new password for Test when the saved %s changes",
+    async (field) => {
+      const user = userEvent.setup()
+      renderForm(configuredOff, accessWith({ test: true }))
+      const replacement =
+        field === "host"
+          ? "smtp.replacement.example.net"
+          : "new-user@example.net"
+      await user.clear(screen.getByLabelText(labelPattern(t[field])))
+      await user.type(
+        screen.getByLabelText(labelPattern(t[field])),
+        replacement
+      )
+      await user.click(screen.getByRole("button", { name: t.test }))
+
+      const password = screen.getByLabelText(labelPattern(t.password))
+      expect(password).toBeRequired()
+      expect(
+        await screen.findByText(t.validation.passwordRequired)
+      ).toBeInTheDocument()
+      expect(testSmtpConfiguration).not.toHaveBeenCalled()
+
+      await user.type(password, "replacement-password")
+      await user.click(screen.getByRole("button", { name: t.test }))
+      await vi.waitFor(() => {
+        expect(testSmtpConfiguration).toHaveBeenCalledWith({
+          host: field === "host" ? replacement : "smtp.example.net",
+          port: 587,
+          username:
+            field === "username" ? replacement : "notifications@example.net",
+          password: "replacement-password",
+          securityMode: "STARTTLS",
+          fromAddress: "alerts@example.net",
+          fromName: "Signapse",
+          version: 7,
+        })
+      })
+    }
+  )
+
+  it.each([
+    "SMTP connection refused",
+    "TLS handshake failed",
+    "SMTP authentication failed",
+    "SMTP server rejected the message",
+    "The signed-in account has no usable email address",
+  ])("keeps the Test draft and On state after %s", async (error) => {
+    const user = userEvent.setup()
+    vi.mocked(testSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error,
+    })
+    const configuredOn = { ...configuredOff, enabled: true }
+    renderForm(configuredOn, accessWith({ test: true }))
+    const fromName = screen.getByLabelText(labelPattern(t.fromName))
+    await user.clear(fromName)
+    await user.type(fromName, "Draft sender")
+    await user.click(screen.getByRole("button", { name: t.test }))
+
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(error))
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(fromName).toHaveValue("Draft sender")
+    expect(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    ).toHaveAttribute("aria-checked", "true")
     expect(saveSmtpConfiguration).not.toHaveBeenCalled()
   })
 

@@ -229,6 +229,22 @@ describe("SMTP configuration authenticated actions", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
+  it("returns test transport failures without treating them as success", async () => {
+    vi.mocked(fetchAuthenticated).mockRejectedValue(
+      new Error("TLS handshake failed")
+    )
+
+    await expect(
+      testSmtpConfiguration({ ...draft, version: 7 })
+    ).resolves.toEqual({ success: false, error: "TLS handshake failed" })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/smtp-configuration/test",
+      expect.objectContaining({ method: "POST" })
+    )
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
   it("sends the current identity and version for enable, disable, and delete", async () => {
     vi.mocked(fetchAuthenticated)
       .mockResolvedValueOnce({ ...configuration, enabled: true, version: 8 })

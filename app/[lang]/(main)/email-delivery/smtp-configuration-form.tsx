@@ -778,6 +778,16 @@ export function SmtpConfigurationForm({
                 </p>
               ) : null}
               {access.test ? <p>{t.testHelper}</p> : null}
+              {access.test ? (
+                <p
+                  role="status"
+                  aria-live="polite"
+                  aria-atomic="true"
+                  className="sr-only"
+                >
+                  {operation === "test" ? t.testPending : ""}
+                </p>
+              ) : null}
             </div>
             <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               {access.test ? (
