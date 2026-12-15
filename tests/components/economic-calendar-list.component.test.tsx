@@ -128,6 +128,26 @@ function setNow(value: string | number) {
   vi.setSystemTime(mocks.now)
 }
 
+function setViewportWidth(width: number) {
+  Object.defineProperty(window, "innerWidth", {
+    configurable: true,
+    value: width,
+  })
+}
+
+function mockEntryLinkVisibility() {
+  vi.spyOn(HTMLElement.prototype, "getClientRects").mockImplementation(
+    function (this: HTMLElement) {
+      const isEntryLink = Boolean(this.dataset.economicCalendarEntryId)
+      const isMobileLink = this.id.includes("-mobile-")
+      const isVisible =
+        isEntryLink && (window.innerWidth < 768) === isMobileLink
+
+      return { length: isVisible ? 1 : 0 } as DOMRectList
+    }
+  )
+}
+
 beforeEach(() => {
   vi.useFakeTimers()
   vi.clearAllMocks()
@@ -141,6 +161,7 @@ afterEach(() => {
   window.sessionStorage.clear()
   vi.useRealTimers()
   vi.restoreAllMocks()
+  setViewportWidth(1024)
 })
 
 describe("EconomicCalendarList", () => {
@@ -476,6 +497,8 @@ describe("EconomicCalendarList", () => {
   })
 
   it("returns from a detail link to the same query, scroll position, and focused entry", () => {
+    setViewportWidth(1024)
+    mockEntryLinkVisibility()
     mocks.search =
       "date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
     Object.defineProperty(window, "scrollY", {
@@ -496,7 +519,7 @@ describe("EconomicCalendarList", () => {
 
     const first = renderList([entry(1, "1")], mocks.search)
     const detailLink = document.getElementById(
-      "economic-calendar-entry-table-1"
+      "economic-calendar-entry-action-1"
     ) as HTMLAnchorElement
     expect(detailLink.getAttribute("href")).toBe(
       "/economic-calendar/1?date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
@@ -504,7 +527,7 @@ describe("EconomicCalendarList", () => {
     fireEvent.click(detailLink)
     expect(
       window.sessionStorage.getItem("economic-calendar-reading-position")
-    ).toContain("economic-calendar-entry-table-1")
+    ).toContain("economic-calendar-entry-action-1")
     first.unmount()
 
     renderList([entry(1, "1")], mocks.search)
@@ -514,7 +537,75 @@ describe("EconomicCalendarList", () => {
       behavior: "auto",
     })
     expect(document.activeElement).toBe(
-      document.getElementById("economic-calendar-entry-table-1")
+      document.getElementById("economic-calendar-entry-action-1")
     )
   })
+
+  it.each([
+    {
+      startWidth: 390,
+      endWidth: 768,
+      clickedId: "economic-calendar-entry-mobile-1",
+      expectedFocusId: "economic-calendar-entry-table-1",
+    },
+    {
+      startWidth: 1024,
+      endWidth: 767,
+      clickedId: "economic-calendar-entry-action-1",
+      expectedFocusId: "economic-calendar-entry-mobile-1",
+    },
+  ])(
+    "restores the same event after resizing from $startWidth px to $endWidth px",
+    ({ startWidth, endWidth, clickedId, expectedFocusId }) => {
+      mockEntryLinkVisibility()
+      setViewportWidth(startWidth)
+      mocks.search =
+        "date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+      Object.defineProperty(window, "scrollY", {
+        configurable: true,
+        value: 840,
+      })
+      Object.defineProperty(window, "scrollTo", {
+        configurable: true,
+        value: vi.fn(),
+      })
+      Object.defineProperty(window, "requestAnimationFrame", {
+        configurable: true,
+        value: (callback: FrameRequestCallback) => {
+          callback(0)
+          return 1
+        },
+      })
+
+      const first = renderList([entry(1, "1")], mocks.search)
+      const detailLink = document.getElementById(clickedId) as HTMLAnchorElement
+      expect(detailLink.getAttribute("href")).toContain(
+        "date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+      )
+      fireEvent.click(detailLink)
+      expect(
+        JSON.parse(
+          window.sessionStorage.getItem("economic-calendar-reading-position") ??
+            "{}"
+        )
+      ).toMatchObject({
+        entryId: "1",
+        listPath:
+          "/economic-calendar?date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc",
+        scrollY: 840,
+      })
+      first.unmount()
+
+      setViewportWidth(endWidth)
+      renderList([entry(1, "1")], mocks.search)
+
+      expect(window.scrollTo).toHaveBeenCalledWith({
+        top: 840,
+        behavior: "auto",
+      })
+      expect(document.activeElement).toBe(
+        document.getElementById(expectedFocusId)
+      )
+    }
+  )
 })

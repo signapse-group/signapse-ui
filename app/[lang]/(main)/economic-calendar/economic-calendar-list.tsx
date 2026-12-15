@@ -113,9 +113,11 @@ const CURRENCY_FLAGS: Record<string, string> = {
 }
 
 interface ReadingPosition {
+  entryId: string
   focusId: string
   listPath: string
   scrollY: number
+  trigger: "action" | "title"
 }
 
 function subscribeToMinute(callback: () => void) {
@@ -198,13 +200,23 @@ function rememberReadingPosition(
     return
   }
 
+  const { currentTarget } = event
+  const entryId = currentTarget.dataset.economicCalendarEntryId
+  const trigger = currentTarget.dataset.economicCalendarEntryTrigger
+
+  if (!entryId || (trigger !== "action" && trigger !== "title")) {
+    return
+  }
+
   try {
     window.sessionStorage.setItem(
       READING_POSITION_KEY,
       JSON.stringify({
-        focusId: event.currentTarget.id,
+        entryId,
+        focusId: currentTarget.id,
         listPath,
         scrollY: window.scrollY,
+        trigger,
       } satisfies ReadingPosition)
     )
   } catch {
@@ -224,10 +236,13 @@ function useRestoreReadingPosition(listPath: string) {
 
       if (
         parsedPosition &&
+        typeof parsedPosition.entryId === "string" &&
         typeof parsedPosition.focusId === "string" &&
         typeof parsedPosition.listPath === "string" &&
         typeof parsedPosition.scrollY === "number" &&
-        Number.isFinite(parsedPosition.scrollY)
+        Number.isFinite(parsedPosition.scrollY) &&
+        (parsedPosition.trigger === "action" ||
+          parsedPosition.trigger === "title")
       ) {
         savedPosition = parsedPosition as ReadingPosition
       }
@@ -243,7 +258,24 @@ function useRestoreReadingPosition(listPath: string) {
     const position = savedPosition
     window.requestAnimationFrame(() => {
       window.scrollTo({ top: Math.max(0, position.scrollY), behavior: "auto" })
-      document.getElementById(position.focusId)?.focus({ preventScroll: true })
+      const visibleTargets = Array.from(
+        document.querySelectorAll<HTMLElement>(
+          "[data-economic-calendar-entry-id]"
+        )
+      ).filter(
+        (target) =>
+          target.dataset.economicCalendarEntryId === position.entryId &&
+          target.getClientRects().length > 0
+      )
+      const focusTarget =
+        visibleTargets.find((target) => target.id === position.focusId) ??
+        visibleTargets.find(
+          (target) =>
+            target.dataset.economicCalendarEntryTrigger === position.trigger
+        ) ??
+        visibleTargets[0]
+
+      focusTarget?.focus({ preventScroll: true })
     })
   }, [listPath])
 }
@@ -1076,6 +1108,8 @@ export function EconomicCalendarList({
                           >
                             <Link
                               id={`economic-calendar-entry-mobile-${entry.id}`}
+                              data-economic-calendar-entry-id={entry.id}
+                              data-economic-calendar-entry-trigger="title"
                               href={currentEntryPath(entry.id)}
                               onClick={(event) =>
                                 rememberReadingPosition(event, listPath)
@@ -1303,6 +1337,8 @@ export function EconomicCalendarList({
                                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                                       <Link
                                         id={`economic-calendar-entry-table-${entry.id}`}
+                                        data-economic-calendar-entry-id={entry.id}
+                                        data-economic-calendar-entry-trigger="title"
                                         href={detailPath}
                                         onClick={(event) =>
                                           rememberReadingPosition(
@@ -1381,6 +1417,8 @@ export function EconomicCalendarList({
                                 <TableCell className="w-12 text-right align-top min-[1440px]:w-20">
                                   <Link
                                     id={`economic-calendar-entry-action-${entry.id}`}
+                                    data-economic-calendar-entry-id={entry.id}
+                                    data-economic-calendar-entry-trigger="action"
                                     href={detailPath}
                                     onClick={(event) =>
                                       rememberReadingPosition(event, listPath)
