@@ -1,0 +1,30 @@
+# SIGN-789: So sánh Notes editor
+
+## Candidate và nguồn
+
+Render được tạo từ working tree của PR [#278](https://github.com/signapse-group/signapse-ui/pull/278), cùng mã nguồn sẽ gắn với commit candidate trong PR. Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png).
+
+## Cách render
+
+- Local Next.js ở P0 fixture mode; dữ liệu tổng hợp, không gọi API dev và không lưu ghi chú thật.
+- Locale tiếng Việt, theme tối, Chromium, device scale 1, zoom 100%.
+- State: mở Notes, chọn ghi chú fixture “Morning brief”, editor sạch nên Save bị vô hiệu hóa.
+- Viewport: Wide 1520×1024 với sidebar mở; Mobile 390×844.
+
+## Kết quả đối chiếu
+
+- Wide: list ở cạnh editor, nội dung chiếm vùng chính và Save nằm góc dưới bên phải như khung thiết kế.
+- Mobile: list ở trên editor, Save nằm góc dưới bên phải. Không có overflow ngang ngoài viewport: document/sheet/editor lần lượt rộng 390/389/389 CSS px ở viewport 390px; tại 1520px, document/sheet/editor rộng 1520/1151/863px.
+- Toolbar mobile hiện wrap thành bốn hàng, trong khi PNG nguồn thể hiện hai hàng. Đây là khác biệt quan sát được trong editor hiện tại; giao QA xác nhận mật độ toolbar/khả năng thao tác trên browser.
+- Fixture chỉ có văn bản, nên ảnh/media đã lưu và panel lỗi ảnh không xuất hiện trong render. Hành vi proxy ảnh và retry/gỡ ảnh được kiểm bằng component/API tests; render browser cho ảnh sẽ do QA kiểm tra.
+- Chưa kiểm tra viewport 360px, zoom thực 200%, keyboard/focus hoặc lưu trên dev. Các mục này thuộc handoff QA.
+
+## Render
+
+### Wide — 1520×1024
+
+![Notes editor, wide viewport](notes-wide-dark.png)
+
+### Mobile — 390×844
+
+![Notes editor, mobile viewport](notes-mobile-dark.png)
