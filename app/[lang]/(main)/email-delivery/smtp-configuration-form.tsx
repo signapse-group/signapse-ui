@@ -10,15 +10,18 @@ import {
   deleteSmtpConfiguration,
   disableSmtpConfiguration,
   enableSmtpConfiguration,
+  getSmtpConfiguration,
   saveSmtpConfiguration,
   testSmtpConfiguration,
 } from "@/app/api/smtp-configuration/action"
 import {
   getSmtpConfigurationRequestSchema,
+  getSmtpConfigurationUpdateRequestSchema,
   SMTP_CONFIGURATION_VERSION_CONFLICT,
   type SmtpConfigurationActionResult,
   type SmtpConfigurationRequest,
   type SmtpConfigurationResponse,
+  type SmtpConfigurationUpdateRequest,
   type SmtpSecurityMode,
 } from "@/app/lib/smtp-configuration/definitions"
 import type { SmtpConfigurationAccess } from "@/app/lib/smtp-configuration/permissions"
@@ -85,6 +88,7 @@ const EMPTY_CONFIGURATION: SmtpConfigurationResponse = {
   configured: false,
   enabled: false,
   passwordConfigured: false,
+  configurationId: null,
   version: null,
   host: null,
   port: null,
@@ -194,6 +198,9 @@ export function SmtpConfigurationForm({
   const headingRef = useRef<HTMLHeadingElement>(null)
   const [configurationOverride, setConfigurationOverride] =
     useState<SmtpConfigurationResponse | null>(null)
+  const [conflictReloadState, setConflictReloadState] = useState<
+    "loading" | "ready" | "error" | null
+  >(null)
   const savedConfiguration = configurationOverride ?? configuration
   const [draft, setDraft] = useState(() => toDraft(configuration))
   const [errors, setErrors] = useState<FieldErrors>({})
@@ -201,9 +208,16 @@ export function SmtpConfigurationForm({
   const [operation, setOperation] = useState<Operation | null>(null)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const isPending = operation !== null
-  const canUseVersion =
+  const canUseIdentity =
     !savedConfiguration.configured ||
-    typeof savedConfiguration.version === "number"
+    (typeof savedConfiguration.configurationId === "number" &&
+      typeof savedConfiguration.version === "number")
+  const connectionIdentityChanged =
+    savedConfiguration.configured &&
+    (draft.host.trim() !== (savedConfiguration.host ?? "").trim() ||
+      draft.username.trim() !== (savedConfiguration.username ?? "").trim())
+  const requiresPassword =
+    !savedConfiguration.configured || connectionIdentityChanged
   const canSave = savedConfiguration.configured ? access.update : access.create
   const canEditDraft = canSave || access.test
   const canManageCurrentConfiguration =
@@ -216,17 +230,15 @@ export function SmtpConfigurationForm({
     setFormError("")
   }
 
+  function validateDraft(action: "save"): SmtpConfigurationUpdateRequest | null
+  function validateDraft(action: "test"): SmtpConfigurationRequest | null
   function validateDraft(
-    requireVersion: boolean
-  ): SmtpConfigurationRequest | null {
+    action: "save" | "test"
+  ): SmtpConfigurationUpdateRequest | SmtpConfigurationRequest | null {
     setErrors({})
     setFormError("")
 
-    if (
-      requireVersion &&
-      savedConfiguration.configured &&
-      typeof savedConfiguration.version !== "number"
-    ) {
+    if (action === "save" && savedConfiguration.configured && !canUseIdentity) {
       setFormError(t.validation.versionRequired)
       return null
     }
@@ -242,10 +254,19 @@ export function SmtpConfigurationForm({
       ...(typeof savedConfiguration.version === "number"
         ? { version: savedConfiguration.version }
         : {}),
+      ...(action === "save" &&
+      typeof savedConfiguration.configurationId === "number"
+        ? { configurationId: savedConfiguration.configurationId }
+        : {}),
     }
-    const parsed = getSmtpConfigurationRequestSchema(t.validation, {
-      requirePassword: !savedConfiguration.configured,
-    }).safeParse(candidate)
+    const parsed =
+      action === "save"
+        ? getSmtpConfigurationUpdateRequestSchema(t.validation, {
+            requirePassword: requiresPassword,
+          }).safeParse(candidate)
+        : getSmtpConfigurationRequestSchema(t.validation, {
+            requirePassword: requiresPassword,
+          }).safeParse(candidate)
 
     if (!parsed.success) {
       const nextErrors: FieldErrors = {}
@@ -272,18 +293,34 @@ export function SmtpConfigurationForm({
     return parsed.data
   }
 
-  function showActionError(
+  async function reloadConflictConfiguration() {
+    setConflictReloadState("loading")
+    setConfigurationOverride(null)
+    try {
+      setConfigurationOverride(await getSmtpConfiguration())
+      setConflictReloadState("ready")
+      return true
+    } catch {
+      setConflictReloadState("error")
+      return false
+    } finally {
+      router.refresh()
+    }
+  }
+
+  async function showActionError(
     result: { success: false; error: string; code?: string },
     fallback: string
   ) {
     const conflict = isConflict(result)
     const message = result.error || fallback
     if (conflict) {
-      setConfigurationOverride(null)
+      const reloaded = await reloadConflictConfiguration()
       toast.error(message, {
-        description: `${result.code}. ${t.conflictRecovery}`,
+        description: reloaded
+          ? `${result.code}. ${t.conflictRecovery}`
+          : `${result.code}. ${t.conflictReloadError}`,
       })
-      router.refresh()
     } else {
       toast.error(message)
     }
@@ -292,7 +329,7 @@ export function SmtpConfigurationForm({
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (isPending || !canSave) return
-    const request = validateDraft(true)
+    const request = validateDraft("save")
     if (!request) return
 
     setOperation("save")
@@ -300,11 +337,12 @@ export function SmtpConfigurationForm({
       const result = await saveSmtpConfiguration(request)
       if (result.success) {
         setConfigurationOverride(result.data)
+        setConflictReloadState(null)
         setDraft(toDraft(result.data))
         toast.success(t.saveSuccess)
         router.refresh()
       } else {
-        showActionError(result, t.saveError)
+        await showActionError(result, t.saveError)
       }
     } catch {
       toast.error(t.saveError)
@@ -315,7 +353,7 @@ export function SmtpConfigurationForm({
 
   async function handleTest() {
     if (isPending || !access.test) return
-    const request = validateDraft(false)
+    const request = validateDraft("test")
     if (!request) return
 
     setOperation("test")
@@ -324,7 +362,7 @@ export function SmtpConfigurationForm({
       if (result.success) {
         toast.success(t.testSuccess)
       } else {
-        showActionError(result, t.testError)
+        await showActionError(result, t.testError)
       }
     } catch {
       toast.error(t.testError)
@@ -338,7 +376,7 @@ export function SmtpConfigurationForm({
       isPending ||
       !access.toggle ||
       !savedConfiguration.configured ||
-      typeof savedConfiguration.version !== "number"
+      !canUseIdentity
     ) {
       return
     }
@@ -347,17 +385,22 @@ export function SmtpConfigurationForm({
     setOperation(nextOperation)
     try {
       const result = enabled
-        ? await enableSmtpConfiguration({ version: savedConfiguration.version })
+        ? await enableSmtpConfiguration({
+            configurationId: savedConfiguration.configurationId!,
+            version: savedConfiguration.version!,
+          })
         : await disableSmtpConfiguration({
-            version: savedConfiguration.version,
+            configurationId: savedConfiguration.configurationId!,
+            version: savedConfiguration.version!,
           })
 
       if (result.success) {
         setConfigurationOverride(result.data)
+        setConflictReloadState(null)
         toast.success(enabled ? t.enableSuccess : t.disableSuccess)
         router.refresh()
       } else {
-        showActionError(result, enabled ? t.enableError : t.disableError)
+        await showActionError(result, enabled ? t.enableError : t.disableError)
       }
     } catch {
       toast.error(enabled ? t.enableError : t.disableError)
@@ -372,7 +415,7 @@ export function SmtpConfigurationForm({
       !access.delete ||
       !savedConfiguration.configured ||
       savedConfiguration.enabled ||
-      typeof savedConfiguration.version !== "number"
+      !canUseIdentity
     ) {
       return
     }
@@ -380,17 +423,19 @@ export function SmtpConfigurationForm({
     setOperation("delete")
     try {
       const result = await deleteSmtpConfiguration({
-        version: savedConfiguration.version,
+        configurationId: savedConfiguration.configurationId!,
+        version: savedConfiguration.version!,
       })
       if (result.success) {
         setConfigurationOverride(EMPTY_CONFIGURATION)
+        setConflictReloadState(null)
         setDraft(EMPTY_DRAFT)
         setDeleteOpen(false)
         toast.success(t.deleteSuccess)
         router.refresh()
         requestAnimationFrame(() => headingRef.current?.focus())
       } else {
-        showActionError(result, t.deleteError)
+        await showActionError(result, t.deleteError)
       }
     } catch {
       toast.error(t.deleteError)
@@ -416,7 +461,104 @@ export function SmtpConfigurationForm({
         <p className="text-muted-foreground">{t.pageDescription}</p>
       </header>
 
-      {!canUseVersion && (canSave || access.toggle || access.delete) ? (
+      {conflictReloadState ? (
+        <section
+          aria-labelledby="smtp-conflict-title"
+          className="flex min-w-0 flex-col gap-4 rounded-lg border bg-card p-4"
+        >
+          <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex min-w-0 flex-col gap-1">
+              <h2 id="smtp-conflict-title" className="font-semibold">
+                {t.conflictTitle}
+              </h2>
+              {conflictReloadState === "loading" ? (
+                <p role="status" className="text-sm text-muted-foreground">
+                  {t.conflictLoading}
+                </p>
+              ) : null}
+              {conflictReloadState === "ready" ? (
+                <p className="text-sm text-muted-foreground">
+                  {t.conflictSummary}
+                </p>
+              ) : null}
+              {conflictReloadState === "error" ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {t.conflictReloadError}
+                </p>
+              ) : null}
+            </div>
+            {conflictReloadState === "error" ? (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void reloadConflictConfiguration()}
+              >
+                {t.conflictReload}
+              </Button>
+            ) : null}
+          </div>
+          {conflictReloadState === "ready" ? (
+            <dl className="grid min-w-0 grid-cols-2 gap-x-6 gap-y-3 border-t pt-4 text-sm md:grid-cols-3 xl:grid-cols-4">
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.host}</dt>
+                <dd className="break-words">
+                  {savedConfiguration.host ?? "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.port}</dt>
+                <dd>{savedConfiguration.port ?? "—"}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.username}</dt>
+                <dd className="break-words">
+                  {savedConfiguration.username ?? "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.securityMode}</dt>
+                <dd>{savedConfiguration.securityMode ?? "—"}</dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.fromAddress}</dt>
+                <dd className="break-words">
+                  {savedConfiguration.fromAddress ?? "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.fromName}</dt>
+                <dd className="break-words">
+                  {savedConfiguration.fromName || "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">
+                  {t.passwordStatusLabel}
+                </dt>
+                <dd>
+                  {savedConfiguration.passwordConfigured
+                    ? t.passwordConfigured
+                    : t.passwordNotConfigured}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.version}</dt>
+                <dd className="tabular-nums">
+                  {savedConfiguration.version ?? "—"}
+                </dd>
+              </div>
+              <div className="min-w-0">
+                <dt className="text-muted-foreground">{t.deliveryTitle}</dt>
+                <dd>
+                  {savedConfiguration.enabled ? t.deliveryOn : t.deliveryOff}
+                </dd>
+              </div>
+            </dl>
+          ) : null}
+        </section>
+      ) : null}
+
+      {!canUseIdentity && (canSave || access.toggle || access.delete) ? (
         <p role="alert" className="text-sm text-destructive">
           {t.validation.versionRequired}
         </p>
@@ -504,18 +646,18 @@ export function SmtpConfigurationForm({
                       value={draft.password}
                       onChange={(value) => updateDraft("password", value)}
                       disabled={isPending}
-                      required={!savedConfiguration.configured}
+                      required={requiresPassword}
                       type="password"
                       placeholder={
-                        savedConfiguration.configured
-                          ? t.passwordPlaceholder
-                          : t.passwordRequiredPlaceholder
+                        requiresPassword
+                          ? t.passwordRequiredPlaceholder
+                          : t.passwordPlaceholder
                       }
                       autoComplete="new-password"
                       description={
-                        savedConfiguration.configured
-                          ? t.passwordHelper
-                          : t.passwordRequiredHelper
+                        requiresPassword
+                          ? t.passwordRequiredHelper
+                          : t.passwordHelper
                       }
                       error={errors.password}
                     />
@@ -547,7 +689,7 @@ export function SmtpConfigurationForm({
                       !access.toggle ||
                       isPending ||
                       !savedConfiguration.configured ||
-                      typeof savedConfiguration.version !== "number"
+                      !canUseIdentity
                     }
                     onCheckedChange={handleDeliveryChange}
                   />
@@ -657,7 +799,7 @@ export function SmtpConfigurationForm({
               {canSave ? (
                 <Button
                   type="submit"
-                  disabled={isPending || !canUseVersion}
+                  disabled={isPending || !canUseIdentity}
                   aria-busy={operation === "save"}
                 >
                   {operation === "save" ? (
@@ -701,7 +843,7 @@ export function SmtpConfigurationForm({
                     isPending ||
                     !savedConfiguration.configured ||
                     savedConfiguration.enabled ||
-                    typeof savedConfiguration.version !== "number"
+                    !canUseIdentity
                   }
                 />
               }

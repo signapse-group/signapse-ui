@@ -12,6 +12,7 @@ vi.mock("@/app/api/smtp-configuration/action", () => ({
   deleteSmtpConfiguration: vi.fn(),
   disableSmtpConfiguration: vi.fn(),
   enableSmtpConfiguration: vi.fn(),
+  getSmtpConfiguration: vi.fn(),
   saveSmtpConfiguration: vi.fn(),
   testSmtpConfiguration: vi.fn(),
 }))
@@ -31,6 +32,7 @@ import {
   deleteSmtpConfiguration,
   disableSmtpConfiguration,
   enableSmtpConfiguration,
+  getSmtpConfiguration,
   saveSmtpConfiguration,
   testSmtpConfiguration,
 } from "@/app/api/smtp-configuration/action"
@@ -50,6 +52,7 @@ const configuredOff: SmtpConfigurationResponse = {
   configured: true,
   enabled: false,
   passwordConfigured: true,
+  configurationId: 12,
   version: 7,
   host: "smtp.example.net",
   port: 587,
@@ -63,6 +66,7 @@ const unconfigured: SmtpConfigurationResponse = {
   configured: false,
   enabled: false,
   passwordConfigured: false,
+  configurationId: null,
   version: null,
   host: null,
   port: null,
@@ -149,6 +153,7 @@ describe("SmtpConfigurationForm", () => {
       success: true,
       data: configuredOff,
     })
+    vi.mocked(getSmtpConfiguration).mockReset()
     vi.mocked(testSmtpConfiguration).mockReset().mockResolvedValue({
       success: true,
       data: undefined,
@@ -503,6 +508,10 @@ describe("SmtpConfigurationForm", () => {
       screen.getByLabelText(labelPattern(t.host)),
       "smtp.draft.example.net"
     )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      "replacement-password"
+    )
     await user.click(screen.getByRole("button", { name: t.test }))
 
     expect(testSmtpConfiguration).toHaveBeenCalledWith({
@@ -512,6 +521,7 @@ describe("SmtpConfigurationForm", () => {
       securityMode: "STARTTLS",
       fromAddress: "alerts@example.net",
       fromName: "Signapse",
+      password: "replacement-password",
       version: 7,
     })
     expect(screen.getByRole("button", { name: t.save })).toBeDisabled()
@@ -542,9 +552,59 @@ describe("SmtpConfigurationForm", () => {
     expect(saveSmtpConfiguration).not.toHaveBeenCalled()
   })
 
+  it.each(["host", "username"] as const)(
+    "requires a new password when the saved %s changes",
+    async (field) => {
+      const user = userEvent.setup()
+      renderForm(configuredOff)
+      const input = screen.getByLabelText(labelPattern(t[field]))
+      const replacement =
+        field === "host"
+          ? "smtp.replacement.example.net"
+          : "new-user@example.net"
+
+      await user.clear(input)
+      await user.type(input, replacement)
+      await user.click(screen.getByRole("button", { name: t.save }))
+
+      const password = screen.getByLabelText(labelPattern(t.password))
+      expect(password).toBeRequired()
+      expect(screen.getByText(t.passwordRequiredHelper)).toBeInTheDocument()
+      expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+
+      await user.type(password, "replacement-password")
+      await user.click(screen.getByRole("button", { name: t.save }))
+
+      await vi.waitFor(() =>
+        expect(saveSmtpConfiguration).toHaveBeenCalledWith({
+          host: field === "host" ? replacement : "smtp.example.net",
+          port: 587,
+          username:
+            field === "username" ? replacement : "notifications@example.net",
+          password: "replacement-password",
+          securityMode: "STARTTLS",
+          fromAddress: "alerts@example.net",
+          fromName: "Signapse",
+          configurationId: 12,
+          version: 7,
+        })
+      )
+    }
+  )
+
   it("omits the password when saving an unchanged password for an existing configuration", async () => {
     const user = userEvent.setup()
     renderForm(configuredOff)
+    await user.clear(screen.getByLabelText(labelPattern(t.host)))
+    await user.type(
+      screen.getByLabelText(labelPattern(t.host)),
+      " smtp.example.net "
+    )
+    await user.clear(screen.getByLabelText(labelPattern(t.username)))
+    await user.type(
+      screen.getByLabelText(labelPattern(t.username)),
+      " notifications@example.net "
+    )
 
     await user.click(screen.getByRole("button", { name: t.save }))
 
@@ -556,6 +616,7 @@ describe("SmtpConfigurationForm", () => {
         securityMode: "STARTTLS",
         fromAddress: "alerts@example.net",
         fromName: "Signapse",
+        configurationId: 12,
         version: 7,
       })
     })
@@ -573,6 +634,10 @@ describe("SmtpConfigurationForm", () => {
       screen.getByLabelText(labelPattern(t.host)),
       "smtp.failed.example.net"
     )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      "replacement-password"
+    )
     await user.click(screen.getByRole("button", { name: t.save }))
 
     await vi.waitFor(() => {
@@ -584,23 +649,65 @@ describe("SmtpConfigurationForm", () => {
     expect(testSmtpConfiguration).not.toHaveBeenCalled()
   })
 
-  it("keeps the draft and refreshes canonical state on a version conflict", async () => {
+  it.each(["TLS handshake failed", "SMTP authentication failed"])(
+    "keeps On and the draft after a saved-configuration %s error",
+    async (error) => {
+      const user = userEvent.setup()
+      vi.mocked(saveSmtpConfiguration).mockResolvedValue({
+        success: false,
+        error,
+      })
+      const configuredOn = { ...configuredOff, enabled: true }
+      renderForm(configuredOn)
+      const fromName = screen.getByLabelText(labelPattern(t.fromName))
+      await user.clear(fromName)
+      await user.type(fromName, "Draft sender")
+      await user.click(screen.getByRole("button", { name: t.save }))
+
+      await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith(error))
+      expect(fromName).toHaveValue("Draft sender")
+      expect(
+        screen.getByRole("switch", { name: t.deliveryToggleLabel })
+      ).toHaveAttribute("aria-checked", "true")
+      expect(toast.success).not.toHaveBeenCalled()
+    }
+  )
+
+  it("shows the replacement configuration beside the retained draft on conflict", async () => {
     const user = userEvent.setup()
-    vi.mocked(saveSmtpConfiguration).mockResolvedValue({
-      success: false,
-      error: "Configuration version is stale",
-      code: SMTP_CONFIGURATION_VERSION_CONFLICT,
-    })
+    const currentConfiguration = {
+      ...configuredOff,
+      configurationId: 42,
+      host: "smtp.current.example.net",
+      username: "current-user@example.net",
+    }
+    vi.mocked(getSmtpConfiguration).mockResolvedValue(currentConfiguration)
+    vi.mocked(saveSmtpConfiguration)
+      .mockReset()
+      .mockResolvedValueOnce({
+        success: false,
+        error: "Configuration version is stale",
+        code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...currentConfiguration, host: "smtp.draft.example.net" },
+      })
     renderForm(configuredOff)
     await user.clear(screen.getByLabelText(labelPattern(t.host)))
     await user.type(
       screen.getByLabelText(labelPattern(t.host)),
       "smtp.draft.example.net"
     )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      "draft-secret"
+    )
     await user.click(screen.getByRole("button", { name: t.save }))
 
     await vi.waitFor(() => {
       expect(routerRefresh).toHaveBeenCalledTimes(1)
+      expect(getSmtpConfiguration).toHaveBeenCalledTimes(1)
       expect(toast.error).toHaveBeenCalledWith(
         "Configuration version is stale",
         {
@@ -611,6 +718,63 @@ describe("SmtpConfigurationForm", () => {
     expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
       "smtp.draft.example.net"
     )
+    expect(screen.getByLabelText(labelPattern(t.password))).toHaveValue(
+      "draft-secret"
+    )
+    expect(screen.getByText(currentConfiguration.host)).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: t.save }))
+    await vi.waitFor(() => {
+      expect(saveSmtpConfiguration).toHaveBeenLastCalledWith({
+        host: "smtp.draft.example.net",
+        port: 587,
+        username: "notifications@example.net",
+        password: "draft-secret",
+        securityMode: "STARTTLS",
+        fromAddress: "alerts@example.net",
+        fromName: "Signapse",
+        configurationId: 42,
+        version: 7,
+      })
+    })
+  })
+
+  it("lets the user retry loading current settings when conflict recovery fails", async () => {
+    const user = userEvent.setup()
+    vi.mocked(saveSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error: "Configuration version is stale",
+      code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+    })
+    vi.mocked(getSmtpConfiguration)
+      .mockRejectedValueOnce(new Error("Read failed"))
+      .mockResolvedValueOnce({
+        ...configuredOff,
+        configurationId: 42,
+        host: "smtp.current.example.net",
+      })
+    renderForm(configuredOff)
+
+    await user.click(screen.getByRole("button", { name: t.save }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByRole("alert")).toHaveTextContent(t.conflictReloadError)
+    })
+    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+      "smtp.example.net"
+    )
+    expect(saveSmtpConfiguration).toHaveBeenCalledTimes(1)
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: t.conflictReload }))
+    await vi.waitFor(() => {
+      expect(screen.getByText("smtp.current.example.net")).toBeInTheDocument()
+    })
+    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+      "smtp.example.net"
+    )
+    expect(getSmtpConfiguration).toHaveBeenCalledTimes(2)
   })
 
   it("changes delivery only after the versioned response succeeds", async () => {
@@ -624,7 +788,10 @@ describe("SmtpConfigurationForm", () => {
     })
 
     await user.click(deliverySwitch)
-    expect(enableSmtpConfiguration).toHaveBeenCalledWith({ version: 7 })
+    expect(enableSmtpConfiguration).toHaveBeenCalledWith({
+      configurationId: 12,
+      version: 7,
+    })
     expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
     expect(deliverySwitch).toHaveAttribute("aria-disabled", "true")
 
@@ -637,7 +804,10 @@ describe("SmtpConfigurationForm", () => {
     )
 
     await user.click(deliverySwitch)
-    expect(disableSmtpConfiguration).toHaveBeenCalledWith({ version: 8 })
+    expect(disableSmtpConfiguration).toHaveBeenCalledWith({
+      configurationId: 12,
+      version: 8,
+    })
     await vi.waitFor(() =>
       expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
     )
@@ -662,7 +832,10 @@ describe("SmtpConfigurationForm", () => {
     ).not.toBeInTheDocument()
 
     await user.click(deliverySwitch)
-    expect(enableSmtpConfiguration).toHaveBeenCalledWith({ version: 7 })
+    expect(enableSmtpConfiguration).toHaveBeenCalledWith({
+      configurationId: 12,
+      version: 7,
+    })
   })
 
   it("uses the shared destructive confirmation and versions Delete", async () => {
@@ -685,7 +858,10 @@ describe("SmtpConfigurationForm", () => {
     await user.click(within(dialog).getByRole("button", { name: t.delete }))
 
     await vi.waitFor(() => {
-      expect(deleteSmtpConfiguration).toHaveBeenCalledWith({ version: 7 })
+      expect(deleteSmtpConfiguration).toHaveBeenCalledWith({
+        configurationId: 12,
+        version: 7,
+      })
       expect(toast.success).toHaveBeenCalledWith(t.deleteSuccess)
     })
     expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue("")

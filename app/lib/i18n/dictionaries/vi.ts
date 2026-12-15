@@ -3346,7 +3346,8 @@ export const vi = {
     passwordPlaceholder: "Để trống để giữ mật khẩu đã lưu",
     passwordHelper:
       "Mật khẩu đã lưu không bao giờ được hiển thị. Để trống trường này để giữ mật khẩu.",
-    passwordRequiredHelper: "Bắt buộc với cấu hình mới.",
+    passwordRequiredHelper:
+      "Bắt buộc với cấu hình mới hoặc khi đổi máy chủ hay tên đăng nhập.",
     fromAddress: "Email người gửi",
     fromAddressPlaceholder: "alerts@example.net",
     fromName: "Tên người gửi (không bắt buộc)",
@@ -3392,8 +3393,15 @@ export const vi = {
     deletePending: "Đang xóa…",
     deleteSuccess: "Đã xóa cấu hình SMTP.",
     deleteError: "Không thể xóa cấu hình SMTP.",
+    conflictTitle: "Cấu hình đã thay đổi",
+    conflictSummary:
+      "Đây là các giá trị đã lưu mới nhất. Bản nháp của bạn vẫn ở biểu mẫu bên dưới để đối chiếu.",
+    conflictLoading: "Đang tải lại cấu hình hiện hành…",
+    conflictReloadError:
+      "Không thể tải lại cấu hình hiện hành. Bản nháp của bạn vẫn được giữ.",
+    conflictReload: "Tải lại cấu hình hiện hành",
     conflictRecovery:
-      "Cấu hình mới nhất đã được tải lại. Bản nháp của bạn vẫn được giữ; hãy kiểm tra trước khi lưu lại.",
+      "Các giá trị đã lưu mới nhất được hiển thị phía trên. Bản nháp vẫn ở bên dưới để đối chiếu.",
     responseInvalid: "Phản hồi cấu hình SMTP không hợp lệ.",
     loadError: "Hiện không thể tải cấu hình SMTP.",
     errorTitle: "Không thể tải trang gửi email",
@@ -3408,7 +3416,7 @@ export const vi = {
       passwordRequired: "Nhập mật khẩu SMTP trước khi lưu hoặc kiểm tra.",
       passwordBlank: "Để trống mật khẩu để giữ mật khẩu đã lưu.",
       versionRequired:
-        "Không tìm thấy phiên bản cấu hình. Hãy tải lại và thử lại.",
+        "Không tìm thấy định danh hoặc phiên bản cấu hình hiện hành. Hãy tải lại và thử lại.",
       invalidRequest: "Hãy kiểm tra các trường cấu hình SMTP rồi thử lại.",
     },
   },

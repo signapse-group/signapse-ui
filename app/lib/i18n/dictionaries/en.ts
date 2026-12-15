@@ -3374,7 +3374,8 @@ export const en: Dictionary = {
     passwordPlaceholder: "Leave blank to keep the saved password",
     passwordHelper:
       "The saved password is never shown. Leave this field empty to keep it.",
-    passwordRequiredHelper: "Required for a new configuration.",
+    passwordRequiredHelper:
+      "Required for a new configuration or when the host or username changes.",
     fromAddress: "From email",
     fromAddressPlaceholder: "alerts@example.net",
     fromName: "From name (optional)",
@@ -3421,8 +3422,15 @@ export const en: Dictionary = {
     deletePending: "Deleting…",
     deleteSuccess: "SMTP configuration deleted.",
     deleteError: "Could not delete the SMTP configuration.",
+    conflictTitle: "Configuration changed",
+    conflictSummary:
+      "These are the latest saved values. Your draft remains in the form below for comparison.",
+    conflictLoading: "Reloading the current configuration…",
+    conflictReloadError:
+      "Could not reload the current configuration. Your draft is still here.",
+    conflictReload: "Reload current configuration",
     conflictRecovery:
-      "The latest configuration has been reloaded. Your draft is still here; review it before saving again.",
+      "The latest saved values are shown above. Your draft remains below for comparison.",
     responseInvalid: "The SMTP configuration response is invalid.",
     loadError: "Could not load the SMTP configuration right now.",
     errorTitle: "Email delivery is unavailable",
@@ -3437,7 +3445,7 @@ export const en: Dictionary = {
       passwordRequired: "Enter an SMTP password before saving or testing.",
       passwordBlank: "Leave the password empty to keep the saved password.",
       versionRequired:
-        "The configuration version is unavailable. Reload and try again.",
+        "The current configuration identity or version is unavailable. Reload and try again.",
       invalidRequest: "Check the SMTP configuration fields and try again.",
     },
   },
