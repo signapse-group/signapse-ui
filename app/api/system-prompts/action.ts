@@ -92,7 +92,7 @@ export async function getSystemPromptByType(
   }
   const parsed = systemPromptContentResponseSchema.safeParse(response)
 
-  if (!parsed.success) {
+  if (!parsed.success || parsed.data.promptType !== promptType) {
     throw new Error(dictionary.systemPrompts.responseInvalid)
   }
 
@@ -145,6 +145,11 @@ export async function updateSystemPrompt(
     return { success: false, error: t.updateDenied }
   }
 
+  // The producer returns prompt content after an update.
+  if (!canReadSystemPrompts(permissions)) {
+    return { success: false, error: t.readDenied }
+  }
+
   const parsedRequest =
     updateSystemPromptContentRequestSchema.safeParse(request)
 
@@ -169,7 +174,11 @@ export async function updateSystemPrompt(
     )
     const parsedResponse = systemPromptContentResponseSchema.safeParse(response)
 
-    if (!parsedResponse.success) {
+    if (
+      !parsedResponse.success ||
+      parsedResponse.data.promptType !== promptType ||
+      parsedResponse.data.content !== parsedRequest.data.content
+    ) {
       return { success: false, error: t.responseInvalid }
     }
 

@@ -30,11 +30,12 @@ export function getPaginationRange({
   }
 
   if (currentPage <= 4) {
-    return [1, 2, 3, 4, DOTS, totalPageCount]
+    return [...range(1, currentPage === 4 ? 5 : 4), DOTS, totalPageCount]
   }
 
   if (currentPage >= totalPageCount - 3) {
-    return [1, DOTS, ...range(totalPageCount - 3, totalPageCount)]
+    const start = Math.min(totalPageCount - 3, currentPage - 1)
+    return [1, DOTS, ...range(start, totalPageCount)]
   }
 
   return [

@@ -24,15 +24,12 @@ export function NewsArticleSearch({ className }: { className?: string }) {
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
   const currentSearch =
-    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.keyword) ||
-    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.legacyKeyword) ||
-    ""
+    searchParams.get(NEWS_ARTICLE_SEARCH_PARAMS.keyword) || ""
 
   const handleSearch = useDebouncedCallback((term: string) => {
     const trimmedTerm = term.trim()
     const params = new URLSearchParams(searchParams)
     params.set("page", "1")
-    params.delete(NEWS_ARTICLE_SEARCH_PARAMS.legacyKeyword)
 
     if (trimmedTerm) {
       params.set(NEWS_ARTICLE_SEARCH_PARAMS.keyword, trimmedTerm)
@@ -52,7 +49,7 @@ export function NewsArticleSearch({ className }: { className?: string }) {
       <label htmlFor={SEARCH_INPUT_ID} className="sr-only">
         {dictionary.newsArticles.searchLabel}
       </label>
-      <InputGroup>
+      <InputGroup className="min-h-11 md:min-h-8">
         <InputGroupAddon>
           {isPending ? (
             <Spinner aria-label={dictionary.newsArticles.searchPending} />
@@ -65,6 +62,7 @@ export function NewsArticleSearch({ className }: { className?: string }) {
           defaultValue={currentSearch}
           id={SEARCH_INPUT_ID}
           type="search"
+          className="h-full"
           placeholder={dictionary.newsArticles.searchPlaceholder}
           onChange={(event) => {
             handleSearch(event.target.value)

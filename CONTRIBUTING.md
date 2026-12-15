@@ -1,6 +1,6 @@
 # Contributing to Signapse UI
 
-This document owns shared implementation, verification and review standards for direct requests and assigned contributions. Read `AGENTS.md` and every applicable scoped instruction before changing or reviewing files. Assigned workflow permissions and lifecycle come from `WORKFLOW.md`; these standards do not activate them.
+For changes to UI behavior or appearance, use the [design system](docs/design/DESIGN.md). For integration and contract decisions, use the [API consumer standards](docs/api-consumer.md). [WORKFLOW.md](WORKFLOW.md) supplies each assigned phase's authority.
 
 ## Scope and implementation
 
@@ -14,26 +14,13 @@ This document owns shared implementation, verification and review standards for 
 
 ## Feature structure
 
-Keep feature files together when appropriate:
-
-```text
-app/[lang]/(main)/[feature]/
-├── page.tsx              # Server Component + Suspense boundary
-├── [id]/page.tsx         # Detail page
-├── error.tsx             # Local error boundary
-├── [feature]-list.tsx    # Client Component: table/list + toolbar
-├── [feature]-create-form.tsx
-├── [feature]-update-form.tsx
-└── [feature]-search.tsx
-```
-
-Use relative imports within a feature. Add a local `error.tsx` when the feature has a meaningful route/page. Create and update have separate submit-owning forms; share only field primitives/helpers that are not mode-dependent.
+Co-locate route-specific components. Create and update forms own their submissions separately and share field primitives.
 
 ## Locale, validation and API contracts
 
-Use `app/[lang]` and the locales in `app/lib/i18n/config.ts`; do not create parallel UI routes outside `[lang]`. User-facing labels, toasts, placeholders and menu text come from dictionaries through `getDictionary()`, `getServerDictionary()` or `useLocalization()`. Remove old redirect compatibility routes when replacing/removing a UI route unless the user explicitly retains them.
+User-facing labels, toasts, placeholders and menu text come from the dictionaries. Use the active locale through [navigation helpers](components/localized-link.tsx) and [display formatters](app/lib/i18n/format.ts). Remove old redirect compatibility routes when replacing or removing a UI route unless the user explicitly retains them.
 
-Use Zod v4 or later. A temporary `zodResolver` type problem such as `_zod.version` permits `as any` only at the resolver boundary. Flag `any` as a review finding unless it is a justified narrow boundary workaround.
+If a third-party resolver type forces a lint exception, document and limit it to the resolver boundary.
 
 For API integration, contract-sensitive design/review or producer/consumer handoff, read and apply the [API consumer standards](docs/api-consumer.md). Jira/accepted requests own requirements; producer-published contracts own supported API behavior.
 
@@ -41,7 +28,7 @@ For API integration, contract-sensitive design/review or producer/consumer hando
 
 Use the repository's pnpm scripts (or equivalent slash commands when available); [README](README.md#local-development) lists local commands.
 
-CI runs `pnpm test:quality`. Locally, run the focused checks for the affected behavior.
+Locally, run the focused checks for the affected behavior.
 
 For documentation-only work, verify rule and exception preservation, links and anchors, formatting and encoding. When moving or deleting documents, check current references and preserve reachable historical evidence. For a `WORKFLOW.md` prompt change, use Symphony's actual parser and template engine offline to verify each phase selects only its skill and grant. Cover unsupported states, invalid routing, missing optional context and resume attempts. If runtime configuration moves, compare the effective profile YAML against its baseline. For skill changes, verify frontmatter, metadata and invocation policies.
 
@@ -61,15 +48,32 @@ Use focused Vitest unit, component and action/schema tests for changed behavior.
 
 After a fix, compare the last verified revision with the current candidate. Include affected callers, fixtures and shared components. Reuse results the diff leaves valid and rerun local checks for the affected outcomes. Widen coverage when a change or failure warrants it.
 
-For UI changes, apply the [UI design gate](docs/design/DESIGN.md#ui-design-gate). Use an accessible candidate Preview or still-valid render evidence to compare the affected UI. Record the reference, candidate revision, state and viewport. If Preview access or render evidence is unavailable, record the missing observation and hand it to the verification owner below. Proceed once the applicable FE checks pass.
+For UI changes, apply the [UI design gate](docs/design/DESIGN.md#ui-design-gate). Record the design reference, candidate revision, state and viewport for each rendered comparison.
 
-QA owns browser automation on the shared runner, native zoom and other browser-dependent acceptance checks, and live UI/API feature testing. For a Task without dedicated QA, hand accepted coverage to the coordinator. In the handoff, give the state, expected result and candidate revision. FE completes its contribution when its local, review and delivery checks pass.
+- **New or changed layout.** When adding a layout or changing how content is grouped, positioned or rearranged across viewport sizes, FE provides a render for review. Choose data, states and viewports that expose the change. Include enough of the surrounding screen to judge its effect on the user's main task. Use the candidate Preview, a local render with representative fixtures, or earlier render evidence that the candidate diff leaves valid.
+- **Before approving a layout change**, the reviewer opens the accepted reference and the render, records which layout relationships hold and identifies any discrepancies. Approve merge once the comparison confirms the accepted layout and any in-scope defects have been fixed and rechecked. If a required view is missing, identify it and keep merge pending until it can be inspected.
+- **Other UI changes.** Compare the affected UI using the candidate Preview or still-valid render evidence when available. Hand any outstanding browser observations to the verification owner below once applicable FE checks pass.
+
+FE may use the shared browser slot for [offline layout screenshots](#offline-layout-screenshots). QA owns browser test automation, native zoom and other browser-dependent acceptance checks, and live UI/API feature testing. For a Task without dedicated QA, hand accepted coverage to the coordinator. In the handoff, give the state, expected result and candidate revision. FE completes its contribution when its local, review and delivery checks pass.
 
 Keep producer-published OpenAPI lookup and required publication/revision evidence under [API consumer standards](docs/api-consumer.md), lint/typecheck, required CI/build/Preview, independent review and [deployed-revision verification](.agents/skills/code-review/SKILL.md#verify-the-delivered-build). FE owns these contract and delivery checks and resolves defects and missing mandatory local evidence in the assigned phase. Record producer contract gaps as producer dependencies under the [consumer standards](docs/api-consumer.md#dependencies-and-discrepancies) and keep their owners visible in the handoff.
 
 When resuming an unfinished assignment with legacy browser or live-test wording, reconcile it under [blockers and resume](#blockers-and-resume).
 
 Use the operator-managed ignored `.env.local` for application inputs. Keep credentials, cookies and auth artifacts out of Git and evidence.
+
+### Offline layout screenshots
+
+On Symphony FE, use the installed [fixture renderer](scripts/render-fe-fixture) when a required view lacks usable evidence. From the assigned workspace, bundle the candidate component, surrounding layout, styles, fonts and scripts into one self-contained HTML file with synthetic data. Render the required state directly. A hand-built imitation cannot verify the candidate.
+
+```sh
+/opt/apps/symphony/runtime/render-fe-fixture fixture.html 390x844 mobile.png
+/opt/apps/symphony/runtime/render-fe-fixture fixture.html 1440x900 desktop.png
+```
+
+Choose the affected viewports and a fresh output path for each capture. Open each PNG, verify the state and assets, and link reviewable evidence in the PR with the comparison, revision and any fixture limitations. Repeat affected views after fixes.
+
+The command takes the shared browser lease and runs Chromium Headless inside Bubblewrap without network, credentials or checkout access. Use only trusted local fixtures. Keep isolation and the lease intact. Exit 73 means busy. Wait at least 30 seconds before retrying. Capture works without project Playwright dependencies or `pnpm test:browser`.
 
 ### Required PR build checks
 
@@ -109,6 +113,8 @@ For an impediment in assigned work, name the affected output and continue meanin
 | Tooling               | Broken script, test, fixture or build tool: fix within grant or identify the tool owner.                                                                                                                                              |
 | Vận hành (Operations) | Retry temporary runner contention and continue independent work. Escalate missing access, credentials, services, runners, deployed instructions or recovery outside the grant to the operator. The coordinator handles new authority. |
 | Dependency            | Required producer output still missing or incorrect: give the producer the specific gap and link its record if available. Check native dependency direction.                                                                          |
+
+If Preview or a render script fails to show a required UI state, try [offline layout screenshots](#offline-layout-screenshots) with the candidate component. If the local attempt fails, record the error and which observation is still missing.
 
 State observed symptoms, evidence and next check when the mechanism is unknown. Name one owner and specific action per point; if unassigned, ask the coordinator to identify the owner. Distinguish the owner of the output from the operator or other actor who must intervene.
 

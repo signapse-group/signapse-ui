@@ -1,10 +1,20 @@
+import type { KeywordPageQuery } from "@/app/lib/definitions"
 import { z } from "zod"
 
 import {
   artifactTypes,
   type ArtifactType,
 } from "@/app/lib/artifacts/definitions"
+import {
+  marketChartDrawingDataSchema,
+  marketChartDrawingResponseSchema,
+  type MarketChartDrawingResponse,
+} from "@/app/lib/market-charts/definitions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+
+export interface MarketConversationQuery extends KeywordPageQuery {
+  assetId?: number
+}
 
 export type MarketQueryEvidenceRole =
   "PRIMARY" | "SUPPORTING" | "UPDATE" | "CONTRADICTING" | "CONTEXT"
@@ -71,6 +81,7 @@ export interface MarketConversationSummaryResponse {
   id?: number
   title?: string
   workspaceId?: number
+  assetId?: number
   createdDate?: string
   lastModifiedDate?: string
 }
@@ -87,24 +98,123 @@ export interface MarketChatMessageResponse {
   createdDate?: string
 }
 
+export interface MarketConversationChartContext {
+  workspaceId: number
+  assetId: number
+  timeframe: string
+  visibleFrom?: string | null
+  visibleTo?: string | null
+  sourceTabId?: string | null
+  visibleDrawingReferences?: MarketConversationDrawingReference[] | null
+  selectedDrawingReference?: MarketConversationDrawingReference | null
+  mostRecentHandDrawnReference?: MarketConversationDrawingReference | null
+  drawingSetRevision?: number | null
+}
+
+export interface MarketConversationDrawingReference {
+  drawingId: string
+  version: number
+}
+
+export type MarketConversationDrawingSnapshot = Pick<
+  MarketConversationChartContext,
+  | "visibleDrawingReferences"
+  | "selectedDrawingReference"
+  | "mostRecentHandDrawnReference"
+  | "drawingSetRevision"
+>
+
+export const marketConversationDrawingReferenceSchema = z.object({
+  drawingId: z.string().uuid(),
+  version: z.number().int().positive(),
+}) satisfies z.ZodType<MarketConversationDrawingReference>
+
+export const marketConversationDrawingSnapshotSchema = z.object({
+  visibleDrawingReferences: z
+    .array(marketConversationDrawingReferenceSchema)
+    .max(200)
+    .nullish(),
+  selectedDrawingReference: marketConversationDrawingReferenceSchema.nullish(),
+  mostRecentHandDrawnReference:
+    marketConversationDrawingReferenceSchema.nullish(),
+  drawingSetRevision: z.number().int().nonnegative().nullish(),
+}) satisfies z.ZodType<MarketConversationDrawingSnapshot>
+
+export interface MarketConversationTargetChart {
+  workspaceId: number
+  assetId: number
+  assetSymbol: string
+  timeframe: string
+}
+
+export interface MarketConversationCandidateLink {
+  label: string
+  drawingId: string
+  version: number
+  drawingType: string
+  anchors: { timestamp: number; price: number }[]
+  style: MarketChartDrawingResponse["data"]["style"]
+  source: "USER_DRAWN" | "AI_GENERATED" | "UNKNOWN"
+  priceAtTime: { timestamp: number; price: number } | null
+}
+
+export interface MarketConversationChartInspectionResult {
+  targetChart: MarketConversationTargetChart | null
+  drawingSetRevision: number | null
+  status: "MATCHED" | "NO_MATCH" | "DELETED" | "UNVERIFIABLE"
+  selection:
+    | "ALL"
+    | "VISIBLE"
+    | "SELECTED"
+    | "RECENT_MANUAL"
+    | "RECENT_AI"
+    | "PREVIOUS_CANDIDATE"
+  candidates: MarketConversationCandidateLink[]
+  selectedCandidateLabel: string | null
+  totalCount: number
+  unreadCount: number
+  deletedLabels: string[]
+  nextOffset: number | null
+}
+
+export interface MarketConversationDrawingResult {
+  targetChart: MarketConversationTargetChart
+  analysisTimeframe: string | null
+  analysisFrom: string | null
+  analysisTo: string | null
+  savedDrawings: MarketChartDrawingResponse[]
+  notDrawn: { part: string; reason: string }[]
+}
+
 export interface MarketConversationDetailResponse extends MarketConversationSummaryResponse {
   messages: MarketChatMessageResponse[]
 }
 
 export interface MarketConversationMessagePageResponse {
   content: MarketChatMessageResponse[]
+  stoppedTurns: MarketConversationStoppedTurnResponse[]
   hasMore: boolean
-  nextBeforeMessageId?: number | null
+  nextBeforeMessageId: number | null
+}
+
+export interface MarketConversationStoppedTurnResponse {
+  submissionId: number
+  userMessageId: number
+  assistantMessageId: number
+  progress: MarketConversationTurnProgressStepResponse[]
 }
 
 export interface SubmitMarketConversationMessageRequest {
   message: string
   asOfTime?: string | null
+  chartContext?: MarketConversationChartContext | null
 }
 
 export interface SubmitMarketConversationMessageResponse {
   userMessage: MarketChatMessageResponse
   assistantMessage: MarketChatMessageResponse
+  drawingResult?: MarketConversationDrawingResult
+  chartInspectionResult?: MarketConversationChartInspectionResult
 }
 
 export interface MarketConversationTurnAcceptedResponse {
@@ -122,6 +232,8 @@ export interface MarketConversationTurnCurrentResponse {
   expiresAt: string
   userMessage: MarketChatMessageResponse
   assistantMessage?: MarketChatMessageResponse
+  drawingResult?: MarketConversationDrawingResult
+  chartInspectionResult?: MarketConversationChartInspectionResult
   progress: MarketConversationTurnProgressStepResponse[]
   eventsUrl: string
 }
@@ -138,7 +250,7 @@ export interface MarketConversationTurnProgressStepResponse {
   status?: MarketConversationTurnProgressStatus
   publicMessage?: string
   createdDate?: string
-  lastModifiedDate?: string
+  lastModifiedDate?: string | null
 }
 
 export function getMarketQueryRequestSchema(dictionary: Dictionary) {
@@ -211,14 +323,96 @@ export function getCreateMarketConversationSchema(dictionary: Dictionary) {
 export function getSubmitMarketConversationMessageSchema(
   dictionary: Dictionary
 ) {
-  return z.object({
-    message: z
-      .string()
-      .trim()
-      .min(1, dictionary.marketConversations.messageRequired),
-    asOfTime: z.string().datetime({ offset: true }).nullish(),
-  }) satisfies z.ZodType<SubmitMarketConversationMessageRequest>
+  return z
+    .object({
+      message: z
+        .string()
+        .trim()
+        .min(1, dictionary.marketConversations.messageRequired),
+      asOfTime: z.string().datetime({ offset: true }).nullish(),
+      chartContext: marketConversationChartContextSchema.nullish(),
+    })
+    .superRefine((request, context) => {
+      const chartContext = request.chartContext
+      if (chartContext == null) return
+
+      const hasVisibleFrom = chartContext.visibleFrom !== undefined
+      const hasVisibleTo = chartContext.visibleTo !== undefined
+      if (hasVisibleFrom !== hasVisibleTo) {
+        context.addIssue({
+          code: "custom",
+          path: ["chartContext", "visibleFrom"],
+          message: dictionary.marketConversations.validationInvalid,
+        })
+      }
+    }) satisfies z.ZodType<SubmitMarketConversationMessageRequest>
 }
+
+export const marketConversationChartContextSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.string().min(1),
+  visibleFrom: z.string().datetime({ offset: true }).nullish(),
+  visibleTo: z.string().datetime({ offset: true }).nullish(),
+  sourceTabId: z.string().max(128).nullish(),
+  ...marketConversationDrawingSnapshotSchema.shape,
+}) satisfies z.ZodType<MarketConversationChartContext>
+
+export const marketConversationDrawingResultSchema = z.object({
+  targetChart: z.object({
+    workspaceId: z.number().int().positive(),
+    assetId: z.number().int().positive(),
+    assetSymbol: z.string().min(1),
+    timeframe: z.string().min(1),
+  }),
+  analysisTimeframe: z.string().min(1).nullable(),
+  analysisFrom: z.string().datetime({ offset: true }).nullable(),
+  analysisTo: z.string().datetime({ offset: true }).nullable(),
+  savedDrawings: z.array(marketChartDrawingResponseSchema),
+  notDrawn: z.array(z.object({ part: z.string(), reason: z.string() })),
+}) satisfies z.ZodType<MarketConversationDrawingResult>
+
+const marketConversationCandidateLinkSchema = z.object({
+  label: z.string(),
+  drawingId: z.string().uuid(),
+  version: z.number().int().positive(),
+  drawingType: z.string(),
+  anchors: z.array(
+    z.object({ timestamp: z.number().int(), price: z.number().finite() })
+  ),
+  style: marketChartDrawingDataSchema.shape.style,
+  source: z.enum(["USER_DRAWN", "AI_GENERATED", "UNKNOWN"]),
+  priceAtTime: z
+    .object({ timestamp: z.number().int(), price: z.number().finite() })
+    .nullable(),
+}) satisfies z.ZodType<MarketConversationCandidateLink>
+
+const marketConversationChartInspectionResultSchema = z.object({
+  targetChart: z
+    .object({
+      workspaceId: z.number().int().positive(),
+      assetId: z.number().int().positive(),
+      assetSymbol: z.string().min(1),
+      timeframe: z.string().min(1),
+    })
+    .nullable(),
+  drawingSetRevision: z.number().int().nullable(),
+  status: z.enum(["MATCHED", "NO_MATCH", "DELETED", "UNVERIFIABLE"]),
+  selection: z.enum([
+    "ALL",
+    "VISIBLE",
+    "SELECTED",
+    "RECENT_MANUAL",
+    "RECENT_AI",
+    "PREVIOUS_CANDIDATE",
+  ]),
+  candidates: z.array(marketConversationCandidateLinkSchema),
+  selectedCandidateLabel: z.string().nullable(),
+  totalCount: z.number().int(),
+  unreadCount: z.number().int(),
+  deletedLabels: z.array(z.string()),
+  nextOffset: z.number().int().nullable(),
+}) satisfies z.ZodType<MarketConversationChartInspectionResult>
 
 export function getSubmitMarketConversationIdempotencyKeySchema(
   dictionary: Dictionary
@@ -292,6 +486,7 @@ export const marketConversationSummaryResponseSchema = z.object({
   id: z.number().int().optional(),
   title: z.string().optional(),
   workspaceId: z.number().int().optional(),
+  assetId: z.number().int().optional(),
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
 }) satisfies z.ZodType<MarketConversationSummaryResponse>
@@ -301,25 +496,12 @@ export const marketConversationDetailResponseSchema =
     messages: z.array(marketChatMessageResponseSchema),
   }) satisfies z.ZodType<MarketConversationDetailResponse>
 
-export const marketConversationMessagePageResponseSchema = z
-  .object({
-    content: z.array(marketChatMessageResponseSchema),
-    hasMore: z.boolean(),
-    nextBeforeMessageId: nullableNumberSchema.optional(),
-  })
-  .superRefine((page, context) => {
-    if (page.hasMore && page.nextBeforeMessageId == null) {
-      context.addIssue({
-        code: "custom",
-        path: ["nextBeforeMessageId"],
-        message: "A next cursor is required when more messages are available.",
-      })
-    }
-  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
-
 export const submitMarketConversationMessageResponseSchema = z.object({
   userMessage: marketChatMessageResponseSchema,
   assistantMessage: marketChatMessageResponseSchema,
+  drawingResult: marketConversationDrawingResultSchema.optional(),
+  chartInspectionResult:
+    marketConversationChartInspectionResultSchema.optional(),
 }) satisfies z.ZodType<SubmitMarketConversationMessageResponse>
 
 export const marketConversationTurnAcceptedResponseSchema = z
@@ -346,8 +528,43 @@ export const marketConversationTurnProgressStepResponseSchema = z.object({
   status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]).optional(),
   publicMessage: z.string().optional(),
   createdDate: z.string().optional(),
-  lastModifiedDate: z.string().optional(),
+  lastModifiedDate: z.string().nullish(),
 }) satisfies z.ZodType<MarketConversationTurnProgressStepResponse>
+
+const stoppedTurnProgressStepSchema =
+  marketConversationTurnProgressStepResponseSchema.extend({
+    stepId: z.string(),
+    sequenceNumber: z.number().int(),
+    stepType: z.enum(["UNDERSTANDING", "TOOL"]),
+    status: z.enum(["IN_PROGRESS", "COMPLETED", "FAILED"]),
+    publicMessage: z.string(),
+    createdDate: z.string(),
+    lastModifiedDate: z.string().nullable(),
+  })
+
+export const marketConversationMessagePageResponseSchema = z
+  .object({
+    content: z.array(marketChatMessageResponseSchema),
+    stoppedTurns: z.array(
+      z.object({
+        submissionId: z.number().int(),
+        userMessageId: z.number().int(),
+        assistantMessageId: z.number().int(),
+        progress: z.array(stoppedTurnProgressStepSchema),
+      })
+    ),
+    hasMore: z.boolean(),
+    nextBeforeMessageId: nullableNumberSchema,
+  })
+  .superRefine((page, context) => {
+    if (page.hasMore && page.nextBeforeMessageId == null) {
+      context.addIssue({
+        code: "custom",
+        path: ["nextBeforeMessageId"],
+        message: "A next cursor is required when more messages are available.",
+      })
+    }
+  }) satisfies z.ZodType<MarketConversationMessagePageResponse>
 
 export const marketConversationTurnCurrentResponseSchema = z
   .object({
@@ -356,6 +573,9 @@ export const marketConversationTurnCurrentResponseSchema = z
     expiresAt: z.string().datetime({ offset: true }),
     userMessage: marketChatMessageResponseSchema,
     assistantMessage: marketChatMessageResponseSchema.optional(),
+    drawingResult: marketConversationDrawingResultSchema.optional(),
+    chartInspectionResult:
+      marketConversationChartInspectionResultSchema.optional(),
     progress: z.array(marketConversationTurnProgressStepResponseSchema),
     eventsUrl: z.string().min(1),
   })
@@ -439,22 +659,76 @@ export function deriveMarketConversationTitle(
 export function normalizeMarketConversationMessages(
   messages: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  return [...messages].sort((left, right) => left.id - right.id)
+  const ordered = [...messages]
+  if (
+    ordered.some(
+      (message) =>
+        !message.createdDate || Number.isNaN(Date.parse(message.createdDate))
+    )
+  ) {
+    return ordered
+  }
+
+  return ordered.sort((left, right) => {
+    const leftDate = left.createdDate!
+    const rightDate = right.createdDate!
+    const timeDifference = Date.parse(leftDate) - Date.parse(rightDate)
+    if (timeDifference !== 0) return timeDifference
+
+    // Date.parse truncates sub-millisecond precision from the backend.
+    const leftFraction =
+      leftDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const rightFraction =
+      rightDate.match(/\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i)?.[1] ?? ""
+    const fractionLength = Math.max(leftFraction.length, rightFraction.length)
+    const fractionDifference = leftFraction
+      .padEnd(fractionLength, "0")
+      .localeCompare(rightFraction.padEnd(fractionLength, "0"))
+    return fractionDifference || left.id - right.id
+  })
 }
 
 export function reconcileMarketConversationMessages(
   current: readonly MarketChatMessageResponse[],
   incoming: readonly MarketChatMessageResponse[]
 ): MarketChatMessageResponse[] {
-  const messagesById = new Map(
-    current.map((message) => [message.id, message] as const)
-  )
+  const messages = [...new Map(current.map((item) => [item.id, item])).values()]
+  let previousIndex = -1
 
-  for (const message of incoming) {
-    messagesById.set(message.id, message)
+  for (let index = 0; index < incoming.length; index += 1) {
+    const message = incoming[index]
+    let position = messages.findIndex((item) => item.id === message.id)
+    if (position < 0) {
+      const nextIds = new Set(incoming.slice(index + 1).map((item) => item.id))
+      const nextPosition = messages.findIndex(
+        (item, itemIndex) => itemIndex > previousIndex && nextIds.has(item.id)
+      )
+      const previous = incoming[index - 1]
+      const isAnswerToPrevious =
+        previous?.role === "USER" &&
+        message.role === "ASSISTANT" &&
+        messages[previousIndex]?.id === previous.id
+      position = isAnswerToPrevious
+        ? previousIndex + 1
+        : nextPosition < 0
+          ? messages.length
+          : nextPosition
+      messages.splice(position, 0, message)
+    } else {
+      messages[position] = {
+        ...message,
+        createdDate: message.createdDate ?? messages[position].createdDate,
+      }
+      if (position <= previousIndex) {
+        const [existing] = messages.splice(position, 1)
+        position = previousIndex
+        messages.splice(position, 0, existing)
+      }
+    }
+    previousIndex = position
   }
 
-  return normalizeMarketConversationMessages([...messagesById.values()])
+  return normalizeMarketConversationMessages(messages)
 }
 
 export function getMarketQueryArtifactTypeLabels(

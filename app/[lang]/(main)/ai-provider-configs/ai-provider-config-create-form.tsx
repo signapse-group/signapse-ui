@@ -87,7 +87,7 @@ export function AiProviderConfigCreateForm() {
     AI_PROVIDER_CONFIG_PERMISSIONS.read
   )
   const destinationPath = useLocalizedPath(
-    canReadConnections ? "/ai-provider-configs" : "/dashboard"
+    canReadConnections ? "/ai-provider-configs" : "/"
   )
   const t = dictionary.aiProviderConfigs
   const [submitError, setSubmitError] = useState("")

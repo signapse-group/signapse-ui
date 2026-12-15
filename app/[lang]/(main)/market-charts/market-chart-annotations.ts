@@ -10,6 +10,7 @@ import { getMarketChartCandleEndBoundary } from "@/app/lib/market-charts/candle-
 import { getMarketChartCalendarEventTimestamp } from "./market-chart-calendar-helpers"
 
 export type MarketChartEpochMillis = number
+export const MARKET_CHART_CALENDAR_MARKER_FILL = "bg-sky-500"
 
 export interface MarketChartAnnotationGroup {
   id: string
@@ -36,7 +37,6 @@ export interface MarketChartAnnotationMarkerPoint {
 export type MarketChartAnnotationColorClassNames = {
   dot: string
   foreground: string
-  pulse: string
   ring: string
 }
 
@@ -48,35 +48,30 @@ export function getMarketChartAnnotationColorClassNames(
       return {
         dot: "bg-emerald-500",
         foreground: "text-white",
-        pulse: "bg-emerald-500/20",
         ring: "ring-emerald-500/30",
       }
     case "BEARISH":
       return {
         dot: "bg-destructive",
         foreground: "text-destructive-foreground",
-        pulse: "bg-destructive/20",
         ring: "ring-destructive/30",
       }
     case "NEUTRAL":
       return {
         dot: "bg-amber-500",
         foreground: "text-white",
-        pulse: "bg-amber-500/20",
         ring: "ring-amber-500/30",
       }
     case "MIXED":
       return {
         dot: "bg-orange-500",
         foreground: "text-white",
-        pulse: "bg-orange-500/20",
         ring: "ring-orange-500/30",
       }
     default:
       return {
         dot: "bg-muted-foreground",
         foreground: "text-background",
-        pulse: "bg-muted-foreground/20",
         ring: "ring-muted-foreground/30",
       }
   }

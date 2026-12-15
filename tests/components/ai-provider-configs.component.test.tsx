@@ -974,7 +974,7 @@ describe("AI connection UI", () => {
 
     expect(
       screen.getByRole("link", { name: viDictionary.common.back })
-    ).toHaveAttribute("href", "/dashboard")
+    ).toHaveAttribute("href", "/")
     expect(
       screen.getByRole("heading", { name: en.aiProviderConfigs.createTitle })
     ).toBeVisible()

@@ -3,9 +3,11 @@
 import { CalendarDays, ChevronDown, Filter, X } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useCallback, useEffect, useRef, useState, useTransition } from "react"
+import { enUS, vi } from "react-day-picker/locale"
 
 import { getNewsArticlePublisherOptions } from "@/app/api/news-articles/action"
 import {
+  formatTimeZoneOffset,
   getBrowserTimeZone,
   setBrowserTimeZoneCookie,
 } from "@/app/lib/i18n/time-zone"
@@ -21,13 +23,15 @@ import {
 } from "@/app/lib/news-articles/query"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { Button } from "@/components/ui/button"
+import { Calendar } from "@/components/ui/calendar"
 import {
-  Command,
-  CommandGroup,
-  CommandInput,
-  CommandItem,
-  CommandList,
-} from "@/components/ui/command"
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox"
 import {
   Popover,
   PopoverContent,
@@ -42,20 +46,24 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { SortSelect } from "@/components/sort-select"
+import { Label } from "@/components/ui/label"
 import { Spinner } from "@/components/ui/spinner"
 import { cn } from "@/lib/utils"
+import { formatDateOnly, parseDateOnly } from "@/lib/calendar-date"
 
 import { NewsArticleSearch } from "./news-article-search"
 
 const PUBLISHER_SEARCH_DEBOUNCE_MS = 250
+const controlHeight = "min-h-11 md:min-h-8"
+const fieldLabel = "text-xs font-normal text-muted-foreground"
 
 function formatCalendarDate(value: string, locale: string) {
   const [year, month, day] = value.split("-").map(Number)
   const date = new Date(Date.UTC(year, month - 1, day, 12))
 
   return new Intl.DateTimeFormat(locale, {
-    day: "numeric",
-    month: "short",
+    day: "2-digit",
+    month: "2-digit",
     timeZone: "UTC",
     year: "numeric",
   }).format(date)
@@ -69,7 +77,7 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
   const [isPending, startTransition] = useTransition()
   const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false)
   const [publisherOpen, setPublisherOpen] = useState(false)
-  const [publisherSearch, setPublisherSearch] = useState("")
+  const [publisherSearch, setPublisherSearch] = useState<string | null>(null)
   const [publisherOptions, setPublisherOptions] = useState<string[]>([])
   const [isLoadingPublishers, setIsLoadingPublishers] = useState(false)
   const [publisherLoadError, setPublisherLoadError] = useState(false)
@@ -137,7 +145,7 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
     if (!publisherOpen) return
 
     const timeoutId = window.setTimeout(
-      () => void loadPublisherOptions(publisherSearch.trim()),
+      () => void loadPublisherOptions(publisherSearch?.trim() ?? ""),
       PUBLISHER_SEARCH_DEBOUNCE_MS
     )
 
@@ -147,10 +155,11 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
     }
   }, [loadPublisherOptions, publisherOpen, publisherSearch])
 
-  const selectPublisher = (value: string) => {
-    setFilter(NEWS_ARTICLE_SEARCH_PARAMS.sourceName, value)
-    setPublisherOpen(false)
-    setPublisherSearch("")
+  const preparePublisherSearch = (query: string | null) => {
+    setPublisherSearch(query)
+    setPublisherOptions([])
+    setIsLoadingPublishers(true)
+    setPublisherLoadError(false)
   }
 
   const updateDate = (
@@ -187,20 +196,25 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
     )
   }
 
-  const filterFieldsClassName = cn(
-    "col-span-2 row-start-3 flex flex-wrap items-center gap-2",
-    !mobileFiltersOpen && "hidden",
-    "min-[768px]:row-start-2 min-[768px]:flex min-[1440px]:contents"
+  const offset = formatTimeZoneOffset(
+    publishedFrom || publishedTo || new Date().toISOString(),
+    timeZone
+  )
+  const zoneLabel = offset ? `${timeZone} (${offset})` : timeZone
+  const datesTimeZone = formatMessage(
+    dictionary.newsArticles.publishedDatesTimeZone,
+    { timeZone }
   )
 
   return (
-    <div className="mb-4 flex flex-col gap-2">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 min-[768px]:grid-cols-[minmax(0,1fr)_auto] min-[1440px]:flex min-[1440px]:flex-wrap">
-        <NewsArticleSearch className="col-span-2 row-start-1 min-[768px]:col-span-1 min-[768px]:row-start-1 min-[1440px]:w-72 min-[1440px]:shrink-0" />
+    <div className="mb-4 flex flex-col gap-3">
+      <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,42%)] items-center gap-2 md:grid-cols-[minmax(0,1fr)_180px] md:gap-3">
+        <NewsArticleSearch className="col-span-2 md:col-span-1" />
         <Button
           type="button"
           variant="outline"
-          className="col-start-1 row-start-2 min-h-11 min-[768px]:hidden"
+          className="min-h-11 md:hidden"
+          aria-controls="news-article-filter-fields"
           aria-expanded={mobileFiltersOpen}
           onClick={() => setMobileFiltersOpen((open) => !open)}
         >
@@ -217,7 +231,7 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
         </Button>
 
         <SortSelect
-          className="col-start-2 row-start-2 w-full min-[768px]:row-start-1 min-[768px]:w-auto min-[1440px]:order-last min-[1440px]:shrink-0"
+          className="min-w-0"
           defaultValue="publishedAt_desc"
           options={[
             {
@@ -233,10 +247,20 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
               value: "createdDate_desc",
             },
           ]}
-          triggerClassName="w-full min-[768px]:w-[200px] min-[1440px]:w-[180px]"
+          triggerClassName={cn("w-full sm:w-full", controlHeight)}
         />
-
-        <div className={filterFieldsClassName}>
+      </div>
+      <div
+        id="news-article-filter-fields"
+        className={cn(
+          "grid min-w-0 gap-3 md:flex md:flex-wrap md:items-start",
+          !mobileFiltersOpen && "hidden"
+        )}
+      >
+        <div className="grid min-w-0 gap-1 md:w-[168px]">
+          <Label htmlFor="news-filter-status" className={fieldLabel}>
+            {dictionary.newsArticles.statusFilterLabel}
+          </Label>
           <Select
             items={[
               {
@@ -258,7 +282,8 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
             disabled={isPending}
           >
             <SelectTrigger
-              className="min-h-11 w-full min-[768px]:min-h-9 min-[768px]:w-[170px] min-[1440px]:w-[150px]"
+              id="news-filter-status"
+              className={cn("w-full min-w-0", controlHeight)}
               aria-label={dictionary.newsArticles.statusFilterLabel}
               aria-busy={isPending}
             >
@@ -277,168 +302,140 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
               </SelectGroup>
             </SelectContent>
           </Select>
-
-          <Popover
+        </div>
+        <div className="grid min-w-0 gap-1 md:w-[200px]">
+          <Label htmlFor="news-filter-publisher" className={fieldLabel}>
+            {dictionary.newsArticles.publisherFilterLabel}
+          </Label>
+          <Combobox
+            items={
+              publisherSearch?.trim()
+                ? publisherOptions
+                : ["", ...publisherOptions]
+            }
+            filter={null}
+            value={sourceName || null}
+            inputValue={publisherSearch ?? sourceName}
+            itemToStringLabel={(name) =>
+              name || dictionary.newsArticles.allPublishers
+            }
             open={publisherOpen}
-            onOpenChange={(open) => {
+            onOpenChange={(open, details) => {
               setPublisherOpen(open)
-              if (!open) setPublisherSearch("")
+              if (!open) setPublisherSearch(null)
+              else if (details.reason !== "input-change")
+                preparePublisherSearch(null)
             }}
+            onInputValueChange={(query, details) => {
+              if (details.reason === "input-change")
+                preparePublisherSearch(query)
+            }}
+            onValueChange={(name, details) => {
+              if (
+                details.reason === "item-press" ||
+                details.reason === "clear-press"
+              ) {
+                setPublisherSearch(null)
+                setFilter(NEWS_ARTICLE_SEARCH_PARAMS.sourceName, name ?? "")
+              }
+            }}
+            disabled={isPending}
           >
-            <PopoverTrigger
-              render={
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="min-h-11 w-full justify-between gap-2 min-[768px]:min-h-9 min-[768px]:w-[220px] min-[1440px]:w-[205px]"
-                  aria-label={
-                    sourceName
-                      ? `${dictionary.newsArticles.publisherFilterLabel}: ${sourceName}`
-                      : dictionary.newsArticles.publisherFilterLabel
-                  }
-                  aria-expanded={publisherOpen}
-                  disabled={isPending}
-                />
-              }
-            >
-              <span className="min-w-0 truncate">
-                {sourceName
-                  ? `${dictionary.newsArticles.publisherFilterLabel}: ${sourceName}`
-                  : dictionary.newsArticles.publisherFilterLabel}
-              </span>
-              <ChevronDown data-icon="inline-end" />
-            </PopoverTrigger>
-            <PopoverContent
-              align="start"
-              className="w-[min(18rem,calc(100vw-2rem))] overflow-hidden p-0"
-            >
-              <div className="border-b p-1">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="w-full justify-start"
-                  onClick={() => selectPublisher("")}
+            <ComboboxInput
+              id="news-filter-publisher"
+              placeholder={dictionary.newsArticles.allPublishers}
+              className={cn("w-full min-w-0", controlHeight)}
+              disabled={isPending}
+              showClear={Boolean(sourceName)}
+              clearButtonProps={{
+                "aria-label": formatMessage(
+                  dictionary.newsArticles.removeFilter,
+                  { value: sourceName }
+                ),
+                tabIndex: 0,
+              }}
+            />
+            <ComboboxContent>
+              {isLoadingPublishers && (
+                <div
+                  role="status"
+                  className="flex items-center gap-2 px-3 py-2 text-sm text-muted-foreground"
                 >
-                  {dictionary.newsArticles.allPublishers}
-                </Button>
-              </div>
-              <Command shouldFilter={false}>
-                <CommandInput
-                  value={publisherSearch}
-                  onValueChange={setPublisherSearch}
-                  placeholder={dictionary.newsArticles.publisherSearch}
-                  aria-label={dictionary.newsArticles.publisherSearch}
-                />
-                <CommandList aria-busy={isLoadingPublishers}>
-                  <CommandGroup>
-                    {publisherOptions.map((option) => (
-                      <CommandItem
-                        key={option}
-                        value={option}
-                        aria-selected={sourceName === option}
-                        onSelect={() => selectPublisher(option)}
-                      >
-                        {option}
-                      </CommandItem>
-                    ))}
-                  </CommandGroup>
-                  {isLoadingPublishers ? (
-                    <div
-                      role="status"
-                      className="flex items-center gap-2 px-3 py-3 text-sm text-muted-foreground"
-                    >
-                      <Spinner />
-                      {dictionary.newsArticles.publisherOptionsLoading}
-                    </div>
-                  ) : null}
-                  {publisherLoadError ? (
-                    <div
-                      role="alert"
-                      className="flex flex-col items-start gap-2 px-3 py-3 text-sm"
-                    >
-                      <span>
-                        {dictionary.newsArticles.publisherOptionsError}
-                      </span>
-                      <Button
-                        type="button"
-                        size="sm"
-                        variant="outline"
-                        onClick={() =>
-                          void loadPublisherOptions(publisherSearch.trim())
-                        }
-                      >
-                        {dictionary.newsArticles.publisherOptionsRetry}
-                      </Button>
-                    </div>
-                  ) : null}
-                  {!isLoadingPublishers &&
-                  !publisherLoadError &&
-                  publisherOptions.length === 0 ? (
-                    <div
-                      role="status"
-                      className="px-3 py-3 text-sm text-muted-foreground"
-                    >
-                      {dictionary.newsArticles.publisherOptionsEmpty}
-                    </div>
-                  ) : null}
-                </CommandList>
-              </Command>
-            </PopoverContent>
-          </Popover>
-
-          <div className="flex min-w-0 items-center gap-1 rounded-lg border border-input px-2">
-            <CalendarDays
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-            <label htmlFor="news-article-published-from" className="sr-only">
-              {dictionary.newsArticles.startDateLabel}
-            </label>
-            <input
-              id="news-article-published-from"
-              type="date"
+                  <Spinner />
+                  {dictionary.newsArticles.publisherOptionsLoading}
+                </div>
+              )}
+              {publisherLoadError && (
+                <div role="alert" className="grid gap-2 px-3 py-2 text-sm">
+                  {dictionary.newsArticles.publisherOptionsError}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    className="w-fit"
+                    onClick={() =>
+                      void loadPublisherOptions(publisherSearch?.trim() ?? "")
+                    }
+                  >
+                    {dictionary.newsArticles.publisherOptionsRetry}
+                  </Button>
+                </div>
+              )}
+              {!isLoadingPublishers && !publisherLoadError && (
+                <ComboboxEmpty>
+                  {dictionary.newsArticles.publisherOptionsEmpty}
+                </ComboboxEmpty>
+              )}
+              <ComboboxList aria-busy={isLoadingPublishers}>
+                {(name: string) => (
+                  <ComboboxItem key={name} value={name}>
+                    {name || dictionary.newsArticles.allPublishers}
+                  </ComboboxItem>
+                )}
+              </ComboboxList>
+            </ComboboxContent>
+          </Combobox>
+        </div>
+        <div className="grid min-w-0 gap-1 md:w-[300px]">
+          <div className="grid grid-cols-2 gap-2">
+            <PublishedDatePicker
+              label={dictionary.newsArticles.fromDate}
+              placeholder={dictionary.newsArticles.startDateLabel}
+              clearLabel={dictionary.newsArticles.clearStartDate}
               value={publishedFrom}
-              max={publishedTo || undefined}
-              aria-invalid={dateRangeInvalid}
-              aria-describedby={
-                dateRangeInvalid ? "news-article-date-range-error" : undefined
-              }
-              className="h-9 w-[7.75rem] min-w-0 bg-transparent px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
-              onChange={(event) =>
-                updateDate(
-                  NEWS_ARTICLE_SEARCH_PARAMS.publishedFrom,
-                  event.target.value
-                )
+              to={publishedTo}
+              pending={isPending}
+              onChange={(value) =>
+                updateDate(NEWS_ARTICLE_SEARCH_PARAMS.publishedFrom, value)
               }
             />
-            <span
-              aria-hidden="true"
-              className="shrink-0 text-xs text-muted-foreground"
-            >
-              {dictionary.newsArticles.dateRangeSeparator}
-            </span>
-            <label htmlFor="news-article-published-to" className="sr-only">
-              {dictionary.newsArticles.endDateLabel}
-            </label>
-            <input
-              id="news-article-published-to"
-              type="date"
+            <PublishedDatePicker
+              label={dictionary.newsArticles.toDate}
+              placeholder={dictionary.newsArticles.endDateLabel}
+              clearLabel={dictionary.newsArticles.clearEndDate}
               value={publishedTo}
-              min={publishedFrom || undefined}
-              aria-invalid={dateRangeInvalid}
-              aria-describedby={
-                dateRangeInvalid ? "news-article-date-range-error" : undefined
-              }
-              className="h-9 w-[7.75rem] min-w-0 bg-transparent px-1 text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring sm:text-sm"
-              onChange={(event) =>
-                updateDate(
-                  NEWS_ARTICLE_SEARCH_PARAMS.publishedTo,
-                  event.target.value
-                )
+              from={publishedFrom}
+              pending={isPending}
+              onChange={(value) =>
+                updateDate(NEWS_ARTICLE_SEARCH_PARAMS.publishedTo, value)
               }
             />
           </div>
+          <p title={datesTimeZone} className="text-xs text-muted-foreground">
+            {zoneLabel}
+          </p>
         </div>
+        {activeFilterCount > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            className="min-h-11 justify-self-start md:hidden"
+            onClick={clearFilters}
+          >
+            <X data-icon="inline-start" />
+            {dictionary.newsArticles.clearFilters}
+          </Button>
+        )}
       </div>
 
       {dateRangeInvalid ? (
@@ -451,65 +448,170 @@ export function NewsArticleFilters({ timeZone }: { timeZone: string }) {
         </p>
       ) : null}
 
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>
-          {formatMessage(dictionary.newsArticles.publishedDatesTimeZone, {
-            timeZone,
-          })}
-        </span>
-        {status ? (
-          <FilterChip
-            label={
-              dictionary.newsArticles.statusLabels[status as NewsArticleStatus]
-            }
-            removeLabel={formatMessage(dictionary.newsArticles.removeFilter, {
-              value:
+      {activeFilterCount > 0 && (
+        <div
+          className={cn(
+            "flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:flex",
+            mobileFiltersOpen && "hidden"
+          )}
+        >
+          {status ? (
+            <FilterChip
+              label={
                 dictionary.newsArticles.statusLabels[
                   status as NewsArticleStatus
-                ],
-            })}
-            onRemove={() => removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.status)}
-          />
-        ) : null}
-        {sourceName ? (
-          <FilterChip
-            label={`${dictionary.newsArticles.publisherFilterLabel}: ${sourceName}`}
-            removeLabel={formatMessage(dictionary.newsArticles.removeFilter, {
-              value: `${dictionary.newsArticles.publisherFilterLabel}: ${sourceName}`,
-            })}
-            onRemove={() => removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.sourceName)}
-          />
-        ) : null}
-        {publishedFrom ? (
-          <FilterChip
-            label={`${dictionary.newsArticles.startDateLabel}: ${formatCalendarDate(publishedFrom, intlLocale)}`}
-            removeLabel={dictionary.newsArticles.clearStartDate}
-            onRemove={() =>
-              removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.publishedFrom)
-            }
-          />
-        ) : null}
-        {publishedTo ? (
-          <FilterChip
-            label={`${dictionary.newsArticles.endDateLabel}: ${formatCalendarDate(publishedTo, intlLocale)}`}
-            removeLabel={dictionary.newsArticles.clearEndDate}
-            onRemove={() =>
-              removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.publishedTo)
-            }
-          />
-        ) : null}
-        {activeFilterCount === 0 ? (
-          <span>{dictionary.newsArticles.activeFiltersEmpty}</span>
-        ) : (
+                ]
+              }
+              removeLabel={formatMessage(dictionary.newsArticles.removeFilter, {
+                value:
+                  dictionary.newsArticles.statusLabels[
+                    status as NewsArticleStatus
+                  ],
+              })}
+              onRemove={() => removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.status)}
+            />
+          ) : null}
+          {sourceName ? (
+            <FilterChip
+              label={sourceName}
+              removeLabel={formatMessage(dictionary.newsArticles.removeFilter, {
+                value: `${dictionary.newsArticles.publisherFilterLabel}: ${sourceName}`,
+              })}
+              onRemove={() =>
+                removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.sourceName)
+              }
+            />
+          ) : null}
+          {publishedFrom ? (
+            <FilterChip
+              label={`${dictionary.newsArticles.fromDate}: ${formatCalendarDate(publishedFrom, intlLocale)}`}
+              removeLabel={dictionary.newsArticles.clearStartDate}
+              onRemove={() =>
+                removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.publishedFrom)
+              }
+            />
+          ) : null}
+          {publishedTo ? (
+            <FilterChip
+              label={`${dictionary.newsArticles.toDate}: ${formatCalendarDate(publishedTo, intlLocale)}`}
+              removeLabel={dictionary.newsArticles.clearEndDate}
+              onRemove={() =>
+                removeFilter(NEWS_ARTICLE_SEARCH_PARAMS.publishedTo)
+              }
+            />
+          ) : null}
           <Button
             type="button"
             variant="ghost"
             size="sm"
-            className="h-7 px-2 text-xs"
+            className="hidden h-7 px-2 text-xs md:inline-flex"
             disabled={isPending}
             onClick={clearFilters}
           >
             {dictionary.newsArticles.clearFilters}
+          </Button>
+          <span className="w-full md:hidden" title={datesTimeZone}>
+            {zoneLabel}
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PublishedDatePicker({
+  label,
+  placeholder,
+  clearLabel,
+  value,
+  from,
+  to,
+  pending,
+  onChange,
+}: {
+  label: string
+  placeholder: string
+  clearLabel: string
+  value: string
+  from?: string
+  to?: string
+  pending: boolean
+  onChange: (value: string) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const { intlLocale, locale } = useLocalization()
+  const selected = parseDateOnly(value)
+  const earliest = parseDateOnly(from ?? "")
+  const latest = parseDateOnly(to ?? "")
+  const displayDate = selected ? formatCalendarDate(value, intlLocale) : ""
+
+  const id =
+    from === undefined
+      ? "news-article-published-from"
+      : "news-article-published-to"
+  return (
+    <div className="grid min-w-0 gap-1">
+      <Label htmlFor={id} className={fieldLabel}>
+        {label}
+      </Label>
+      <div className="flex min-w-0 items-center gap-1">
+        <Popover open={open} onOpenChange={setOpen}>
+          <PopoverTrigger
+            render={
+              <Button
+                type="button"
+                variant="outline"
+                disabled={pending}
+                id={id}
+                aria-label={
+                  displayDate ? `${label}: ${displayDate}` : placeholder
+                }
+                className={cn(
+                  "min-w-0 flex-1 justify-start px-2 font-normal",
+                  controlHeight
+                )}
+              />
+            }
+          >
+            <CalendarDays data-icon="inline-start" aria-hidden="true" />
+            <span className="truncate">{displayDate || placeholder}</span>
+          </PopoverTrigger>
+          <PopoverContent
+            align="start"
+            className="w-auto p-0"
+            aria-label={label}
+          >
+            <Calendar
+              mode="single"
+              locale={locale === "vi" ? vi : enUS}
+              autoFocus
+              selected={selected}
+              defaultMonth={selected ?? earliest ?? latest}
+              disabled={
+                earliest
+                  ? { before: earliest }
+                  : latest
+                    ? { after: latest }
+                    : undefined
+              }
+              onSelect={(date) => {
+                onChange(date ? formatDateOnly(date) : "")
+                setOpen(false)
+              }}
+            />
+          </PopoverContent>
+        </Popover>
+        {selected && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            className="size-11 shrink-0 md:hidden"
+            disabled={pending}
+            aria-label={clearLabel}
+            onClick={() => onChange("")}
+          >
+            <X />
           </Button>
         )}
       </div>

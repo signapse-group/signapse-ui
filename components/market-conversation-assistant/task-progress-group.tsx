@@ -20,37 +20,50 @@ import {
 
 import type { DemoConversationLabels } from "./history-state"
 
+export function useStopPreservedDefault(
+  open: boolean,
+  stopRequested?: boolean
+) {
+  const [previous, setPrevious] = React.useState(open)
+  if (!stopRequested && previous !== open) setPrevious(open)
+  return stopRequested ? previous : open
+}
+
 export function TaskProgressGroup({
   steps,
   terminal,
   interrupted,
+  stopRequested,
+  restored,
   labels,
 }: {
   steps: CompleteMarketConversationTurnProgressStep[]
   interrupted: boolean
   terminal: boolean
+  stopRequested?: boolean
+  restored?: boolean
   labels: DemoConversationLabels
 }) {
   const [open, setOpen] = React.useState<boolean>()
+  const defaultOpen = useStopPreservedDefault(
+    Boolean(restored) || !terminal,
+    stopRequested
+  )
   const states = {
     COMPLETED: {
       trace: undefined,
-      title: labels.taskCompleted,
       row: labels.stepCompleted,
     },
     IN_PROGRESS: {
       trace: "running",
-      title: labels.taskInProgress,
       row: labels.stepInProgress,
     },
     FAILED: {
       trace: "error",
-      title: labels.taskFailed,
       row: labels.stepFailed,
     },
     INCOMPLETE: {
       trace: "error",
-      title: labels.stepIncomplete,
       row: labels.stepIncomplete,
     },
   } as const
@@ -61,32 +74,25 @@ export function TaskProgressGroup({
         ? states.INCOMPLETE
         : states[step.status],
   }))
-  const group =
-    rows.find(({ step }) => step.status === "FAILED")?.state ??
-    rows.find(({ step }) => step.status === "IN_PROGRESS")?.state ??
-    states.COMPLETED
+  const expanded = open ?? defaultOpen
+  const running =
+    !interrupted && rows.some(({ state }) => state.trace === "running")
+  const completed = steps.every((step) => step.status === "COMPLETED")
+  const StatusIcon = completed ? CircleCheckIcon : CircleAlertIcon
 
   return (
     <Trace>
-      <TraceCollapsible open={open ?? !terminal} onOpenChange={setOpen}>
+      <TraceCollapsible open={expanded} onOpenChange={setOpen}>
         <TraceCollapsibleTrigger>
-          <TraceLine status={interrupted ? undefined : group.trace}>
+          <TraceLine status={!expanded && running ? "running" : undefined}>
             <TraceIcon>
-              {interrupted || group.trace === "error" ? (
-                <CircleAlertIcon />
-              ) : group.trace === "running" ? (
+              {running ? (
                 <LoaderCircleIcon className="animate-spin motion-reduce:animate-none" />
               ) : (
-                <CircleCheckIcon />
+                <StatusIcon />
               )}
             </TraceIcon>
-            <TraceTitle>
-              {group.trace === "running" && !interrupted
-                ? labels.lookupMarketData
-                : labels.taskProgress +
-                  ": " +
-                  (interrupted ? labels.understandingInterrupted : group.title)}
-            </TraceTitle>
+            <TraceTitle>{labels.taskProgress}</TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent keepMounted>
@@ -98,16 +104,10 @@ export function TaskProgressGroup({
                   key={step.stepId}
                   status={interrupted ? undefined : state.trace}
                   role="status"
-                  aria-live="off"
+                  aria-live={restored ? "off" : undefined}
                   aria-label={`${title}: ${state.row}`}
                 >
-                  <TraceTitle
-                    className={
-                      step.status === "COMPLETED"
-                        ? "wrap-anywhere whitespace-normal text-foreground"
-                        : "wrap-anywhere whitespace-normal"
-                    }
-                  >
+                  <TraceTitle className="wrap-anywhere whitespace-normal">
                     {title}
                   </TraceTitle>
                 </TraceLine>

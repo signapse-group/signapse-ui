@@ -50,7 +50,7 @@ describe("EconomicCalendarFilters", () => {
   it("lets a user remove only currency and keeps title, date, sort, and impact", async () => {
     const user = userEvent.setup()
     mocks.search =
-      "date=2026-11-21&title%5BcontainsIgnoreCase%5D=inflation&sort=scheduledAt_desc&currencyCode%5Beq%5D=USD&impact%5Beq%5D=HIGH"
+      "date=2026-11-21&q=inflation&sort=scheduledAt_desc&currencyCode=USD&impact=HIGH"
     renderFilters()
 
     const toggle = screen.getByRole("button", { name: "Bộ lọc (2)" })
@@ -65,17 +65,16 @@ describe("EconomicCalendarFilters", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalled())
 
     const next = navigatedParams()
-    expect(next.get("currencyCode[eq]")).toBeNull()
-    expect(next.get("impact[eq]")).toBe("HIGH")
-    expect(next.get("title[containsIgnoreCase]")).toBe("inflation")
+    expect(next.get("currencyCode")).toBeNull()
+    expect(next.get("impact")).toBe("HIGH")
+    expect(next.get("q")).toBe("inflation")
     expect(next.get("date")).toBe("2026-11-21")
     expect(next.get("sort")).toBe("scheduledAt_desc")
   })
 
   it("applies both filters through the documented URL keys and preserves other conditions", async () => {
     const user = userEvent.setup()
-    mocks.search =
-      "date=2026-11-21&title%5BcontainsIgnoreCase%5D=inflation&sort=scheduledAt_desc"
+    mocks.search = "date=2026-11-21&q=inflation&sort=scheduledAt_desc"
     const view = renderFilters()
 
     await user.click(screen.getByRole("button", { name: "Bộ lọc (0)" }))
@@ -93,9 +92,9 @@ describe("EconomicCalendarFilters", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(2))
 
     const next = navigatedParams()
-    expect(next.get("currencyCode[eq]")).toBe("USD")
-    expect(next.get("impact[eq]")).toBe("HIGH")
-    expect(next.get("title[containsIgnoreCase]")).toBe("inflation")
+    expect(next.get("currencyCode")).toBe("USD")
+    expect(next.get("impact")).toBe("HIGH")
+    expect(next.get("q")).toBe("inflation")
     expect(next.get("date")).toBe("2026-11-21")
     expect(next.get("sort")).toBe("scheduledAt_desc")
   })
@@ -103,7 +102,7 @@ describe("EconomicCalendarFilters", () => {
   it("clears only currency and impact from the mobile panel", async () => {
     const user = userEvent.setup()
     mocks.search =
-      "date=2026-11-21&title%5BcontainsIgnoreCase%5D=inflation&sort=scheduledAt_desc&currencyCode%5Beq%5D=USD&impact%5Beq%5D=HIGH"
+      "date=2026-11-21&q=inflation&sort=scheduledAt_desc&currencyCode=USD&impact=HIGH"
     renderFilters()
 
     await user.click(screen.getByRole("button", { name: "Bộ lọc (2)" }))
@@ -111,10 +110,26 @@ describe("EconomicCalendarFilters", () => {
     await waitFor(() => expect(mocks.replace).toHaveBeenCalled())
 
     const next = navigatedParams()
-    expect(next.get("currencyCode[eq]")).toBeNull()
-    expect(next.get("impact[eq]")).toBeNull()
-    expect(next.get("title[containsIgnoreCase]")).toBe("inflation")
+    expect(next.get("currencyCode")).toBeNull()
+    expect(next.get("impact")).toBeNull()
+    expect(next.get("q")).toBe("inflation")
     expect(next.get("date")).toBe("2026-11-21")
     expect(next.get("sort")).toBe("scheduledAt_desc")
+  })
+
+  it("closes the mobile panel with Escape and restores focus to Filters", async () => {
+    const user = userEvent.setup()
+    renderFilters()
+
+    const toggle = screen.getByRole("button", { name: "Bộ lọc (0)" })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+    await user.keyboard("{Escape}")
+
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+    )
+    expect(toggle).toHaveFocus()
   })
 })

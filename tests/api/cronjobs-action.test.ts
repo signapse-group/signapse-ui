@@ -100,9 +100,9 @@ describe("cronjob API actions", () => {
   it("reads the list through the authenticated transport and validates its page", async () => {
     mocks.fetchAuthenticated.mockResolvedValue(page)
 
-    await expect(
-      getCronjobs({ filter: "", page: 0, size: 20, sort: [] })
-    ).resolves.toEqual(page)
+    await expect(getCronjobs({ page: 0, size: 20, sort: [] })).resolves.toEqual(
+      page
+    )
     expect(mocks.fetchAuthenticated).toHaveBeenCalledWith(
       "/cronjobs?page=0&size=20"
     )
@@ -136,9 +136,9 @@ describe("cronjob API actions", () => {
   it("accepts an API page with omitted optional pagination metadata", async () => {
     mocks.fetchAuthenticated.mockResolvedValue({ content: [cronjob] })
 
-    await expect(
-      getCronjobs({ filter: "", page: 0, size: 20, sort: [] })
-    ).resolves.toEqual({ content: [cronjob] })
+    await expect(getCronjobs({ page: 0, size: 20, sort: [] })).resolves.toEqual(
+      { content: [cronjob] }
+    )
   })
 
   it("returns the validated Pause response without refreshing before readback", async () => {
@@ -694,8 +694,6 @@ describe("cronjob API actions", () => {
   it("rejects an invalid read response instead of treating it as an empty list", async () => {
     mocks.fetchAuthenticated.mockResolvedValue({ content: [{}] })
 
-    await expect(
-      getCronjobs({ filter: "", page: 0, size: 20, sort: [] })
-    ).rejects.toThrow()
+    await expect(getCronjobs({ page: 0, size: 20, sort: [] })).rejects.toThrow()
   })
 })

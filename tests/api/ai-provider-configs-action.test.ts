@@ -214,7 +214,6 @@ describe("AI connection actions", () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(pageResponse)
 
     const result = await getAiProviderConfigsRaw({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],
@@ -248,7 +247,6 @@ describe("AI connection actions", () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(pageAtSize20)
 
     const result = await getAiProviderConfigsRaw({
-      filter: "",
       page: 1,
       size: 20,
       sort: [{ field: "id", direction: "desc" }],
@@ -267,7 +265,6 @@ describe("AI connection actions", () => {
 
     await expect(
       getAiProviderConfigsRaw({
-        filter: "",
         page: 1,
         size: 20,
         sort: [{ field: "id", direction: "desc" }],
@@ -294,7 +291,6 @@ describe("AI connection actions", () => {
     })
 
     const result = await getAiProviderConfigs({
-      filter: "",
       page: 133,
       size: 10,
       sort: [{ field: "id", direction: "asc" }],
@@ -338,7 +334,6 @@ describe("AI connection actions", () => {
       })
 
     const result = await getAiProviderConfigs({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],
@@ -399,7 +394,6 @@ describe("AI connection actions", () => {
       })
 
     const result = await getAiProviderConfigs({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],
@@ -418,7 +412,6 @@ describe("AI connection actions", () => {
       .mockResolvedValueOnce({ ...detailResponse, taskReferences: [] })
 
     const result = await getAiProviderConfigs({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],
@@ -451,7 +444,6 @@ describe("AI connection actions", () => {
       })
 
     const failedResult = await getAiProviderConfigs({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],
@@ -479,7 +471,6 @@ describe("AI connection actions", () => {
       })
 
     const mismatchedResult = await getAiProviderConfigs({
-      filter: "",
       page: 1,
       size: 10,
       sort: [{ field: "id", direction: "desc" }],

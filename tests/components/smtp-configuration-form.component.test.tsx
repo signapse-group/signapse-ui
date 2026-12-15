@@ -42,6 +42,7 @@ import {
   SMTP_CONFIGURATION_VERSION_CONFLICT,
   type SmtpConfigurationResponse,
 } from "@/app/lib/smtp-configuration/definitions"
+import type { SmtpConfigurationAccess } from "@/app/lib/smtp-configuration/permissions"
 import { SmtpConfigurationForm } from "@/app/[lang]/(main)/email-delivery/smtp-configuration-form"
 import { toast } from "sonner"
 
@@ -63,20 +64,47 @@ const unconfigured: SmtpConfigurationResponse = {
   enabled: false,
   passwordConfigured: false,
   version: null,
+  host: null,
+  port: null,
+  username: null,
+  securityMode: null,
+  fromAddress: null,
+  fromName: null,
 }
+
+const allAccess: SmtpConfigurationAccess = {
+  create: true,
+  update: true,
+  delete: true,
+  test: true,
+  toggle: true,
+}
+
+const noAccess: SmtpConfigurationAccess = {
+  create: false,
+  update: false,
+  delete: false,
+  test: false,
+  toggle: false,
+}
+
+function accessWith(
+  overrides: Partial<SmtpConfigurationAccess>
+): SmtpConfigurationAccess {
+  return { ...noAccess, ...overrides }
+}
+
+const createOnlyAccess = accessWith({ create: true })
 
 function renderForm(
   configuration = configuredOff,
-  canManage = true,
+  access: SmtpConfigurationAccess = allAccess,
   locale: "en" | "vi" = "vi",
   dictionary: Dictionary = viDictionary
 ) {
   return render(
     <LocalizationProvider locale={locale} dictionary={dictionary}>
-      <SmtpConfigurationForm
-        configuration={configuration}
-        canManage={canManage}
-      />
+      <SmtpConfigurationForm configuration={configuration} access={access} />
     </LocalizationProvider>
   )
 }
@@ -151,7 +179,7 @@ describe("SmtpConfigurationForm", () => {
     "shows $locale placeholders as empty values for a new configuration",
     ({ locale, dictionary, newPassword }) => {
       const localizedText = dictionary.smtpConfiguration
-      renderForm(unconfigured, true, locale, dictionary)
+      renderForm(unconfigured, allAccess, locale, dictionary)
 
       const fields: Array<[string, string]> = [
         [localizedText.host, "smtp.example.net"],
@@ -184,7 +212,7 @@ describe("SmtpConfigurationForm", () => {
     "keeps populated $locale settings while showing the saved-password instruction",
     ({ locale, dictionary, savedPassword }) => {
       const localizedText = dictionary.smtpConfiguration
-      renderForm(configuredOff, true, locale, dictionary)
+      renderForm(configuredOff, allAccess, locale, dictionary)
 
       const fields: Array<[string, string | number, string]> = [
         [localizedText.host, "smtp.example.net", "smtp.example.net"],
@@ -232,13 +260,44 @@ describe("SmtpConfigurationForm", () => {
     expect(screen.queryByText(/encrypted|secret/i)).not.toBeInTheDocument()
   })
 
+  it("does not use update permission to expose first-time Save", () => {
+    renderForm(unconfigured, accessWith({ update: true }))
+
+    expect(screen.getByLabelText(labelPattern(t.host))).toBeDisabled()
+    expect(
+      screen.queryByLabelText(labelPattern(t.password))
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.test })
+    ).not.toBeInTheDocument()
+    expect(screen.getByText(t.readOnly)).toBeInTheDocument()
+  })
+
+  it("does not use create permission to expose Save for an existing configuration", () => {
+    renderForm(configuredOff, createOnlyAccess)
+
+    expect(screen.getByLabelText(labelPattern(t.host))).toBeDisabled()
+    expect(
+      screen.queryByLabelText(labelPattern(t.password))
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+  })
+
   it("validates a new configuration and saves without a preliminary test", async () => {
     const user = userEvent.setup()
     vi.mocked(saveSmtpConfiguration).mockResolvedValue({
       success: true,
       data: { ...configuredOff, host: "smtp.new.example.net", version: 1 },
     })
-    renderForm(unconfigured)
+    renderForm(unconfigured, createOnlyAccess)
+    expect(
+      screen.queryByRole("button", { name: t.test })
+    ).not.toBeInTheDocument()
     expect(screen.getByLabelText(labelPattern(t.password))).toHaveAttribute(
       "placeholder",
       t.passwordRequiredPlaceholder
@@ -261,7 +320,7 @@ describe("SmtpConfigurationForm", () => {
       screen.getByLabelText(labelPattern(t.fromAddress)),
       "alerts@example.net"
     )
-    await user.click(screen.getByRole("button", { name: t.save }))
+    await user.keyboard("{Enter}")
 
     await vi.waitFor(() => {
       expect(saveSmtpConfiguration).toHaveBeenCalledWith({
@@ -276,7 +335,113 @@ describe("SmtpConfigurationForm", () => {
     })
     expect(testSmtpConfiguration).not.toHaveBeenCalled()
     expect(toast.success).toHaveBeenCalledWith(t.saveSuccess)
-    expect(screen.getByLabelText(labelPattern(t.password))).toHaveValue("")
+    expect(
+      screen.queryByLabelText(labelPattern(t.password))
+    ).not.toBeInTheDocument()
+    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+      "smtp.new.example.net"
+    )
+    expect(screen.getByText(t.deliveryOff)).toBeInTheDocument()
+  })
+
+  it("trims business-rule fields and accepts the upper port boundary", async () => {
+    const user = userEvent.setup()
+    renderForm(unconfigured, createOnlyAccess)
+
+    await user.type(
+      screen.getByLabelText(labelPattern(t.host)),
+      " smtp.new.example.net "
+    )
+    await user.type(screen.getByLabelText(labelPattern(t.port)), "65535")
+    await user.type(
+      screen.getByLabelText(labelPattern(t.username)),
+      " admin@example.net "
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      " new-password "
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.fromAddress)),
+      " alerts@example.net "
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.fromName)),
+      " Signapse "
+    )
+    await user.click(screen.getByRole("button", { name: t.save }))
+
+    await vi.waitFor(() => {
+      expect(saveSmtpConfiguration).toHaveBeenCalledWith({
+        host: "smtp.new.example.net",
+        port: 65535,
+        username: "admin@example.net",
+        securityMode: "STARTTLS",
+        fromAddress: "alerts@example.net",
+        fromName: "Signapse",
+        password: " new-password ",
+      })
+    })
+  })
+
+  it("keeps the first-use draft and refreshes current state when a competing create wins", async () => {
+    const user = userEvent.setup()
+    vi.mocked(saveSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error: "Configuration was created elsewhere",
+      code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+    })
+    const { rerender } = renderForm(unconfigured, createOnlyAccess)
+
+    await user.type(
+      screen.getByLabelText(labelPattern(t.host)),
+      "smtp.race.example.net"
+    )
+    await user.type(screen.getByLabelText(labelPattern(t.port)), "587")
+    await user.type(
+      screen.getByLabelText(labelPattern(t.username)),
+      "admin@example.net"
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.password)),
+      "first-use-secret"
+    )
+    await user.type(
+      screen.getByLabelText(labelPattern(t.fromAddress)),
+      "alerts@example.net"
+    )
+    await user.click(screen.getByRole("button", { name: t.save }))
+
+    await vi.waitFor(() => {
+      expect(routerRefresh).toHaveBeenCalledTimes(1)
+      expect(toast.error).toHaveBeenCalledWith(
+        "Configuration was created elsewhere",
+        {
+          description: `${SMTP_CONFIGURATION_VERSION_CONFLICT}. ${t.conflictRecovery}`,
+        }
+      )
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+      "smtp.race.example.net"
+    )
+    expect(screen.getByLabelText(labelPattern(t.password))).toHaveValue(
+      "first-use-secret"
+    )
+    expect(screen.getByText(t.notConfigured)).toBeInTheDocument()
+
+    rerender(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <SmtpConfigurationForm
+          configuration={configuredOff}
+          access={createOnlyAccess}
+        />
+      </LocalizationProvider>
+    )
+    expect(screen.queryByText(t.notConfigured)).not.toBeInTheDocument()
+    expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
+      "smtp.race.example.net"
+    )
   })
 
   it("validates the required password, email, and port before Test", async () => {
@@ -316,6 +481,17 @@ describe("SmtpConfigurationForm", () => {
     expect(testSmtpConfiguration).not.toHaveBeenCalled()
   })
 
+  it("moves focus to the first invalid field after keyboard submission", async () => {
+    const user = userEvent.setup()
+    renderForm(unconfigured, createOnlyAccess)
+    const host = screen.getByLabelText(labelPattern(t.host))
+    await user.click(screen.getByLabelText(labelPattern(t.port)))
+    await user.keyboard("{Enter}")
+
+    await vi.waitFor(() => expect(host).toHaveFocus())
+    expect(saveSmtpConfiguration).not.toHaveBeenCalled()
+  })
+
   it("tests an update draft without saving and locks related actions while pending", async () => {
     const user = userEvent.setup()
     const testResult =
@@ -349,6 +525,21 @@ describe("SmtpConfigurationForm", () => {
     expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue(
       "smtp.draft.example.net"
     )
+  })
+
+  it("allows Test with its own permission and does not infer Save", async () => {
+    const user = userEvent.setup()
+    renderForm(configuredOff, accessWith({ test: true }))
+
+    expect(screen.getByLabelText(labelPattern(t.host))).toBeEnabled()
+    expect(screen.getByLabelText(labelPattern(t.password))).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+    await user.click(screen.getByRole("button", { name: t.test }))
+
+    await vi.waitFor(() => expect(testSmtpConfiguration).toHaveBeenCalled())
+    expect(saveSmtpConfiguration).not.toHaveBeenCalled()
   })
 
   it("omits the password when saving an unchanged password for an existing configuration", async () => {
@@ -452,9 +643,41 @@ describe("SmtpConfigurationForm", () => {
     )
   })
 
+  it("allows the delivery switch only with toggle permission", async () => {
+    const user = userEvent.setup()
+    renderForm(configuredOff, accessWith({ toggle: true }))
+    const deliverySwitch = screen.getByRole("switch", {
+      name: t.deliveryToggleLabel,
+    })
+
+    expect(deliverySwitch).toBeEnabled()
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.test })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.delete })
+    ).not.toBeInTheDocument()
+
+    await user.click(deliverySwitch)
+    expect(enableSmtpConfiguration).toHaveBeenCalledWith({ version: 7 })
+  })
+
   it("uses the shared destructive confirmation and versions Delete", async () => {
     const user = userEvent.setup()
-    renderForm(configuredOff)
+    renderForm(configuredOff, accessWith({ delete: true }))
+
+    expect(
+      screen.queryByRole("button", { name: t.save })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.test })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    ).toHaveAttribute("aria-disabled", "true")
 
     await user.click(screen.getByRole("button", { name: t.delete }))
     const dialog = await screen.findByRole("alertdialog")
@@ -469,7 +692,7 @@ describe("SmtpConfigurationForm", () => {
   })
 
   it("renders data read-only without exposing management controls or a password input", () => {
-    renderForm(configuredOff, false)
+    renderForm(configuredOff, noAccess)
 
     expect(screen.getByLabelText(labelPattern(t.host))).toBeDisabled()
     expect(
@@ -485,6 +708,9 @@ describe("SmtpConfigurationForm", () => {
       screen.getByRole("switch", { name: t.deliveryToggleLabel })
     ).toHaveAttribute("aria-disabled", "true")
     expect(screen.getByText(t.readOnly)).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.delete })
+    ).not.toBeInTheDocument()
     expect(saveSmtpConfiguration).not.toHaveBeenCalled()
     expect(enableSmtpConfiguration).not.toHaveBeenCalled()
   })

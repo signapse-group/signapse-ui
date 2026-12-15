@@ -84,7 +84,7 @@ interface CronjobListProps {
   }
 }
 
-const SEARCH_PARAM_KEY = "jobName[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const UTC_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",

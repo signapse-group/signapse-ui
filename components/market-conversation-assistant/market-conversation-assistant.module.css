@@ -9,11 +9,10 @@
   z-index: 20;
   right: max(1rem, env(safe-area-inset-right));
   bottom: max(1rem, env(safe-area-inset-bottom));
-  width: var(--expanded-width, 48px);
+  width: 48px;
   --launcher-accent: #0f766e;
   overflow: hidden;
   height: 48px;
-  gap: var(--expanded-gap, 0px);
   border: 2px solid
     color-mix(in srgb, var(--launcher-accent) var(--tint, 35%), transparent);
   border-radius: 16px;
@@ -21,29 +20,43 @@
   color: var(--popover-foreground);
   box-shadow: 0 4px 12px #00000040;
   padding: 0;
-  transition:
-    width var(--duration, 140ms) ease-out,
-    gap var(--duration, 140ms) ease-out,
-    border-color 140ms ease-out;
+}
+
+.launcherArea {
+  position: fixed;
+  z-index: 40;
+  left: calc(
+    var(--assistant-sidebar-width) + max(1rem, env(safe-area-inset-left))
+  );
+  right: max(1rem, env(safe-area-inset-right));
+  top: max(1rem, env(safe-area-inset-top));
+  bottom: max(1rem, env(safe-area-inset-bottom));
+  pointer-events: none;
+}
+
+.launcherArea .launcher {
+  position: absolute;
+  top: calc(var(--launcher-y) * (100% - 48px));
+  left: calc(var(--launcher-x) * (100% - 48px));
+  right: auto;
+  bottom: auto;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  pointer-events: auto;
+  touch-action: pinch-zoom;
+  user-select: none;
+  transition: none;
+}
+
+.launcher[data-dragging] {
+  cursor: grabbing;
+  transition: none;
 }
 
 :global(.dark) .launcher {
   --launcher-accent: #42dcb8;
-}
-
-.launcher[data-launcher-side="left"] {
-  right: auto;
-  left: calc(
-    var(--launcher-sidebar-offset, 0px) + max(1rem, env(safe-area-inset-left))
-  );
-}
-
-[data-slot="sidebar"][data-side="left"][data-state="expanded"] ~ .launcher {
-  --launcher-sidebar-offset: var(--sidebar-width);
-}
-
-[data-slot="sidebar"][data-side="left"][data-collapsible="icon"] ~ .launcher {
-  --launcher-sidebar-offset: var(--sidebar-width-icon);
 }
 
 .launcherIcon {
@@ -54,41 +67,50 @@
   place-items: center;
 }
 
-.launcherLabel {
-  overflow: hidden;
-  max-width: var(--label-width, 0px);
-  opacity: var(--alpha, 0);
-  transition:
-    max-width var(--duration, 140ms) ease-out,
-    opacity 90ms ease-out var(--delay, 0ms);
+.launcherArea .launcherIcon {
+  position: relative;
+  pointer-events: none;
 }
-.launcher[data-launcher-side]:focus-visible {
+
+.launcherFace {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  overflow: hidden;
+  border: 2px solid color-mix(in srgb, var(--launcher-accent) 35%, transparent);
+  border-radius: inherit;
+  background: var(--popover);
+  box-shadow: 0 4px 12px #00000040;
+  transition: border-color 140ms ease-out;
+}
+
+.launcherFace[data-direction="left"] {
+  right: 0;
+  left: auto;
+}
+
+.launcherFace[data-expanded] {
+  border-color: color-mix(in srgb, var(--launcher-accent) 55%, transparent);
+}
+
+.launcherLabel {
+  position: absolute;
+  left: 44px;
+  width: max-content;
+  pointer-events: none;
+}
+.launcherFace[data-direction="left"] .launcherLabel {
+  right: 44px;
+  left: auto;
+}
+.launcher:focus-visible {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-@media (hover: hover) {
-  .launcher[data-launcher-side]:hover {
-    --expanded-width: 168px;
-    --expanded-gap: 8px;
-    --label-width: 120px;
-    --alpha: 1;
-    --delay: 50ms;
-    --duration: 180ms;
-    --tint: 55%;
-  }
-}
-.launcher[data-launcher-side]:focus-visible {
-  --expanded-width: 168px;
-  --expanded-gap: 8px;
-  --label-width: 120px;
-  --alpha: 1;
-  --delay: 50ms;
-  --duration: 180ms;
-  --tint: 55%;
-}
 @media (prefers-reduced-motion: reduce) {
-  .launcher,
-  .launcherLabel {
+  .launcherFace {
     transition: none;
   }
 }
@@ -114,9 +136,38 @@
   width: min(36rem, var(--available-width)) !important;
 }
 
+.compactModePositionerLeft {
+  left: calc(
+    var(--assistant-sidebar-width) + max(1rem, env(safe-area-inset-left))
+  ) !important;
+  right: auto !important;
+}
+
 .fullModePopup {
   box-sizing: border-box !important;
   width: 100% !important;
   min-width: 0 !important;
   max-width: 100% !important;
+}
+
+/* The modal scroll lock reserves a scrollbar gutter even when the page is covered. */
+html:has(.mobilePopup[data-open]) {
+  overflow: hidden !important;
+  scrollbar-gutter: auto !important;
+}
+
+.mobilePositioner {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100dvw !important;
+  transform: none !important;
+}
+
+.mobilePopup {
+  height: var(--chat-height, 100dvh) !important;
+  margin-top: var(--chat-top, 0px);
+  border-radius: 0 !important;
+  padding: max(0.25rem, env(safe-area-inset-top))
+    max(0.625rem, env(safe-area-inset-right)) env(safe-area-inset-bottom)
+    max(0.625rem, env(safe-area-inset-left)) !important;
 }

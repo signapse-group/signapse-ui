@@ -28,13 +28,17 @@ vi.mock("@/app/lib/i18n/server", () => ({
 }))
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import {
   createMarketConversation,
   getCurrentMarketConversationTurn,
+  getMarketConversationMessages,
   stopMarketConversationTurn,
   submitMarketConversationMessage,
 } from "@/app/api/market-conversations/action"
 import {
+  getSubmitMarketConversationMessageSchema,
+  marketConversationDrawingResultSchema,
   marketConversationTurnCurrentResponseSchema,
   marketConversationSummaryResponseSchema,
   marketConversationTurnAcceptedResponseSchema,
@@ -65,16 +69,6 @@ const acceptedResponse = {
   userMessage: response.userMessage,
   expiresAt: "2026-09-24T00:03:00Z",
   eventsUrl: "/market-conversations/42/turns/108/events",
-}
-
-const currentTurnResponse = {
-  submissionId: 108,
-  status: "COMPLETED" as const,
-  expiresAt: "2026-09-24T00:03:00Z",
-  userMessage: response.userMessage,
-  assistantMessage: response.assistantMessage,
-  progress: [],
-  eventsUrl: "/market-conversations/42/turns/108/events?afterSequence=0",
 }
 
 const stoppedTurnResponse = {
@@ -142,33 +136,137 @@ describe("market conversation async submit action", () => {
     )
   })
 
-  it("loads the current turn for reopening a persisted conversation", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue(currentTurnResponse)
+  it("preserves the chart context captured with a message", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(acceptedResponse)
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+      sourceTabId: "chart-tab-a",
+      visibleFrom: "2026-11-30T08:00:00Z",
+      visibleTo: "2026-11-30T14:00:00Z",
+      visibleDrawingReferences: [
+        { drawingId: "00000000-0000-4000-8000-000000000021", version: 1 },
+        { drawingId: "00000000-0000-4000-8000-000000000022", version: 3 },
+        { drawingId: "00000000-0000-4000-8000-000000000023", version: 2 },
+      ],
+      selectedDrawingReference: {
+        drawingId: "00000000-0000-4000-8000-000000000022",
+        version: 3,
+      },
+      mostRecentHandDrawnReference: {
+        drawingId: "00000000-0000-4000-8000-000000000023",
+        version: 2,
+      },
+      drawingSetRevision: 9,
+    }
 
-    await expect(getCurrentMarketConversationTurn(42)).resolves.toEqual(
-      currentTurnResponse
+    await submitMarketConversationMessage(
+      42,
+      { message: "Draw support", chartContext },
+      "chart-key"
     )
 
     expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/market-conversations/42/turns/current"
+      "/market-conversations/42/messages/async",
+      expect.objectContaining({
+        headers: { "Idempotency-Key": "chart-key" },
+        method: "POST",
+      })
     )
-  })
-
-  it("treats a conversation without an accepted turn as having no current turn", async () => {
-    vi.mocked(fetchAuthenticated).mockRejectedValue(
-      Object.assign(new Error("No current turn"), { status: 404 })
-    )
-
-    await expect(getCurrentMarketConversationTurn(42)).resolves.toBeNull()
-  })
-
-  it("requires a saved assistant message for terminal current turns", () => {
     expect(
-      marketConversationTurnCurrentResponseSchema.safeParse({
-        ...currentTurnResponse,
-        assistantMessage: undefined,
+      JSON.parse(String(vi.mocked(fetchAuthenticated).mock.calls[0]?.[1]?.body))
+    ).toEqual({ message: "Draw support", chartContext })
+  })
+
+  it("requires the visible chart interval to be supplied as a pair", () => {
+    const schema = getSubmitMarketConversationMessageSchema(
+      testDictionary as unknown as Dictionary
+    )
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+    }
+
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleFrom: "2026-11-30T08:00:00Z",
+        },
       })
     ).toMatchObject({ success: false })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleFrom: "2026-11-30T08:00:00Z",
+          visibleTo: "2026-11-30T14:00:00Z",
+        },
+      })
+    ).toMatchObject({ success: true })
+  })
+
+  it("preserves unknown and known-empty visible drawing sets distinctly", () => {
+    const schema = getSubmitMarketConversationMessageSchema(
+      testDictionary as unknown as Dictionary
+    )
+    const chartContext = {
+      workspaceId: 7,
+      assetId: 11,
+      timeframe: "1h",
+    }
+
+    expect(
+      schema.safeParse({ message: "Draw support", chartContext })
+    ).toMatchObject({ success: true })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: { ...chartContext, visibleDrawingReferences: [] },
+      })
+    ).toMatchObject({ success: true })
+    expect(
+      schema.safeParse({
+        message: "Draw support",
+        chartContext: {
+          ...chartContext,
+          visibleDrawingReferences: Array.from({ length: 201 }, () => ({
+            drawingId: "00000000-0000-4000-8000-000000000021",
+            version: 1,
+          })),
+        },
+      })
+    ).toMatchObject({ success: false })
+  })
+
+  it("accepts committed drawings as optional final-turn metadata", () => {
+    const drawingResult = {
+      targetChart: {
+        workspaceId: 7,
+        assetId: 11,
+        assetSymbol: "BTC",
+        timeframe: "4h",
+      },
+      analysisTimeframe: "4h",
+      analysisFrom: "2026-11-20T00:00:00Z",
+      analysisTo: "2026-11-30T00:00:00Z",
+      savedDrawings: [],
+      notDrawn: [{ part: "resistance", reason: "Insufficient evidence" }],
+    }
+
+    expect(
+      marketConversationDrawingResultSchema.safeParse(drawingResult)
+    ).toEqual({ success: true, data: drawingResult })
+    expect(
+      submitMarketConversationMessageResponseSchema.safeParse({
+        ...response,
+        drawingResult,
+      })
+    ).toMatchObject({ success: true })
   })
 
   it("accepts omitted conversation summary fields not required by OpenAPI", () => {
@@ -357,5 +455,54 @@ describe("market conversation turn stop and current actions", () => {
         assistantMessage: undefined,
       })
     ).toMatchObject({ success: false })
+  })
+
+  it("reads stopped-turn history with nullable timestamps and preserves producer order", async () => {
+    const page = {
+      content: [stoppedTurnResponse.assistantMessage],
+      stoppedTurns: [
+        {
+          submissionId: 108,
+          userMessageId: 1,
+          assistantMessageId: 3,
+          progress: [
+            {
+              stepId: "first",
+              sequenceNumber: 5,
+              stepType: "TOOL",
+              status: "FAILED",
+              publicMessage: "Checking prices",
+              createdDate: "2026-11-30T22:50:15Z",
+              lastModifiedDate: null,
+            },
+            {
+              stepId: "second",
+              sequenceNumber: 4,
+              stepType: "TOOL",
+              status: "COMPLETED",
+              publicMessage: "Checked events",
+              createdDate: "2026-11-30T22:50:16Z",
+              lastModifiedDate: "2026-11-30T22:50:17Z",
+            },
+          ],
+        },
+      ],
+      hasMore: true,
+      nextBeforeMessageId: 3,
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValue(page)
+
+    await expect(getMarketConversationMessages(42, 10)).resolves.toEqual(page)
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/market-conversations/42/messages?size=30&beforeMessageId=10"
+    )
+
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...page,
+      stoppedTurns: undefined,
+    })
+    await expect(getMarketConversationMessages(42)).rejects.toThrow(
+      "Conversation response is invalid"
+    )
   })
 })

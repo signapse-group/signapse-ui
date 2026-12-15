@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY = "title[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "economic-calendar-search"
 
 export function EconomicCalendarSearch() {
@@ -45,7 +45,7 @@ export function EconomicCalendarSearch() {
   }, 300)
 
   return (
-    <div className="w-full sm:w-80 lg:w-96">
+    <div className="w-full min-[768px]:w-80 min-[1024px]:w-96">
       <label htmlFor={SEARCH_INPUT_ID} className="sr-only">
         {dictionary.economicCalendar.searchLabel}
       </label>

@@ -2,14 +2,22 @@
 
 import { ArrowLeft } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useRef, useState, useTransition } from "react"
+import {
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  useTransition,
+} from "react"
 import type { FormEvent } from "react"
 import { toast } from "sonner"
 
 import { updateSystemPrompt } from "@/app/api/system-prompts/action"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { cn } from "@/lib/utils"
 import {
   SYSTEM_PROMPT_MAX_CONTENT_LENGTH,
+  countSystemPromptCharacters,
   updateSystemPromptContentRequestSchema,
   type SystemPromptContentResponse,
 } from "@/app/lib/system-prompts/definitions"
@@ -46,6 +54,8 @@ interface SystemPromptFormProps {
   readOnly?: boolean
 }
 
+const subscribeToHydration = () => () => {}
+
 export function SystemPromptForm({
   initialData,
   readOnly = false,
@@ -62,13 +72,22 @@ export function SystemPromptForm({
   const [error, setError] = useState("")
   const [discardOpen, setDiscardOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
+  const isHydrated = useSyncExternalStore(
+    subscribeToHydration,
+    () => true,
+    () => false
+  )
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const isDirty = content !== initialData.content
-  const contentLength = content.length
+  const contentLength = countSystemPromptCharacters(content)
   const isOverLimit = contentLength > SYSTEM_PROMPT_MAX_CONTENT_LENGTH
   const missingVariables = initialData.requiredVariables.filter(
     (variable) => !content.includes(`{${variable}}`)
   )
+
+  useEffect(() => {
+    if (error && !isPending) textareaRef.current?.focus()
+  }, [error, isPending])
 
   function leaveEditor() {
     if (isDirty) {
@@ -116,11 +135,10 @@ export function SystemPromptForm({
       const result = await updateSystemPrompt(
         initialData.promptType,
         parsed.data
-      )
+      ).catch(() => ({ success: false as const, error: t.updateError }))
 
       if (!result.success) {
         setError(result.error)
-        textareaRef.current?.focus()
         return
       }
 
@@ -161,7 +179,11 @@ export function SystemPromptForm({
           surface="plain"
           className="max-w-[60rem] [&>header>h1]:text-2xl"
         >
-          <form onSubmit={handleSubmit} noValidate>
+          <form
+            onSubmit={handleSubmit}
+            noValidate
+            aria-busy={!isHydrated || isPending}
+          >
             <AppFormShellBody surface="plain" className="flex flex-col gap-6">
               <SystemPromptLifecycleWarning editor />
 
@@ -203,8 +225,8 @@ export function SystemPromptForm({
                     id="prompt-content"
                     name="content"
                     readOnly={readOnly}
+                    disabled={!isHydrated || isPending}
                     required={!readOnly}
-                    maxLength={SYSTEM_PROMPT_MAX_CONTENT_LENGTH + 1}
                     value={content}
                     onChange={(event) => {
                       const nextContent = event.target.value
@@ -225,7 +247,12 @@ export function SystemPromptForm({
                           : "prompt-content-description prompt-content-counter"
                     }
                     placeholder={readOnly ? undefined : t.contentPlaceholder}
-                    className="min-h-[28rem] resize-y font-mono text-sm leading-6 md:min-h-[50rem]"
+                    className={cn(
+                      "resize-y font-mono text-sm leading-6",
+                      promptType === "SIGNAL_ENGINE_ASSESSMENT"
+                        ? "min-h-[12.5rem]"
+                        : "min-h-[28rem] md:min-h-[50rem]"
+                    )}
                   />
                   <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                     {!readOnly ? (
@@ -280,7 +307,7 @@ export function SystemPromptForm({
                   >
                     {t.cancel}
                   </Button>
-                  <Button type="submit" disabled={isPending}>
+                  <Button type="submit" disabled={!isHydrated || isPending}>
                     {isPending ? (
                       <>
                         <Spinner data-icon="inline-start" />

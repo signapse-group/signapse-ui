@@ -22,6 +22,7 @@ import {
   getEconomicCalendarStatusLabel,
   getEconomicCalendarStatusVariant,
 } from "@/app/lib/economic-calendar/definitions"
+import { buildEconomicCalendarListPath } from "../economic-calendar-date"
 import { ECONOMIC_CALENDAR_READ_PERMISSIONS } from "@/app/lib/economic-calendar/permissions"
 import { AppLocale } from "@/app/lib/i18n/config"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
@@ -41,6 +42,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 interface PageProps {
   params: Promise<{ id: string }>
+  searchParams: Promise<{ [key: string]: string | string[] | undefined }>
 }
 
 type ApiLikeError = Error & { status?: number }
@@ -114,6 +116,7 @@ function DetailCard({
 
 export default async function EconomicCalendarDetailPage({
   params,
+  searchParams,
 }: PageProps) {
   const permissions = await getCurrentPermissions()
   const locale = await getRequestLocale()
@@ -129,6 +132,8 @@ export default async function EconomicCalendarDetailPage({
   }
 
   const { id } = await params
+  const resolvedSearchParams = await searchParams
+  const returnTo = buildEconomicCalendarListPath(resolvedSearchParams)
   const entryId = Number(id)
 
   if (!Number.isFinite(entryId)) {
@@ -141,7 +146,7 @@ export default async function EconomicCalendarDetailPage({
     <div className="flex flex-col gap-6">
       <div className="flex items-center">
         <Link
-          href="/economic-calendar"
+          href={returnTo}
           className={buttonVariants({
             variant: "secondary",
             size: "sm",

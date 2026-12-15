@@ -13,8 +13,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY =
-  "title[containsIgnoreCase],description[containsIgnoreCase],canonicalKey[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "event-search"
 
 export function EventSearch() {

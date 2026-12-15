@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation"
 
-import { hasLocale } from "@/app/lib/i18n/dictionaries"
+import { parseAppLocale } from "@/app/lib/i18n/config"
+import { withLocalePath } from "@/app/lib/i18n/routing"
 
 interface WatchlistsPageProps {
   params: Promise<{ lang: string }>
@@ -9,5 +10,5 @@ interface WatchlistsPageProps {
 export default async function WatchlistsPage({ params }: WatchlistsPageProps) {
   const { lang } = await params
 
-  redirect(hasLocale(lang) ? `/${lang}` : "/vi")
+  redirect(withLocalePath("/", parseAppLocale(lang)))
 }

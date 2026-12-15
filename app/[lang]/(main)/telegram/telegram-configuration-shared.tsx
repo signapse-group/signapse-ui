@@ -3,7 +3,7 @@
 import type { ReactElement, ReactNode } from "react"
 import { useEffect, useRef, useState, useTransition } from "react"
 import { useRouter } from "next/navigation"
-import { CheckCircle2, CircleAlert, ShieldAlert, Trash2 } from "lucide-react"
+import { CircleAlert, ShieldAlert, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import type { ActionResult } from "@/app/lib/definitions"
@@ -71,18 +71,29 @@ export function SectionHeader({
   id,
   title,
   description,
+  action,
 }: {
   id: string
   title: string
-  description: string
+  description?: string
+  action?: ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-1">
-      <h2 id={id} className="text-base font-semibold text-foreground">
-        {title}
-      </h2>
-      <p className="max-w-3xl text-sm text-muted-foreground">{description}</p>
-    </div>
+    <header className="flex min-w-0 items-center justify-between gap-3">
+      <div className="min-w-0 space-y-1">
+        <h2
+          id={id}
+          tabIndex={-1}
+          className="text-lg font-semibold text-foreground"
+        >
+          {title}
+        </h2>
+        {description ? (
+          <p className="text-sm text-muted-foreground">{description}</p>
+        ) : null}
+      </div>
+      {action}
+    </header>
   )
 }
 
@@ -107,26 +118,6 @@ export function SectionReadError({ message }: { message?: string }) {
   )
 }
 
-export function ReadinessBadge({
-  status,
-  children,
-}: {
-  status: "ready" | "attention"
-  children: ReactNode
-}) {
-  return status === "ready" ? (
-    <Badge variant="secondary">
-      <CheckCircle2 data-icon="inline-start" />
-      {children}
-    </Badge>
-  ) : (
-    <Badge variant="outline">
-      <ShieldAlert data-icon="inline-start" />
-      {children}
-    </Badge>
-  )
-}
-
 export function StatusBadge({
   status,
   label: labelOverride,
@@ -146,14 +137,14 @@ export function StatusBadge({
   const label = labelOverride ?? dictionary.telegram.statuses[status]
 
   if (status === "ACTIVE") {
-    return <Badge variant="secondary">{label}</Badge>
+    return <Badge variant="success">{label}</Badge>
   }
 
   if (status === "INVALID") {
-    return <Badge variant="destructive">{label}</Badge>
+    return <Badge variant="warning">{label}</Badge>
   }
 
-  return <Badge variant="outline">{label}</Badge>
+  return <Badge>{label}</Badge>
 }
 
 export function formatChatType(

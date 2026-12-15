@@ -222,3 +222,8 @@ export type DashboardSummaryScopeResponse = z.infer<
 export type DashboardSummaryResponse = z.infer<
   typeof dashboardSummaryResponseSchema
 >
+export type DashboardRecentEventsRetryResult =
+  | { status: "success"; metric: DashboardRecentEventsMetricResponse }
+  | { status: "denied" }
+  | { status: "error"; error: string }
+  | { status: "changed" }

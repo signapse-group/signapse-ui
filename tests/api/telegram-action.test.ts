@@ -49,6 +49,7 @@ const { testDictionary } = vi.hoisted(() => ({
       routing: {
         updateError: "Route update failed",
         updatePermissionDenied: "Route permission denied",
+        signalEngineEligibilityError: "Check the destination and bot",
         enableDestinationRequired: "Choose an active destination",
         destinationClearRequiresDisabled: "Pause before clearing",
       },
@@ -101,7 +102,10 @@ import {
   updateTelegramFeatureSetting,
 } from "@/app/api/telegram/action"
 import { revalidatePath } from "next/cache"
-import type { SaveTelegramMarketAnalysisScheduleRequest } from "@/app/lib/telegram/definitions"
+import {
+  getUpdateTelegramFeatureSettingSchema,
+  type SaveTelegramMarketAnalysisScheduleRequest,
+} from "@/app/lib/telegram/definitions"
 
 const scheduleRequest = (): SaveTelegramMarketAnalysisScheduleRequest => ({
   name: "  Morning analysis ",
@@ -223,9 +227,9 @@ describe("Telegram scheduled asset analysis actions", () => {
     ).resolves.toEqual([])
     const requestPath = vi.mocked(fetchAuthenticated).mock.calls[0]?.[0]
     expect(typeof requestPath).toBe("string")
-    expect(new URLSearchParams(requestPath!.split("?")[1]).get("$filter")).toBe(
-      "workspace.id eq 7 and featureKey eq 'ECONOMIC_CALENDAR_ALERT'"
-    )
+    expect(
+      Object.fromEntries(new URLSearchParams(requestPath!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "ECONOMIC_CALENDAR_ALERT" })
 
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
       {
@@ -235,11 +239,14 @@ describe("Telegram scheduled asset analysis actions", () => {
         enabled: false,
         destination: null,
         outputLanguage: null,
+        timezone: "UTC",
       },
     ])
     await expect(
       getTelegramFeatureSettings({ featureKey: "ECONOMIC_CALENDAR_ALERT" })
-    ).resolves.toMatchObject([{ enabled: false, destination: null }])
+    ).resolves.toMatchObject([
+      { enabled: false, destination: null, timezone: "UTC" },
+    ])
 
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
       {
@@ -248,12 +255,348 @@ describe("Telegram scheduled asset analysis actions", () => {
         workspaceId: 7,
         enabled: false,
         outputLanguage: null,
+        timezone: "UTC",
       },
     ])
     await expect(
       getTelegramFeatureSettings({ featureKey: "ECONOMIC_CALENDAR_ALERT" })
     ).rejects.toThrow()
   })
+
+  it("rejects untrusted feature-setting filters before making a request", async () => {
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: "7invalid" as unknown as number,
+        featureKey: "SIGNAL_ENGINE",
+      })
+    ).rejects.toThrow()
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: 7,
+        featureKey: "SIGNAL_ENGINE' or featureKey ne 'x" as "SIGNAL_ENGINE",
+      })
+    ).rejects.toThrow()
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("reads and updates SIGNAL_ENGINE settings with the published sparse semantics", async () => {
+    const savedSetting = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: false,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        chatId: "chat-8",
+        chatType: "SUPERGROUP" as const,
+        displayLabel: "Research room",
+        status: "DISABLED" as const,
+      },
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "UTC",
+    }
+
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce(savedSetting)
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: false,
+      })
+    ).resolves.toEqual({ success: true, data: savedSetting })
+    expect(fetchAuthenticated).toHaveBeenLastCalledWith(
+      "/telegram/feature-settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: 7,
+          enabled: false,
+        }),
+      }
+    )
+
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([savedSetting])
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: 7,
+        featureKey: "SIGNAL_ENGINE",
+      })
+    ).resolves.toEqual([savedSetting])
+    const requestPath = vi.mocked(fetchAuthenticated).mock.calls.at(-1)?.[0]
+    expect(typeof requestPath).toBe("string")
+    expect(
+      Object.fromEntries(new URLSearchParams(requestPath!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
+  })
+
+  it("marks a lost Signal Engine response as unknown and allows a scoped readback of a committed write", async () => {
+    const committed = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        chatId: "chat-8",
+        chatType: "GROUP" as const,
+        displayLabel: "Research room",
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "UTC",
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockRejectedValueOnce(new Error("Response lost after commit"))
+      .mockResolvedValueOnce([committed])
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+    ).resolves.toEqual({
+      success: true,
+      data: { readbackUnverified: true, outcomeUnknown: true },
+    })
+    expect(revalidatePath).toHaveBeenCalledWith("/telegram")
+    await expect(
+      getTelegramFeatureSettings({
+        workspaceId: 7,
+        featureKey: "SIGNAL_ENGINE",
+      })
+    ).resolves.toEqual([committed])
+    const path = vi.mocked(fetchAuthenticated).mock.calls[1]?.[0]
+    expect(
+      Object.fromEntries(new URLSearchParams(path!.split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
+  })
+
+  it("sends the saved Signal Engine sequence and reads each workspace independently", async () => {
+    const group = {
+      id: 8,
+      botConnectionId: 1,
+      chatId: "chat-8",
+      chatType: "GROUP" as const,
+      displayLabel: "Research room",
+      status: "ACTIVE" as const,
+    }
+    const assigned = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: false,
+      destination: group,
+      outputLanguage: null,
+      timezone: "UTC",
+    }
+    const localized = {
+      ...assigned,
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+    }
+    const enabled = { ...localized, enabled: true }
+    const other = { ...assigned, id: 45, workspaceId: 8 }
+    const disabled = {
+      ...localized,
+      destination: { ...group, status: "DISABLED" as const },
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(assigned)
+      .mockResolvedValueOnce(localized)
+      .mockResolvedValueOnce(enabled)
+      .mockResolvedValueOnce([enabled])
+      .mockResolvedValueOnce([other])
+      .mockResolvedValueOnce(disabled)
+      .mockResolvedValueOnce([disabled])
+
+    const common = { featureKey: "SIGNAL_ENGINE" as const, workspaceId: 7 }
+    await expect(
+      updateTelegramFeatureSetting({
+        ...common,
+        destinationId: 8,
+        enabled: false,
+      })
+    ).resolves.toEqual({ success: true, data: assigned })
+    await expect(
+      updateTelegramFeatureSetting({ ...common, outputLanguageIsoCode: "en" })
+    ).resolves.toEqual({ success: true, data: localized })
+    await expect(
+      updateTelegramFeatureSetting({ ...common, enabled: true })
+    ).resolves.toEqual({ success: true, data: enabled })
+    await expect(getTelegramFeatureSettings(common)).resolves.toEqual([enabled])
+    await expect(
+      getTelegramFeatureSettings({ ...common, workspaceId: 8 })
+    ).resolves.toEqual([other])
+    await expect(
+      updateTelegramFeatureSetting({ ...common, enabled: false })
+    ).resolves.toEqual({ success: true, data: disabled })
+    await expect(getTelegramFeatureSettings(common)).resolves.toEqual([
+      disabled,
+    ])
+
+    const calls = vi.mocked(fetchAuthenticated).mock.calls
+    expect(JSON.parse(calls[0]![1]!.body as string)).toEqual({
+      ...common,
+      destinationId: 8,
+      enabled: false,
+    })
+    expect(JSON.parse(calls[1]![1]!.body as string)).toEqual({
+      ...common,
+      outputLanguageIsoCode: "en",
+    })
+    expect(JSON.parse(calls[2]![1]!.body as string)).toEqual({
+      ...common,
+      enabled: true,
+    })
+    expect(
+      Object.fromEntries(new URLSearchParams(calls[3]![0].split("?")[1]))
+    ).toEqual({ workspaceId: "7", featureKey: "SIGNAL_ENGINE" })
+    expect(
+      Object.fromEntries(new URLSearchParams(calls[4]![0].split("?")[1]))
+    ).toEqual({ workspaceId: "8", featureKey: "SIGNAL_ENGINE" })
+    expect(JSON.parse(calls[5]![1]!.body as string)).toEqual({
+      ...common,
+      enabled: false,
+    })
+  })
+
+  it.each([408, 500, 503, 504])(
+    "treats Signal Engine HTTP %s as an unknown outcome",
+    async (status) => {
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Request failed", status)
+      )
+      await expect(
+        updateTelegramFeatureSetting({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: 7,
+          enabled: false,
+        })
+      ).resolves.toEqual({
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      })
+    }
+  )
+
+  it.each([400, 401, 403, 404, 409])(
+    "keeps Signal Engine HTTP %s as a definite rejection",
+    async (status) => {
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Rejected", status)
+      )
+      await expect(
+        updateTelegramFeatureSetting({
+          featureKey: "SIGNAL_ENGINE",
+          workspaceId: 7,
+          enabled: false,
+        })
+      ).resolves.toMatchObject({ success: false })
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each([
+    ["vi", viDictionary, "Hãy kiểm tra điểm nhận Telegram và bot liên kết"],
+    ["en", enDictionary, "Check the Telegram destination and its bot"],
+  ] as const)(
+    "explains how to recover from an ineligible Signal Engine destination or bot in %s",
+    async (locale, dictionary, guidance) => {
+      vi.mocked(getRequestLocale).mockResolvedValueOnce(locale)
+      vi.mocked(getDictionary).mockResolvedValueOnce(dictionary)
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("Destination or bot is inactive", 400)
+      )
+
+      const result = await updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+      expect(result.success).toBe(false)
+      if (!result.success) expect(result.error).toContain(guidance)
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
+  it("reads and accepts a private Signal Engine destination with nullable names", async () => {
+    const setting = {
+      id: 44,
+      featureKey: "SIGNAL_ENGINE" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        botUsername: null,
+        chatId: "123",
+        chatType: "PRIVATE" as const,
+        displayLabel: "Personal chat",
+        chatTitle: null,
+        username: null,
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: null,
+      timezone: "UTC",
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce([setting])
+      .mockResolvedValueOnce(setting)
+    await expect(
+      getTelegramFeatureSettings({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+      })
+    ).resolves.toEqual([setting])
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+        enabled: true,
+      })
+    ).resolves.toEqual({ success: true, data: setting })
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(2)
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
+      { ...setting, destination: { ...setting.destination, username: 42 } },
+    ])
+    await expect(
+      getTelegramFeatureSettings({
+        featureKey: "SIGNAL_ENGINE",
+        workspaceId: 7,
+      })
+    ).rejects.toThrow()
+  })
+
+  it.each(["ECONOMIC_CALENDAR_ALERT", "MARKET_NEWS_ALERT"] as const)(
+    "reads %s with a private chat that has no title",
+    async (featureKey) => {
+      const setting = {
+        id: 41,
+        workspaceId: 7,
+        featureKey,
+        enabled: true,
+        destination: {
+          id: 8,
+          botConnectionId: 12,
+          chatId: "123",
+          chatType: "PRIVATE",
+          displayLabel: "Personal chat",
+          chatTitle: null,
+          status: "ACTIVE",
+        },
+        outputLanguage: null,
+        timezone: "UTC",
+      }
+      vi.mocked(fetchAuthenticated).mockResolvedValueOnce([setting])
+
+      await expect(getTelegramFeatureSettings({ featureKey })).resolves.toEqual(
+        [setting]
+      )
+    }
+  )
 
   it("creates and updates schedules with normalized request bodies", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(scheduleResponse)
@@ -357,6 +700,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         status: "ACTIVE" as const,
       },
       outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "Asia/Bangkok",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValue(featureResponse)
 
@@ -406,6 +750,112 @@ describe("Telegram scheduled asset analysis actions", () => {
     )
   })
 
+  it("saves only an Economic calendar timezone and reads back UTC resets", async () => {
+    const savedSetting = {
+      id: 41,
+      featureKey: "ECONOMIC_CALENDAR_ALERT" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: {
+        id: 8,
+        botConnectionId: 1,
+        chatId: "chat-8",
+        chatType: "PRIVATE" as const,
+        displayLabel: "Operations",
+        status: "ACTIVE" as const,
+      },
+      outputLanguage: { id: 2, isoCode: "en", name: "English" },
+      timezone: "Asia/Ho_Chi_Minh",
+    }
+    const resetSetting = { ...savedSetting, timezone: "UTC" }
+
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(savedSetting)
+      .mockResolvedValueOnce(resetSetting)
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "Asia/Ho_Chi_Minh",
+      })
+    ).resolves.toEqual({ success: true, data: savedSetting })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      1,
+      "/telegram/feature-settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          featureKey: "ECONOMIC_CALENDAR_ALERT",
+          workspaceId: 7,
+          timezone: "Asia/Ho_Chi_Minh",
+        }),
+      }
+    )
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    ).resolves.toEqual({ success: true, data: resetSetting })
+    expect(fetchAuthenticated).toHaveBeenNthCalledWith(
+      2,
+      "/telegram/feature-settings",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          featureKey: "ECONOMIC_CALENDAR_ALERT",
+          workspaceId: 7,
+          timezone: "UTC",
+        }),
+      }
+    )
+  })
+
+  it("does not confirm a timezone write until the requested value is read back", async () => {
+    const savedSetting = {
+      id: 41,
+      featureKey: "ECONOMIC_CALENDAR_ALERT" as const,
+      workspaceId: 7,
+      enabled: true,
+      destination: null,
+      outputLanguage: null,
+      timezone: "Asia/Bangkok",
+    }
+    vi.mocked(fetchAuthenticated)
+      .mockResolvedValueOnce(savedSetting)
+      .mockResolvedValueOnce([savedSetting])
+
+    await expect(
+      updateTelegramFeatureSetting({
+        featureKey: "ECONOMIC_CALENDAR_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    ).resolves.toEqual({ success: true, data: { readbackUnverified: true } })
+    expect(fetchAuthenticated).toHaveBeenCalledTimes(2)
+  })
+
+  it("rejects invalid timezones and keeps timezone writes off other routes", async () => {
+    const invalidTimezone = await updateTelegramFeatureSetting({
+      featureKey: "ECONOMIC_CALENDAR_ALERT",
+      workspaceId: 7,
+      timezone: "Mars/Olympus",
+    })
+    expect(invalidTimezone).toMatchObject({ success: false })
+
+    const otherRouteTimezone =
+      getUpdateTelegramFeatureSettingSchema().safeParse({
+        featureKey: "MARKET_NEWS_ALERT",
+        workspaceId: 7,
+        timezone: "UTC",
+      })
+    expect(otherRouteTimezone.success).toBe(false)
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
   it("sends sparse market-news updates with nullable destination and language", async () => {
     const savedSetting = {
       id: 42,
@@ -414,6 +864,7 @@ describe("Telegram scheduled asset analysis actions", () => {
       enabled: false,
       destination: null,
       outputLanguage: null,
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValue(savedSetting)
 
@@ -491,6 +942,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         enabled: false,
         destination: null,
         outputLanguage: null,
+        timezone: "UTC",
       }
       vi.mocked(fetchAuthenticated)
         .mockResolvedValueOnce({
@@ -531,6 +983,7 @@ describe("Telegram scheduled asset analysis actions", () => {
       enabled: false,
       destination: null,
       outputLanguage: { id: 1, isoCode: "vi", name: "Tiếng Việt" },
+      timezone: "UTC",
     }
     vi.mocked(fetchAuthenticated).mockResolvedValueOnce(savedSetting)
 
@@ -938,9 +1391,7 @@ describe("Telegram bot reconnection", () => {
       "/telegram/bot-connections/12/reconnect",
       { method: "POST", body: JSON.stringify({ botToken: "fake-token" }) }
     )
-    expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/telegram/bot-connections"
-    )
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/telegram/bot-connections")
     expect(revalidatePath).toHaveBeenCalledWith("/telegram")
   })
 
@@ -1018,7 +1469,11 @@ describe("Telegram bot reconnection", () => {
     },
   ])("maps HTTP $status ($code) to localized copy", async (testCase) => {
     vi.mocked(fetchAuthenticatedWithStatus).mockRejectedValueOnce(
-      backendError("Do not expose backend details", testCase.status, testCase.code)
+      backendError(
+        "Do not expose backend details",
+        testCase.status,
+        testCase.code
+      )
     )
 
     await expect(

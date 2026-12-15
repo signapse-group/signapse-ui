@@ -10,6 +10,10 @@ describe("public authentication boundary", () => {
     "/en/sign-in/",
     "/vi/sign-in/factor-one",
     "/en/sign-in/sso-callback",
+    "/vi/sign-up",
+    "/en/sign-up/",
+    "/vi/sign-up/factor-one",
+    "/en/sign-up/sso-callback",
   ])("allows login and its authentication steps: %s", (pathname) => {
     expect(isPublicAuthPathname(pathname)).toBe(true)
   })
@@ -20,8 +24,9 @@ describe("public authentication boundary", () => {
     "/en/",
     "/sign-in",
     "/fr/sign-in",
+    "/fr/sign-up",
     "/vi/sign-in-evil",
-    "/en/sign-up",
+    "/vi/sign-up-evil",
     "/vi/dashboard",
     "/en/account",
     "/vi/articles",

@@ -87,14 +87,14 @@ describe("Feedback authenticated actions", () => {
     )
 
     await getModerationFeedback({
-      search: "chart",
+      q: "chart",
       status: "PENDING_REVIEW",
       sort: "createdDate_desc",
       page: 2,
       size: 20,
     })
     expect(fetchAuthenticated).toHaveBeenLastCalledWith(
-      "/feedback-submissions?%24filter=containsIgnoreCase%28content%2C%27chart%27%29+and+status+eq+%27PENDING_REVIEW%27&page=1&size=20&sort=createdDate%2Cdesc&sort=id%2Cdesc"
+      "/feedback-submissions?page=1&size=20&sort=createdDate%2Cdesc&sort=id%2Cdesc&q=chart&status=PENDING_REVIEW"
     )
   })
 

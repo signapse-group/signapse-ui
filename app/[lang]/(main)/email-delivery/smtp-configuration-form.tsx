@@ -21,6 +21,7 @@ import {
   type SmtpConfigurationResponse,
   type SmtpSecurityMode,
 } from "@/app/lib/smtp-configuration/definitions"
+import type { SmtpConfigurationAccess } from "@/app/lib/smtp-configuration/permissions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { AlertDialog } from "@/components/ui/alert-dialog"
 import {
@@ -78,6 +79,19 @@ const EMPTY_DRAFT: Draft = {
   fromAddress: "",
   fromName: "",
   password: "",
+}
+
+const EMPTY_CONFIGURATION: SmtpConfigurationResponse = {
+  configured: false,
+  enabled: false,
+  passwordConfigured: false,
+  version: null,
+  host: null,
+  port: null,
+  username: null,
+  securityMode: null,
+  fromAddress: null,
+  fromName: null,
 }
 
 function toDraft(configuration: SmtpConfigurationResponse): Draft {
@@ -169,10 +183,10 @@ function TextField({
 
 export function SmtpConfigurationForm({
   configuration,
-  canManage,
+  access,
 }: {
   configuration: SmtpConfigurationResponse
-  canManage: boolean
+  access: SmtpConfigurationAccess
 }) {
   const { dictionary } = useLocalization()
   const t = dictionary.smtpConfiguration
@@ -190,6 +204,11 @@ export function SmtpConfigurationForm({
   const canUseVersion =
     !savedConfiguration.configured ||
     typeof savedConfiguration.version === "number"
+  const canSave = savedConfiguration.configured ? access.update : access.create
+  const canEditDraft = canSave || access.test
+  const canManageCurrentConfiguration =
+    canEditDraft ||
+    (savedConfiguration.configured && (access.toggle || access.delete))
 
   function updateDraft(field: DraftField, value: string) {
     setDraft((current) => ({ ...current, [field]: value }))
@@ -272,7 +291,7 @@ export function SmtpConfigurationForm({
 
   async function handleSave(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (isPending || !canManage) return
+    if (isPending || !canSave) return
     const request = validateDraft(true)
     if (!request) return
 
@@ -281,7 +300,7 @@ export function SmtpConfigurationForm({
       const result = await saveSmtpConfiguration(request)
       if (result.success) {
         setConfigurationOverride(result.data)
-        setDraft((current) => ({ ...current, password: "" }))
+        setDraft(toDraft(result.data))
         toast.success(t.saveSuccess)
         router.refresh()
       } else {
@@ -295,7 +314,7 @@ export function SmtpConfigurationForm({
   }
 
   async function handleTest() {
-    if (isPending || !canManage) return
+    if (isPending || !access.test) return
     const request = validateDraft(false)
     if (!request) return
 
@@ -317,7 +336,7 @@ export function SmtpConfigurationForm({
   async function handleDeliveryChange(enabled: boolean) {
     if (
       isPending ||
-      !canManage ||
+      !access.toggle ||
       !savedConfiguration.configured ||
       typeof savedConfiguration.version !== "number"
     ) {
@@ -350,7 +369,7 @@ export function SmtpConfigurationForm({
   async function handleDelete() {
     if (
       isPending ||
-      !canManage ||
+      !access.delete ||
       !savedConfiguration.configured ||
       savedConfiguration.enabled ||
       typeof savedConfiguration.version !== "number"
@@ -364,12 +383,7 @@ export function SmtpConfigurationForm({
         version: savedConfiguration.version,
       })
       if (result.success) {
-        setConfigurationOverride({
-          configured: false,
-          enabled: false,
-          passwordConfigured: false,
-          version: null,
-        })
+        setConfigurationOverride(EMPTY_CONFIGURATION)
         setDraft(EMPTY_DRAFT)
         setDeleteOpen(false)
         toast.success(t.deleteSuccess)
@@ -402,7 +416,7 @@ export function SmtpConfigurationForm({
         <p className="text-muted-foreground">{t.pageDescription}</p>
       </header>
 
-      {!canUseVersion && canManage ? (
+      {!canUseVersion && (canSave || access.toggle || access.delete) ? (
         <p role="alert" className="text-sm text-destructive">
           {t.validation.versionRequired}
         </p>
@@ -428,7 +442,7 @@ export function SmtpConfigurationForm({
                   label={t.host}
                   value={draft.host}
                   onChange={(value) => updateDraft("host", value)}
-                  disabled={!canManage || isPending}
+                  disabled={!canEditDraft || isPending}
                   required
                   placeholder={t.hostPlaceholder}
                   autoComplete="url"
@@ -439,7 +453,7 @@ export function SmtpConfigurationForm({
                   label={t.port}
                   value={draft.port}
                   onChange={(value) => updateDraft("port", value)}
-                  disabled={!canManage || isPending}
+                  disabled={!canEditDraft || isPending}
                   required
                   type="text"
                   inputMode="numeric"
@@ -452,7 +466,7 @@ export function SmtpConfigurationForm({
                   label={t.username}
                   value={draft.username}
                   onChange={(value) => updateDraft("username", value)}
-                  disabled={!canManage || isPending}
+                  disabled={!canEditDraft || isPending}
                   required
                   placeholder={t.usernamePlaceholder}
                   autoComplete="username"
@@ -469,7 +483,7 @@ export function SmtpConfigurationForm({
                         updateDraft("securityMode", value)
                       }
                     }}
-                    disabled={!canManage || isPending}
+                    disabled={!canEditDraft || isPending}
                   >
                     <SelectTrigger id="securityMode" className="w-full">
                       <SelectValue />
@@ -482,7 +496,7 @@ export function SmtpConfigurationForm({
                     </SelectContent>
                   </Select>
                 </div>
-                {canManage ? (
+                {canEditDraft ? (
                   <div className="md:col-span-2">
                     <TextField
                       id="password"
@@ -530,7 +544,7 @@ export function SmtpConfigurationForm({
                     id="delivery-switch"
                     checked={savedConfiguration.enabled}
                     disabled={
-                      !canManage ||
+                      !access.toggle ||
                       isPending ||
                       !savedConfiguration.configured ||
                       typeof savedConfiguration.version !== "number"
@@ -572,7 +586,7 @@ export function SmtpConfigurationForm({
                     {savedConfiguration.version ?? "—"}
                   </dd>
                 </dl>
-                {!canManage ? (
+                {!canManageCurrentConfiguration ? (
                   <p className="text-sm text-muted-foreground">{t.readOnly}</p>
                 ) : null}
               </CardContent>
@@ -589,7 +603,7 @@ export function SmtpConfigurationForm({
                   label={t.fromAddress}
                   value={draft.fromAddress}
                   onChange={(value) => updateDraft("fromAddress", value)}
-                  disabled={!canManage || isPending}
+                  disabled={!canEditDraft || isPending}
                   required
                   type="email"
                   placeholder={t.fromAddressPlaceholder}
@@ -601,7 +615,7 @@ export function SmtpConfigurationForm({
                   label={t.fromName}
                   value={draft.fromName}
                   onChange={(value) => updateDraft("fromName", value)}
-                  disabled={!canManage || isPending}
+                  disabled={!canEditDraft || isPending}
                   placeholder={t.fromNamePlaceholder}
                   autoComplete="name"
                   error={errors.fromName}
@@ -611,47 +625,55 @@ export function SmtpConfigurationForm({
           </div>
         </div>
 
-        <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-start sm:justify-between">
-          <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-            <p>
-              {savedConfiguration.enabled ? t.saveOnHelper : t.saveOffHelper}
-            </p>
-            <p>{t.testHelper}</p>
-          </div>
-          {canManage ? (
-            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={isPending}
-                aria-busy={operation === "test"}
-                onClick={() => void handleTest()}
-              >
-                {operation === "test" ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <Send data-icon="inline-start" />
-                )}
-                {operation === "test" ? t.testPending : t.test}
-              </Button>
-              <Button
-                type="submit"
-                disabled={isPending || !canUseVersion}
-                aria-busy={operation === "save"}
-              >
-                {operation === "save" ? (
-                  <Spinner aria-hidden="true" />
-                ) : (
-                  <Check data-icon="inline-start" />
-                )}
-                {operation === "save" ? t.savePending : t.save}
-              </Button>
+        {canSave || access.test ? (
+          <div className="mt-6 flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-2 text-sm text-muted-foreground">
+              {canSave ? (
+                <p>
+                  {savedConfiguration.enabled
+                    ? t.saveOnHelper
+                    : t.saveOffHelper}
+                </p>
+              ) : null}
+              {access.test ? <p>{t.testHelper}</p> : null}
             </div>
-          ) : null}
-        </div>
+            <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              {access.test ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  disabled={isPending}
+                  aria-busy={operation === "test"}
+                  onClick={() => void handleTest()}
+                >
+                  {operation === "test" ? (
+                    <Spinner aria-hidden="true" />
+                  ) : (
+                    <Send data-icon="inline-start" />
+                  )}
+                  {operation === "test" ? t.testPending : t.test}
+                </Button>
+              ) : null}
+              {canSave ? (
+                <Button
+                  type="submit"
+                  disabled={isPending || !canUseVersion}
+                  aria-busy={operation === "save"}
+                >
+                  {operation === "save" ? (
+                    <Spinner aria-hidden="true" />
+                  ) : (
+                    <Check data-icon="inline-start" />
+                  )}
+                  {operation === "save" ? t.savePending : t.save}
+                </Button>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
       </form>
 
-      {canManage ? (
+      {access.delete && savedConfiguration.configured ? (
         <section className="flex flex-col gap-4 border-t pt-5 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-1">
             <h2 className="text-base font-semibold">{t.delete}</h2>

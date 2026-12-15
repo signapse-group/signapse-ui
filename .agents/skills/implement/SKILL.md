@@ -29,7 +29,7 @@ Select checks for changed behavior and reruns after fixes under [test ownership 
 
 Keep required public contract documentation and check results with the PR.
 
-For UI changes, record the [design comparison and QA handoff](../../../docs/design/DESIGN.md#ui-design-gate) in the PR before In Review.
+For UI changes, record the [design comparison and QA handoff](../../../docs/design/DESIGN.md#ui-design-gate) in the PR before In Review. When a required layout view is missing, use [offline layout screenshots](../../../CONTRIBUTING.md#offline-layout-screenshots) before reporting a render blocker.
 
 ## Decisions and Resume
 

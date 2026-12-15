@@ -1,8 +1,8 @@
 # Signapse UI/UX Design System
 
-Tài liệu này là nguồn chuẩn cho các quy ước UI/UX bền vững của Signapse: visual, theme, layout, component composition, interaction, content, state, accessibility và UI review. Mọi thay đổi hoặc review UI hiển thị cho người dùng dưới `app/[lang]/**` hoặc `components/**` phải tuân theo tài liệu này cùng các technical boundary trong `components/AGENTS.override.md`.
+Áp dụng tài liệu này khi thay đổi hoặc review giao diện, tương tác, nội dung và accessibility của Signapse.
 
-Tài liệu không sở hữu kiến trúc repository, dependency/import boundary, API, permission, validation, localization mechanism, workflow hay verification policy. Các nội dung đó vẫn thuộc `AGENTS.md`, scoped overrides và skills tương ứng.
+Các chuẩn về triển khai, API, phân quyền, locale và kiểm chứng được dẫn từ [CONTRIBUTING.md](../../CONTRIBUTING.md). Phân quyền theo từng pha giao việc nằm trong [WORKFLOW.md](../../WORKFLOW.md).
 
 ## Reference
 
@@ -85,7 +85,9 @@ Light mode và dark mode phải là hai biến thể của cùng một direction
 
 - Dùng component trong `@/components/ui/` theo preset ở [components.json](../../components.json). Feature chọn variant và size sẵn có, dùng `className` cho bố cục.
 - Thay đổi giao diện mặc định của wrapper dùng chung cần có quyết định design system ghi rõ phạm vi áp dụng tại đây trước khi triển khai.
+- Nếu overlay lệch khi hydrate, so sánh render server và client. Duy trì SSR và dùng ID ổn định từ dữ liệu ở nơi ghép component.
 - Dùng Button variant positive cho affirmative action khi hướng thiết kế đã duyệt yêu cầu treatment xanh; variant dùng token shared positive-action và positive-action-foreground. Không đổi màu Button qua className. Start trên Cronjobs là reference đã duyệt tại SIGN-28, được áp dụng cho Start trong SIGN-579.
+- Dùng Button variant negative cho thao tác Sell của Signal Engine theo ảnh SIGN-709 10320; variant dùng token negative-action và negative-action-foreground để giữ contrast ở light/dark. Đây là lựa chọn hướng giao dịch, không thay variant destructive cho thao tác xóa.
 
 ### Semantic Tokens
 
@@ -98,6 +100,7 @@ Light mode và dark mode phải là hai biến thể của cùng một direction
 
 ### Badge Semantics
 
+- Dùng `success` cho trạng thái thành công hoặc đã xác minh. Trên Telegram, bot và điểm nhận `ACTIVE` dùng `success`, bot `INVALID` dùng `warning` và trạng thái ngừng hoạt động dùng badge mặc định.
 - Dùng variant mặc định phù hợp cho badge trung tính. Với category, lifecycle hoặc status có màu đã chốt, dùng shared presentation và semantic tokens tương ứng. Nếu còn xung đột giữa phần cố định và chuẩn component, xác định chênh lệch và owner trước khi triển khai phần phụ thuộc.
 - Ngoại lệ design system cho shared [Badge](../../components/ui/badge.tsx): các variant `info`, `warning`, `emerging`, `active`, `weakening` dùng token light/dark trong [globals.css](../../app/globals.css). Dùng [AssetCategoryBadge](../../components/asset-category-badge.tsx) cho category đã được duyệt, với Equity → info, ETF → emerging và Commodity → warning. Ba lifecycle Emerging, Active và Weakening dùng variant cùng tên. Khi cần variant mới, ghi quyết định design system có phạm vi dùng chung tại đây và kiểm callers bị ảnh hưởng.
 - Giữ nhãn hoặc icon thể hiện ý nghĩa và kiểm màu foreground/background đã resolve cùng contrast trong theme áp dụng.
@@ -312,6 +315,7 @@ Signapse entity quick detail là local, modal reading overlay cho một entity �
 - Mỗi owner có tối đa một entity quick detail đang mở; không nested overlay, không quick-detail back-stack và không thay nội dung bằng entity khác từ cross-entity action.
 - Resolver là policy duy nhất: entity kind chọn profile (`event` → **Event inspection**, `news-article` → **Article reader**); host surface và effective CSS viewport chọn placement. Trigger/caller không tự truyền mode, direction hoặc width tùy ý.
 - Open/close overlay không đổi URL và không dùng `router.back()`, `router.push()` hoặc `router.replace()` chỉ để quản lý drawer state. Canonical routes `/events/{id}` và `/news-articles/{id}` vẫn là full detail pages cho normal link, reload, copied URL, direct navigation và list/detail CRUD.
+- Proposal dùng route interception cần nêu vì sao local state không đủ, phạm vi link, hành vi Back/Forward và direct URL, cách giữ workspace nền và cách dọn source.
 
 #### Profiles And Content
 
@@ -357,6 +361,7 @@ Effective 2026-10-30, this section owns FE execution of the accepted design gate
 - In each assigned UI Survey, Implement and Review session, including resume, read the live parent. Use the approved PNG on the Jira source issue as the design reference, including when reusing an approved design. If no approved image applies and the contract identifies a sufficient established pattern, use that pattern.
   1. Follow the Subtask's design reference to the Jira source issue. In `Design`, select the active PNG for the assigned screen, viewport or state and match its attachment ID and filename against that issue's attachment list.
   2. Call `downloadJiraIssueAttachment` with that ID and a file path in a temporary directory unique to the run. If the connector returns `downloadCommand`, run it within that tool call sequence and keep the command and credentials out of the output. Open the downloaded file with `view_image` and inspect the visual result against the affected flow, fixed constraints and AC.
+- For a new or changed layout, inspect the accepted reference before choosing components. In the Survey handoff (`Hướng làm`), describe what users need to read together or act on and how the layout preserves that relationship. If the AC require content absent from the reference, state where and when it will appear. If that placement would change the approved hierarchy or obstruct the main task, show the coordinator the specific trade-off and resolve it before implementing that part.
 - When the accepted contract selects a UI pattern, use its named primitives, their composition and the interaction they provide. Adapt the sample to the repository preset, product data, localization and accessibility requirements. If a named primitive is missing locally, inspect its source and the registry item for the configured preset. Bring any proposed change to the accepted structure or interaction to the coordinator with the concrete constraint and the user-visible difference.
 - FE may complete spacing, responsive/reflow and loading/empty/error presentation using this design system and shared patterns without separate approval for each detail. Preserve accepted behavior, permissions, data, localization/copy, accessibility and explicitly fixed visual/interaction choices. An undrawn state still needs its required behavior.
 - For a missing or unreadable approved PNG, or a conflict with the AC, give the coordinator the Jira source issue, affected AC/check and the gap to resolve. Continue independent work and apply the [local blocker policy](../../CONTRIBUTING.md#blockers-and-resume). Resume the dependent comparison once the applicable Jira PNG opens and any conflict is settled.

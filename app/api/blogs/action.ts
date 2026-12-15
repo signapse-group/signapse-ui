@@ -1,11 +1,12 @@
 "use server"
 
 import { fetchAuthenticated, type BackendApiError } from "@/app/api/auth/action"
-import type { SearchParams, Page, ActionResult } from "@/app/lib/definitions"
+import type { Page, ActionResult } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 import type {
   BlogPost,
+  BlogQuery,
   BlogPostListResponse,
   CreateBlogPostRequest,
   UpdateBlogPostRequest,
@@ -27,11 +28,11 @@ function parseBlogPostResponse(value: unknown): BlogPost {
 }
 
 export async function getBlogs(
-  searchParams: SearchParams
+  searchParams: BlogQuery
 ): Promise<Page<BlogPostListResponse>> {
-  const value = await fetchAuthenticated<unknown>(
-    `/blogs?${queryParamsToString(searchParams)}`
-  )
+  const query = buildKeywordParams(searchParams)
+  if (searchParams.status) query.set("status", searchParams.status)
+  const value = await fetchAuthenticated<unknown>(`/blogs?${query}`)
   return parseBlogPageResponse(value)
 }
 

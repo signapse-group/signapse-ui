@@ -17,7 +17,6 @@ import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
 import { MarketChartWorkbenchClient } from "./market-chart-workbench-client"
 
 const WATCHLIST_CHART_ASSET_SEARCH = {
-  filter: "",
   page: 0,
   size: 100,
   sort: [{ field: "createdDate", direction: "desc" as const }],

@@ -1,6 +1,16 @@
-import type { Page } from "@/app/lib/definitions"
+import type { KeywordPageQuery, Page } from "@/app/lib/definitions"
 import type { LanguageResponse } from "@/app/lib/languages/definitions"
-import type { PermissionResponse } from "@/app/lib/roles/definitions"
+
+export interface UserQuery extends KeywordPageQuery {
+  email?: string
+  roleId?: number
+  active?: boolean
+}
+
+export interface UserRoleOption {
+  id: number
+  name: string
+}
 
 export interface BackendWorkspaceSummary {
   id: number
@@ -25,27 +35,37 @@ export interface UpdateUserProfileRequest {
   phone: string
 }
 
-export interface UserResponse {
+export interface UserIdentity {
   id: number
   email: string
   firstName: string | null
   lastName: string | null
   phone: string | number | null
   birthday: string | number | null
-  currentWorkspace: BackendWorkspaceSummary | null
-  preferredLanguage: LanguageResponse | null
-  mainImage: BackendMediaResponse | null
   role_name: string | null
-  permissions: PermissionResponse[]
+  active: boolean
 }
 
-export type UserSearchResponse = UserResponse[] | Page<UserResponse>
+export interface UserListItem extends UserIdentity {
+  roleId: number | null
+}
+
+export interface UserResponse extends UserIdentity {
+  preferredLanguage: LanguageResponse | null
+  mainImage: BackendMediaResponse | null
+  permissions: string[]
+}
+
+export type UserSearchResponse = Page<UserListItem>
 
 export interface UpdateManagedUserRequest {
-  firstName: string
-  lastName: string
+  firstName?: string
+  lastName?: string
   phone?: string
   birthday?: string
+}
+
+export interface AssignManagedUserRoleRequest {
   roleId: number
 }
 

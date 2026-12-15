@@ -31,6 +31,7 @@ import {
   TelegramDestinationResponse,
   TelegramFeatureSettingReadbackSchema,
   TelegramFeatureSettingUpdateResult,
+  TELEGRAM_FEATURE_KEYS,
   TelegramLinkTokenResponse,
   TelegramMarketAnalysisScheduleResponse,
   UpdateTelegramFeatureSettingRequest,
@@ -215,13 +216,16 @@ export async function getTelegramFeatureSettings({
   workspaceId?: number
   featureKey?: TelegramFeatureKey
 } = {}): Promise<TelegramFeatureSettingResponse[]> {
-  const filters = [
-    workspaceId === undefined ? null : `workspace.id eq ${workspaceId}`,
-    featureKey === undefined ? null : `featureKey eq '${featureKey}'`,
-  ].filter((filter): filter is string => filter !== null)
+  const filtersInput = z
+    .object({
+      workspaceId: z.number().int().positive().optional(),
+      featureKey: z.enum(TELEGRAM_FEATURE_KEYS).optional(),
+    })
+    .parse({ workspaceId, featureKey })
   const query = new URLSearchParams()
-
-  if (filters.length > 0) query.set("$filter", filters.join(" and "))
+  if (filtersInput.workspaceId !== undefined)
+    query.set("workspaceId", String(filtersInput.workspaceId))
+  if (filtersInput.featureKey) query.set("featureKey", filtersInput.featureKey)
   const queryString = query.toString()
 
   const response = await fetchAuthenticated<unknown>(
@@ -561,7 +565,9 @@ export async function updateTelegramFeatureSetting(
     if (
       responseReadback.success &&
       responseReadback.data.featureKey === parsed.data.featureKey &&
-      responseReadback.data.workspaceId === parsed.data.workspaceId
+      responseReadback.data.workspaceId === parsed.data.workspaceId &&
+      (parsed.data.timezone === undefined ||
+        responseReadback.data.timezone === parsed.data.timezone)
     ) {
       return { success: true, data: responseReadback.data }
     }
@@ -579,7 +585,11 @@ export async function updateTelegramFeatureSetting(
       const savedReadback =
         TelegramFeatureSettingReadbackSchema.safeParse(savedSetting)
 
-      if (savedReadback.success) {
+      if (
+        savedReadback.success &&
+        (parsed.data.timezone === undefined ||
+          savedReadback.data.timezone === parsed.data.timezone)
+      ) {
         return { success: true, data: savedReadback.data }
       }
     } catch {
@@ -591,6 +601,17 @@ export async function updateTelegramFeatureSetting(
     const apiError =
       error instanceof Error ? (error as BackendApiError) : undefined
 
+    if (
+      parsed.data.featureKey === "SIGNAL_ENGINE" &&
+      ![400, 401, 403, 404, 409].includes(apiError?.status ?? 0)
+    ) {
+      revalidateTelegramConfiguration()
+      return {
+        success: true,
+        data: { readbackUnverified: true, outcomeUnknown: true },
+      }
+    }
+
     return {
       success: false,
       error:
@@ -600,7 +621,10 @@ export async function updateTelegramFeatureSetting(
             ? dictionary.telegram.routing.updateError
             : apiError?.status === 401 || apiError?.status === 403
               ? dictionary.telegram.routing.updatePermissionDenied
-              : dictionary.telegram.routing.updateError,
+              : parsed.data.featureKey === "SIGNAL_ENGINE" &&
+                  apiError?.status === 400
+                ? dictionary.telegram.routing.signalEngineEligibilityError
+                : dictionary.telegram.routing.updateError,
     }
   }
 }

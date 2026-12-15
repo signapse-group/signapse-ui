@@ -169,7 +169,7 @@ assert template =~ "from this checkout"
 refute template =~ "git show origin/dev"
 phase_paths = for {name, _grant} <- Map.values(phases), do: skill_path.(name)
 
-for path <- ["AGENTS.md", "components/AGENTS.override.md"] ++ phase_paths do
+for path <- ["AGENTS.md", "docs/api-consumer.md", "docs/design/DESIGN.md"] ++ phase_paths do
   source = File.read!(Path.join(root, path))
   refute String.contains?(source, "signapse-planing/blob/main/workflow/project-execution-workflow.md#ui-design-gate")
   refute String.contains?(source, "signapse-planing/blob/main/ui-design/references/DESIGN.md#responsive-contract")

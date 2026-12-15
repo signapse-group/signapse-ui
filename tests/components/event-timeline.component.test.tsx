@@ -2,8 +2,19 @@
 
 import userEvent from "@testing-library/user-event"
 import { cleanup, render, screen } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 
+const { retryDashboardRecentEvents, routerRefresh } = vi.hoisted(() => ({
+  retryDashboardRecentEvents: vi.fn(),
+  routerRefresh: vi.fn(),
+}))
+
+vi.mock("@/app/api/dashboard/action", () => ({
+  retryDashboardRecentEvents,
+}))
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: routerRefresh }),
+}))
 vi.mock("@/app/[lang]/(main)/local-entity-quick-detail-drawer", () => ({
   LocalEntityQuickDetailDrawer: ({
     entity,
@@ -44,17 +55,13 @@ const metric: DashboardRecentEventsMetricResponse = {
 function renderTimeline(
   locale: "en" | "vi",
   dictionary: Dictionary,
-  timelineMetric: DashboardRecentEventsMetricResponse
+  timelineMetric: DashboardRecentEventsMetricResponse | null,
+  error: string | null = null
 ) {
   return render(
     <LocalizationProvider locale={locale} dictionary={dictionary}>
       <DashboardQuickDetailProvider watchlistAssetIds={[]}>
-        <EventTimeline
-          dictionary={dictionary}
-          error={null}
-          locale={locale}
-          metric={timelineMetric}
-        />
+        <EventTimeline error={error} metric={timelineMetric} workspaceId={8} />
       </DashboardQuickDetailProvider>
     </LocalizationProvider>
   )
@@ -63,6 +70,11 @@ function renderTimeline(
 describe("EventTimeline", () => {
   afterEach(() => {
     cleanup()
+  })
+
+  beforeEach(() => {
+    retryDashboardRecentEvents.mockReset()
+    routerRefresh.mockReset()
   })
 
   it("renders view-all as a native localized link", () => {
@@ -162,5 +174,81 @@ describe("EventTimeline", () => {
     expect(untitledButtons).toHaveLength(2)
     expect(untitledButtons[0]).toHaveTextContent("Untitled event")
     expect(untitledButtons[1]).toHaveTextContent("Untitled event")
+  })
+
+  it.each([
+    ["en", enDictionary],
+    ["vi", viDictionary],
+  ] as const)(
+    "retries only the event timeline in %s",
+    async (locale, dictionary) => {
+      retryDashboardRecentEvents.mockResolvedValue({
+        status: "success",
+        metric: { state: "EMPTY", errorCode: null, items: [] },
+      })
+      renderTimeline(locale, dictionary, {
+        state: "ERROR",
+        errorCode: "EVENTS_UNAVAILABLE",
+        items: [],
+      })
+
+      const user = userEvent.setup()
+      await user.click(
+        screen.getByRole("button", {
+          name: dictionary.workspaceOverview.eventTimeline.retry,
+        })
+      )
+
+      expect(retryDashboardRecentEvents).toHaveBeenCalledWith(8)
+      expect(
+        await screen.findByText(
+          dictionary.workspaceOverview.eventTimeline.emptyTitle
+        )
+      ).toBeInTheDocument()
+      expect(routerRefresh).not.toHaveBeenCalled()
+    }
+  )
+
+  it("keeps the retry available when the event request still fails", async () => {
+    retryDashboardRecentEvents.mockResolvedValue({
+      status: "error",
+      error: "The event service is unavailable.",
+    })
+    renderTimeline(
+      "en",
+      enDictionary,
+      null,
+      "The event service is unavailable."
+    )
+
+    const user = userEvent.setup()
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.workspaceOverview.eventTimeline.retry,
+      })
+    )
+
+    expect(
+      await screen.findByText("The event service is unavailable.")
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: enDictionary.workspaceOverview.eventTimeline.retry,
+      })
+    ).toBeEnabled()
+  })
+
+  it("does not offer event retry when the metric is denied", () => {
+    renderTimeline("en", enDictionary, {
+      state: "DENIED",
+      errorCode: "PERMISSION_DENIED",
+      items: [],
+    })
+
+    expect(
+      screen.queryByRole("button", {
+        name: enDictionary.workspaceOverview.eventTimeline.retry,
+      })
+    ).not.toBeInTheDocument()
   })
 })

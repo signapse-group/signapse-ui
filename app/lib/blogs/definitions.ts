@@ -1,5 +1,10 @@
+import type { KeywordPageQuery } from "@/app/lib/definitions"
 import type { Value } from "platejs"
 import { z } from "zod"
+
+export interface BlogQuery extends KeywordPageQuery {
+  status?: BlogPostStatus
+}
 
 export const BLOG_CONTENT_SCHEMA_VERSION = 1
 

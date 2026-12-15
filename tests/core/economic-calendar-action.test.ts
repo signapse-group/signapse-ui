@@ -13,7 +13,8 @@ import {
   getAllEconomicCalendarEntries,
   getEconomicCalendarEntries,
 } from "@/app/api/economic-calendar/action"
-import type { Page, SearchParams } from "@/app/lib/definitions"
+import type { EconomicCalendarQuery } from "@/app/lib/economic-calendar/definitions"
+import type { Page } from "@/app/lib/definitions"
 import type { EconomicCalendarListResponse } from "@/app/lib/economic-calendar/definitions"
 
 function entry(id: number): EconomicCalendarListResponse {
@@ -75,12 +76,12 @@ describe("economic calendar API queries", () => {
   })
 
   it("sends the supported filters, page, size, and scheduledAt sort at the HTTP boundary", async () => {
-    const filter =
-      "scheduledAt ge '2026-11-21T00:00:00+07:00' and currencyCode eq 'USD' and impact eq 'HIGH'"
     mocks.fetchAuthenticated.mockResolvedValue(page([entry(1)], 0, true, 1))
 
     await getEconomicCalendarEntries({
-      filter,
+      scheduledFrom: "2026-11-21T00:00:00+07:00",
+      currencyCode: "USD",
+      impact: "HIGH",
       page: 0,
       size: 2000,
       sort: [{ field: "scheduledAt", direction: "asc" }],
@@ -88,7 +89,10 @@ describe("economic calendar API queries", () => {
 
     const request = parseRequest(mocks.fetchAuthenticated.mock.calls[0][0])
     expect(request.pathname).toBe("/economic-calendar")
-    expect(request.searchParams.get("$filter")).toBe(filter)
+    expect(request.searchParams.get("scheduledFrom")).toBe(
+      "2026-11-21T00:00:00+07:00"
+    )
+    expect(request.searchParams.has("$filter")).toBe(false)
     expect(request.searchParams.get("page")).toBe("0")
     expect(request.searchParams.get("size")).toBe("2000")
     expect(request.searchParams.get("sort")).toBe("scheduledAt,asc")
@@ -102,8 +106,9 @@ describe("economic calendar API queries", () => {
       return request.searchParams.get("page") === "0" ? firstPage : secondPage
     })
 
-    const searchParams: SearchParams = {
-      filter: "currencyCode eq 'USD' and impact eq 'HIGH'",
+    const searchParams: EconomicCalendarQuery = {
+      currencyCode: "USD",
+      impact: "HIGH",
       page: 9,
       size: 500,
       sort: [{ field: "scheduledAt", direction: "desc" }],
@@ -120,7 +125,9 @@ describe("economic calendar API queries", () => {
     )
     for (const request of requests) {
       expect(request.searchParams.get("size")).toBe("2000")
-      expect(request.searchParams.get("$filter")).toBe(searchParams.filter)
+      expect(request.searchParams.get("currencyCode")).toBe("USD")
+      expect(request.searchParams.get("impact")).toBe("HIGH")
+      expect(request.searchParams.has("$filter")).toBe(false)
       expect(request.searchParams.get("sort")).toBe("scheduledAt,desc")
     }
   })

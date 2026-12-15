@@ -6,7 +6,6 @@ import type {
 } from "@/app/lib/market-query/definitions"
 import {
   buildConversationHistorySearchParams,
-  getConversationHistoryFilterFields,
   getMessagePreviewText,
   getRenderableConversationMessages,
   getResponseRevealCount,
@@ -47,18 +46,15 @@ const message = (
 
 describe("conversation history behavior", () => {
   it("normalizes filters, paging, and page merges", () => {
-    expect(getConversationHistoryFilterFields("   ")).toEqual({
-      "title[containsIgnoreCase]": "",
-    })
-    expect(getConversationHistoryFilterFields("  inflation  ")).toEqual({
-      "title[containsIgnoreCase]": "inflation",
-    })
-
-    expect(buildConversationHistorySearchParams("", 0)).toEqual({
-      filter: "",
+    expect(buildConversationHistorySearchParams("   ", 0)).toEqual({
+      q: undefined,
+      assetId: undefined,
       page: 0,
       size: 10,
-      sort: [{ field: "lastModifiedDate", direction: "desc" }],
+      sort: [
+        { field: "lastModifiedDate", direction: "desc" },
+        { field: "id", direction: "desc" },
+      ],
     })
 
     expect(
@@ -78,8 +74,27 @@ describe("conversation history behavior", () => {
     expect(merged[1]?.title).toBe("Updated")
   })
 
+  it("keeps the asset in chart history and omits it for global history", () => {
+    expect(buildConversationHistorySearchParams(" gold ", 2, 8)).toMatchObject({
+      q: "gold",
+      assetId: 8,
+      page: 2,
+    })
+    expect(buildConversationHistorySearchParams("gold").assetId).toBeUndefined()
+    expect(buildConversationHistorySearchParams("", 0, 8)).toMatchObject({
+      q: undefined,
+      assetId: 8,
+    })
+  })
+
   it("renders only meaningful messages and reveals assistant responses deterministically", () => {
-    const failed = message(3, "ASSISTANT", null, "FAILED", "Analysis failed")
+    const failed = message(
+      3,
+      "ASSISTANT",
+      null,
+      "FAILED",
+      "message.market-conversation-response-failed"
+    )
     const messages = [
       message(1, "USER", "Question"),
       message(2, "ASSISTANT", "Answer"),
@@ -90,7 +105,25 @@ describe("conversation history behavior", () => {
     expect(
       getRenderableConversationMessages(messages).map(({ id }) => id)
     ).toEqual([1, 2, 3])
-    expect(getMessagePreviewText(failed, "Fallback")).toBe("Analysis failed")
+    expect(getMessagePreviewText(failed, "Fallback")).toBe("Fallback")
+    expect(
+      getMessagePreviewText(
+        message(6, "ASSISTANT", null, "FAILED", "UPSTREAM_INVARIANT_124"),
+        "Lượt trả lời thất bại"
+      )
+    ).toBe("Lượt trả lời thất bại")
+    expect(
+      getMessagePreviewText(
+        message(
+          7,
+          "ASSISTANT",
+          "Partial answer",
+          "FAILED",
+          "UPSTREAM_INVARIANT_124"
+        ),
+        "Fallback"
+      )
+    ).toBe("Partial answer")
     expect(
       getMessagePreviewText(message(5, "ASSISTANT", null, "FAILED"), "Fallback")
     ).toBe("Fallback")

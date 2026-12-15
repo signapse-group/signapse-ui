@@ -51,8 +51,7 @@ export function upsertMarketConversationTurnProgressStep(
     return [...current]
   }
 
-  return [
-    ...current.filter((step) => step.stepId !== incoming.stepId),
-    incoming,
-  ].sort((left, right) => left.sequenceNumber - right.sequenceNumber)
+  return previous
+    ? current.map((step) => (step.stepId === incoming.stepId ? incoming : step))
+    : [...current, incoming]
 }

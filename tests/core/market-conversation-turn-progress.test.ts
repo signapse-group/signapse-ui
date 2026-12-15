@@ -33,7 +33,7 @@ describe("market conversation turn progress", () => {
     expect(step?.publicMessage).toBeUndefined()
   })
 
-  it("keeps one row per step and orders rows by the latest backend sequence", () => {
+  it("updates each row without changing its first appearance order", () => {
     const first = parseMarketConversationTurnProgressStep({
       stepId: "tool-a",
       sequenceNumber: 2,
@@ -65,8 +65,8 @@ describe("market conversation turn progress", () => {
     )
 
     expect(rows).toHaveLength(2)
-    expect(rows.map((row) => row.stepId)).toEqual(["tool-b", "tool-a"])
-    expect(rows[1]).toMatchObject({
+    expect(rows.map((row) => row.stepId)).toEqual(["tool-a", "tool-b"])
+    expect(rows[0]).toMatchObject({
       sequenceNumber: 4,
       status: "COMPLETED",
       publicMessage: "Events checked",

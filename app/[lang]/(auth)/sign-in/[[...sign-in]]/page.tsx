@@ -1,4 +1,4 @@
-import { SignIn } from "@clerk/nextjs"
+import { AuthPanel } from "../../auth-panel"
 import { auth } from "@clerk/nextjs/server"
 import { redirect } from "next/navigation"
 
@@ -14,21 +14,11 @@ export default async function Page({
 }) {
   const { lang } = await params
   const locale = hasLocale(lang) ? lang : DEFAULT_APP_LOCALE
-  const dashboardHref = withLocalePath("/dashboard", locale)
+  const dashboardHref = withLocalePath("/", locale)
 
   if (isDevAuthModeEnabled() || (await auth()).isAuthenticated) {
     redirect(dashboardHref)
   }
 
-  return (
-    <div className="flex min-h-svh w-full items-center justify-center p-6 md:p-10">
-      <div className="w-full max-w-sm">
-        <SignIn
-          fallbackRedirectUrl={dashboardHref}
-          withSignUp={false}
-          appearance={{ elements: { footerAction: { display: "none" } } }}
-        />
-      </div>
-    </div>
-  )
+  return <AuthPanel mode="sign-in" dashboardHref={dashboardHref} />
 }

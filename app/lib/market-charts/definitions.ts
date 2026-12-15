@@ -20,6 +20,142 @@ export const MARKET_CHART_TIMEFRAMES = [
 
 export type MarketChartTimeframe = (typeof MARKET_CHART_TIMEFRAMES)[number]
 
+export const MARKET_CHART_DRAWING_TOOLS = [
+  "horizontal-line",
+  "horizontal-ray",
+  "horizontal-segment",
+  "vertical-line",
+  "vertical-ray",
+  "vertical-segment",
+  "trend-line",
+  "ray",
+  "segment",
+  "arrow",
+  "arrow-marker",
+  "free-draw",
+  "price-line",
+  "price-channel-line",
+  "parallel-line",
+  "circle",
+  "rectangle",
+  "parallelogram",
+  "triangle",
+  "fibonacci-line",
+  "fibonacci-segment",
+  "fibonacci-circle",
+  "fibonacci-spiral",
+  "fibonacci-sector",
+  "fibonacci-extension",
+  "gann-box",
+  "xabcd-pattern",
+  "abcd-pattern",
+  "three-waves",
+  "five-waves",
+  "eight-waves",
+  "any-waves",
+] as const
+
+export type MarketChartDrawingTool = (typeof MARKET_CHART_DRAWING_TOOLS)[number]
+
+const MARKET_CHART_DRAWING_COLORS = [
+  "sky",
+  "blue",
+  "indigo",
+  "violet",
+  "fuchsia",
+  "rose",
+  "red",
+  "orange",
+  "amber",
+  "lime",
+  "emerald",
+  "slate",
+] as const
+
+export interface MarketChartDrawingPoint {
+  timestamp: number
+  price: number
+}
+
+export function hasDistinctArrowMarkerAnchors(
+  points: readonly MarketChartDrawingPoint[]
+) {
+  const [tail, tip] = points
+  return (
+    points.length === 2 &&
+    !!tail &&
+    !!tip &&
+    (tail.timestamp !== tip.timestamp || tail.price !== tip.price)
+  )
+}
+
+export interface MarketChartDrawingData {
+  tool: MarketChartDrawingTool
+  points: MarketChartDrawingPoint[]
+  style: {
+    color: (typeof MARKET_CHART_DRAWING_COLORS)[number]
+    size: 1 | 2 | 3 | 4 | 5
+  }
+}
+
+export interface MarketChartDrawingResponse {
+  id: string
+  version: number
+  data: MarketChartDrawingData
+  createRequestId: string | null
+}
+
+export interface MarketChartDrawingSetResponse {
+  revision: number
+  drawings: MarketChartDrawingResponse[]
+}
+
+export interface MarketChartDrawingMutationResponse {
+  drawingId: string
+  version: number
+  revision: number
+}
+
+export interface MarketChartDrawingRevisionResponse {
+  revision: number
+}
+
+export interface MarketChartDrawingContextRequest {
+  workspaceId: number
+  assetId: number
+  timeframe: MarketChartTimeframe
+}
+
+export interface MarketChartDrawingCreatedEventResponse extends MarketChartDrawingContextRequest {
+  revision: number
+  drawing: MarketChartDrawingResponse
+}
+
+export interface MarketChartDrawingChangedEventResponse extends MarketChartDrawingContextRequest {
+  revision: number
+}
+
+export interface MarketChartDrawingCreateRequest extends MarketChartDrawingContextRequest {
+  requestId: string
+  data: MarketChartDrawingData
+}
+
+export interface MarketChartDrawingUpdateRequest extends MarketChartDrawingCreateRequest {
+  drawingId: string
+  expectedVersion: number
+}
+
+export interface MarketChartDrawingDeleteRequest extends MarketChartDrawingContextRequest {
+  drawingId: string
+  expectedVersion: number
+  requestId: string
+}
+
+export interface MarketChartDrawingClearRequest extends MarketChartDrawingContextRequest {
+  expectedRevision: number
+  requestId: string
+}
+
 export const MARKET_CHART_WARM_BAND_TIMEFRAMES = ["1d", "1w"] as const
 
 export function isMarketChartWarmBandTimeframe(
@@ -597,6 +733,106 @@ export const marketChartLiveErrorResponseSchema = z.object({
   message: z.string(),
   observedAt: z.string(),
 }) satisfies z.ZodType<MarketChartLiveErrorResponse>
+
+export const marketChartDrawingDataSchema = z
+  .object({
+    tool: z.enum(MARKET_CHART_DRAWING_TOOLS),
+    points: z
+      .array(
+        z.object({
+          timestamp: z.number().int(),
+          price: z.number().finite(),
+        })
+      )
+      .min(1)
+      .max(50),
+    style: z.object({
+      color: z.enum(MARKET_CHART_DRAWING_COLORS),
+      size: z.union([
+        z.literal(1),
+        z.literal(2),
+        z.literal(3),
+        z.literal(4),
+        z.literal(5),
+      ]),
+    }),
+  })
+  .refine(
+    ({ tool, points }) =>
+      tool !== "arrow-marker" || hasDistinctArrowMarkerAnchors(points),
+    { path: ["points"] }
+  ) satisfies z.ZodType<MarketChartDrawingData>
+
+export const marketChartDrawingResponseSchema = z.object({
+  id: z.string().uuid(),
+  version: z.number().int().positive(),
+  data: marketChartDrawingDataSchema,
+  createRequestId: z.string().uuid().nullable(),
+}) satisfies z.ZodType<MarketChartDrawingResponse>
+
+export const marketChartDrawingSetResponseSchema = z.object({
+  revision: z.number().int().nonnegative(),
+  drawings: z.array(marketChartDrawingResponseSchema),
+}) satisfies z.ZodType<MarketChartDrawingSetResponse>
+
+export const marketChartDrawingCreatedEventResponseSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.enum(MARKET_CHART_TIMEFRAMES),
+  revision: z.number().int().positive(),
+  drawing: marketChartDrawingResponseSchema,
+}) satisfies z.ZodType<MarketChartDrawingCreatedEventResponse>
+
+export const marketChartDrawingChangedEventResponseSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.enum(MARKET_CHART_TIMEFRAMES),
+  revision: z.number().int().positive(),
+}) satisfies z.ZodType<MarketChartDrawingChangedEventResponse>
+
+export const marketChartDrawingMutationResponseSchema = z.object({
+  drawingId: z.string().uuid(),
+  version: z.number().int().positive(),
+  revision: z.number().int().nonnegative(),
+}) satisfies z.ZodType<MarketChartDrawingMutationResponse>
+
+export const marketChartDrawingRevisionResponseSchema = z.object({
+  revision: z.number().int().nonnegative(),
+}) satisfies z.ZodType<MarketChartDrawingRevisionResponse>
+
+const marketChartDrawingContextRequestSchema = z.object({
+  workspaceId: z.number().int().positive(),
+  assetId: z.number().int().positive(),
+  timeframe: z.enum(MARKET_CHART_TIMEFRAMES),
+}) satisfies z.ZodType<MarketChartDrawingContextRequest>
+
+export const getMarketChartDrawingSetRequestSchema =
+  marketChartDrawingContextRequestSchema
+
+export const createMarketChartDrawingRequestSchema =
+  marketChartDrawingContextRequestSchema.extend({
+    requestId: z.string().uuid(),
+    data: marketChartDrawingDataSchema,
+  }) satisfies z.ZodType<MarketChartDrawingCreateRequest>
+
+export const updateMarketChartDrawingRequestSchema =
+  createMarketChartDrawingRequestSchema.extend({
+    drawingId: z.string().uuid(),
+    expectedVersion: z.number().int().positive(),
+  }) satisfies z.ZodType<MarketChartDrawingUpdateRequest>
+
+export const deleteMarketChartDrawingRequestSchema =
+  marketChartDrawingContextRequestSchema.extend({
+    drawingId: z.string().uuid(),
+    expectedVersion: z.number().int().positive(),
+    requestId: z.string().uuid(),
+  }) satisfies z.ZodType<MarketChartDrawingDeleteRequest>
+
+export const clearMarketChartDrawingsRequestSchema =
+  marketChartDrawingContextRequestSchema.extend({
+    expectedRevision: z.number().int().nonnegative(),
+    requestId: z.string().uuid(),
+  }) satisfies z.ZodType<MarketChartDrawingClearRequest>
 
 export function isMarketChartTimeframe(
   value: string

@@ -66,6 +66,26 @@ function run() {
 }
 
 describe("P0 fixture response lifetime", () => {
+  it("accepts and reads back prompt content by Unicode code point limit", async () => {
+    const headers = {
+      "x-signapse-test-run-id": randomUUID(),
+      "Content-Type": "application/json",
+    }
+    const path = "/system-prompts/SIGNAL_ENGINE_ASSESSMENT"
+    const content = `{asOfTime}${"😀".repeat(9_990)}`
+    const save = (value: string) =>
+      fetch(`${baseUrl}${path}`, {
+        method: "PUT",
+        headers,
+        body: JSON.stringify({ content: value }),
+      })
+
+    expect((await save(content)).status).toBe(200)
+    expect((await save(content + "😀")).status).toBe(400)
+    const saved = await (await fetch(`${baseUrl}${path}`, { headers })).json()
+    expect(saved.content).toBe(content)
+  })
+
   it.each(["delayed", "pending"])(
     "holds %s until the test changes its scenario, isolated by run",
     async (scenario) => {

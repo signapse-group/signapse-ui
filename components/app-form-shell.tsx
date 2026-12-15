@@ -19,14 +19,16 @@ const surfaceClassName: Record<AppFormShellSurface, string> = {
 function AppFormShell({
   title,
   description,
+  headerAction,
   width = "md",
   surface = "card",
   className,
   children,
   ...props
-}: React.ComponentProps<"section"> & {
+}: Omit<React.ComponentProps<"section">, "title"> & {
   title: React.ReactNode
   description?: React.ReactNode
+  headerAction?: React.ReactNode
   width?: AppFormShellWidth
   surface?: AppFormShellSurface
 }) {
@@ -48,9 +50,18 @@ function AppFormShell({
           surface === "plain" && "px-0"
         )}
       >
-        <h1 className="text-xl font-semibold tracking-tight text-card-foreground">
-          {title}
-        </h1>
+        {headerAction ? (
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <h1 className="text-xl font-semibold tracking-tight text-card-foreground">
+              {title}
+            </h1>
+            <div className="shrink-0">{headerAction}</div>
+          </div>
+        ) : (
+          <h1 className="text-xl font-semibold tracking-tight text-card-foreground">
+            {title}
+          </h1>
+        )}
         {description ? (
           <p className="text-sm leading-6 text-muted-foreground">
             {description}

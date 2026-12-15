@@ -18,6 +18,7 @@ type PopoverContentInOverlayProps = PopoverPrimitive.Popup.Props &
     | "side"
     | "sideOffset"
   > & {
+    keepMounted?: boolean
     positionerClassName?: string
     positionerStyle?: React.CSSProperties
   }
@@ -29,6 +30,7 @@ function PopoverContentInOverlay({
   anchor,
   collisionBoundary,
   collisionPadding,
+  keepMounted,
   positionMethod,
   positionerClassName,
   positionerStyle,
@@ -39,7 +41,10 @@ function PopoverContentInOverlay({
   const portalContainer = useOverlayPortalContainer()
 
   return (
-    <PopoverPrimitive.Portal container={portalContainer ?? undefined}>
+    <PopoverPrimitive.Portal
+      container={portalContainer ?? undefined}
+      keepMounted={keepMounted}
+    >
       <PopoverPrimitive.Positioner
         align={align}
         alignOffset={alignOffset}

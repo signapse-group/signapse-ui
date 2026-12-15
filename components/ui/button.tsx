@@ -11,6 +11,8 @@ const buttonVariants = cva(
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         positive:
           "bg-positive-action text-positive-action-foreground hover:bg-positive-action/90",
+        negative:
+          "bg-negative-action text-negative-action-foreground hover:bg-negative-action/90",
         outline:
           "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
         secondary:

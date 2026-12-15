@@ -72,8 +72,8 @@ export function BlogListPage({ blogPage }: BlogListProps) {
   const searchParams = useSearchParams()
   const detailQuery = searchParams.toString()
   const currentPage = Number(searchParams.get("page")) || 1
-  const hasActiveFilters = Array.from(searchParams.keys()).some(
-    (key) => !["page", "size", "sort"].includes(key)
+  const hasActiveFilters = Boolean(
+    searchParams.get("q")?.trim() || searchParams.get(BLOG_STATUS_FILTER_KEY)
   )
   const hasNoResults = hasActiveFilters || currentPage > 1
   const blogs = blogPage.content
@@ -201,7 +201,9 @@ export function BlogListPage({ blogPage }: BlogListProps) {
                           status={blog.status}
                         />
                       ) : null}
-                      {canDeleteBlog ? <DeleteBlogButton id={blog.id} /> : null}
+                      {canDeleteBlog ? (
+                        <DeleteBlogButton id={blog.id} status={blog.status} />
+                      ) : null}
                     </div>
                   </TableCell>
                 </TableRow>
@@ -234,7 +236,13 @@ export function BlogListPage({ blogPage }: BlogListProps) {
   )
 }
 
-function DeleteBlogButton({ id }: { id: number }) {
+function DeleteBlogButton({
+  id,
+  status,
+}: {
+  id: number
+  status: BlogPostListResponse["status"]
+}) {
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
   const [open, setOpen] = useState(false)
@@ -272,7 +280,9 @@ function DeleteBlogButton({ id }: { id: number }) {
         <AlertDialogHeader>
           <AlertDialogTitle>{dictionary.blogs.deleteTitle}</AlertDialogTitle>
           <AlertDialogDescription>
-            {dictionary.blogs.deleteDescription}
+            {status === "PUBLISHED"
+              ? dictionary.blogs.deletePublishedDescription
+              : dictionary.blogs.deleteDescription}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
@@ -297,7 +307,7 @@ function DeleteBlogButton({ id }: { id: number }) {
   )
 }
 
-const BLOG_STATUS_FILTER_KEY = "status[eq]"
+const BLOG_STATUS_FILTER_KEY = "status"
 
 function BlogStatusFilter() {
   const { dictionary } = useLocalization()
