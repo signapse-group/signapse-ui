@@ -2,22 +2,22 @@
 
 ## Candidate và nguồn
 
-Các render dưới đây dùng runtime candidate [`a9bb7b3f65c375b7694923992177a8f9c510ebe9`](https://github.com/signapse-group/signapse-ui/commit/a9bb7b3f65c375b7694923992177a8f9c510ebe9) trong [PR #278](https://github.com/signapse-group/signapse-ui/pull/278). Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png). Responsive Contract: [DESIGN.md](https://github.com/signapse-group/signapse-planing/blob/main/ui-design/references/DESIGN.md#responsive-contract).
+Render lấy UI từ code candidate [`a07464966f42f5362ac8fcd8fdc660c76b34c8ec` — merge of current `origin/dev`](https://github.com/signapse-group/signapse-ui/commit/a07464966f42f5362ac8fcd8fdc660c76b34c8ec), trước commit chỉ bổ sung evidence này. PR đích `dev`: [PR #278](https://github.com/signapse-group/signapse-ui/pull/278). Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png). Áp dụng [Responsive Contract](https://github.com/signapse-group/signapse-planing/blob/main/ui-design/references/DESIGN.md#responsive-contract).
 
 ## Cách render
 
-- Dùng `/opt/apps/symphony/runtime/render-fe-fixture` với HTML tự chứa, Chromium, dark theme, tiếng Anh, device scale 1 và zoom 100%.
-- Bundle có `PersonalNotesQuickSheet`, `PlateEditor`, ảnh note, UI wrappers và Tailwind từ source candidate. Chỉ Clerk/API actions được thay bằng fixture cục bộ với hai note tổng hợp; không truy cập API dev hay dùng credential.
-- State sạch: mở note “Account research”; Save bị vô hiệu hóa.
-- State lỗi ảnh: dán một PNG tổng hợp 640×360, rồi fixture trả lỗi upload với `imageIndex: 0`. Không ghi dữ liệu hoặc gọi producer API.
-- Viewports: Wide 1520×1024 và Mobile 390×844.
+- Dùng `/opt/apps/symphony/runtime/render-fe-fixture` trong Chromium Headless với dark theme, tiếng Anh, device scale 1 và zoom 100%.
+- HTML tự chứa bundle trực tiếp `PersonalNotesQuickSheet`, `PlateEditor`, editor kit, image element, UI wrappers, CSS/Tailwind và Geist/Geist Mono. Clerk và các action Notes được thay bằng fixture ngoại tuyến; nền dashboard mờ chỉ cung cấp ngữ cảnh.
+- State sạch mở ghi chú tổng hợp “Gold market notes” và một ghi chú khác; Save bị vô hiệu hóa.
+- State lỗi dán một PNG tổng hợp 640×360. Update fixture trả về lỗi upload `imageIndex: 0`, hiển thị recovery action trên ảnh đó. Không gọi API, dùng credential hoặc ghi dữ liệu.
+- OpenAPI dev `https://dev-api.signapse.cloud/v3/api-docs` được fetch lúc 2026-12-15 14:29 UTC, revision `2c5abb2c62931dc75617436124c9960e38a8509c`. `PUT /me/notes/{id}` là multipart, yêu cầu `personal-note:update`; request không có title; lỗi 502 có thể trả `imageIndex` theo thứ tự part `images` mới.
 
 ## Đối chiếu
 
-- Wide giữ danh sách bên trái editor, vùng soạn thảo chính và Save ở góc dưới bên phải.
-- Mobile xếp danh sách trên editor; toolbar gói lại thành hai hàng, giữ các thao tác văn bản/định dạng chính, equation/media trong Insert và Save phía dưới bên phải. Không thấy tràn ngang trang trong hai capture.
-- Khi upload lỗi, đúng ảnh mới được đánh dấu và có Retry save/Remove image. Trên mobile, thông báo và nút thao tác xếp riêng để nội dung không bị ép thành cột hẹp.
-- Capture là fixture ngoại tuyến, không chứng minh lưu/readback, CORS, quyền Clerk hoặc behavior trên Preview/dev. QA kiểm tra 360px, zoom thực 200%, keyboard/focus, ảnh 5 MiB và hai ảnh 3 MiB bằng phiên Clerk thật.
+- Wide 1520×1024 giữ danh sách bên trái editor, hai hàng toolbar và Save ở góc dưới bên phải.
+- Mobile 390×844 xếp danh sách phía trên editor; toolbar gói thành hai hàng, nội dung cuộn trong editor và Save vẫn ở góc dưới bên phải. Không thấy tràn ngang trang trong các capture.
+- Lỗi upload đánh dấu đúng ảnh mới, nêu lỗi và cung cấp Retry save/Remove image. Trên mobile, thông báo và các thao tác xuống dòng trong bề mặt lỗi.
+- Fixture xác nhận bố cục component trong trạng thái tổng hợp; không xác nhận CORS, Clerk, quyền, upload 5 MiB hoặc persistence. QA kiểm tra 360px, zoom thật 200%, keyboard/focus, overflow, upload một ảnh 5 MiB và hai ảnh 3 MiB, rồi đọc lại bản lưu trên dev bằng phiên Clerk thật.
 
 ## Render
 
@@ -29,10 +29,10 @@ Các render dưới đây dùng runtime candidate [`a9bb7b3f65c375b7694923992177
 
 ![Notes editor, mobile clean state](notes-clean-mobile-390x844.png)
 
-### Wide — 1520×1024 — upload ảnh lỗi
+### Wide — 1520×1024 — lỗi upload ảnh
 
 ![Notes editor, wide image upload failure](notes-upload-failure-wide-1520x1024.png)
 
-### Mobile — 390×844 — upload ảnh lỗi
+### Mobile — 390×844 — lỗi upload ảnh
 
 ![Notes editor, mobile image upload failure](notes-upload-failure-mobile-390x844.png)
