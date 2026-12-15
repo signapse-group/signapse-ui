@@ -465,11 +465,13 @@ export const en: Dictionary = {
     switchable: "Available to switch",
     createAction: "Create workspace",
     renameAction: "Rename workspace",
+    renameNamed: 'Rename "{name}"',
     manageWatchlist: "Manage tracked assets",
     createTitle: "Create new workspace",
-    createDescription: "Enter a name for the new workspace.",
+    createDescription:
+      "Choose a name and tracked assets for the new workspace.",
     renameTitle: "Rename workspace",
-    renameDescription: "Update the name of the active workspace.",
+    renameDescription: 'Update the name of "{name}".',
     nameLabel: "Workspace name *",
     namePlaceholder: "Example: Research team",
     saveChanges: "Save changes",
@@ -478,6 +480,8 @@ export const en: Dictionary = {
     created: "Workspace created.",
     updated: "Workspace updated.",
     createError: "Could not create workspace.",
+    createValidationError:
+      "Workspace details are invalid or exceed the available workspace or asset limits.",
     updateError: "Could not update workspace.",
     switchError: "Could not switch workspace.",
     onboarding: {
@@ -494,6 +498,11 @@ export const en: Dictionary = {
       continue: "Continue",
       back: "Back",
       createAction: "Create workspace",
+      discardTitle: "Discard changes?",
+      discardDescription:
+        "Your workspace name and selected assets will be lost.",
+      keepEditing: "Keep editing",
+      discardChanges: "Discard changes",
       creating: "Creating workspace...",
       checking: "Checking...",
       checkingOutcome: "Checking whether your workspace was created...",

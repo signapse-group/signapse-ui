@@ -459,11 +459,13 @@ export const vi = {
     switchable: "Có thể chuyển sang",
     createAction: "Tạo không gian làm việc",
     renameAction: "Đổi tên không gian làm việc",
+    renameNamed: 'Đổi tên "{name}"',
     manageWatchlist: "Quản lý tài sản theo dõi",
     createTitle: "Tạo không gian làm việc mới",
-    createDescription: "Nhập tên cho không gian làm việc mới.",
+    createDescription:
+      "Đặt tên và chọn tài sản theo dõi cho không gian làm việc mới.",
     renameTitle: "Đổi tên không gian làm việc",
-    renameDescription: "Cập nhật tên cho không gian làm việc đang hoạt động.",
+    renameDescription: 'Cập nhật tên của "{name}".',
     nameLabel: "Tên không gian làm việc *",
     namePlaceholder: "Ví dụ: Nhóm nghiên cứu",
     saveChanges: "Lưu thay đổi",
@@ -472,6 +474,8 @@ export const vi = {
     created: "Đã tạo không gian làm việc.",
     updated: "Đã cập nhật không gian làm việc.",
     createError: "Không thể tạo không gian làm việc.",
+    createValidationError:
+      "Thông tin không gian làm việc không hợp lệ hoặc vượt quá giới hạn workspace hay tài sản.",
     updateError: "Không thể cập nhật không gian làm việc.",
     switchError: "Không thể chuyển không gian làm việc.",
     onboarding: {
@@ -488,6 +492,11 @@ export const vi = {
       continue: "Tiếp tục",
       back: "Quay lại",
       createAction: "Tạo không gian làm việc",
+      discardTitle: "Bỏ thay đổi?",
+      discardDescription:
+        "Tên không gian làm việc và các tài sản đã chọn sẽ bị mất.",
+      keepEditing: "Tiếp tục chỉnh sửa",
+      discardChanges: "Bỏ thay đổi",
       creating: "Đang tạo không gian làm việc...",
       checking: "Đang kiểm tra...",
       checkingOutcome: "Đang kiểm tra không gian làm việc đã được tạo chưa...",

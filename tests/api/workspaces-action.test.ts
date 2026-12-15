@@ -31,9 +31,12 @@ vi.mock("@/app/api/watchlists/action", () => ({
 vi.mock("next/cache", () => ({ revalidatePath }))
 
 import {
+  createWorkspace,
   createInitialWorkspace,
   reconcileInitialWorkspaceCreation,
+  reconcileWorkspaceCreation,
   setCurrentWorkspace,
+  updateWorkspace,
 } from "@/app/api/workspaces/action"
 import type { WorkspaceResponse } from "@/app/lib/workspaces/definitions"
 
@@ -111,6 +114,8 @@ describe("initial workspace creation action", () => {
     getServerDictionary.mockReset().mockResolvedValue({
       workspace: {
         createError: "Could not create workspace.",
+        createValidationError:
+          "Workspace details are invalid or exceed the available limits.",
         switchError: "Could not switch workspace.",
         onboarding: {
           permissionDescription: "Workspace access is missing.",
@@ -162,16 +167,16 @@ describe("initial workspace creation action", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it("returns a definitive backend error without discarding the draft", async () => {
+  it("localizes validation errors without exposing backend response text", async () => {
     fetchAuthenticated.mockRejectedValueOnce(
-      Object.assign(new Error("The watchlist limit was exceeded."), {
+      Object.assign(new Error("raw upstream quota detail"), {
         status: 400,
       })
     )
 
     await expect(createInitialWorkspace(request)).resolves.toEqual({
       status: "failed",
-      error: "The watchlist limit was exceeded.",
+      error: "Workspace details are invalid or exceed the available limits.",
     })
     expect(revalidatePath).not.toHaveBeenCalled()
   })
@@ -289,5 +294,352 @@ describe("initial workspace creation action", () => {
       error: "Workspace access is missing.",
     })
     expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+})
+
+describe("additional workspace creation action", () => {
+  const request = {
+    name: "Research",
+    assetIds: [12, 5],
+    requestId: "66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+  }
+  const activeWorkspace: WorkspaceResponse = {
+    ...workspace,
+    id: 7,
+    name: "Current",
+    currentWorkspace: true,
+  }
+  const secondaryWorkspace: WorkspaceResponse = {
+    ...workspace,
+    currentWorkspace: true,
+  }
+  const readyContext = {
+    status: "ready",
+    workspaces: [activeWorkspace],
+    currentWorkspace: activeWorkspace,
+  }
+  const createdContext = {
+    status: "ready",
+    workspaces: [activeWorkspace, secondaryWorkspace],
+    currentWorkspace: secondaryWorkspace,
+  }
+
+  beforeEach(() => {
+    fetchAuthenticated.mockReset()
+    getServerDictionary.mockReset().mockResolvedValue({
+      workspace: {
+        createError: "Could not create workspace.",
+        createValidationError:
+          "Workspace details are invalid or exceed the available limits.",
+        updateError: "Could not update workspace.",
+        nameRequired: "Please enter a workspace name.",
+        onboarding: {
+          permissionDescription: "Workspace access is missing.",
+          workspaceChanged: "The workspace list changed.",
+        },
+      },
+    })
+    getCurrentDashboardEntry.mockReset().mockResolvedValue({
+      kind: "ready",
+      profile: {
+        permissions: [
+          "workspace:read",
+          "workspace:create",
+          "workspace:update",
+          "watchlist:create",
+          "watchlist:read",
+        ],
+      },
+    })
+    getCurrentPermissions.mockReset().mockResolvedValue([])
+    getAllWorkspaceWatchlistAssets
+      .mockReset()
+      .mockResolvedValue([{ assetId: 5 }, { assetId: 12 }])
+    readWorkspaceContext.mockReset()
+    revalidatePath.mockReset()
+  })
+
+  it("keeps a committed create successful when its watchlist changes before readback", async () => {
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(readyContext)
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(createdContext)
+    getAllWorkspaceWatchlistAssets.mockResolvedValueOnce([{ assetId: 99 }])
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "created",
+      workspace: secondaryWorkspace,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(3)
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
+  it("reconciles a created workspace without requiring watchlist read permission", async () => {
+    getCurrentDashboardEntry.mockResolvedValue({
+      kind: "ready",
+      profile: {
+        permissions: ["workspace:read", "workspace:create", "watchlist:create"],
+      },
+    })
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(createdContext)
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "created",
+      workspace: secondaryWorkspace,
+    })
+
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
+  it("replays the same request to verify the workspace after an uncertain response", async () => {
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(createdContext)
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "created",
+      workspace: secondaryWorkspace,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+  })
+
+  it("keeps an unsuccessful create replay uncertain instead of exposing an HTTP error", async () => {
+    fetchAuthenticated.mockRejectedValueOnce(
+      Object.assign(new Error("raw permission response"), { status: 403 })
+    )
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "uncertain",
+    })
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+  })
+
+  it.each([
+    [400, "Workspace details are invalid or exceed the available limits."],
+    [403, "Workspace access is missing."],
+    [409, "Could not create workspace."],
+  ])("uses safe localized copy for create HTTP %s", async (status, error) => {
+    fetchAuthenticated.mockRejectedValueOnce(
+      Object.assign(new Error("raw upstream response"), { status })
+    )
+    readWorkspaceContext.mockResolvedValueOnce(readyContext)
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "failed",
+      error,
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("confirms a replay without replacing a later current workspace", async () => {
+    const createdButNotCurrent = {
+      ...secondaryWorkspace,
+      currentWorkspace: false,
+    }
+    const laterSelectionContext = {
+      status: "ready",
+      workspaces: [activeWorkspace, createdButNotCurrent],
+      currentWorkspace: activeWorkspace,
+    }
+    fetchAuthenticated.mockResolvedValueOnce(createdButNotCurrent)
+    readWorkspaceContext.mockResolvedValueOnce(laterSelectionContext)
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "created",
+      workspace: createdButNotCurrent,
+    })
+
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(readWorkspaceContext).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
+  it("keeps a later current workspace if the selection changes during readback", async () => {
+    const createdButNotCurrent = {
+      ...secondaryWorkspace,
+      currentWorkspace: false,
+    }
+    const laterSelectionContext = {
+      status: "ready",
+      workspaces: [activeWorkspace, createdButNotCurrent],
+      currentWorkspace: activeWorkspace,
+    }
+    fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
+    readWorkspaceContext
+      .mockResolvedValueOnce(readyContext)
+      .mockResolvedValueOnce(createdContext)
+      .mockResolvedValueOnce(laterSelectionContext)
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "created",
+      workspace: createdButNotCurrent,
+    })
+
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(3)
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+  })
+
+  it("does not create when the existing workspace context cannot be confirmed", async () => {
+    readWorkspaceContext.mockResolvedValueOnce({
+      status: "error",
+      workspaces: [],
+      currentWorkspace: null,
+    })
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "failed",
+      error: "Could not create workspace.",
+    })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("requires both create permissions and validates a nonempty asset payload", async () => {
+    getCurrentDashboardEntry.mockResolvedValueOnce({
+      kind: "ready",
+      profile: { permissions: ["workspace:read", "workspace:create"] },
+    })
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "failed",
+      error: "Workspace access is missing.",
+    })
+    await expect(
+      createWorkspace({ ...request, assetIds: [] })
+    ).resolves.toEqual({
+      status: "failed",
+      error: "Could not create workspace.",
+    })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+})
+
+describe("workspace rename action", () => {
+  const current: WorkspaceResponse = {
+    ...workspace,
+    id: 7,
+    name: "Current",
+    currentWorkspace: true,
+  }
+  const nonCurrent: WorkspaceResponse = {
+    ...workspace,
+    id: 8,
+    currentWorkspace: false,
+  }
+  const renamed: WorkspaceResponse = { ...nonCurrent, name: "New research" }
+
+  beforeEach(() => {
+    fetchAuthenticated.mockReset()
+    getServerDictionary.mockReset().mockResolvedValue({
+      workspace: {
+        updateError: "Could not update workspace.",
+        nameRequired: "Please enter a workspace name.",
+      },
+    })
+    getCurrentDashboardEntry.mockReset().mockResolvedValue({
+      kind: "ready",
+      profile: { permissions: ["workspace:read", "workspace:update"] },
+    })
+    readWorkspaceContext.mockReset()
+    revalidatePath.mockReset()
+  })
+
+  it("updates and reads back the selected non-current ID without changing the current workspace", async () => {
+    fetchAuthenticated.mockResolvedValueOnce(renamed)
+    readWorkspaceContext
+      .mockResolvedValueOnce({
+        status: "ready",
+        workspaces: [current, nonCurrent],
+        currentWorkspace: current,
+      })
+      .mockResolvedValueOnce({
+        status: "ready",
+        workspaces: [current, renamed],
+        currentWorkspace: current,
+      })
+
+    await expect(
+      updateWorkspace(nonCurrent.id, { name: "New research" })
+    ).resolves.toEqual({ success: true, data: renamed })
+
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/workspaces/8", {
+      method: "PUT",
+      body: JSON.stringify({ name: "New research" }),
+    })
+    expect(readWorkspaceContext).toHaveBeenCalledTimes(2)
+    expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
+  })
+
+  it("rejects a response or readback for a different workspace and preserves the rename form", async () => {
+    fetchAuthenticated.mockResolvedValueOnce({ ...renamed, id: 99 })
+    readWorkspaceContext.mockResolvedValueOnce({
+      status: "ready",
+      workspaces: [current, nonCurrent],
+      currentWorkspace: current,
+    })
+
+    await expect(
+      updateWorkspace(nonCurrent.id, { name: "New research" })
+    ).resolves.toEqual({ success: false, error: "Could not update workspace." })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("rejects blank names and does not send an update", async () => {
+    await expect(
+      updateWorkspace(nonCurrent.id, { name: "   " })
+    ).resolves.toEqual({
+      success: false,
+      error: "Please enter a workspace name.",
+    })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("returns a localized error when the rename request fails at the transport layer", async () => {
+    readWorkspaceContext.mockResolvedValueOnce({
+      status: "ready",
+      workspaces: [current, nonCurrent],
+      currentWorkspace: current,
+    })
+    fetchAuthenticated.mockRejectedValueOnce(new TypeError("fetch failed"))
+
+    await expect(
+      updateWorkspace(nonCurrent.id, { name: "New research" })
+    ).resolves.toEqual({
+      success: false,
+      error: "Could not update workspace.",
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 })
