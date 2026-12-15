@@ -39,7 +39,7 @@ These focused screenshots render the actual `EconomicCalendarList` and its share
 
 At 390 × 1051, the filter panel is open with Currency = USD and Impact = High in both themes: [light](followup-filters-open-390-light.png), [dark](followup-filters-open-390-dark.png). The count and visible events are limited to the two matching releases. These renders include the current `Sync` label and title-case `High`, `Medium`, and `Low` labels.
 
-## Current review candidate after the date-control fix
+## Date-control review candidate
 
 - UI candidate: [fd5562896a81568d6dcb9ceb3466f1aa72300e6a](https://github.com/signapse-group/signapse-ui/commit/fd5562896a81568d6dcb9ceb3466f1aa72300e6a). This is the exact UI revision used for the captures; the next evidence-only commit records this comparison without changing application code.
 - Design references: SIGN-45 attachments 10459 (wide dark), 10460 (compact), 10461 (mobile), 10462 (mobile Filters open), and 10463 (wide light).
@@ -101,3 +101,23 @@ The 390 × 1051 open-filter state shows Currency = USD, Impact = High, Clear fil
 - The 20 offline renders listed above were captured from this UI candidate and opened for comparison. They confirm the desktop date controls stay grouped, the 768px and 1440px layout changes, both themes, and the open mobile filter result. The fixture omits the application shell and sidebar; browser interaction and live API/auth behavior remain with QA/review.
 
 The local system Chromium could not start because required shared libraries were absent; the focused captures above were produced using the managed offline fixture renderer. These are local component renders, not browser QA on the Preview deployment. Live API behavior, real permission combinations, Vietnamese rendering, 200% zoom, keyboard and touch operation, and return-from-detail browser flow remain with QA/review. No dev deployment was run in Implement; merge, dev delivery and delivered-revision verification belong to In Review.
+
+## Loading skeleton review follow-up
+
+- Candidate UI revision: [`cde0d46a2f00a0d4236b5f99e562ff802c629f20`](https://github.com/signapse-group/signapse-ui/commit/cde0d46a2f00a0d4236b5f99e562ff802c629f20) on PR #277. This resolves the latest loading-layout review note by matching the loaded date strip's responsive order: date controls, timezone/count/Jump metadata, then week strip on desktop; date controls, week strip, then metadata on mobile.
+- Design references: SIGN-45 attachments 10461 (mobile), 10460 (compact), 10459 (wide dark) and 10463 (wide light). The mobile Previous/Next placeholders use the loaded 44px controls; desktop controls use their compact sizes.
+- Renderer: managed offline Chromium fixture renderer, 100% CSS zoom and default device scale 1. The self-contained fixture server-renders the candidate `EconomicCalendarListSkeleton` and uses the candidate build CSS and system tokens. It includes 16px content padding but omits the application header/sidebar; it verifies route-content geometry, not shell geometry or browser behavior.
+- State: English loading state, no API data. Captured 2026-12-15 and inspected each viewport in both light and dark themes. Metadata keeps the event count on mobile and wide layouts, hides it in compact mode, and retains timezone and Jump placeholders. No clipping or page-level horizontal overflow is visible in these route-content renders.
+
+| Viewport    | Layout and comparison                                                                            | Light                                     | Dark                                     |
+| ----------- | ------------------------------------------------------------------------------------------------ | ----------------------------------------- | ---------------------------------------- |
+| 390 × 844   | Mobile cards; 44px Previous/Next controls, week strip and metadata stack in the loaded order.    | [PNG](loading-review-390x844-light.png)   | [PNG](loading-review-390x844-dark.png)   |
+| 767 × 900   | Mobile cards immediately below the 768px breakpoint; navigation and metadata remain visible.     | [PNG](loading-review-767x900-light.png)   | [PNG](loading-review-767x900-dark.png)   |
+| 768 × 900   | Compact table at the breakpoint; compact date controls and right-aligned timezone/Jump metadata. | [PNG](loading-review-768x900-light.png)   | [PNG](loading-review-768x900-dark.png)   |
+| 820 × 900   | Compact table; the same date strip and metadata alignment remain in place.                       | [PNG](loading-review-820x900-light.png)   | [PNG](loading-review-820x900-dark.png)   |
+| 1439 × 1024 | Compact table immediately below the wide breakpoint; Impact remains hidden.                      | [PNG](loading-review-1439x1024-light.png) | [PNG](loading-review-1439x1024-dark.png) |
+| 1440 × 1024 | Wide table at the breakpoint; Impact and event-count placeholders appear.                        | [PNG](loading-review-1440x1024-light.png) | [PNG](loading-review-1440x1024-dark.png) |
+| 1520 × 1024 | Wide table; date controls stay grouped left and metadata stays right.                            | [PNG](loading-review-1520x1024-light.png) | [PNG](loading-review-1520x1024-dark.png) |
+
+- The component test checks the loading region, control placeholders, metadata and week-strip order. Focused Vitest passed (1 test); `pnpm build`, `pnpm typecheck`, targeted ESLint, Prettier check and `git diff --check` passed.
+- These are synthetic local renders, not Preview browser QA. The existing QA handoff still owns live permission/API behavior, 200% zoom, keyboard/touch operation and detail/back browser flow.
