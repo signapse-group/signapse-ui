@@ -2543,6 +2543,9 @@ export const vi = {
       openOne: "Mở sự kiện lịch kinh tế {title}",
       previous: "Trước đó",
       refreshCalendar: "Làm mới lịch",
+      descriptionLabel: "Mô tả",
+      locateNow: "Cuộn đến thời điểm hiện tại",
+      resizePanel: "Thay đổi chiều rộng lịch kinh tế",
       remainingLabel: "Còn lại",
       responseInvalid:
         "Backend trả về sự kiện lịch kinh tế không đúng định dạng mong đợi.",

@@ -729,7 +729,7 @@ describe("Market chart quote-driven candle flow", () => {
     FakeEventSource.drawingInstances = []
   })
 
-  it("keeps a marker detail readable when resizing to mobile with the list closed", async () => {
+  it("keeps the sidebar closed when resizing to mobile with the list closed", async () => {
     const event = createNextEvent(17, "Resize CPI")
     getCalendarEvents.mockResolvedValue({ success: true, data: [event] })
     getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
@@ -755,15 +755,7 @@ describe("Market chart quote-driven candle flow", () => {
       media.matches = false
       media.dispatchEvent(new Event("change"))
     })
-    expect(
-      await screen.findByTestId("calendar-event-detail")
-    ).toHaveTextContent("Resize CPI")
-    await user.click(
-      screen.getByRole("button", {
-        name: enDictionary.marketCharts.calendar.backToList,
-      })
-    )
-    expect(screen.getByTestId("market-chart-calendar-panel")).toBeVisible()
+    expect(screen.queryByTestId("market-chart-calendar-panel")).toBeNull()
   })
 
   it.each(["asset", "timeframe"] as const)(
@@ -3500,7 +3492,7 @@ describe("Market chart quote-driven candle flow", () => {
     ["vi", viDictionary],
     ["en", enDictionary],
   ] as const)(
-    "closes the Next event detail through the localized control (%s)",
+    "anchors Next detail without opening or replacing the list (%s)",
     async (locale, dictionary) => {
       getCandles.mockResolvedValue({
         success: true,
@@ -3537,20 +3529,19 @@ describe("Market chart quote-driven candle flow", () => {
       const chartContext = routeSearchParams.current.toString()
       await user.click(nextBadge)
 
-      const calendarPanel = await screen.findByTestId(
-        "market-chart-calendar-panel"
-      )
+      expect(screen.queryByTestId("market-chart-calendar-panel")).toBeNull()
       const detail = await screen.findByTestId("calendar-event-detail")
       expect(detail).toHaveTextContent("US CPI")
       expect(detail).toHaveTextContent(description)
 
-      const backToList = screen.getByRole("button", {
-        name: dictionary.marketCharts.calendar.backToList,
-      })
-      backToList.focus()
-      await user.keyboard("{Enter}")
+      await user.keyboard("{Escape}")
       await waitFor(() => expect(detail).not.toBeInTheDocument())
-      expect(calendarPanel).toBeVisible()
+      await user.click(
+        screen.getByTestId("market-chart-calendar-desktop-toggle")
+      )
+      const calendarPanel = await screen.findByTestId(
+        "market-chart-calendar-panel"
+      )
       expect(
         screen.getByRole("tab", {
           name: dictionary.marketCharts.calendar.allEvents,
@@ -3560,6 +3551,10 @@ describe("Market chart quote-driven candle flow", () => {
       await user.click(nextBadge)
       const reopenedDetail = await screen.findByTestId("calendar-event-detail")
       expect(reopenedDetail).toHaveTextContent("US CPI")
+      expect(
+        within(calendarPanel).getByTestId("market-chart-calendar-event-row")
+      ).toHaveAttribute("aria-pressed", "true")
+      await user.keyboard("{Escape}")
       const closePanel = within(calendarPanel).getByRole("button", {
         name: dictionary.common.close,
       })
@@ -3608,27 +3603,22 @@ describe("Market chart quote-driven candle flow", () => {
 
     await screen.findByTestId("chart-rest-candles")
     expect(
-      screen.queryByRole("button", { name: /Past chart publication/ })
+      screen.queryByRole("button", {
+        name: /Past chart publication/,
+        pressed: false,
+      })
     ).not.toBeInTheDocument()
 
     fireEvent.click(screen.getByTestId("market-chart-calendar-desktop-toggle"))
     const row = await screen.findByRole("button", {
       name: /Past chart publication/,
+      pressed: false,
     })
     fireEvent.click(row)
-
-    expect(
-      await screen.findByTestId("calendar-event-detail")
-    ).toHaveTextContent("250:Past chart publication")
-    fireEvent.click(
-      screen.getByRole("button", {
-        name: viDictionary.marketCharts.calendar.backToList,
-      })
-    )
-    expect(
-      screen.getByRole("button", { name: /Past chart publication/ })
-    ).toBeVisible()
-
+    expect(row).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByTestId("calendar-event-detail")).toBeNull()
+    fireEvent.click(row)
+    expect(row).toHaveAttribute("aria-pressed", "false")
     fireEvent.click(
       screen.getByRole("tab", {
         name: viDictionary.marketCharts.calendar.upcoming,
@@ -3645,7 +3635,10 @@ describe("Market chart quote-driven candle flow", () => {
       })
     )
     expect(
-      await screen.findByRole("button", { name: /Past chart publication/ })
+      await screen.findByRole("button", {
+        name: /Past chart publication/,
+        pressed: false,
+      })
     ).toBeVisible()
     fireEvent.click(
       within(screen.getByTestId("market-chart-calendar-panel")).getByRole(
@@ -3991,6 +3984,54 @@ describe("Market chart quote-driven candle flow", () => {
       viDictionary.marketCharts.calendar.noNextEvent
     )
     expect(eventSettings).toHaveFocus()
+  })
+
+  it("filters Upcoming and Next together while calendar markers are hidden", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+    const high = createNextEvent(501, "High release", "HIGH")
+    const medium = createNextEvent(502, "Medium release", "MEDIUM")
+    getCalendarEvents.mockResolvedValue({ success: true, data: [high, medium] })
+    render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+        />
+      </LocalizationProvider>
+    )
+    await screen.findByRole("button", { name: /High release/ })
+    fireEvent.click(screen.getByTestId("market-chart-calendar-desktop-toggle"))
+    fireEvent.click(
+      screen.getByRole("tab", {
+        name: enDictionary.marketCharts.calendar.upcoming,
+      })
+    )
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: enDictionary.marketCharts.controls.eventSettingsAria,
+      })
+    )
+    const layer = screen.getByRole("switch", {
+      name: enDictionary.marketCharts.calendar.showOnChart,
+    })
+    if (layer.getAttribute("aria-checked") === "true") fireEvent.click(layer)
+    expect(layer).not.toBeChecked()
+    expect(
+      screen.getByTestId("market-chart-calendar-event-row")
+    ).toHaveTextContent("High release")
+    fireEvent.click(screen.getByRole("checkbox", { name: "Medium" }))
+    fireEvent.click(screen.getByRole("checkbox", { name: "High" }))
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("market-chart-next-event-badge")
+      ).toHaveTextContent("Medium release")
+    )
+    expect(
+      screen.getByTestId("market-chart-calendar-event-row")
+    ).toHaveTextContent("Medium release")
   })
 
   it("does not show a cached Next event after the impact selection changes", async () => {

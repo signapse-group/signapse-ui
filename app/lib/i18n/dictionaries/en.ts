@@ -2569,6 +2569,9 @@ export const en: Dictionary = {
       openOne: "Open calendar event {title}",
       previous: "Previous",
       refreshCalendar: "Refresh calendar",
+      descriptionLabel: "Description",
+      locateNow: "Scroll to current time",
+      resizePanel: "Resize economic calendar",
       remainingLabel: "Remaining",
       responseInvalid:
         "The backend returned economic calendar events in an unexpected format.",

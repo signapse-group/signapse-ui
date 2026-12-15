@@ -1,7 +1,6 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react"
-import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("klinecharts", () => ({
@@ -11,7 +10,6 @@ vi.mock("klinecharts", () => ({
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { MarketChartEconomicCalendarEventResponse } from "@/app/lib/market-charts/definitions"
-import { getMarketChartCalendarEventKey } from "@/app/[lang]/(main)/market-charts/market-chart-calendar-helpers"
 import { MarketChartCalendarEventList } from "@/app/[lang]/(main)/market-charts/market-chart-canvas"
 
 const event: MarketChartEconomicCalendarEventResponse = {
@@ -66,8 +64,8 @@ describe("MarketChartCalendarEventList", () => {
     expect(screen.getByText(/Revised to -2\.3M/)).toBeVisible()
     expect(actualRow).toHaveClass("text-green-600")
     expect(actualRow?.querySelector("svg")).not.toBeNull()
-    expect(forecastValue.closest("dd")).toHaveClass("text-muted-foreground")
-    expect(previousValue.closest("dd")).toHaveClass("text-muted-foreground")
+    expect(forecastValue.closest("dd")).toHaveClass("text-foreground")
+    expect(previousValue.closest("dd")).toHaveClass("text-foreground")
     expect(screen.queryByText(/vs forecast/i)).not.toBeInTheDocument()
     expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
@@ -86,30 +84,10 @@ describe("MarketChartCalendarEventList", () => {
         description: "A separate publication in the same marker group.",
       },
     ]
-    const onSelectEvent = vi.fn()
-
-    render(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <MarketChartCalendarEventList
-          events={groupedEvents}
-          selectedEventKey={getMarketChartCalendarEventKey(groupedEvents[0]!)}
-          onSelectEvent={onSelectEvent}
-        />
-      </LocalizationProvider>
-    )
-
-    expect(screen.getByRole("heading", { name: event.title! })).toBeVisible()
-    expect(
-      screen.queryByRole("heading", { name: "US Natural Gas Storage" })
-    ).not.toBeInTheDocument()
-    expect(
-      screen.getByRole("button", { name: "US Natural Gas Storage" })
-    ).toBeVisible()
-
-    await userEvent.click(
-      screen.getByRole("button", { name: "US Natural Gas Storage" })
-    )
-    expect(onSelectEvent).toHaveBeenCalledWith(groupedEvents[1], groupedEvents)
+    renderEventList(groupedEvents)
+    expect(screen.getAllByRole("heading")).toHaveLength(2)
+    expect(screen.getByText(groupedEvents[1]!.description!)).toBeVisible()
+    expect(screen.queryByRole("button")).toBeNull()
   })
 
   it("keeps the full 445-character description in its scroll region", () => {
@@ -124,7 +102,10 @@ describe("MarketChartCalendarEventList", () => {
     const text = screen.getByText(description)
     expect(text).toBeVisible()
     expect(text).not.toHaveClass("line-clamp-3")
-    expect(text.closest('[data-slot="scroll-area"]')).toHaveClass("max-h-80")
+    expect(text.closest('[role="region"]')).toHaveClass(
+      "overflow-y-auto",
+      "overscroll-contain"
+    )
   })
 
   it("marks actual below forecast with a red down arrow", () => {
@@ -143,7 +124,7 @@ describe("MarketChartCalendarEventList", () => {
     expect(actualRow).toHaveClass("text-red-600")
     expect(actualRow?.querySelector("svg")).not.toBeNull()
     expect(screen.getByText("55.2", { exact: true }).closest("dd")).toHaveClass(
-      "text-muted-foreground"
+      "text-foreground"
     )
   })
 
