@@ -26,19 +26,24 @@ function EconomicCalendarListPlaceholder({
       role="region"
     >
       <div className="grid min-w-0 gap-3 min-[768px]:grid-cols-[minmax(0,1fr)_auto] min-[768px]:items-center">
-        <div className="flex items-center justify-between gap-3">
-          <Skeleton className="h-7 w-48" />
-          <Skeleton className="hidden h-8 w-36 min-[768px]:block" />
+        <div className="order-1 flex min-w-0 items-center gap-1">
+          <Skeleton className="h-6 w-32 min-w-0 flex-1 min-[390px]:h-7 min-[390px]:w-40 min-[768px]:w-64 min-[768px]:flex-none" />
+          <Skeleton className="size-11 shrink-0 min-[768px]:size-8" />
+          <Skeleton className="size-11 shrink-0 min-[768px]:size-8" />
+          <Skeleton className="h-8 w-20 shrink-0" />
+        </div>
+        <div className="order-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm min-[768px]:order-2 min-[768px]:justify-end">
+          <Skeleton className="hidden h-4 w-16 max-[767px]:inline-flex min-[1440px]:inline-flex" />
+          <div className="inline-flex items-center gap-1.5">
+            <Skeleton className="size-4" />
+            <Skeleton className="h-4 w-16" />
+          </div>
+          <Skeleton className="h-8 w-28" />
         </div>
         <div className="order-2 grid grid-cols-7 gap-1 min-[768px]:order-3 min-[768px]:col-span-2">
           {Array.from({ length: 7 }).map((_, index) => (
             <Skeleton key={index} className="h-11 w-full" />
           ))}
-        </div>
-        <div className="order-3 flex items-center justify-between min-[768px]:hidden">
-          <Skeleton className="h-4 w-16" />
-          <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-8 w-28" />
         </div>
       </div>
 
