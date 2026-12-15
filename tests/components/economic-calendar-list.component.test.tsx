@@ -67,6 +67,7 @@ vi.mock(
   })
 )
 
+import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { EconomicCalendarListResponse } from "@/app/lib/economic-calendar/definitions"
@@ -140,8 +141,7 @@ function mockEntryLinkVisibility() {
     function (this: HTMLElement) {
       const isEntryLink = Boolean(this.dataset.economicCalendarEntryId)
       const isMobileLink = this.id.includes("-mobile-")
-      const isVisible =
-        isEntryLink && (window.innerWidth < 768) === isMobileLink
+      const isVisible = isEntryLink && window.innerWidth < 768 === isMobileLink
 
       return { length: isVisible ? 1 : 0 } as DOMRectList
     }
@@ -217,6 +217,76 @@ describe("EconomicCalendarList", () => {
       "rowspan",
       "1"
     )
+  })
+
+  it("associates every table row with only its own time and currency headers", () => {
+    setNow("2026-01-04T00:00:00+07:00")
+    const sameTime = "2026-01-04T17:30:00Z"
+    const { container } = renderList([
+      entry(1, "0", "USD", { scheduledAt: sameTime }),
+      entry(2, "1", "USD", { scheduledAt: sameTime }),
+      entry(3, "2", "JPY", { scheduledAt: sameTime }),
+      entry(4, "3", "USD", { scheduledAt: "2026-01-04T18:30:00Z" }),
+    ])
+    const table = container.querySelector("table") as HTMLElement
+    expect(table.querySelector("#economic-calendar-time-0")).toHaveTextContent(
+      "00:30"
+    )
+    expect(
+      table.querySelector("#economic-calendar-currency-0-0")
+    ).toHaveTextContent("USD")
+    expect(
+      table.querySelector("#economic-calendar-currency-0-1")
+    ).toHaveTextContent("JPY")
+    expect(table.querySelector("#economic-calendar-time-1")).toHaveTextContent(
+      "01:30"
+    )
+    expect(
+      table.querySelector("#economic-calendar-currency-1-0")
+    ).toHaveTextContent("USD")
+    const associatedHeaders = (entryId: number) => {
+      const row = document
+        .getElementById(`economic-calendar-entry-table-${entryId}`)
+        ?.closest("tr")
+
+      return Array.from(
+        row?.querySelectorAll<HTMLTableCellElement>("td[headers]") ?? []
+      ).flatMap((cell) => cell.headers.split(/\s+/))
+    }
+
+    expect(associatedHeaders(2)).toContain("economic-calendar-time-0")
+    expect(associatedHeaders(2)).toContain("economic-calendar-currency-0-0")
+    expect(associatedHeaders(2)).not.toContain("economic-calendar-time-1")
+    expect(associatedHeaders(3)).toContain("economic-calendar-time-0")
+    expect(associatedHeaders(3)).toContain("economic-calendar-currency-0-1")
+    expect(associatedHeaders(4)).toContain("economic-calendar-time-1")
+    expect(associatedHeaders(4)).toContain("economic-calendar-currency-1-0")
+    expect(table.querySelectorAll('th[scope="rowgroup"]')).toHaveLength(0)
+  })
+
+  it("uses title-cased English impact labels while keeping source enum values", () => {
+    setNow("2026-01-04T00:00:00+07:00")
+    render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <EconomicCalendarList
+          economicCalendarEntries={[
+            entry(1, "1", "USD", { impact: "HIGH" }),
+            entry(2, "1", "JPY", { impact: "MEDIUM" }),
+            entry(3, "1", "EUR", { impact: "LOW" }),
+          ]}
+          dateState={getEconomicCalendarDateState(
+            "2026-01-05",
+            new Date(mocks.now)
+          )}
+          sort="scheduledAt_asc"
+        />
+      </LocalizationProvider>
+    )
+
+    expect(screen.getAllByText("High")).not.toHaveLength(0)
+    expect(screen.getAllByText("Medium")).not.toHaveLength(0)
+    expect(screen.getAllByText("Low")).not.toHaveLength(0)
+    expect(screen.queryByText("HIGH")).toBeNull()
   })
 
   it("shows localized filtered-empty and unfiltered-day messages", () => {

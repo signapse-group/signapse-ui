@@ -1342,9 +1342,9 @@ export const en: Dictionary = {
     itemIdLabel: "Item ID",
     itemId: "Item #{id}",
     impactLabels: {
-      HIGH: "HIGH",
-      MEDIUM: "MEDIUM",
-      LOW: "LOW",
+      HIGH: "High",
+      MEDIUM: "Medium",
+      LOW: "Low",
       UNKNOWN: "UNKNOWN",
     },
     noImpact: "NO IMPACT",

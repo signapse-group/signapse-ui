@@ -79,6 +79,11 @@ export function EconomicCalendarSyncButton({
       variant="outline"
       onClick={handleSync}
       disabled={isPending}
+      aria-label={
+        isPending
+          ? dictionary.economicCalendar.syncPending
+          : dictionary.economicCalendar.sync
+      }
       className={cn(compact ? "gap-1 px-2" : "gap-2", className)}
     >
       {isPending ? (

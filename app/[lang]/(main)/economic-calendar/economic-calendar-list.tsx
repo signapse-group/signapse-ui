@@ -1027,7 +1027,7 @@ export function EconomicCalendarList({
       <AppListToolbar className="mt-4 max-[1023px]:!flex-col min-[1024px]:!flex-row">
         <AppListToolbarLeading className="max-[767px]:!flex-col min-[768px]:flex-row">
           <div className="hidden min-[768px]:block">
-            <EconomicCalendarSyncButton />
+            <EconomicCalendarSyncButton compact />
           </div>
           <EconomicCalendarSearch />
         </AppListToolbarLeading>
@@ -1205,43 +1205,57 @@ export function EconomicCalendarList({
           </TableCaption>
           <TableHeader>
             <AppListTableHeaderRow>
-              <AppListTableHead scope="col" className="w-20 min-[1440px]:w-28">
+              <AppListTableHead
+                id="economic-calendar-column-time"
+                scope="col"
+                className="w-20 min-[1440px]:w-28"
+              >
                 {dictionary.economicCalendar.timeColumn}
               </AppListTableHead>
-              <AppListTableHead scope="col" className="w-20 min-[1440px]:w-24">
+              <AppListTableHead
+                id="economic-calendar-column-currency"
+                scope="col"
+                className="w-20 min-[1440px]:w-24"
+              >
                 {dictionary.economicCalendar.currencyColumn}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-impact"
                 scope="col"
                 className="hidden w-28 min-[1440px]:table-cell"
               >
                 {dictionary.economicCalendar.impactColumn}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-event"
                 scope="col"
                 className="min-w-40 min-[1440px]:min-w-72"
               >
                 {dictionary.economicCalendar.eventColumn}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-actual"
                 scope="col"
                 className="w-20 text-right min-[1440px]:w-28"
               >
                 {dictionary.economicCalendar.actual}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-forecast"
                 scope="col"
                 className="w-20 text-right min-[1440px]:w-28"
               >
                 {dictionary.economicCalendar.forecast}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-previous"
                 scope="col"
                 className="w-20 text-right min-[1440px]:w-28"
               >
                 {dictionary.economicCalendar.previous}
               </AppListTableHead>
               <AppListTableHead
+                id="economic-calendar-column-actions"
                 scope="col"
                 className="w-12 text-right min-[1440px]:w-20"
               >
@@ -1287,6 +1301,9 @@ export function EconomicCalendarList({
                             const isFirstTimeRow =
                               currencyGroupIndex === 0 && entryIndex === 0
                             const isFirstCurrencyRow = entryIndex === 0
+                            const timeHeaderId = `economic-calendar-time-${timeGroupIndex}`
+                            const currencyHeaderId = `economic-calendar-currency-${timeGroupIndex}-${currencyGroupIndex}`
+                            const rowHeaderIds = `${timeHeaderId} ${currencyHeaderId}`
                             const entryTitle = getEntryTitle(
                               entry,
                               dictionary.economicCalendar.untitled
@@ -1297,7 +1314,8 @@ export function EconomicCalendarList({
                               <TableRow key={entry.id}>
                                 {isFirstTimeRow ? (
                                   <TableHead
-                                    scope="rowgroup"
+                                    id={timeHeaderId}
+                                    scope="row"
                                     rowSpan={getTimeGroupRowCount(timeGroup)}
                                     className="w-20 align-top text-sm font-medium tabular-nums min-[1440px]:w-28"
                                   >
@@ -1306,6 +1324,7 @@ export function EconomicCalendarList({
                                 ) : null}
                                 {isFirstCurrencyRow ? (
                                   <TableHead
+                                    id={currencyHeaderId}
                                     scope="row"
                                     rowSpan={currencyGroup.entries.length}
                                     className="w-20 align-top text-sm font-medium min-[1440px]:w-24"
@@ -1320,7 +1339,10 @@ export function EconomicCalendarList({
                                     </span>
                                   </TableHead>
                                 ) : null}
-                                <TableCell className="hidden w-28 align-top min-[1440px]:table-cell">
+                                <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-impact`}
+                                  className="hidden w-28 align-top min-[1440px]:table-cell"
+                                >
                                   <Badge
                                     {...getEconomicCalendarImpactBadgeProps(
                                       entry.impact
@@ -1332,12 +1354,17 @@ export function EconomicCalendarList({
                                     )}
                                   </Badge>
                                 </TableCell>
-                                <TableCell className="min-w-40 align-top whitespace-normal min-[1440px]:min-w-72">
+                                <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-event`}
+                                  className="min-w-40 align-top whitespace-normal min-[1440px]:min-w-72"
+                                >
                                   <div className="flex min-w-0 flex-col gap-2">
                                     <div className="flex min-w-0 flex-wrap items-center gap-2">
                                       <Link
                                         id={`economic-calendar-entry-table-${entry.id}`}
-                                        data-economic-calendar-entry-id={entry.id}
+                                        data-economic-calendar-entry-id={
+                                          entry.id
+                                        }
                                         data-economic-calendar-entry-trigger="title"
                                         href={detailPath}
                                         onClick={(event) =>
@@ -1387,6 +1414,7 @@ export function EconomicCalendarList({
                                   </div>
                                 </TableCell>
                                 <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-actual`}
                                   data-value-column="actual"
                                   className="w-20 text-right align-top text-sm min-[1440px]:w-28"
                                 >
@@ -1397,6 +1425,7 @@ export function EconomicCalendarList({
                                   />
                                 </TableCell>
                                 <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-forecast`}
                                   data-value-column="forecast"
                                   className="w-20 text-right align-top text-sm tabular-nums min-[1440px]:w-28"
                                 >
@@ -1406,6 +1435,7 @@ export function EconomicCalendarList({
                                   )}
                                 </TableCell>
                                 <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-previous`}
                                   data-value-column="previous"
                                   className="w-20 text-right align-top text-sm tabular-nums min-[1440px]:w-28"
                                 >
@@ -1414,7 +1444,10 @@ export function EconomicCalendarList({
                                     dictionary.common.notAvailable
                                   )}
                                 </TableCell>
-                                <TableCell className="w-12 text-right align-top min-[1440px]:w-20">
+                                <TableCell
+                                  headers={`${rowHeaderIds} economic-calendar-column-actions`}
+                                  className="w-12 text-right align-top min-[1440px]:w-20"
+                                >
                                   <Link
                                     id={`economic-calendar-entry-action-${entry.id}`}
                                     data-economic-calendar-entry-id={entry.id}
