@@ -930,15 +930,18 @@ function multipartPersonalNote(body) {
   const delimiter = boundary?.[1] ?? boundary?.[2]?.trim()
   if (!delimiter) return null
 
-  const parts = body.raw.toString("utf8").split(`--${delimiter}`)
+  const parts = body.raw.toString("latin1").split(`--${delimiter}`)
   const requestPart = parts.find((part) =>
     /Content-Disposition:\s*form-data;\s*name="request"/i.test(part)
   )
   const separator = requestPart?.indexOf("\r\n\r\n") ?? -1
-  const requestText =
+  const requestBytes =
     separator >= 0
       ? requestPart?.slice(separator + 4).replace(/\r\n$/, "")
       : undefined
+  const requestText = requestBytes
+    ? Buffer.from(requestBytes, "latin1").toString("utf8")
+    : undefined
   let request = null
   try {
     request = requestText ? JSON.parse(requestText) : null
@@ -946,11 +949,28 @@ function multipartPersonalNote(body) {
     request = null
   }
 
+  const imageParts = parts.filter((part) =>
+    /Content-Disposition:\s*form-data;\s*name="images"/i.test(part)
+  )
+
   return {
     request,
-    imageCount: parts.filter((part) =>
-      /Content-Disposition:\s*form-data;\s*name="images"/i.test(part)
-    ).length,
+    requestContentType:
+      requestPart?.match(/Content-Type:\s*([^\r\n]+)/i)?.[1]?.trim() ?? "",
+    requestSize: requestBytes ? Buffer.byteLength(requestBytes, "latin1") : 0,
+    images: imageParts.map((part) => {
+      const imageSeparator = part.indexOf("\r\n\r\n")
+      const imageBytes =
+        imageSeparator >= 0
+          ? part.slice(imageSeparator + 4).replace(/\r\n$/, "")
+          : ""
+      return {
+        contentType:
+          part.match(/Content-Type:\s*([^\r\n]+)/i)?.[1]?.trim() ?? "",
+        size: Buffer.byteLength(imageBytes, "latin1"),
+      }
+    }),
+    imageCount: imageParts.length,
   }
 }
 
@@ -4668,9 +4688,16 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     const request = multipart?.request
     if (
       !request ||
+      !/^application\/json(?:\s*;|$)/i.test(multipart.requestContentType) ||
+      multipart.requestSize > 5 * 1024 * 1024 ||
       request.contentSchemaVersion !== 1 ||
       !Array.isArray(request.content) ||
-      request.content.length === 0
+      request.content.length === 0 ||
+      multipart.images.some(
+        (image) =>
+          !["image/png", "image/jpeg"].includes(image.contentType) ||
+          image.size > 5 * 1024 * 1024
+      )
     ) {
       return {
         __status: 400,
@@ -4678,16 +4705,36 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       }
     }
 
+    const scenario = getScenario(state, method, pathname)
+    const uploadFailureIndex = {
+      "image-upload-failure": undefined,
+      "image-upload-failure-no-index": undefined,
+      "image-upload-failure-first": 0,
+      "image-upload-failure-second": 1,
+      "image-upload-failure-invalid-index": multipart.imageCount,
+    }[scenario]
     if (
-      getScenario(state, method, pathname) === "image-upload-failure" &&
+      Object.hasOwn(
+        {
+          "image-upload-failure": true,
+          "image-upload-failure-no-index": true,
+          "image-upload-failure-first": true,
+          "image-upload-failure-second": true,
+          "image-upload-failure-invalid-index": true,
+        },
+        scenario
+      ) &&
       multipart.imageCount > 0
     ) {
       return {
         __status: 502,
-        payload: errorPayload(
-          "Private image storage is unavailable.",
-          "UPSTREAM_FAILURE"
-        ),
+        payload: {
+          message: "Private image storage is unavailable.",
+          timestamp: NOW,
+          ...(uploadFailureIndex === undefined
+            ? {}
+            : { imageIndex: uploadFailureIndex }),
+        },
       }
     }
 

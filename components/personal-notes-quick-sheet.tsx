@@ -9,6 +9,7 @@ import {
   useState,
   useTransition,
 } from "react"
+import { useAuth } from "@clerk/nextjs"
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -25,7 +26,6 @@ import type { Value } from "platejs"
 import { toast } from "sonner"
 
 import {
-  createPersonalNote,
   deletePersonalNote,
   getPersonalNote,
   getPersonalNotes,
@@ -35,8 +35,10 @@ import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   buildPersonalNoteCreateFormData,
+  createPersonalNoteDirect,
   getPersonalNoteImageIds,
   replaceSavedLocalImageUrls,
+  type PersonalNoteCreateResult,
 } from "@/app/lib/personal-notes/create"
 import {
   PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
@@ -114,7 +116,51 @@ const EMPTY_PERSONAL_NOTE: Value = [{ children: [{ text: "" }], type: "p" }]
 
 type DetailStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
 
+function personalNoteCreateError(
+  result: Extract<PersonalNoteCreateResult, { success: false }>,
+  imageCount: number,
+  personalNotes: {
+    invalidContent: string
+    imageInvalid: string
+    createConfigurationError: string
+    authenticationError: string
+    permissionError: string
+    imageUploadFailed: string
+    imageUploadFailedForImage: string
+    createError: string
+  }
+) {
+  switch (result.reason) {
+    case "invalid-request":
+      return personalNotes.invalidContent
+    case "invalid-image":
+      return personalNotes.imageInvalid.replace(
+        "{index}",
+        String((result.imageIndex ?? 0) + 1)
+      )
+    case "configuration":
+      return personalNotes.createConfigurationError
+    case "authentication":
+      return personalNotes.authenticationError
+    case "forbidden":
+      return personalNotes.permissionError
+    case "upload":
+      return imageCount > 0
+        ? result.imageIndex === undefined
+          ? personalNotes.imageUploadFailed
+          : personalNotes.imageUploadFailedForImage.replaceAll(
+              "{index}",
+              String(result.imageIndex + 1)
+            )
+        : personalNotes.createError
+    case "server":
+    case "network":
+      return personalNotes.createError
+  }
+}
+
 function PersonalNotesQuickSheet() {
+  const { getToken } = useAuth()
   const { dictionary, formatMessage } = useLocalization()
   const personalNotes = dictionary.personalNotes
   const canCreate = useHasPermission(PERSONAL_NOTE_CREATE_PERMISSION)
@@ -359,8 +405,20 @@ function PersonalNotesQuickSheet() {
               }
 
               pendingImageUrlsRef.current = submission.imageUrls
-              const result = await createPersonalNote(submission.formData)
-              if (!result.success) setSaveError(result.error)
+              const result = await createPersonalNoteDirect(
+                submission.formData,
+                () => getToken({ template: "signapse" }),
+                process.env.NEXT_PUBLIC_API_ORIGIN
+              )
+              if (!result.success) {
+                const error = personalNoteCreateError(
+                  result,
+                  submission.imageUrls.length,
+                  personalNotes
+                )
+                setSaveError(error)
+                return { success: false, error }
+              }
               return result
             }
 
@@ -684,9 +742,6 @@ function PersonalNotesQuickSheet() {
                   onClick={() => void handleNewNote()}
                 >
                   <SquarePenIcon data-icon="inline-start" />
-                  <span className="hidden md:inline">
-                    {personalNotes.draftLabel}
-                  </span>
                 </Button>
               ) : null}
               <Button
@@ -704,7 +759,7 @@ function PersonalNotesQuickSheet() {
                 {isFullscreen ? <MinimizeIcon /> : <MaximizeIcon />}
               </Button>
             </div>
-            <ScrollArea className="min-h-0 flex-1 p-4">
+            <ScrollArea className="min-h-0 flex-1 p-4 max-md:pt-0">
               {isPending && !notesPage ? (
                 <div role="status">
                   <span className="sr-only">{personalNotes.loading}</span>
@@ -748,6 +803,7 @@ function PersonalNotesQuickSheet() {
                         aria-current="true"
                         size="sm"
                         variant="muted"
+                        className="max-md:py-1.5"
                       >
                         <ItemContent>
                           <span className="line-clamp-1 text-sm leading-snug font-medium">
@@ -769,7 +825,7 @@ function PersonalNotesQuickSheet() {
                         <Item
                           key={note.id}
                           role="listitem"
-                          className="cursor-pointer"
+                          className="cursor-pointer max-md:py-1.5"
                           size="sm"
                           variant={isSelected ? "muted" : "outline"}
                           onClick={() => void loadNoteDetail(note.id)}
@@ -928,6 +984,7 @@ function PersonalNotesQuickSheet() {
               ) : detailStatus === "ready" && editorInitialValue ? (
                 <>
                   <PlateEditor
+                    mode="personal-notes"
                     bodyPlaceholder={personalNotes.bodyPlaceholder}
                     containerClassName="h-full"
                     key={editorKey}

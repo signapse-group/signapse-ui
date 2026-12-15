@@ -756,13 +756,22 @@ export const en: Dictionary = {
     saveError:
       "Could not save your latest changes. Try again before leaving this note.",
     invalidContent: "The note content is invalid.",
-    createError: "Could not create the note.",
+    createError:
+      "Could not save this note. Your draft is still here; try again.",
+    createConfigurationError:
+      "Notes are not configured for this environment. Your draft is still here.",
+    authenticationError:
+      "Your session could not be verified. Your draft is still here.",
+    permissionError:
+      "You do not have permission to create notes. Your draft is still here.",
     updateError: "Could not update the note.",
     imageInvalid:
       "Image {index} must be a PNG or JPEG no larger than 5 MiB and 25 megapixels.",
     imageMissing: "Remove this image and paste it again before saving.",
     imageUploadFailed:
-      "One or more images could not be saved. Your draft is still here; retry or remove images and save again.",
+      "The image upload failed. Your draft is still here; retry or remove the images and save again.",
+    imageUploadFailedForImage:
+      "Image {index} failed to save. Retry, or remove image {index} from this draft.",
     imageAddToSavedNoteUnavailable:
       "To add an image, create a new note and paste it before saving.",
     actionsLabel: "Actions for {title}",

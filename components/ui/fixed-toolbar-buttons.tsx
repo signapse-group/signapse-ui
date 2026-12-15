@@ -41,6 +41,7 @@ import { TurnIntoToolbarButton } from "./turn-into-toolbar-button"
 export function FixedToolbarButtons() {
   const readOnly = useEditorReadOnly()
   const editorMode = useEditorMode()
+  const compactNotesToolbar = editorMode === "personal-notes"
 
   if (readOnly) return null
 
@@ -52,7 +53,9 @@ export function FixedToolbarButtons() {
           <RedoToolbarButton />
         </ToolbarGroup>
 
-        <ToolbarGroup>
+        <ToolbarGroup
+          className={compactNotesToolbar ? "max-md:!hidden" : undefined}
+        >
           <ExportToolbarButton>
             <ArrowUpToLineIcon />
           </ExportToolbarButton>
@@ -61,9 +64,21 @@ export function FixedToolbarButtons() {
         </ToolbarGroup>
 
         <ToolbarGroup>
-          <InsertToolbarButton />
+          {compactNotesToolbar ? (
+            <span className="max-md:hidden">
+              <InsertToolbarButton />
+            </span>
+          ) : (
+            <InsertToolbarButton />
+          )}
           <TurnIntoToolbarButton />
-          <FontSizeToolbarButton />
+          {compactNotesToolbar ? (
+            <span className="max-md:hidden">
+              <FontSizeToolbarButton />
+            </span>
+          ) : (
+            <FontSizeToolbarButton />
+          )}
         </ToolbarGroup>
 
         <ToolbarGroup>
@@ -89,27 +104,39 @@ export function FixedToolbarButtons() {
             <StrikethroughIcon />
           </MarkToolbarButton>
 
-          <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
-            <Code2Icon />
-          </MarkToolbarButton>
+          <span className={compactNotesToolbar ? "max-md:hidden" : undefined}>
+            <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
+              <Code2Icon />
+            </MarkToolbarButton>
+          </span>
 
-          <FontColorToolbarButton nodeType={KEYS.color} tooltip="Text color">
-            <BaselineIcon />
-          </FontColorToolbarButton>
+          <span className={compactNotesToolbar ? "max-md:hidden" : undefined}>
+            <FontColorToolbarButton nodeType={KEYS.color} tooltip="Text color">
+              <BaselineIcon />
+            </FontColorToolbarButton>
+          </span>
 
-          <FontColorToolbarButton
-            nodeType={KEYS.backgroundColor}
-            tooltip="Background color"
-          >
-            <PaintBucketIcon />
-          </FontColorToolbarButton>
+          <span className={compactNotesToolbar ? "max-md:hidden" : undefined}>
+            <FontColorToolbarButton
+              nodeType={KEYS.backgroundColor}
+              tooltip="Background color"
+            >
+              <PaintBucketIcon />
+            </FontColorToolbarButton>
+          </span>
         </ToolbarGroup>
       </div>
 
       <div className="flex flex-wrap">
         <ToolbarGroup>
           <AlignToolbarButton />
-          <LineHeightToolbarButton />
+          {compactNotesToolbar ? (
+            <span className="max-md:hidden">
+              <LineHeightToolbarButton />
+            </span>
+          ) : (
+            <LineHeightToolbarButton />
+          )}
 
           <NumberedListToolbarButton />
           <BulletedListToolbarButton />
@@ -129,7 +156,9 @@ export function FixedToolbarButtons() {
           <MoreToolbarButton />
         </ToolbarGroup>
 
-        <ToolbarGroup>
+        <ToolbarGroup
+          className={compactNotesToolbar ? "max-md:!hidden" : undefined}
+        >
           <MarkToolbarButton nodeType={KEYS.highlight} tooltip="Highlight">
             <HighlighterIcon />
           </MarkToolbarButton>

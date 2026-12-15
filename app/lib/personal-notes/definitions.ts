@@ -2,6 +2,7 @@ import type { Value } from "platejs"
 import { z } from "zod"
 
 export const PERSONAL_NOTE_CONTENT_SCHEMA_VERSION = 1
+export const PERSONAL_NOTE_JSON_MAX_BYTES = 5 * 1024 * 1024
 export const PERSONAL_NOTE_IMAGE_MAX_BYTES = 5 * 1024 * 1024
 export const PERSONAL_NOTE_IMAGE_MAX_PIXELS = 25_000_000
 

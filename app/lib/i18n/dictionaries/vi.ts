@@ -755,13 +755,20 @@ export const vi = {
     saveError:
       "Không thể lưu thay đổi mới nhất. Hãy thử lại trước khi rời ghi chú này.",
     invalidContent: "Nội dung ghi chú không hợp lệ.",
-    createError: "Không thể tạo ghi chú.",
+    createError: "Không thể lưu ghi chú. Bản nháp vẫn còn; hãy thử lại.",
+    createConfigurationError:
+      "Môi trường này chưa cấu hình Notes. Bản nháp vẫn còn.",
+    authenticationError:
+      "Chưa xác minh được phiên đăng nhập. Bản nháp vẫn còn.",
+    permissionError: "Bạn chưa có quyền tạo ghi chú. Bản nháp vẫn còn.",
     updateError: "Không thể cập nhật ghi chú.",
     imageInvalid:
       "Ảnh {index} phải là PNG hoặc JPEG, tối đa 5 MiB và 25 triệu điểm ảnh.",
     imageMissing: "Hãy gỡ ảnh này rồi dán lại trước khi lưu.",
     imageUploadFailed:
-      "Không thể lưu một hoặc nhiều ảnh. Bản nháp vẫn còn; hãy thử lại hoặc gỡ ảnh rồi lưu lại.",
+      "Không thể tải ảnh lên. Bản nháp vẫn còn; hãy thử lại hoặc gỡ ảnh rồi lưu lại.",
+    imageUploadFailedForImage:
+      "Không thể lưu ảnh {index}. Hãy thử lại hoặc gỡ ảnh {index} khỏi bản nháp.",
     imageAddToSavedNoteUnavailable:
       "Để thêm ảnh, hãy tạo ghi chú mới rồi dán ảnh trước khi lưu.",
     actionsLabel: "Hành động cho {title}",
