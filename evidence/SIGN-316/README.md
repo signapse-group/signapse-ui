@@ -1,16 +1,20 @@
 # SIGN-316 Notes render evidence
 
-Rendered on 2026-12-15 with the offline FE fixture renderer from candidate HEAD `a9839ed` plus this PR’s visible “New note” label change, based on `f4045e4`. The final rebase to `41911df` changed unrelated SIGN-851 files and calendar translations; the affected Notes component and styles are unchanged. Captures use the candidate Notes component, built CSS, and local Geist fonts. The fixture uses a dark dashboard shell and synthetic English notes, permissions, Clerk state, and API actions.
+The boundary captures were rendered on 2026-12-15 from the Notes code at candidate revision `e5e4ca67ba1f906ac48af171b668c96df3822a32`, based on current `origin/dev` `ad6ec53c07e6967a5b81747bc7801b1101a2ccd0`. This evidence-only commit adds the captures and comparison; it does not change the rendered UI.
 
-| File | Design source | State and viewport |
-| --- | --- | --- |
-| `draft-wide-followup.png` | SIGN-40 attachment 10427 (`EoB3.png`) | New-note draft above saved notes, 1520×1024 |
-| `list-editor-wide-followup.png` | SIGN-40 attachment 10428 (`eh5uV.png`) | Selected legacy untitled note beside the list, 1520×1024 |
-| `list-editor-mobile-followup.png` | SIGN-40 attachment 10430 (`ev1pX.png`) | List above the selected note editor, 390×844 |
-| `delete-menu-wide.png` | SIGN-40 attachment 10429 (`t9OZUI.png`) | Delete row menu, 1520×1024; captured at `255d7d4` |
+The source references are the live SIGN-40 Jira attachments: 10427 (`EoB3Z.png`, draft), 10428 (`eh5uV.png`, list/editor), 10429 (`t9OZUI.png`, Delete menu), and 10430 (`ev1pX.png`, mobile list/editor). I downloaded and inspected each attachment before comparing.
 
-The current captures show the visibly labeled “New note” action on desktop, the readable fallback for an untitled note, the list beside the editor on desktop, and the list above the editor on mobile. The toolbar wraps on mobile. The Delete menu capture predates the visible “New note” label change; the shared list row and Delete menu code have not changed since `255d7d4`, so that image remains representative of the integrated Delete state.
+| File                              | Design source | State and viewport                                                                                     |
+| --------------------------------- | ------------- | ------------------------------------------------------------------------------------------------------ |
+| `draft-wide-followup.png`         | 10427         | New-note draft above saved notes, 1520×1024                                                            |
+| `list-editor-wide-followup.png`   | 10428         | Selected untitled note beside the list, 1520×1024                                                      |
+| `list-editor-mobile-followup.png` | 10430         | List above the selected editor, 390×844                                                                |
+| `delete-menu-wide.png`            | 10429         | Saved-note Delete menu, 1520×1024; captured at `255d7d4`, and the Delete menu composition is unchanged |
+| `draft-767.png`                   | 10427, 10430  | Empty draft with saved-note list above the editor, 767×844                                             |
+| `selected-767.png`                | 10428, 10430  | Selected note with list above the editor, 767×844                                                      |
+| `draft-768.png`                   | 10427, 10428  | Empty draft with list beside the editor, 768×844                                                       |
+| `selected-768.png`                | 10428         | Selected note with list beside the editor, 768×844                                                     |
 
-The earlier `draft-wide.png`, `list-editor-wide.png`, and `list-editor-mobile.png` files are retained as historical captures from `255d7d4`; they predate the visible desktop label. Use the follow-up files above for current draft, list/editor, and mobile review.
+The 767px captures keep the list above the editor and wrap the toolbar into two rows. At 768px, the list moves beside the editor, the desktop “New note” label appears, and the toolbar wraps inside the available editor width. The draft remains blank and the selected state remains visible in the corresponding capture on either side of the breakpoint. None of the four boundary captures shows horizontal page overflow; the selected content uses vertical scrolling. The responsive change is CSS-driven: the Notes component has no viewport listener or breakpoint-specific remount that resets draft or selection state.
 
-The actual `PersonalNotesQuickSheet`, Plate editor, shared wrappers, and styles are rendered. This offline fixture does not verify Clerk authentication, the direct API request, CORS, live persistence, browser zoom, or touch behavior. Those require QA against the approved dashboard origin.
+The boundary renders use the actual `PersonalNotesQuickSheet`, Plate editor, shared UI wrappers, and compiled app CSS/fonts. They use a synthetic dashboard shell, English fixture notes, permissions, Clerk state, and API actions. Each render starts at its requested viewport; the offline renderer does not exercise a live resize, browser zoom, touch, Clerk authentication, CORS, or live persistence. QA should confirm resize/zoom and touch behavior with the approved dashboard origin, then exercise direct create/read with a real Clerk session, a 5 MiB image, two 3 MiB images, 401/403, draft retention, and owner isolation.
