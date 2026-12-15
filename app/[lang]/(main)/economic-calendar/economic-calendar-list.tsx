@@ -760,7 +760,7 @@ function EconomicCalendarDateStrip({
         </Button>
       </div>
       <div className="order-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm min-[768px]:order-2 min-[768px]:justify-end">
-        <span className="hidden text-muted-foreground tabular-nums max-[767px]:inline-flex min-[1440px]:inline-flex">
+        <span className="inline-flex text-muted-foreground tabular-nums min-[768px]:hidden min-[1440px]:inline-flex">
           {formatMessage(dictionary.economicCalendar.eventCount, {
             count: eventCount,
           })}

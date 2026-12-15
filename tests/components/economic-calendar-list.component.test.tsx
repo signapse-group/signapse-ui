@@ -165,6 +165,16 @@ afterEach(() => {
 })
 
 describe("EconomicCalendarList", () => {
+  it("shows the event count across mobile and wide layouts only", () => {
+    renderList([entry(1, "0")])
+
+    expect(screen.getByText("1 sự kiện")).toHaveClass(
+      "inline-flex",
+      "min-[768px]:hidden",
+      "min-[1440px]:inline-flex"
+    )
+  })
+
   it("keeps the UTC+7 week and selected day on a UTC host", () => {
     renderList([])
     expect(

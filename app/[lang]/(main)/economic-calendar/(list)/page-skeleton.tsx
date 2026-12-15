@@ -33,7 +33,7 @@ function EconomicCalendarListPlaceholder({
           <Skeleton className="h-8 w-20 shrink-0" />
         </div>
         <div className="order-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm min-[768px]:order-2 min-[768px]:justify-end">
-          <Skeleton className="hidden h-4 w-16 max-[767px]:inline-flex min-[1440px]:inline-flex" />
+          <Skeleton className="inline-flex h-4 w-16 min-[768px]:hidden min-[1440px]:inline-flex" />
           <div className="inline-flex items-center gap-1.5">
             <Skeleton className="size-4" />
             <Skeleton className="h-4 w-16" />

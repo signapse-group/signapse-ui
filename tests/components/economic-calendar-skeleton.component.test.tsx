@@ -37,6 +37,11 @@ describe("EconomicCalendarListSkeleton", () => {
 
     expect(metadata).toHaveClass("order-3", "min-[768px]:order-2")
     expect(metadata.querySelectorAll('[data-slot="skeleton"]')).toHaveLength(4)
+    expect(metadata.querySelector('[data-slot="skeleton"]')).toHaveClass(
+      "inline-flex",
+      "min-[768px]:hidden",
+      "min-[1440px]:inline-flex"
+    )
 
     expect(weekStrip).toHaveClass("order-2", "min-[768px]:order-3")
     expect(weekStrip.children).toHaveLength(7)
