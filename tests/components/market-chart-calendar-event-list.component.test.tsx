@@ -57,7 +57,9 @@ describe("MarketChartCalendarEventList", () => {
       screen.getByText(viDictionary.economicCalendar.impactLabels.HIGH)
     ).toBeVisible()
     expect(
-      screen.getByText(viDictionary.marketCharts.calendar.statusLabels.AVAILABLE)
+      screen.getByText(
+        viDictionary.marketCharts.calendar.statusLabels.AVAILABLE
+      )
     ).toBeVisible()
     expect(screen.getByText(/Revised to -2\.3M/)).toBeVisible()
     expect(actualRow).toHaveClass("text-green-600")
@@ -94,6 +96,21 @@ describe("MarketChartCalendarEventList", () => {
     ).toBeVisible()
   })
 
+  it("keeps the full 445-character description in its scroll region", () => {
+    const description =
+      "Synthetic, non-personal economic calendar detail for regression coverage. "
+        .repeat(12)
+        .slice(0, 445)
+    expect(description).toHaveLength(445)
+
+    renderEventList([{ ...event, description }])
+
+    const text = screen.getByText(description)
+    expect(text).toBeVisible()
+    expect(text).not.toHaveClass("line-clamp-3")
+    expect(text.closest('[data-slot="scroll-area"]')).toHaveClass("max-h-80")
+  })
+
   it("marks actual below forecast with a red down arrow", () => {
     renderEventList([
       {
@@ -126,7 +143,9 @@ describe("MarketChartCalendarEventList", () => {
       },
     ])
 
-    const actualRow = screen.getAllByText("0", { exact: true })[0]?.closest("dd")
+    const actualRow = screen
+      .getAllByText("0", { exact: true })[0]
+      ?.closest("dd")
 
     expect(actualRow).toHaveClass("text-foreground")
     expect(actualRow?.querySelector("svg")).toBeNull()

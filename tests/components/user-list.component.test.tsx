@@ -116,6 +116,8 @@ function userList({
         }}
         roles={[{ id: 7, name: "Analyst" }]}
         rolesAvailable={true}
+        assignableRoles={[{ id: 7, name: "Analyst" }]}
+        assignableRolesAvailable={true}
         canUpdateProfile={canUpdateProfile}
         canUpdateStatus={canUpdateStatus}
         canAssignRole={canAssignRole}
@@ -161,6 +163,8 @@ it("renders users without roles", () => {
         userPage={page}
         roles={[]}
         rolesAvailable={false}
+        assignableRoles={[]}
+        assignableRolesAvailable={false}
         canUpdateProfile={false}
         canUpdateStatus={false}
         canAssignRole={false}

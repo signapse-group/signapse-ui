@@ -16,6 +16,13 @@ export const ECONOMIC_CALENDAR_FILTER_PARAMS = {
   currencyCode: "currencyCode",
   impact: "impact",
 } as const
+const ECONOMIC_CALENDAR_VIEW_PARAMS = [
+  "date",
+  "q",
+  "currencyCode",
+  "impact",
+  "sort",
+] as const
 
 export type EconomicCalendarScheduledSort =
   (typeof ECONOMIC_CALENDAR_SCHEDULED_SORTS)[number]
@@ -191,6 +198,37 @@ export function buildEconomicCalendarQuery(
     currencyCode: firstQueryValue(searchParams.currencyCode),
     impact,
   }
+}
+
+function getEconomicCalendarViewParams(
+  searchParams: Record<string, string | string[] | undefined>
+) {
+  const params = new URLSearchParams()
+
+  for (const key of ECONOMIC_CALENDAR_VIEW_PARAMS) {
+    const value = firstQueryValue(searchParams[key])
+
+    if (value) params.set(key, value)
+  }
+
+  return params
+}
+
+export function buildEconomicCalendarListPath(
+  searchParams: Record<string, string | string[] | undefined>
+) {
+  const query = getEconomicCalendarViewParams(searchParams).toString()
+
+  return query ? `/economic-calendar?${query}` : "/economic-calendar"
+}
+
+export function buildEconomicCalendarEntryPath(
+  id: number,
+  searchParams: Record<string, string | string[] | undefined>
+) {
+  const query = getEconomicCalendarViewParams(searchParams).toString()
+
+  return `/economic-calendar/${id}${query ? `?${query}` : ""}`
 }
 
 export function setEconomicCalendarFilter(

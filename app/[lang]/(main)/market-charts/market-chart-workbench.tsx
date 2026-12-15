@@ -144,6 +144,7 @@ import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import {
   Popover,
+  PopoverClose,
   PopoverDescription,
   PopoverHeader,
   PopoverTitle,
@@ -3807,6 +3808,7 @@ function MarketChartNextEventBadge({
   const localization = useLocalization()
   const { dictionary, formatDateTime } = localization
   const [open, setOpen] = useState(false)
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
   const [openedEvent, setOpenedEvent] =
     useState<MarketChartEconomicCalendarEventResponse | null>(null)
 
@@ -3871,6 +3873,7 @@ function MarketChartNextEventBadge({
           {statusAnnouncement}
         </span>
         <Popover
+          modal="trap-focus"
           open={open}
           onOpenChange={(nextOpen) => {
             setOpen(nextOpen)
@@ -3942,12 +3945,20 @@ function MarketChartNextEventBadge({
               align="start"
               side="bottom"
               className="w-[min(24rem,calc(100vw_-_1.5rem))]"
+              initialFocus={closeButtonRef}
             >
-              <PopoverHeader className="sr-only">
-                <PopoverTitle>
+              <PopoverHeader className="flex-row items-center justify-between gap-2 border-b pb-2">
+                <PopoverTitle className="sr-only">
                   {openedEvent.title?.trim() ||
                     dictionary.marketCharts.calendar.eventFallback}
                 </PopoverTitle>
+                <PopoverClose
+                  render={
+                    <Button ref={closeButtonRef} variant="outline" size="sm" />
+                  }
+                >
+                  {dictionary.common.close}
+                </PopoverClose>
               </PopoverHeader>
               <MarketChartCalendarEventList events={[openedEvent]} />
             </PopoverContentInOverlay>

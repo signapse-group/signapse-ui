@@ -793,6 +793,7 @@ function createState() {
       },
     ],
     createdRoles: [],
+    assignedRole: null,
     scenarios: {},
     responses: new Set(),
     pendingRequests: new Map(),
@@ -2205,17 +2206,34 @@ function smtpConfigurationResponse(configuration) {
         securityMode: null,
         fromAddress: null,
         fromName: null,
-        createdDate: null,
-        lastModifiedDate: null,
       }
 }
 
 function smtpConfigurationRouteResult(state, method, pathname, body) {
   if (!pathname.startsWith("/smtp-configuration")) return null
 
-  const permission =
-    method === "GET" ? "smtp-configuration:read" : "smtp-configuration:manage"
-  if (!hasFixturePermission(state, permission)) {
+  const current = state.smtpConfiguration
+  const requiredPermissions =
+    method === "GET" && pathname === "/smtp-configuration"
+      ? ["smtp-configuration:read"]
+      : method === "PUT" && pathname === "/smtp-configuration"
+        ? ["smtp-configuration:create", "smtp-configuration:update"]
+        : method === "POST" && pathname === "/smtp-configuration/test"
+          ? ["smtp-configuration:test"]
+          : method === "POST" &&
+              (pathname === "/smtp-configuration/enable" ||
+                pathname === "/smtp-configuration/disable")
+            ? ["smtp-configuration:toggle"]
+            : method === "DELETE" && pathname === "/smtp-configuration"
+              ? ["smtp-configuration:delete"]
+              : null
+  if (!requiredPermissions) return null
+
+  if (
+    !requiredPermissions.some((permission) =>
+      hasFixturePermission(state, permission)
+    )
+  ) {
     return {
       __status: 403,
       payload: errorPayload(
@@ -2225,7 +2243,6 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     }
   }
 
-  const current = state.smtpConfiguration
   if (method === "GET" && pathname === "/smtp-configuration") {
     return smtpConfigurationResponse(current)
   }
@@ -2741,6 +2758,32 @@ function responseForRoute(
     }
   }
 
+  if (method === "GET" && pathname === "/roles/assignable") {
+    const scenario = getScenario(state, method, pathname)
+    if (
+      scenario === "permission-denied" ||
+      !hasFixturePermission(state, "user:role:assign")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Role assignment permission denied", "FORBIDDEN"),
+      }
+    }
+    if (scenario === "outage") {
+      return {
+        __status: 503,
+        payload: errorPayload(
+          "Assignable roles are temporarily unavailable",
+          "UNAVAILABLE"
+        ),
+      }
+    }
+
+    return [...roleReadFixtures(locale), ...state.createdRoles].map(
+      ({ id, name }) => ({ id, name })
+    )
+  }
+
   const roleDetailMatch = pathname.match(/^\/roles\/([^/]+)$/)
   if (method === "GET" && (pathname === "/roles" || roleDetailMatch !== null)) {
     const scenario = getScenario(state, method, pathname)
@@ -2817,7 +2860,10 @@ function responseForRoute(
     )
   }
 
-  if (method === "GET" && ["/users", "/users/role-options"].includes(pathname)) {
+  if (
+    method === "GET" &&
+    ["/users", "/users/role-options"].includes(pathname)
+  ) {
     if (!hasFixturePermission(state, "user:view")) {
       return {
         __status: 403,
@@ -2825,7 +2871,9 @@ function responseForRoute(
       }
     }
     if (pathname === "/users/role-options") {
-      return [...roleReadFixtures(locale), ...state.createdRoles].map(({ id, name }) => ({ id, name }))
+      return [...roleReadFixtures(locale), ...state.createdRoles].map(
+        ({ id, name }) => ({ id, name })
+      )
     }
     const roleId = url.searchParams.get("roleId")
     const active = url.searchParams.get("active")
@@ -2835,8 +2883,8 @@ function responseForRoute(
         ...FEEDBACK_OWNER,
         phone: null,
         birthday: null,
-        roleId: null,
-        role_name: null,
+        roleId: state.assignedRole?.id ?? null,
+        role_name: state.assignedRole?.name ?? null,
       },
     ]
     return slicePage(
@@ -2855,6 +2903,63 @@ function responseForRoute(
       ),
       url
     )
+  }
+
+  const userRoleMatch = pathname.match(/^\/users\/(\d+)\/role$/)
+  if (method === "PATCH" && userRoleMatch) {
+    const scenario = getScenario(state, method, pathname)
+    if (
+      scenario === "permission-denied" ||
+      !hasFixturePermission(state, "user:role:assign")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Role assignment permission denied", "FORBIDDEN"),
+      }
+    }
+    if (scenario === "last-active-admin") {
+      return {
+        __status: 409,
+        payload: errorPayload(
+          "At least one active administrator account must remain.",
+          "LAST_ACTIVE_ADMIN_REQUIRED"
+        ),
+      }
+    }
+    if (Number(userRoleMatch[1]) !== FEEDBACK_OWNER_ID) {
+      return {
+        __status: 404,
+        payload: errorPayload("User not found", "NOT_FOUND"),
+      }
+    }
+    if (!Number.isSafeInteger(body?.roleId) || body.roleId <= 0) {
+      return {
+        __status: 400,
+        payload: errorPayload("Role not found", "ROLE_NOT_FOUND"),
+      }
+    }
+
+    const role = [...roleReadFixtures(locale), ...state.createdRoles].find(
+      (item) => item.id === body.roleId
+    )
+    if (!role) {
+      return {
+        __status: 400,
+        payload: errorPayload("Role not found", "ROLE_NOT_FOUND"),
+      }
+    }
+
+    state.assignedRole = {
+      id: role.id,
+      name: role.name,
+      permissions: role.permissions.map((permission) => permission.key),
+    }
+    return {
+      id: FEEDBACK_OWNER_ID,
+      role_name: role.name,
+      permissions: state.assignedRole.permissions,
+      active: FEEDBACK_OWNER.active,
+    }
   }
 
   if (method === "GET" && pathname === "/me") {

@@ -123,12 +123,27 @@ export function EconomicCalendarFilters({
     "min-h-11 w-full min-[768px]:min-h-9 min-[768px]:w-[140px]"
 
   return (
-    <div className="flex w-full min-w-0 flex-col gap-2 min-[768px]:w-auto min-[768px]:flex-row min-[768px]:items-center">
+    <div
+      className="contents min-[768px]:flex min-[768px]:w-auto min-[768px]:flex-row min-[768px]:items-center"
+      onKeyDown={(event) => {
+        const isMobile =
+          typeof window.matchMedia !== "function" ||
+          !window.matchMedia("(min-width: 768px)").matches
+
+        if (event.key === "Escape" && mobileFiltersOpen && isMobile) {
+          event.preventDefault()
+          closeMobileFilters()
+        }
+      }}
+    >
       <Button
         ref={filtersTriggerRef}
         type="button"
         variant="outline"
-        className="min-h-11 w-full justify-between min-[768px]:hidden"
+        className="order-1 min-h-11 w-fit justify-between gap-1 px-2 min-[768px]:hidden"
+        aria-label={formatMessage(dictionary.economicCalendar.filtersLabel, {
+          count: activeFilterCount,
+        })}
         aria-expanded={mobileFiltersOpen}
         aria-controls={FILTERS_PANEL_ID}
         aria-busy={isPending}
@@ -136,9 +151,11 @@ export function EconomicCalendarFilters({
       >
         <span className="flex items-center gap-2">
           <Filter data-icon="inline-start" />
-          {formatMessage(dictionary.economicCalendar.filtersLabel, {
-            count: activeFilterCount,
-          })}
+          {activeFilterCount > 0
+            ? formatMessage(dictionary.economicCalendar.filtersShortLabel, {
+                count: activeFilterCount,
+              })
+            : dictionary.economicCalendar.filtersTitle}
         </span>
         <ChevronDown
           data-icon="inline-end"
@@ -155,9 +172,9 @@ export function EconomicCalendarFilters({
         role="group"
         aria-labelledby="economic-calendar-filters-title"
         className={cn(
-          "hidden w-full flex-col gap-3 rounded-xl border border-border bg-card p-3",
+          "order-4 hidden w-[calc(100vw-2rem)] max-w-full flex-col gap-3 rounded-xl border border-border bg-card p-3",
           mobileFiltersOpen && "flex",
-          "min-[768px]:flex min-[768px]:w-auto min-[768px]:flex-row min-[768px]:items-center min-[768px]:gap-2 min-[768px]:border-0 min-[768px]:bg-transparent min-[768px]:p-0"
+          "min-[768px]:order-none min-[768px]:flex min-[768px]:w-auto min-[768px]:flex-row min-[768px]:items-center min-[768px]:gap-2 min-[768px]:border-0 min-[768px]:bg-transparent min-[768px]:p-0"
         )}
       >
         <div className="flex items-center justify-between min-[768px]:hidden">

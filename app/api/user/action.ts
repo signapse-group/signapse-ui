@@ -30,14 +30,7 @@ function getUserActionErrorMessage(error: unknown, fallback: string) {
   return fallback
 }
 
-export async function getMe(): Promise<BackendMeResponse> {
-  return fetchAuthenticated<BackendMeResponse>("/me")
-}
-
-export async function getUserRoleOptions(): Promise<UserRoleOption[]> {
-  const options = await fetchAuthenticated<UserRoleOption[]>(
-    "/users/role-options"
-  )
+function validateUserRoleOptions(options: unknown): UserRoleOption[] {
   if (
     !Array.isArray(options) ||
     !options.every(
@@ -49,7 +42,24 @@ export async function getUserRoleOptions(): Promise<UserRoleOption[]> {
   ) {
     throw new Error("Invalid user role options")
   }
+
   return options.map(({ id, name }) => ({ id, name }))
+}
+
+export async function getMe(): Promise<BackendMeResponse> {
+  return fetchAuthenticated<BackendMeResponse>("/me")
+}
+
+export async function getUserRoleOptions(): Promise<UserRoleOption[]> {
+  return validateUserRoleOptions(
+    await fetchAuthenticated<unknown>("/users/role-options")
+  )
+}
+
+export async function getAssignableUserRoles(): Promise<UserRoleOption[]> {
+  return validateUserRoleOptions(
+    await fetchAuthenticated<unknown>("/roles/assignable")
+  )
 }
 
 export async function getUsers(
@@ -113,6 +123,17 @@ export async function assignManagedUserRole(
         body: JSON.stringify({ roleId: request.roleId }),
       }
     )
+
+    if (
+      typeof user.role_name !== "string" ||
+      !user.role_name.trim() ||
+      !Array.isArray(user.permissions) ||
+      !user.permissions.every((permission) => typeof permission === "string") ||
+      typeof user.active !== "boolean"
+    ) {
+      const dictionary = await getDictionary(await getRequestLocale())
+      return { success: false, error: dictionary.users.roleUpdateError }
+    }
 
     revalidatePath("/users")
 
