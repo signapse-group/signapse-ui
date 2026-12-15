@@ -37,7 +37,7 @@ export function RoleInformation({
   const isEditable = canEdit && role.roleType === "CUSTOM"
 
   return (
-    <Card>
+    <Card className="pb-0">
       <CardHeader>
         <h2 className="text-base leading-snug font-medium">
           {t.roleInformation}
