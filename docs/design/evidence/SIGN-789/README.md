@@ -2,30 +2,37 @@
 
 ## Candidate và nguồn
 
-Render được tạo từ code candidate `ce9158fa` của PR [#278](https://github.com/signapse-group/signapse-ui/pull/278). Các sửa đổi tiếp theo đổi đường gửi API, giữ dấu ảnh lỗi qua chỉnh sửa và khôi phục focus khi retry lỗi; không đổi bố cục hay trạng thái sạch trong hai capture. Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png).
+Các render dưới đây dùng runtime candidate [`a9bb7b3f65c375b7694923992177a8f9c510ebe9`](https://github.com/signapse-group/signapse-ui/commit/a9bb7b3f65c375b7694923992177a8f9c510ebe9) trong [PR #278](https://github.com/signapse-group/signapse-ui/pull/278). Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png). Responsive Contract: [DESIGN.md](https://github.com/signapse-group/signapse-planing/blob/main/ui-design/references/DESIGN.md#responsive-contract).
 
 ## Cách render
 
-- Local Next.js ở P0 fixture mode; dữ liệu tổng hợp, không gọi API dev và không lưu ghi chú thật.
-- Locale tiếng Việt, theme tối, Chromium, device scale 1, zoom 100%.
-- State: mở Notes, chọn ghi chú fixture “Morning brief”, editor sạch nên Save bị vô hiệu hóa.
-- Viewport: Wide 1520×1024 với sidebar mở; Mobile 390×844.
+- Dùng `/opt/apps/symphony/runtime/render-fe-fixture` với HTML tự chứa, Chromium, dark theme, tiếng Anh, device scale 1 và zoom 100%.
+- Bundle có `PersonalNotesQuickSheet`, `PlateEditor`, ảnh note, UI wrappers và Tailwind từ source candidate. Chỉ Clerk/API actions được thay bằng fixture cục bộ với hai note tổng hợp; không truy cập API dev hay dùng credential.
+- State sạch: mở note “Account research”; Save bị vô hiệu hóa.
+- State lỗi ảnh: dán một PNG tổng hợp 640×360, rồi fixture trả lỗi upload với `imageIndex: 0`. Không ghi dữ liệu hoặc gọi producer API.
+- Viewports: Wide 1520×1024 và Mobile 390×844.
 
-## Kết quả đối chiếu
+## Đối chiếu
 
-- Wide: list ở cạnh editor, nội dung chiếm vùng chính và Save nằm góc dưới bên phải như khung thiết kế.
-- Mobile: list ở trên editor, Save nằm góc dưới bên phải. Không có overflow ngang ngoài viewport: document/sheet/editor lần lượt rộng 390/389/389 CSS px ở viewport 390px; tại 1520px, document/sheet/editor rộng 1520/1151/863px.
-- So với cả hai PNG nguồn, quan hệ list/editor, vùng nội dung và vị trí Save giữ đúng trên desktop/mobile. Capture chỉ biểu diễn state sạch, không có media hoặc lỗi upload.
-- Toolbar mobile hiện wrap thành bốn hàng, trong khi PNG nguồn thể hiện hai hàng. Đây là khác biệt quan sát được trong editor hiện tại; giao QA xác nhận mật độ toolbar/khả năng thao tác trên browser.
-- Fixture chỉ có văn bản, nên ảnh/media đã lưu và panel lỗi ảnh không xuất hiện trong render. Component/API tests kiểm tra mapping `imageIndex`, giữ đúng ảnh qua thay đổi văn bản, retry/gỡ và focus sau retry lỗi; QA kiểm tra trực quan panel lỗi cùng upload/readback trên dev.
-- Chưa kiểm tra viewport 360px, zoom thực 200%, keyboard/focus trên browser hoặc lưu trên dev. QA xác minh các mục này trong phiên Clerk thật.
+- Wide giữ danh sách bên trái editor, vùng soạn thảo chính và Save ở góc dưới bên phải.
+- Mobile xếp danh sách trên editor; toolbar gói lại thành hai hàng, giữ các thao tác văn bản/định dạng chính, equation/media trong Insert và Save phía dưới bên phải. Không thấy tràn ngang trang trong hai capture.
+- Khi upload lỗi, đúng ảnh mới được đánh dấu và có Retry save/Remove image. Trên mobile, thông báo và nút thao tác xếp riêng để nội dung không bị ép thành cột hẹp.
+- Capture là fixture ngoại tuyến, không chứng minh lưu/readback, CORS, quyền Clerk hoặc behavior trên Preview/dev. QA kiểm tra 360px, zoom thực 200%, keyboard/focus, ảnh 5 MiB và hai ảnh 3 MiB bằng phiên Clerk thật.
 
 ## Render
 
-### Wide — 1520×1024
+### Wide — 1520×1024 — sạch
 
-![Notes editor, wide viewport](notes-wide-dark.png)
+![Notes editor, wide clean state](notes-clean-wide-1520x1024.png)
 
-### Mobile — 390×844
+### Mobile — 390×844 — sạch
 
-![Notes editor, mobile viewport](notes-mobile-dark.png)
+![Notes editor, mobile clean state](notes-clean-mobile-390x844.png)
+
+### Wide — 1520×1024 — upload ảnh lỗi
+
+![Notes editor, wide image upload failure](notes-upload-failure-wide-1520x1024.png)
+
+### Mobile — 390×844 — upload ảnh lỗi
+
+![Notes editor, mobile image upload failure](notes-upload-failure-mobile-390x844.png)
