@@ -6,7 +6,7 @@ import {
   isReverificationCancelledError,
 } from "@clerk/nextjs/errors"
 import { KeyRound, X } from "lucide-react"
-import { useRef, useState, type FormEvent } from "react"
+import { useRef, useState, type ComponentProps, type FormEvent } from "react"
 import { toast } from "sonner"
 
 import { getMe } from "@/app/api/user/action"
@@ -33,6 +33,28 @@ import { Spinner } from "@/components/ui/spinner"
 
 type PasswordField = "currentPassword" | "newPassword" | "confirmPassword"
 type PasswordUpdateResult = "updated" | "not-authorized"
+
+// Keep the wrapped hint in the grid so typing never shifts the next field.
+function PasswordInput({
+  placeholder,
+  ...props
+}: ComponentProps<typeof Input>) {
+  return (
+    <div className="grid min-w-0 grid-cols-1">
+      <Input
+        {...props}
+        placeholder={placeholder}
+        className="peer col-start-1 row-start-1 h-auto min-h-8 placeholder:text-transparent"
+      />
+      <span
+        aria-hidden="true"
+        className="pointer-events-none invisible col-start-1 row-start-1 self-center px-3 py-1 text-base leading-5 wrap-anywhere text-muted-foreground peer-placeholder-shown:visible md:text-sm"
+      >
+        {placeholder}
+      </span>
+    </div>
+  )
+}
 
 export function ChangePasswordDialog() {
   const { dictionary } = useLocalization()
@@ -285,7 +307,7 @@ export function ChangePasswordDialog() {
                   *
                 </span>
               </FieldLabel>
-              <Input
+              <PasswordInput
                 ref={currentPasswordRef}
                 aria-describedby={
                   fieldErrors.currentPassword
@@ -321,7 +343,7 @@ export function ChangePasswordDialog() {
                   *
                 </span>
               </FieldLabel>
-              <Input
+              <PasswordInput
                 ref={newPasswordRef}
                 aria-describedby={
                   fieldErrors.newPassword
@@ -357,7 +379,7 @@ export function ChangePasswordDialog() {
                   *
                 </span>
               </FieldLabel>
-              <Input
+              <PasswordInput
                 ref={confirmPasswordRef}
                 aria-describedby={
                   fieldErrors.confirmPassword
