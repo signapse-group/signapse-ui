@@ -16,10 +16,7 @@ import { MediaPreviewDialog } from "@/components/ui/media-preview-dialog"
 import { VideoElement } from "@/components/ui/media-video-node"
 
 export const MediaKit = [
-  ImagePlugin.configure({
-    options: { disableUploadInsert: true },
-    render: { afterEditable: MediaPreviewDialog, node: ImageElement },
-  }),
+  getPersonalNotesImagePlugin(),
   VideoPlugin.configure({
     options: { disableUploadInsert: true },
     render: { node: VideoElement },
@@ -40,3 +37,18 @@ export const MediaKit = [
     },
   }),
 ]
+
+export function getPersonalNotesImagePlugin(
+  uploadImage?: (
+    dataUrl: ArrayBuffer | string
+  ) => ArrayBuffer | Promise<ArrayBuffer | string> | string
+) {
+  return ImagePlugin.configure({
+    options: {
+      disableEmbedInsert: Boolean(uploadImage),
+      disableUploadInsert: !uploadImage,
+      ...(uploadImage ? { uploadImage } : {}),
+    },
+    render: { afterEditable: MediaPreviewDialog, node: ImageElement },
+  })
+}

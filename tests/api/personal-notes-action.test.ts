@@ -1,10 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-
 const { testDictionary } = vi.hoisted(() => ({
   testDictionary: {
     personalNotes: {
-      invalidContent: "Note content is invalid",
-      createError: "Note create failed",
       updateError: "Note update failed",
       deleteError: "Note delete failed",
     },
@@ -21,16 +18,12 @@ vi.mock("@/app/lib/i18n/server", () => ({
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
-  createPersonalNote,
   deletePersonalNote,
   getPersonalNote,
   getPersonalNotes,
   updatePersonalNote,
 } from "@/app/api/personal-notes/action"
-import {
-  personalNoteMutationSchema,
-  type PersonalNoteMutationRequest,
-} from "@/app/lib/personal-notes/definitions"
+import type { PersonalNoteMutationRequest } from "@/app/lib/personal-notes/definitions"
 
 const noteContent: PersonalNoteMutationRequest["content"] = [
   { type: "p", children: [{ text: "Track gold" }] },
@@ -56,7 +49,7 @@ describe("Personal Notes actions", () => {
     vi.mocked(fetchAuthenticated).mockReset()
   })
 
-  it("reads list/detail data with the shared query serializer", async () => {
+  it("reads lists and detail through the existing authenticated actions", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(noteResponse)
 
     await getPersonalNotes({
@@ -72,54 +65,48 @@ describe("Personal Notes actions", () => {
     expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3")
   })
 
-  it("requires an explicit nullable title and sends null without substituting UI copy", async () => {
-    const noteWithoutTitle = { content: noteContent, contentSchemaVersion: 1 }
-    expect(personalNoteMutationSchema.safeParse(noteWithoutTitle).success).toBe(
-      false
-    )
+  it("maps stored private image IDs to the authenticated image route on read", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: null,
+      content: [
+        {
+          type: "p",
+          children: [
+            { text: "Image note" },
+            { type: "img", imageId: 44, children: [{ text: "" }] },
+          ],
+        },
+      ],
+    })
 
+    await expect(getPersonalNote(3)).resolves.toMatchObject({
+      title: null,
+      content: [
+        {
+          children: [{}, { imageId: 44, url: "/api/personal-notes/images/44" }],
+        },
+      ],
+    })
+  })
+
+  it("updates the saved title through the existing endpoint without placeholders", async () => {
     const untitled = { ...noteRequest, title: null }
     vi.mocked(fetchAuthenticated).mockResolvedValue({
       ...noteResponse,
       title: null,
     })
-    await expect(createPersonalNote(untitled)).resolves.toMatchObject({
-      success: true,
-    })
+
     await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({
       success: true,
     })
-    expect(fetchAuthenticated).toHaveBeenNthCalledWith(1, "/me/notes", {
-      method: "POST",
-      body: JSON.stringify(untitled),
-    })
-    expect(fetchAuthenticated).toHaveBeenNthCalledWith(2, "/me/notes/3", {
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
       method: "PUT",
       body: JSON.stringify(untitled),
     })
   })
 
-  it("creates, updates, and deletes valid notes", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue(noteResponse)
-
-    await expect(createPersonalNote(noteRequest)).resolves.toEqual({
-      success: true,
-      data: noteResponse,
-    })
-    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes", {
-      method: "POST",
-      body: JSON.stringify(noteRequest),
-    })
-
-    await expect(updatePersonalNote(3, noteRequest)).resolves.toEqual({
-      success: true,
-      data: noteResponse,
-    })
-    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
-      method: "PUT",
-      body: JSON.stringify(noteRequest),
-    })
-
+  it("keeps the existing delete action and reports update/delete failures", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(undefined)
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: true,
@@ -128,18 +115,6 @@ describe("Personal Notes actions", () => {
     expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
       method: "DELETE",
     })
-  })
-
-  it("rejects invalid content and returns action errors", async () => {
-    const invalid = await createPersonalNote({
-      ...noteRequest,
-      content: [],
-    })
-    expect(invalid).toEqual({
-      success: false,
-      error: testDictionary.personalNotes.invalidContent,
-    })
-    expect(fetchAuthenticated).not.toHaveBeenCalled()
 
     vi.mocked(fetchAuthenticated).mockRejectedValue(
       new Error("Notes backend down")

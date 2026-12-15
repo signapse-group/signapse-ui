@@ -165,7 +165,11 @@ export function TurnIntoToolbarButton(
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <ToolbarButton
         render={<DropdownMenuTrigger />}
-        className="min-w-[125px]"
+        className={
+          editorMode === "personal-notes"
+            ? "min-w-[72px] min-[768px]:min-w-[125px]"
+            : "min-w-[125px]"
+        }
         pressed={open}
         tooltip="Turn into"
         isDropdown

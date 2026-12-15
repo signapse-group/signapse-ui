@@ -6,6 +6,7 @@ import { KEYS, type Value } from "platejs"
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react"
 
 import { EditorKit } from "@/components/editor/editor-kit"
+import { getPersonalNotesImagePlugin } from "@/components/editor/plugins/media-kit"
 import {
   EditorModeProvider,
   type EditorMode,
@@ -15,9 +16,13 @@ import { Editor, EditorContainer } from "@/components/ui/editor"
 interface PlateEditorProps {
   bodyPlaceholder?: string
   containerClassName?: string
+  editorClassName?: string
   editorAriaDescribedBy?: string
   editorAriaInvalid?: boolean
   editorId?: string
+  imageUpload?: (
+    dataUrl: ArrayBuffer | string
+  ) => ArrayBuffer | Promise<ArrayBuffer | string> | string
   mode?: EditorMode
   initialValue: Value
   onValueChange?: (value: Value) => void
@@ -27,19 +32,32 @@ interface PlateEditorProps {
 export function PlateEditor({
   bodyPlaceholder,
   containerClassName,
+  editorClassName,
   editorAriaDescribedBy,
   editorAriaInvalid,
   editorId,
+  imageUpload,
   mode = "default",
   initialValue,
   onValueChange,
   readOnly = false,
 }: PlateEditorProps) {
+  const imagePlugin = React.useMemo(
+    () => (imageUpload ? getPersonalNotesImagePlugin(imageUpload) : null),
+    [imageUpload]
+  )
+  const plugins = React.useMemo(
+    () =>
+      EditorKit.map((plugin) =>
+        plugin.key === "img" && imagePlugin ? imagePlugin : plugin
+      ) as typeof EditorKit,
+    [imagePlugin]
+  )
   const editor = usePlateEditor(
     {
       id: editorId,
       plugins: [
-        ...EditorKit,
+        ...plugins,
         BlockPlaceholderPlugin.configure({
           options: {
             className:
@@ -54,7 +72,7 @@ export function PlateEditor({
       ],
       value: initialValue,
     },
-    [bodyPlaceholder, editorId]
+    [bodyPlaceholder, editorId, plugins]
   )
 
   return (
@@ -69,6 +87,7 @@ export function PlateEditor({
         <EditorContainer className={containerClassName}>
           <Editor
             id={editorId}
+            className={editorClassName}
             aria-describedby={editorAriaDescribedBy}
             aria-invalid={editorAriaInvalid}
             placeholder={readOnly ? undefined : bodyPlaceholder}

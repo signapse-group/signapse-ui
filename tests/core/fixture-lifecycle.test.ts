@@ -51,6 +51,8 @@ function run() {
   return {
     get: (path: string, signal?: AbortSignal) =>
       fetch(`${baseUrl}${path}`, { headers, signal }),
+    post: (path: string, body: BodyInit) =>
+      fetch(`${baseUrl}${path}`, { method: "POST", headers, body }),
     async control(path: string, data: Record<string, unknown> = {}) {
       const response = await fetch(`${baseUrl}/__test/${path}`, {
         method: "POST",
@@ -66,6 +68,75 @@ function run() {
 }
 
 describe("P0 fixture response lifetime", () => {
+  it.each([
+    ["image-upload-failure-first", 0],
+    ["image-upload-failure-second", 1],
+    ["image-upload-failure-no-index", undefined],
+    ["image-upload-failure-invalid-index", 2],
+  ])(
+    "keeps a failed multipart note atomic for %s",
+    async (scenario, expectedImageIndex) => {
+      const fixture = run()
+      await fixture.control("permissions", {
+        permissions: ["personal-note:create", "personal-note:read"],
+      })
+      await fixture.control("scenario", {
+        route: "/me/notes",
+        method: "POST",
+        scenario,
+      })
+
+      const before = await (await fixture.get("/me/notes")).json()
+      const formData = new FormData()
+      formData.append(
+        "request",
+        new Blob(
+          [
+            JSON.stringify({
+              title: null,
+              content: [
+                {
+                  type: "p",
+                  children: [
+                    { text: "Draft" },
+                    { type: "img", imageIndex: 0, children: [{ text: "" }] },
+                    { type: "img", imageIndex: 1, children: [{ text: "" }] },
+                  ],
+                },
+              ],
+              contentSchemaVersion: 1,
+            }),
+          ],
+          { type: "application/json" }
+        )
+      )
+      formData.append(
+        "images",
+        new File(["first"], "first.png", { type: "image/png" })
+      )
+      formData.append(
+        "images",
+        new File(["second"], "second.png", { type: "image/png" })
+      )
+
+      const failed = await fixture.post("/me/notes", formData)
+      expect(failed.status).toBe(502)
+      const error = await failed.json()
+      expect(error).toMatchObject({
+        message: expect.any(String),
+        timestamp: expect.any(String),
+      })
+      if (expectedImageIndex === undefined) {
+        expect(error).not.toHaveProperty("imageIndex")
+      } else {
+        expect(error.imageIndex).toBe(expectedImageIndex)
+      }
+
+      const after = await (await fixture.get("/me/notes")).json()
+      expect(after.totalElements).toBe(before.totalElements)
+    }
+  )
+
   it("accepts and reads back prompt content by Unicode code point limit", async () => {
     const headers = {
       "x-signapse-test-run-id": randomUUID(),
