@@ -1,6 +1,13 @@
 // @vitest-environment jsdom
 
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { useState } from "react"
 import type { Value } from "platejs"
@@ -11,14 +18,14 @@ const {
   getNotes,
   getToken,
   updateContent,
-  updateNote,
+  updateTitle,
   startPendingImagePaste,
 } = vi.hoisted(() => ({
     getNote: vi.fn(),
     getNotes: vi.fn(),
     getToken: vi.fn(),
     updateContent: vi.fn(),
-    updateNote: vi.fn(),
+    updateTitle: vi.fn(),
     startPendingImagePaste: vi.fn(),
   }))
 vi.mock("@clerk/nextjs", () => ({
@@ -29,7 +36,7 @@ vi.mock("@/app/api/personal-notes/action", () => ({
   deletePersonalNote: vi.fn(),
   getPersonalNote: getNote,
   getPersonalNotes: getNotes,
-  updatePersonalNote: updateNote,
+  updatePersonalNoteTitle: updateTitle,
 }))
 vi.mock("@/app/lib/personal-notes/update", () => ({
   updatePersonalNoteContent: updateContent,
@@ -142,12 +149,51 @@ const note: PersonalNoteResponse = {
   content: noteContent("Private account note"),
 }
 
+function renderSavedNotes(
+  permissions = ["personal-note:read", "personal-note:update"]
+) {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider permissions={permissions}>
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+  return user
+}
+
+async function openRenameDialog(
+  user: ReturnType<typeof userEvent.setup>,
+  title = summary.title!
+) {
+  await user.click(
+    screen.getByRole("button", { name: `Actions for ${title}` })
+  )
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.rename })
+  )
+  return screen.findByRole("dialog", { name: en.personalNotes.renameTitle })
+}
+
 beforeEach(() => {
+  vi.stubGlobal("PointerEvent", MouseEvent)
   getNote.mockReset()
   getNotes.mockReset()
   getToken.mockReset().mockResolvedValue("clerk-token")
   updateContent.mockReset()
-  updateNote.mockReset()
+  updateTitle.mockReset()
   startPendingImagePaste.mockReset()
 })
 
@@ -258,7 +304,7 @@ it.each(["closing the sheet", "switching notes", "creating a new note"])(
     const editor = await screen.findByRole("textbox", { name: "Note content" })
     await user.clear(editor)
     await user.type(editor, draft)
-    expect(updateNote).not.toHaveBeenCalled()
+    expect(updateTitle).not.toHaveBeenCalled()
 
     if (transition === "closing the sheet") {
       await user.keyboard("{Escape}")
@@ -294,7 +340,7 @@ it.each(["closing the sheet", "switching notes", "creating a new note"])(
 
     expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
     expect(updateContent).toHaveBeenCalledTimes(2)
-    expect(updateNote).not.toHaveBeenCalled()
+    expect(updateTitle).not.toHaveBeenCalled()
   }
 )
 
@@ -844,4 +890,225 @@ it("keeps the draft when an update conflict blocks leaving Notes", async () => {
     "en",
     expect.any(Object)
   )
+})
+
+it("renames and clears titles separately from subsequent body saves", async () => {
+  const renamed = { ...note, title: "Research title" }
+  const contentAfterRename = noteContent("Body after rename")
+  const cleared = { ...renamed, title: null, content: contentAfterRename }
+  const contentAfterClear = noteContent("Body after clearing the title")
+  updateTitle
+    .mockResolvedValueOnce({ success: true, data: renamed })
+    .mockResolvedValueOnce({ success: true, data: cleared })
+  updateContent
+    .mockResolvedValueOnce({
+      success: true,
+      data: { ...renamed, content: contentAfterRename },
+    })
+    .mockResolvedValueOnce({
+      success: true,
+      data: { ...cleared, content: contentAfterClear },
+    })
+
+  const user = renderSavedNotes()
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  let editor = await screen.findByRole("textbox", { name: "Note content" })
+
+  let dialog = await openRenameDialog(user)
+  let titleInput = within(dialog).getByRole("textbox", {
+    name: en.personalNotes.titleLabel,
+  })
+  await user.clear(titleInput)
+  await user.type(titleInput, "  Research title  ")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+
+  await waitFor(() =>
+    expect(updateTitle).toHaveBeenNthCalledWith(1, summary.id, {
+      title: "Research title",
+    })
+  )
+  expect(
+    screen.getByRole("button", { name: "Research title" })
+  ).toBeVisible()
+  expect(editor).toHaveValue("Private account note")
+
+  await user.clear(editor)
+  await user.type(editor, "Body after rename")
+  await user.keyboard("{Control>}s{/Control}")
+  await waitFor(() => expect(updateContent).toHaveBeenCalledTimes(1))
+  expect(updateContent).toHaveBeenCalledWith(
+    summary.id,
+    contentAfterRename,
+    "en",
+    expect.any(Object)
+  )
+  expect(
+    screen.getByRole("button", { name: "Research title" })
+  ).toBeVisible()
+
+  dialog = await openRenameDialog(user, "Research title")
+  titleInput = within(dialog).getByRole("textbox", {
+    name: en.personalNotes.titleLabel,
+  })
+  await user.clear(titleInput)
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+
+  await waitFor(() =>
+    expect(updateTitle).toHaveBeenNthCalledWith(2, summary.id, { title: null })
+  )
+  expect(
+    screen.getByRole("button", { name: en.personalNotes.untitled })
+  ).toBeVisible()
+
+  editor = screen.getByRole("textbox", { name: "Note content" })
+  await user.clear(editor)
+  await user.type(editor, "Body after clearing the title")
+  await user.keyboard("{Control>}s{/Control}")
+  await waitFor(() => expect(updateContent).toHaveBeenCalledTimes(2))
+  expect(updateContent).toHaveBeenLastCalledWith(
+    summary.id,
+    contentAfterClear,
+    "en",
+    expect.any(Object)
+  )
+  expect(
+    screen.getByRole("button", { name: en.personalNotes.untitled })
+  ).toBeVisible()
+})
+
+it("keeps the title draft after a server conflict, retries, and supports keyboard focus", async () => {
+  const saved = { ...note, title: "Recovered title" }
+  updateTitle
+    .mockResolvedValueOnce({
+      success: false,
+      error: "The note changed before its title could be saved.",
+    })
+    .mockResolvedValueOnce({ success: true, data: saved })
+
+  const user = renderSavedNotes()
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const actionTrigger = await screen.findByRole("button", {
+    name: "Actions for Account research",
+  })
+  actionTrigger.focus()
+  await user.keyboard("{Enter}")
+  await user.keyboard("{Enter}")
+
+  let dialog = await screen.findByRole("dialog", {
+    name: en.personalNotes.renameTitle,
+  })
+  const titleInput = within(dialog).getByRole("textbox", {
+    name: en.personalNotes.titleLabel,
+  })
+  expect(titleInput).toHaveFocus()
+  await user.clear(titleInput)
+  await user.type(titleInput, "Keep this draft")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+
+  expect(
+    await screen.findByText("The note changed before its title could be saved.")
+  ).toBeVisible()
+  await waitFor(() => expect(titleInput).toBeEnabled())
+  expect(titleInput).toHaveValue("Keep this draft")
+  expect(dialog).toBeVisible()
+
+  await user.clear(titleInput)
+  await user.type(titleInput, "Recovered title")
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+  expect(
+    await screen.findByRole("button", { name: "Recovered title" })
+  ).toBeVisible()
+  expect(updateTitle).toHaveBeenCalledTimes(2)
+
+  const cancelTrigger = screen.getByRole("button", {
+    name: "Actions for Recovered title",
+  })
+  dialog = await openRenameDialog(user, "Recovered title")
+  await user.clear(
+    within(dialog).getByRole("textbox", {
+      name: en.personalNotes.titleLabel,
+    })
+  )
+  await user.type(
+    within(dialog).getByRole("textbox", {
+      name: en.personalNotes.titleLabel,
+    }),
+    "Discarded title"
+  )
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.cancel })
+  )
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole("dialog", { name: en.personalNotes.renameTitle })
+    ).not.toBeInTheDocument()
+  )
+  expect(cancelTrigger).toHaveFocus()
+  expect(
+    screen.getByRole("button", { name: "Recovered title" })
+  ).toBeVisible()
+  expect(updateTitle).toHaveBeenCalledTimes(2)
+})
+
+it("rejects more than 255 characters after trimming and accepts the 255-character boundary", async () => {
+  const title = "x".repeat(255)
+  updateTitle.mockResolvedValue({ success: true, data: { ...note, title } })
+  const user = renderSavedNotes()
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const dialog = await openRenameDialog(user)
+  const titleInput = within(dialog).getByRole("textbox", {
+    name: en.personalNotes.titleLabel,
+  })
+  await user.clear(titleInput)
+  await user.type(titleInput, "x".repeat(256))
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+
+  expect(await screen.findByText(en.personalNotes.titleTooLong)).toBeVisible()
+  expect(titleInput).toHaveValue("x".repeat(256))
+  expect(dialog).toBeVisible()
+  expect(updateTitle).not.toHaveBeenCalled()
+
+  await user.clear(titleInput)
+  await user.type(titleInput, `  ${title}  `)
+  await user.click(
+    within(dialog).getByRole("button", { name: en.common.save })
+  )
+
+  await waitFor(() =>
+    expect(updateTitle).toHaveBeenCalledWith(summary.id, { title })
+  )
+  expect(
+    await screen.findByRole("button", { name: title })
+  ).toBeVisible()
+})
+
+it("does not show rename controls without update permission", async () => {
+  const user = renderSavedNotes(["personal-note:read"])
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+
+  expect(
+    await screen.findByRole("button", { name: summary.title! })
+  ).toBeVisible()
+  expect(
+    screen.queryByRole("button", { name: "Actions for Account research" })
+  ).not.toBeInTheDocument()
 })

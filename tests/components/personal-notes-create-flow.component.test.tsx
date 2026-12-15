@@ -19,21 +19,21 @@ const {
   deleteNote,
   getNote,
   getNotes,
-  updateNote,
+  updateTitle,
   getToken,
 } = vi.hoisted(() => ({
   createNoteDirect: vi.fn(),
   deleteNote: vi.fn(),
   getNote: vi.fn(),
   getNotes: vi.fn(),
-  updateNote: vi.fn(),
+  updateTitle: vi.fn(),
   getToken: vi.fn(),
 }))
 vi.mock("@/app/api/personal-notes/action", () => ({
   deletePersonalNote: deleteNote,
   getPersonalNote: getNote,
   getPersonalNotes: getNotes,
-  updatePersonalNote: updateNote,
+  updatePersonalNoteTitle: updateTitle,
 }))
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ getToken }),
@@ -185,11 +185,12 @@ const note: PersonalNoteResponse = {
 }
 
 beforeEach(() => {
+  vi.stubGlobal("PointerEvent", MouseEvent)
   createNoteDirect.mockReset()
   deleteNote.mockReset()
   getNote.mockReset()
   getNotes.mockReset()
-  updateNote.mockReset()
+  updateTitle.mockReset()
   getToken.mockReset().mockResolvedValue("fixture-user-token")
   let imageUrl = 0
   Object.defineProperty(URL, "createObjectURL", {
@@ -732,10 +733,13 @@ it("shows the localized fallback for null and empty legacy titles and reads empt
   expect(
     await screen.findAllByRole("button", { name: en.personalNotes.untitled })
   ).toHaveLength(2)
+  expect(
+    screen.queryByRole("button", { name: "Actions for Untitled note" })
+  ).not.toBeInTheDocument()
   expect(await screen.findByTestId("note-content")).toHaveTextContent(
     '"text":""'
   )
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 })
 
 it("opens a legacy note with empty-array content and closes without saving", async () => {
@@ -753,7 +757,11 @@ it("opens a legacy note with empty-array content and closes without saving", asy
   render(
     <LocalizationProvider locale="en" dictionary={en}>
       <PermissionProvider
-        permissions={["personal-note:read", "personal-note:update"]}
+        permissions={[
+          "personal-note:read",
+          "personal-note:update",
+          "personal-note:delete",
+        ]}
       >
         <PersonalNotesQuickSheet />
       </PermissionProvider>
@@ -768,11 +776,25 @@ it("opens a legacy note with empty-array content and closes without saving", asy
   const editor = await screen.findByRole("textbox", { name: "Note content" })
   expect(editor).toHaveValue("")
 
+  await user.click(
+    screen.getByRole("button", { name: "Actions for Account research" })
+  )
+  expect(
+    await screen.findByRole("menuitem", { name: en.personalNotes.delete })
+  ).toBeVisible()
+  await user.click(
+    await screen.findByRole("menuitem", { name: en.personalNotes.rename })
+  )
+  expect(
+    screen.queryByRole("dialog", { name: en.personalNotes.renameTitle })
+  ).not.toBeInTheDocument()
+  expect(updateTitle).not.toHaveBeenCalled()
+
   await user.keyboard("{Escape}")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
 
   expect(createNoteDirect).not.toHaveBeenCalled()
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 })
 
 it("keeps unsupported note versions read only", async () => {
@@ -805,7 +827,7 @@ it("keeps unsupported note versions read only", async () => {
     await screen.findByText(en.personalNotes.unsupportedTitle)
   ).toBeVisible()
   expect(screen.queryByRole("textbox", { name: "Note content" })).toBeNull()
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 })
 
 it("keeps the delete confirmation and selected note when deletion fails", async () => {
