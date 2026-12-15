@@ -18,3 +18,14 @@ The source references are the live SIGN-40 Jira attachments: 10427 (`EoB3Z.png`,
 The 767px captures keep the list above the editor and wrap the toolbar into two rows. At 768px, the list moves beside the editor, the desktop “New note” label appears, and the toolbar wraps inside the available editor width. The draft remains blank and the selected state remains visible in the corresponding capture on either side of the breakpoint. None of the four boundary captures shows horizontal page overflow; the selected content uses vertical scrolling. The responsive change is CSS-driven: the Notes component has no viewport listener or breakpoint-specific remount that resets draft or selection state.
 
 The boundary renders use the actual `PersonalNotesQuickSheet`, Plate editor, shared UI wrappers, and compiled app CSS/fonts. They use a synthetic dashboard shell, English fixture notes, permissions, Clerk state, and API actions. Each render starts at its requested viewport; the offline renderer does not exercise a live resize, browser zoom, touch, Clerk authentication, CORS, or live persistence. QA should confirm resize/zoom and touch behavior with the approved dashboard origin, then exercise direct create/read with a real Clerk session, a 5 MiB image, two 3 MiB images, 401/403, draft retention, and owner isolation.
+
+## Current mobile follow-up
+
+The following 390×844 captures were rendered on 2026-12-15 from code candidate `37db8081` on current `origin/dev` `72b8995f4a808fe5aa7923074f997e923a972097`, against SIGN-40 design references 10427 and 10430:
+
+| File | State |
+| --- | --- |
+| `mobile-390-draft-37db808.png` | Empty new-note draft with saved-note list above the editor |
+| `mobile-390-selected-37db808.png` | Selected untitled note with saved-note list above the editor |
+
+The draft is blank, the saved notes remain above the editor, the editor content begins at a 16px gutter, and neither capture shows horizontal page overflow. The selected note content scrolls vertically. Both captures use the actual `PersonalNotesQuickSheet`, Plate editor, shared UI wrappers, and compiled app CSS/fonts. The temporary fixture supplies a synthetic dashboard, English notes, permissions, Clerk state, and API actions; it uses a compact toolbar fixture with the same mobile two-row arrangement. These renders do not exercise live resize, zoom, touch, Clerk authentication, CORS, or persistence. QA should confirm those behaviors and direct create/read with a real Clerk session on the approved dashboard origin.
