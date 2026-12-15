@@ -39,6 +39,27 @@ These focused screenshots render the actual `EconomicCalendarList` and its share
 
 At 390 × 1051, the filter panel is open with Currency = USD and Impact = High in both themes: [light](followup-filters-open-390-light.png), [dark](followup-filters-open-390-dark.png). The count and visible events are limited to the two matching releases. These renders include the current `Sync` label and title-case `High`, `Medium`, and `Low` labels.
 
+## Current review candidate after the date-control fix
+
+- UI candidate: [fd5562896a81568d6dcb9ceb3466f1aa72300e6a](https://github.com/signapse-group/signapse-ui/commit/fd5562896a81568d6dcb9ceb3466f1aa72300e6a). This is the exact UI revision used for the captures; the next evidence-only commit records this comparison without changing application code.
+- Design references: SIGN-45 attachments 10459 (wide dark), 10460 (compact), 10461 (mobile), 10462 (mobile Filters open), and 10463 (wide light).
+- Renderer: managed offline Chromium fixture renderer, 100% CSS zoom and device scale factor 1. The self-contained fixture contains the candidate `EconomicCalendarList`, its shared toolbar/table controls, built CSS and fonts. It omits the application shell and sidebar, so these captures assess the route content and do not recheck sidebar geometry.
+- Normal list state: English, 2026-10-01 at 15:45 UTC+07:00, earliest first, 12 synthetic releases, no filters selected, and Sync visible in the synthetic permission context. The open-filter state starts with `currencyCode=USD&impact=HIGH`, shows two matching releases and a count of 2. No live API or user data was used.
+
+| Viewport    | Layout and comparison                                                                                        | Light                             | Dark                             |
+| ----------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------- | -------------------------------- |
+| 360 × 800   | Mobile cards; toolbar actions wrap without visible horizontal overflow.                                      | [PNG](review-list-360-light.png)  | [PNG](review-list-360-dark.png)  |
+| 390 × 844   | Mobile cards; date/week navigation, search, Filters, sort, Sync and grouped release cards remain visible.    | [PNG](review-list-390-light.png)  | [PNG](review-list-390-dark.png)  |
+| 767 × 900   | Mobile cards immediately below the layout breakpoint.                                                        | [PNG](review-list-767-light.png)  | [PNG](review-list-767-dark.png)  |
+| 768 × 900   | Compact table at the breakpoint; the date and Previous/Next/Today controls remain together.                  | [PNG](review-list-768-light.png)  | [PNG](review-list-768-dark.png)  |
+| 820 × 900   | Compact table; toolbar wraps and actions remain visible.                                                     | [PNG](review-list-820-light.png)  | [PNG](review-list-820-dark.png)  |
+| 1024 × 900  | Compact table; toolbar controls fit on one row and date controls stay grouped.                               | [PNG](review-list-1024-light.png) | [PNG](review-list-1024-dark.png) |
+| 1439 × 900  | Compact table immediately below the wide breakpoint.                                                         | [PNG](review-list-1439-light.png) | [PNG](review-list-1439-dark.png) |
+| 1440 × 1024 | Wide table at the breakpoint; Impact column and full event count appear, with date controls grouped at left. | [PNG](review-list-1440-light.png) | [PNG](review-list-1440-dark.png) |
+| 1520 × 1024 | Wide table; date controls remain beside the heading, with count, timezone and Jump to now at right.          | [PNG](review-list-1520-light.png) | [PNG](review-list-1520-dark.png) |
+
+The 390 × 1051 open-filter state shows Currency = USD, Impact = High, Clear filters and exactly the two matching releases in both themes: [light](review-filters-open-390-light.png), [dark](review-filters-open-390-dark.png). Across the matrix, the 767/768px cards-to-table transition and 1439/1440px compact-to-wide transition match the accepted responsive groups. The date heading no longer stretches across the desktop row; Previous, Next and Today stay next to it. No page-level horizontal overflow is visible in these captures.
+
 ## Review notes
 
 - Inspected the date/week controls, toolbar reflow, current-time line, next-release countdown, grouped mobile cards, compact and wide tables, status/impact badges, detail actions, and both themes across the viewport matrix.
@@ -48,10 +69,11 @@ At 390 × 1051, the filter panel is open with Currency = USD and Impact = High i
 
 ## API contract
 
-- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched again 2026-12-15 03:00:16 UTC; HTTP 200, `info.version=v0`, with no `x-build-revision` response header. The producer revision for this latest fetch is unverified.
+- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched 2026-12-15 04:11:47 UTC; HTTP 200, `info.version=v0`, with no `x-build-revision` response header. The producer revision for this fetch is unverified.
 - `GET /economic-calendar` publishes `q`, `currencyCode`, `impact` (`LOW`, `MEDIUM`, `HIGH`), inclusive `scheduledFrom`, exclusive `scheduledBefore`, zero-based `page`, `size` (maximum 2000), and `sort` by `scheduledAt` ascending or descending. Published response codes include 200, 400, 401, 403, 409, 500, and 503.
-- The producer build revision changed from `88765149b13f2fccfa789ac3f3841df30b742477` to `2970f6ed299f2de0999fe056a18db51c1f01a407` between the two dev fetches. The published Economic Calendar list operation and its parameters were unchanged. The candidate keeps the existing API operation and query mapping; no producer or API changes were made.
-- A normalized comparison of the 03:00:16 UTC response found `GET /economic-calendar` unchanged from the earlier fetch. The candidate keeps the existing API operation and query mapping; no producer or API changes were made.
+- The current bearer-authenticated operation is unchanged from the 03:00:16 UTC fetch: same query parameters, `LOW`/`MEDIUM`/`HIGH` impact enum, page size limit of 2000, sort choices, and response codes. The response did not identify a producer build revision. Earlier fetched revisions `88765149b13f2fccfa789ac3f3841df30b742477` and `2970f6ed299f2de0999fe056a18db51c1f01a407` remain historical observations and are not attributed to this fetch.
+- The consumer still maps the selected UTC+07:00 day to inclusive `scheduledFrom` and exclusive `scheduledBefore`, sends the published filter keys, reads through `Page.last`, and checks `economic-calendar:read` before fetching. This UI-only fix leaves the API operation and query mapping unchanged.
+- A normalized comparison of the 04:11:47 UTC response found `GET /economic-calendar` unchanged from 03:00:16 UTC. No producer or API changes were made.
 
 ## Focus restoration follow-up
 
@@ -69,5 +91,13 @@ At 390 × 1051, the filter panel is open with Currency = USD and Impact = High i
 - `pnpm build`: passed.
 - `prettier --check` for changed files and `git diff --check`: passed.
 - The full suite passed at the prior candidate (`e942eda`) with 159 files and 1,753 tests; the follow-up candidate reran the three affected Economic Calendar test files.
+
+### Date-control review follow-up
+
+- Candidate UI commit: `fd5562896a81568d6dcb9ceb3466f1aa72300e6a`.
+- Focused Vitest after the date-control change: 3 files, 24 tests passed (calendar list, filters and UTC+07 date behavior).
+- `pnpm lint`: passed with 10 existing warnings in unrelated files; targeted ESLint on `economic-calendar-list.tsx` passed without warnings or errors.
+- `pnpm typecheck`, `pnpm build`, `pnpm test:contract` (101 operations), Prettier check and `git diff --check` passed. Typecheck was rerun after the build completed because an initial overlapping run observed incomplete generated `.next/types` output.
+- The 20 offline renders listed above were captured from this UI candidate and opened for comparison. They confirm the desktop date controls stay grouped, the 768px and 1440px layout changes, both themes, and the open mobile filter result. The fixture omits the application shell and sidebar; browser interaction and live API/auth behavior remain with QA/review.
 
 The local system Chromium could not start because required shared libraries were absent; the focused captures above were produced using the managed offline fixture renderer. These are local component renders, not browser QA on the Preview deployment. Live API behavior, real permission combinations, Vietnamese rendering, 200% zoom, keyboard and touch operation, and return-from-detail browser flow remain with QA/review. No dev deployment was run in Implement; merge, dev delivery and delivered-revision verification belong to In Review.
