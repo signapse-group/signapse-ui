@@ -48,3 +48,30 @@ Local checks on that code commit:
 The current dev OpenAPI was fetched at 2026-12-14 17:36 UTC from <https://dev-api.signapse.cloud/v3/api-docs>, producer revision `8f613efb5970317e1607ac283291cfda373876fe`. `GET /me/workspaces` returns owned workspace IDs, names and current selection. `GET /watchlists` requires `watchlist:read` and only returns the current workspace's watchlists; `PUT /me/workspaces/{id}` requires `workspace:update` and returns the saved workspace, not its watchlist. There is no published non-current watchlist read. The FE rename request sends only `{ name }`, so it does not change the target watchlist, but FE cannot read back B's saved watchlist while A remains current. Jira comment 12527 asks the coordinator/API owner to resolve this AC-3 verification gap; no accepted resolution is recorded yet. Do not change current workspace to work around the missing read contract.
 
 The current-candidate visual comparison is not claimed: Preview access for the previous candidate returned HTTP 429, and this follow-up did not generate a local render. The assigned Verification does not require `test:browser` or a local render for In Review. The accepted Jira references were rechecked against the live attachment list: SIGN-36 IDs 10350, 10353, 10357, 10361, 10369, 10371, 10374, 10377 and 10380; SIGN-37 IDs 10351 and 10355. The authorized Pen Desktop MCP is unavailable on this server; no Pen operation was attempted.
+
+## Follow-up after accepted QA path — 2026-12-15
+
+Coordinator comment [12553](https://signapse-group.atlassian.net/browse/SIGN-398?focusedCommentId=12553) resolves blocker 12529 and accepts a manual readback sequence for SIGN-36 AC-4 without changing the requirement to preserve B's ID, watchlist and current selection:
+
+1. With B current, record B's ID and every page of B's watchlist as the baseline.
+2. Select A before the rename case. While A is current, rename B from B's own selector row. Verify the update targets B's ID, sends only `{ name }`, does not call set-current, and the reread list still shows B's ID/new name with A current.
+3. After recording step 2, separately select B through the SIGN-37 selector. Confirm B's ID and compare every page of its watchlist with the baseline.
+
+The FE rename path does not change current. The final watchlist comparison is QA-owned on dev; it happens after the separate SIGN-37 selection step because the published `GET /watchlists` contract reads only the current workspace.
+
+The dev OpenAPI was fetched without cache at `2026-12-15T03:32:29Z` from <https://dev-api.signapse.cloud/v3/api-docs>, producer revision `2970f6ed299f2de0999fe056a18db51c1f01a407`. `POST /me/workspaces` requires `workspace:create`, `watchlist:create`, a UUID `requestId`, and `{ name, assetIds }`; it atomically creates B with its initial watchlist and returns required non-null `id`, `name` and `currentWorkspace`. Replaying the same request and normalized input resolves the same workspace without overriding a later selection. `GET /me/workspaces` requires `workspace:read` and returns owned workspaces with ID, name and current state. `PUT /me/workspaces/{id}` requires `workspace:update` and returns the saved workspace. `GET /watchlists` requires `watchlist:read` and returns only the current workspace's list. The separate `PATCH /me/workspaces/{id}/set-current` operation requires `workspace:read` and can be used by QA after the rename readback.
+
+Local checks were rerun on code candidate `997e0d9b09b6061119a6d52044c01ac504d1217f`; no product code changed after its tested code commit `6240c716b7d4e706d2afb1f460135e55e16f0bc7`:
+
+- Focused Vitest — 3 files, 65 tests passed, including HTTP/action, row-specific rename, create reconciliation, draft discard, keyboard and focus behavior.
+- `pnpm lint` — 0 errors; 10 warnings in unchanged files.
+- `pnpm typecheck` and `pnpm build` — passed.
+- `pnpm test:contract` — fixture consistency passed for 99 operations.
+- Prettier check — passed.
+
+The `Verify / check` job and both Vercel Preview builds passed on `997e0d9`. A fresh authenticated fetch of the UI Preview at `2026-12-15T03:32:29Z` returned HTTP 429 / Vercel Security Checkpoint, so no candidate render or visual comparison is claimed. Current Jira Verification allows In Review without `test:browser` or a local render; QA still owns the assigned manual dev cases. The current accepted design PNG IDs and filenames were matched to the live SIGN-36/SIGN-37 attachment lists and inspected in this session. Pen operations were not attempted because the authorized Pen Desktop MCP is unavailable on this server.
+
+Manual dev handoff remains with QA:
+
+- **SIGN-400:** Vietnamese and English on desktop and mobile. Verify both create steps, shared footer, keyboard/focus, blank and dirty Cancel/×/Escape/outside close, Keep editing/discard, Back preserving draft, creation of B and Overview, same-request replay after lost response, and current/non-current row rename with whitespace/save errors retaining input. For non-current B, capture the watchlist baseline with B current, rename B while A stays current, record ID/name/current before the next step, then separately select B and compare all watchlist pages to the baseline.
+- **SIGN-403:** Compare selector rows, current workspace and displayed names after create/rename with SIGN-37 on desktop/mobile in Vietnamese and English.
