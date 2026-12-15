@@ -194,6 +194,12 @@ describe("AccountProfileForm", () => {
     for (const input of passwordInputs) {
       expect(input).toHaveAttribute("type", "password")
       expect(input).toBeRequired()
+      const hint = within(dialog).getByText(input.getAttribute("placeholder")!)
+      expect(hint).toHaveAttribute("aria-hidden", "true")
+      expect(hint).toHaveClass(
+        "peer-placeholder-shown:visible",
+        "wrap-anywhere"
+      )
     }
 
     const cancel = within(dialog).getByRole("button", {
