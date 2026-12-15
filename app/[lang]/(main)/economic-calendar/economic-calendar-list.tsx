@@ -1,21 +1,31 @@
 "use client"
 
 import {
+  AU,
+  CA,
+  CH,
+  CN,
+  EU,
+  GB,
+  JP,
+  NZ,
+  US,
+} from "country-flag-icons/react/3x2"
+import {
   ArrowDown,
   ArrowUp,
-  CalendarDays,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
   Clock3,
-  Crosshair,
-  Eye,
+  LocateFixed,
 } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import {
   Fragment,
   useEffect,
   useMemo,
+  useLayoutEffect,
   useRef,
   useSyncExternalStore,
   useTransition,
@@ -27,10 +37,9 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   EconomicCalendarListResponse,
   formatEconomicCalendarValue,
-  getEconomicCalendarImpactBadgeProps,
+  getEconomicCalendarImpactLevel,
   getEconomicCalendarImpactLabel,
   getEconomicCalendarStatusLabel,
-  getEconomicCalendarStatusVariant,
 } from "@/app/lib/economic-calendar/definitions"
 import {
   AppListToolbar,
@@ -44,7 +53,7 @@ import {
 } from "@/components/app-list-table"
 import { SortSelect } from "@/components/sort-select"
 import { Badge } from "@/components/ui/badge"
-import { Button, buttonVariants } from "@/components/ui/button"
+import { Button } from "@/components/ui/button"
 import {
   Table,
   TableBody,
@@ -63,6 +72,7 @@ import {
   ECONOMIC_CALENDAR_FILTER_PARAMS,
   EconomicCalendarDateState,
   type EconomicCalendarScheduledSort,
+  addUtc7Days,
   buildEconomicCalendarEntryPath,
   buildEconomicCalendarListPath,
   formatUtc7DayTimestamp,
@@ -100,24 +110,30 @@ interface EconomicCalendarDayGroup {
 type DateTimeFormatter = ReturnType<typeof useLocalization>["formatDateTime"]
 const CALENDAR_TIME_ZONE = "Asia/Ho_Chi_Minh"
 const READING_POSITION_KEY = "economic-calendar-reading-position"
-const CURRENCY_FLAGS: Record<string, string> = {
-  AUD: "🇦🇺",
-  CAD: "🇨🇦",
-  CHF: "🇨🇭",
-  CNY: "🇨🇳",
-  EUR: "🇪🇺",
-  GBP: "🇬🇧",
-  JPY: "🇯🇵",
-  NZD: "🇳🇿",
-  USD: "🇺🇸",
-}
+const flagProps = {
+  "aria-hidden": true,
+  preserveAspectRatio: "xMidYMid slice",
+  className: "size-4 shrink-0 rounded-full ring-1 ring-border md:size-[18px]",
+} as const
+const CURRENCY_FLAGS = new Map(
+  Object.entries({
+    AUD: <AU {...flagProps} />,
+    CAD: <CA {...flagProps} />,
+    CHF: <CH {...flagProps} />,
+    CNY: <CN {...flagProps} />,
+    EUR: <EU {...flagProps} />,
+    GBP: <GB {...flagProps} />,
+    JPY: <JP {...flagProps} />,
+    NZD: <NZ {...flagProps} />,
+    USD: <US {...flagProps} />,
+  })
+)
 
 interface ReadingPosition {
   entryId: string
   focusId: string
   listPath: string
   scrollY: number
-  trigger: "action" | "title"
 }
 
 function subscribeToMinute(callback: () => void) {
@@ -202,9 +218,8 @@ function rememberReadingPosition(
 
   const { currentTarget } = event
   const entryId = currentTarget.dataset.economicCalendarEntryId
-  const trigger = currentTarget.dataset.economicCalendarEntryTrigger
 
-  if (!entryId || (trigger !== "action" && trigger !== "title")) {
+  if (!entryId) {
     return
   }
 
@@ -216,7 +231,6 @@ function rememberReadingPosition(
         focusId: currentTarget.id,
         listPath,
         scrollY: window.scrollY,
-        trigger,
       } satisfies ReadingPosition)
     )
   } catch {
@@ -240,9 +254,7 @@ function useRestoreReadingPosition(listPath: string) {
         typeof parsedPosition.focusId === "string" &&
         typeof parsedPosition.listPath === "string" &&
         typeof parsedPosition.scrollY === "number" &&
-        Number.isFinite(parsedPosition.scrollY) &&
-        (parsedPosition.trigger === "action" ||
-          parsedPosition.trigger === "title")
+        Number.isFinite(parsedPosition.scrollY)
       ) {
         savedPosition = parsedPosition as ReadingPosition
       }
@@ -269,10 +281,6 @@ function useRestoreReadingPosition(listPath: string) {
       )
       const focusTarget =
         visibleTargets.find((target) => target.id === position.focusId) ??
-        visibleTargets.find(
-          (target) =>
-            target.dataset.economicCalendarEntryTrigger === position.trigger
-        ) ??
         visibleTargets[0]
 
       focusTarget?.focus({ preventScroll: true })
@@ -282,10 +290,6 @@ function useRestoreReadingPosition(listPath: string) {
 
 function formatCurrency(value: string | null | undefined, fallback: string) {
   return value?.trim().toUpperCase() || fallback
-}
-
-function getCurrencyFlag(value: string) {
-  return CURRENCY_FLAGS[value.toUpperCase()]
 }
 
 function getEntryTitle(entry: EconomicCalendarListResponse, fallback: string) {
@@ -429,6 +433,51 @@ function shouldRenderCurrentTimeLineBeforeGroup(
     : timeGroup.key > nowTimeKey
 }
 
+function MissingValue() {
+  return <span className="font-normal text-muted-foreground">-</span>
+}
+
+function ImpactBadge({ entry }: { entry: EconomicCalendarListResponse }) {
+  const { dictionary } = useLocalization()
+  if (!entry.impact?.trim()) return <MissingValue />
+  const level = getEconomicCalendarImpactLevel(entry.impact)
+  return (
+    <Badge
+      variant={
+        level
+          ? ({ HIGH: "destructive", MEDIUM: "emerging", LOW: "info" } as const)[
+              level
+            ]
+          : "outline"
+      }
+      className={
+        level === "HIGH"
+          ? "text-negative-action dark:text-destructive"
+          : undefined
+      }
+    >
+      {getEconomicCalendarImpactLabel(entry.impact, dictionary)}
+    </Badge>
+  )
+}
+
+function StatusBadge({ entry }: { entry: EconomicCalendarListResponse }) {
+  const { dictionary } = useLocalization()
+  return (
+    <Badge
+      variant={
+        entry.status === "AVAILABLE"
+          ? "success"
+          : entry.status === "PENDING"
+            ? "warning"
+            : "outline"
+      }
+    >
+      {getEconomicCalendarStatusLabel(entry.status, dictionary)}
+    </Badge>
+  )
+}
+
 function getComparableValue(value: string | null | undefined) {
   const formatted = formatEconomicCalendarValue(value, "")
 
@@ -440,7 +489,7 @@ function getComparableValue(value: string | null | undefined) {
     /^([^\d+-]*)([+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+))(.*)$/
   )
 
-  if (!match) {
+  if (!match || /[0-9]/.test(match[3]) || /[−–]/.test(match[1])) {
     return null
   }
 
@@ -475,31 +524,34 @@ function compareActualWithForecast(
   return Math.sign(actualValue.value - forecastValue.value)
 }
 
-function ActualValue({
-  actual,
+function Metric({
+  value,
   forecast,
-  fallback,
+  actual = false,
 }: {
-  actual: string | null | undefined
-  forecast: string | null | undefined
-  fallback: string
+  value: string | null | undefined
+  forecast?: string | null
+  actual?: boolean
 }) {
-  const comparison = compareActualWithForecast(actual, forecast)
+  const formatted = formatEconomicCalendarValue(value, "")
+  if (!formatted || formatted.toUpperCase() === "N/A") return <MissingValue />
+  const comparison = actual ? compareActualWithForecast(value, forecast) : 0
 
   return (
     <span
       className={cn(
-        "inline-flex max-w-full items-center gap-1 truncate tabular-nums",
-        comparison > 0 && "font-medium text-positive-action",
-        comparison < 0 && "font-medium text-negative-action"
+        "inline-flex max-w-full items-center gap-0.5 wrap-anywhere whitespace-normal tabular-nums",
+        actual && "font-semibold",
+        comparison > 0 && "text-(color:--badge-success-fg)",
+        comparison < 0 && "text-negative-action dark:text-destructive"
       )}
     >
       {comparison > 0 ? (
-        <ArrowUp aria-hidden="true" className="size-4 shrink-0" />
+        <ArrowUp aria-hidden="true" className="size-3.5 shrink-0" />
       ) : comparison < 0 ? (
-        <ArrowDown aria-hidden="true" className="size-4 shrink-0" />
+        <ArrowDown aria-hidden="true" className="size-3.5 shrink-0" />
       ) : null}
-      {formatEconomicCalendarValue(actual, fallback)}
+      {formatted}
     </span>
   )
 }
@@ -554,8 +606,8 @@ function CurrentTimeLineContent({
   const { dictionary, formatMessage } = useLocalization()
 
   return (
-    <div className="flex min-w-0 items-center gap-2 bg-transparent px-3 py-2 text-(color:--badge-info-fg)">
-      <Badge variant="info" className="shrink-0 gap-1">
+    <div className="flex min-w-0 items-center gap-2 bg-(--badge-success-bg)/60 px-3 py-1 text-(color:--badge-success-fg)">
+      <Badge variant="success" className="shrink-0 gap-1">
         <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
         {formatMessage(dictionary.economicCalendar.currentTimeMarker, {
           time: formatUtc7TimeLabel(now),
@@ -563,9 +615,9 @@ function CurrentTimeLineContent({
       </Badge>
       <span
         aria-hidden="true"
-        className="h-px min-w-4 flex-1 bg-(--badge-info-fg)"
+        className="h-px min-w-4 flex-1 bg-(--badge-success-fg)"
       />
-      <span className="shrink-0 text-xs font-medium">
+      <span className="text-right text-xs font-medium">
         <NextReleaseLabel minutes={minutesUntilNextRelease} />
       </span>
     </div>
@@ -589,7 +641,7 @@ function CurrentTimeLine({
         id={id}
         data-current-time-marker="mobile"
         tabIndex={-1}
-        className="scroll-mt-4 border-y border-(--badge-info-fg)/30"
+        className="scroll-mt-4 border-y border-(--badge-success-fg)/30"
       >
         <CurrentTimeLineContent
           now={now}
@@ -605,7 +657,7 @@ function CurrentTimeLine({
         id={id}
         data-current-time-marker="compact"
         tabIndex={-1}
-        className="scroll-mt-4 hover:bg-transparent min-[1440px]:hidden"
+        className="scroll-mt-4 hover:bg-transparent min-[980px]:hidden"
       >
         <TableCell colSpan={7} className="p-0">
           <CurrentTimeLineContent
@@ -618,7 +670,7 @@ function CurrentTimeLine({
         id="economic-calendar-now-wide"
         data-current-time-marker="wide"
         tabIndex={-1}
-        className="hidden scroll-mt-4 hover:bg-transparent min-[1440px]:table-row"
+        className="hidden scroll-mt-4 hover:bg-transparent min-[980px]:table-row"
       >
         <TableCell colSpan={8} className="p-0">
           <CurrentTimeLineContent
@@ -657,49 +709,51 @@ function EconomicCalendarDateStrip({
     })
   }
 
-  const weekRange = formatMessage(dictionary.economicCalendar.weekRange, {
+  const rangeLabel = formatMessage(dictionary.economicCalendar.weekRange, {
     start: formatDateTime(
-      formatUtc7DayTimestamp(dateState.weekStart),
+      formatUtc7DayTimestamp(dateState.days[0].date),
       {
         timeZone: CALENDAR_TIME_ZONE,
         day: "2-digit",
         month: "short",
       },
-      dateState.weekStart
+      dateState.days[0].date
     ),
     end: formatDateTime(
-      formatUtc7DayTimestamp(dateState.weekEnd),
+      formatUtc7DayTimestamp(dateState.days[dateState.days.length - 1].date),
       {
         timeZone: CALENDAR_TIME_ZONE,
         day: "2-digit",
         month: "short",
         year: "numeric",
       },
-      dateState.weekEnd
+      dateState.days[dateState.days.length - 1].date
     ),
   })
 
   const selectedDateTimestamp = formatUtc7DayTimestamp(dateState.selectedDate)
-  const selectedDateShort = formatDateTime(
-    selectedDateTimestamp,
-    {
-      timeZone: CALENDAR_TIME_ZONE,
-      year: "numeric",
-      month: "long",
-      day: "numeric",
-    },
-    dateState.selectedDate
-  )
-  const selectedDateCompact = formatDateTime(
-    selectedDateTimestamp,
-    {
-      timeZone: CALENDAR_TIME_ZONE,
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-    },
-    dateState.selectedDate
-  )
+  const strip = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef(false)
+  useLayoutEffect(() => {
+    const node = strip.current
+    const selected = node?.querySelector<HTMLButtonElement>(
+      "[aria-current=date]"
+    )
+    if (!node || !selected) return
+    const center = () => {
+      node.scrollLeft =
+        selected.offsetLeft + selected.offsetWidth / 2 - node.clientWidth / 2
+    }
+    center()
+    if (restoreFocus.current) {
+      selected.focus({ preventScroll: true })
+      restoreFocus.current = false
+    }
+    if (typeof ResizeObserver === "undefined") return
+    const observer = new ResizeObserver(center)
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [dateState.selectedDate])
   const selectedDateLong = formatDateTime(
     selectedDateTimestamp,
     {
@@ -713,89 +767,109 @@ function EconomicCalendarDateStrip({
   )
 
   return (
-    <section className="grid min-w-0 gap-3 min-[768px]:grid-cols-[minmax(0,1fr)_auto] min-[768px]:items-center">
-      <div className="order-1 flex min-w-0 items-center gap-1">
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight min-[390px]:text-lg min-[768px]:grow-0 min-[768px]:basis-auto min-[768px]:text-xl">
-          <span className="min-[390px]:hidden min-[768px]:hidden">
-            {selectedDateCompact}
-          </span>
-          <span className="hidden min-[390px]:inline min-[768px]:hidden">
-            {selectedDateShort}
-          </span>
-          <span className="hidden min-[768px]:inline">{selectedDateLong}</span>
-        </h1>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="size-11 min-[768px]:size-8"
-          onClick={() => updateDate(dateState.previousDate)}
-          disabled={isPending}
-        >
-          <ChevronLeft data-icon="inline-start" />
-          <span className="sr-only">
-            {dictionary.economicCalendar.previousDay}
-          </span>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          className="size-11 min-[768px]:size-8"
-          onClick={() => updateDate(dateState.nextDate)}
-          disabled={isPending}
-        >
-          <ChevronRight data-icon="inline-start" />
-          <span className="sr-only">{dictionary.economicCalendar.nextDay}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          onClick={() => updateDate(dateState.todayDate)}
-          disabled={isPending}
-        >
-          <CalendarDays data-icon="inline-start" />
-          {dictionary.economicCalendar.today}
-        </Button>
-      </div>
-      <div className="order-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-sm min-[768px]:order-2 min-[768px]:justify-end">
-        <span className="inline-flex text-muted-foreground tabular-nums min-[768px]:hidden min-[1440px]:inline-flex">
+    <section className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-y-2 md:grid-cols-[auto_minmax(0,1fr)_auto]">
+      <h1
+        className="text-base font-semibold tracking-tight first-letter:uppercase max-[390px]:text-sm"
+        aria-live="polite"
+        aria-label={selectedDateLong}
+      >
+        {formatDateTime(
+          selectedDateTimestamp,
+          { timeZone: CALENDAR_TIME_ZONE, month: "long", year: "numeric" },
+          dateState.selectedDate
+        )}
+      </h1>
+      <div className="col-span-full row-start-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground md:col-span-1 md:col-start-2 md:row-start-1 md:ml-4 md:gap-3 md:border-l md:pl-4">
+        <span aria-live="polite">
           {formatMessage(dictionary.economicCalendar.eventCount, {
             count: eventCount,
           })}
         </span>
-        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-          <Clock3 aria-hidden="true" className="size-4" />
+        <span className="inline-flex items-center gap-1.5">
+          <Clock3 aria-hidden className="size-4" />
           {dictionary.economicCalendar.calendarTimeZone}
         </span>
-        {showNow ? (
+      </div>
+      <div className="flex items-center gap-1">
+        {showNow && (
           <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="px-1 text-primary"
+            variant="outline"
+            aria-label={dictionary.economicCalendar.jumpToNow}
+            className="max-sm:size-8 max-sm:p-0"
             onClick={onJumpToNow}
           >
-            <Crosshair data-icon="inline-start" />
-            {dictionary.economicCalendar.jumpToNow}
+            <span className="inline-flex items-center gap-1.5 text-(color:--badge-success-fg)">
+              <LocateFixed aria-hidden />
+              <span className="max-sm:sr-only">
+                {dictionary.economicCalendar.jumpToNow}
+              </span>
+            </span>
           </Button>
-        ) : null}
+        )}
+        <Button
+          variant="outline"
+          onClick={() => updateDate(dateState.todayDate)}
+          disabled={isPending}
+        >
+          {dictionary.economicCalendar.today}
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={dictionary.economicCalendar.previousDay}
+          onClick={() => updateDate(dateState.previousDate)}
+          disabled={isPending}
+        >
+          <ChevronLeft />
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label={dictionary.economicCalendar.nextDay}
+          onClick={() => updateDate(dateState.nextDate)}
+          disabled={isPending}
+        >
+          <ChevronRight />
+        </Button>
       </div>
       <div
-        className="order-2 grid grid-cols-7 gap-1 min-[768px]:order-3 min-[768px]:col-span-2"
-        aria-label={weekRange}
+        ref={strip}
+        className="relative col-span-full row-start-2 scrollbar-hide flex overflow-x-auto rounded-xl bg-muted/50 py-0.5"
+        aria-label={rangeLabel}
         role="group"
       >
         {dateState.days.map((day) => {
+          const weekend = [0, 6].includes(new Date(day.date).getUTCDay())
           const isSelected = day.date === dateState.selectedDate
 
           return (
-            <Button
+            <button
               key={day.date}
               type="button"
-              variant={isSelected ? "secondary" : "outline"}
-              className="min-h-11 min-w-0 flex-col gap-0 px-1 text-xs min-[768px]:flex-row min-[768px]:gap-2 min-[768px]:px-3 min-[768px]:text-sm"
+              tabIndex={isSelected ? 0 : -1}
+              className={cn(
+                "flex h-[60px] min-w-11 shrink-0 basis-1/7 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-lg text-xs hover:bg-foreground/10 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring min-[980px]:basis-1/15 md:basis-1/11 xl:basis-1/19",
+                isSelected
+                  ? "bg-foreground/10 font-bold"
+                  : weekend
+                    ? "text-muted-foreground"
+                    : "text-foreground"
+              )}
+              onKeyDown={(event) => {
+                const offset = (
+                  {
+                    ArrowLeft: -1,
+                    ArrowRight: 1,
+                    PageUp: -7,
+                    PageDown: 7,
+                  } as Record<string, number>
+                )[event.key]
+                if (offset) {
+                  event.preventDefault()
+                  restoreFocus.current = true
+                  updateDate(addUtc7Days(day.date, offset))
+                }
+              }}
               onClick={() => updateDate(day.date)}
               aria-current={isSelected ? "date" : undefined}
               aria-label={formatMessage(
@@ -814,7 +888,7 @@ function EconomicCalendarDateStrip({
                 }
               )}
             >
-              <span className="truncate">
+              <span className={isSelected ? "" : "text-muted-foreground"}>
                 {formatDateTime(
                   day.timestamp,
                   {
@@ -824,7 +898,12 @@ function EconomicCalendarDateStrip({
                   day.date
                 )}
               </span>
-              <span className="truncate">
+              <span
+                className={cn(
+                  "text-base leading-5",
+                  !isSelected && !weekend && "font-semibold"
+                )}
+              >
                 {formatDateTime(
                   day.timestamp,
                   {
@@ -834,7 +913,7 @@ function EconomicCalendarDateStrip({
                   day.date
                 )}
               </span>
-            </Button>
+            </button>
           )
         })}
       </div>
@@ -881,7 +960,7 @@ export function EconomicCalendarList({
   economicCalendarEntries,
   sort,
 }: EconomicCalendarListProps) {
-  const { dictionary, formatDateTime, formatMessage } = useLocalization()
+  const { dictionary, formatDateTime } = useLocalization()
   const router = useRouter()
   const searchParams = useSearchParams()
   const now = useCurrentMinuteDate()
@@ -967,7 +1046,7 @@ export function EconomicCalendarList({
       window.matchMedia("(max-width: 767px)").matches
     const isWide =
       typeof window.matchMedia === "function" &&
-      window.matchMedia("(min-width: 1440px)").matches
+      window.matchMedia("(min-width: 980px)").matches
     const markerId = isMobile
       ? "economic-calendar-now-mobile"
       : isWide
@@ -1024,14 +1103,14 @@ export function EconomicCalendarList({
         onJumpToNow={jumpToNow}
       />
 
-      <AppListToolbar className="mt-4 max-[1023px]:!flex-col min-[1024px]:!flex-row">
-        <AppListToolbarLeading className="max-[767px]:!flex-col min-[768px]:flex-row">
+      <AppListToolbar className="mt-4 gap-2 max-[1023px]:w-full max-[1023px]:!flex-col min-[1024px]:!flex-row">
+        <AppListToolbarLeading className="max-[1023px]:!w-full max-[767px]:!flex-col min-[768px]:flex-row">
           <div className="hidden min-[768px]:block">
             <EconomicCalendarSyncButton compact />
           </div>
           <EconomicCalendarSearch />
         </AppListToolbarLeading>
-        <AppListToolbarTrailing className="max-[1023px]:!flex-row max-[1023px]:flex-wrap max-[1023px]:items-center max-[1023px]:justify-between min-[1024px]:flex-nowrap">
+        <AppListToolbarTrailing className="max-[1023px]:!w-full max-[1023px]:!flex-row max-[1023px]:flex-wrap max-[1023px]:items-center max-[1023px]:justify-between max-md:gap-1.5 min-[1024px]:flex-nowrap">
           <EconomicCalendarFilters currencyCodes={currencyCodes} />
           <SortSelect
             className="order-2 w-auto"
@@ -1050,9 +1129,9 @@ export function EconomicCalendarList({
                 value: "scheduledAt_asc",
               },
             ]}
-            triggerClassName="max-[767px]:!w-[132px] min-[768px]:w-[200px]"
+            triggerClassName="max-[767px]:!w-[128px] max-[767px]:min-h-11 sm:w-[148px]"
           />
-          <div className="order-3 min-[768px]:hidden">
+          <div className="order-3 min-[768px]:hidden [&_button]:min-h-11">
             <EconomicCalendarSyncButton compact />
           </div>
         </AppListToolbarTrailing>
@@ -1078,19 +1157,11 @@ export function EconomicCalendarList({
                     key={`${timeGroup.key}-${currencyGroup.key}`}
                     className="min-w-0"
                   >
-                    <h2 className="flex items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-sm font-semibold tabular-nums">
-                      <span>{timeGroup.label}</span>
-                      <span
-                        aria-hidden="true"
-                        className="text-muted-foreground"
-                      >
-                        ·
+                    <h2 className="flex items-center gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-sm font-normal tabular-nums">
+                      <span className="text-xs text-muted-foreground">
+                        {timeGroup.label}
                       </span>
-                      {getCurrencyFlag(currencyGroup.label) ? (
-                        <span aria-hidden="true">
-                          {getCurrencyFlag(currencyGroup.label)}
-                        </span>
-                      ) : null}
+                      {CURRENCY_FLAGS.get(currencyGroup.label)}
                       <span>{currencyGroup.label}</span>
                     </h2>
                     <div role="list">
@@ -1104,58 +1175,34 @@ export function EconomicCalendarList({
                           <article
                             key={entry.id}
                             role="listitem"
-                            className="min-w-0 border-b border-border px-3 py-3 last:border-b-0"
+                            className="min-w-0 border-b border-border px-3 py-2 last:border-b-0"
                           >
                             <Link
                               id={`economic-calendar-entry-mobile-${entry.id}`}
                               data-economic-calendar-entry-id={entry.id}
-                              data-economic-calendar-entry-trigger="title"
+
                               href={currentEntryPath(entry.id)}
                               onClick={(event) =>
                                 rememberReadingPosition(event, listPath)
                               }
-                              className="flex min-w-0 items-start justify-between gap-3 font-medium hover:underline"
+                              className="text-sm font-medium wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring"
                             >
-                              <span className="line-clamp-2 min-w-0 break-words">
-                                {entryTitle}
-                              </span>
-                              <ChevronRight
-                                aria-hidden="true"
-                                className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                              />
+                              {entryTitle}
                             </Link>
-                            <div className="mt-2 flex flex-wrap items-center gap-2">
-                              <Badge
-                                {...getEconomicCalendarImpactBadgeProps(
-                                  entry.impact
-                                )}
-                              >
-                                {getEconomicCalendarImpactLabel(
-                                  entry.impact,
-                                  dictionary
-                                )}
-                              </Badge>
-                              <Badge
-                                variant={getEconomicCalendarStatusVariant(
-                                  entry.status
-                                )}
-                              >
-                                {getEconomicCalendarStatusLabel(
-                                  entry.status,
-                                  dictionary
-                                )}
-                              </Badge>
+                            <div className="mt-1 flex flex-wrap items-center justify-between gap-2">
+                              <ImpactBadge entry={entry} />
+                              <StatusBadge entry={entry} />
                             </div>
-                            <dl className="mt-3 grid min-w-0 grid-cols-3 gap-2">
+                            <dl className="mt-1 grid min-w-0 grid-cols-3 gap-2">
                               <div className="min-w-0">
                                 <dt className="text-xs text-muted-foreground">
                                   {dictionary.economicCalendar.actual}
                                 </dt>
                                 <dd className="mt-0.5 text-sm">
-                                  <ActualValue
-                                    actual={entry.actualValue}
+                                  <Metric
+                                    actual
+                                    value={entry.actualValue}
                                     forecast={entry.forecastValue}
-                                    fallback={dictionary.common.notAvailable}
                                   />
                                 </dd>
                               </div>
@@ -1163,22 +1210,16 @@ export function EconomicCalendarList({
                                 <dt className="text-xs text-muted-foreground">
                                   {dictionary.economicCalendar.forecast}
                                 </dt>
-                                <dd className="mt-0.5 truncate text-sm tabular-nums">
-                                  {formatEconomicCalendarValue(
-                                    entry.forecastValue,
-                                    dictionary.common.notAvailable
-                                  )}
+                                <dd className="mt-0.5 text-sm tabular-nums">
+                                  <Metric value={entry.forecastValue} />
                                 </dd>
                               </div>
                               <div className="min-w-0">
                                 <dt className="text-xs text-muted-foreground">
                                   {dictionary.economicCalendar.previous}
                                 </dt>
-                                <dd className="mt-0.5 truncate text-sm tabular-nums">
-                                  {formatEconomicCalendarValue(
-                                    entry.previousValue,
-                                    dictionary.common.notAvailable
-                                  )}
+                                <dd className="mt-0.5 text-sm tabular-nums">
+                                  <Metric value={entry.previousValue} />
                                 </dd>
                               </div>
                             </dl>
@@ -1198,7 +1239,7 @@ export function EconomicCalendarList({
       <AppListTable className="hidden min-[768px]:block">
         <Table
           aria-label={dictionary.navigation.economicCalendar}
-          className="min-w-[640px] min-[1440px]:min-w-[960px]"
+          className="table-fixed leading-5 [&_td]:wrap-anywhere [&_td]:whitespace-normal [&_th]:wrap-anywhere [&_th]:whitespace-normal"
         >
           <TableCaption className="sr-only">
             {dictionary.navigation.economicCalendar}
@@ -1208,65 +1249,65 @@ export function EconomicCalendarList({
               <AppListTableHead
                 id="economic-calendar-column-time"
                 scope="col"
-                className="w-20 min-[1440px]:w-28"
+                className="w-[84px] min-[1440px]:w-[8%]"
               >
                 {dictionary.economicCalendar.timeColumn}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-currency"
                 scope="col"
-                className="w-20 min-[1440px]:w-24"
+                className="w-[84px] min-[980px]:w-[10%]"
               >
                 {dictionary.economicCalendar.currencyColumn}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-impact"
                 scope="col"
-                className="hidden w-28 min-[1440px]:table-cell"
+                className="hidden w-28 min-[980px]:table-cell min-[1440px]:w-[10%]"
               >
                 {dictionary.economicCalendar.impactColumn}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-event"
                 scope="col"
-                className="min-w-40 min-[1440px]:min-w-72"
+                className="text-left"
               >
                 {dictionary.economicCalendar.eventColumn}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-actual"
                 scope="col"
-                className="w-20 text-right min-[1440px]:w-28"
+                className="w-20 text-right min-[980px]:w-[10%]"
               >
                 {dictionary.economicCalendar.actual}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-forecast"
                 scope="col"
-                className="w-20 text-right min-[1440px]:w-28"
+                className="w-20 text-right min-[980px]:w-[10%]"
               >
                 {dictionary.economicCalendar.forecast}
               </AppListTableHead>
               <AppListTableHead
                 id="economic-calendar-column-previous"
                 scope="col"
-                className="w-20 text-right min-[1440px]:w-28"
+                className="w-20 text-right min-[980px]:w-[10%]"
               >
                 {dictionary.economicCalendar.previous}
               </AppListTableHead>
               <AppListTableHead
-                id="economic-calendar-column-actions"
+                id="economic-calendar-column-status"
                 scope="col"
-                className="w-12 text-right min-[1440px]:w-20"
+                className="w-[100px] text-center min-[980px]:w-[11%]"
               >
-                {dictionary.economicCalendar.actionsColumn}
+                {dictionary.economicCalendar.status}
               </AppListTableHead>
             </AppListTableHeaderRow>
           </TableHeader>
           <TableBody>
             {entries.length === 0 ? (
               <>
-                <TableRow className="hover:bg-transparent min-[1440px]:hidden">
+                <TableRow className="hover:bg-transparent min-[980px]:hidden">
                   <TableCell colSpan={7} className="px-3 py-8 text-center">
                     <div
                       role="status"
@@ -1276,7 +1317,7 @@ export function EconomicCalendarList({
                     </div>
                   </TableCell>
                 </TableRow>
-                <TableRow className="hidden hover:bg-transparent min-[1440px]:table-row">
+                <TableRow className="hidden hover:bg-transparent min-[980px]:table-row">
                   <TableCell colSpan={8} className="px-3 py-8 text-center">
                     <div
                       role="status"
@@ -1311,13 +1352,13 @@ export function EconomicCalendarList({
                             const detailPath = currentEntryPath(entry.id)
 
                             return (
-                              <TableRow key={entry.id}>
+                              <TableRow key={entry.id} className="h-11">
                                 {isFirstTimeRow ? (
                                   <TableHead
                                     id={timeHeaderId}
                                     scope="row"
                                     rowSpan={getTimeGroupRowCount(timeGroup)}
-                                    className="w-20 align-top text-sm font-medium tabular-nums min-[1440px]:w-28"
+                                    className="pt-3 align-top text-xs font-normal text-muted-foreground tabular-nums"
                                   >
                                     {timeGroup.label}
                                   </TableHead>
@@ -1327,147 +1368,72 @@ export function EconomicCalendarList({
                                     id={currencyHeaderId}
                                     scope="row"
                                     rowSpan={currencyGroup.entries.length}
-                                    className="w-20 align-top text-sm font-medium min-[1440px]:w-24"
+                                    className="pt-3 align-top text-sm font-normal"
                                   >
-                                    <span className="inline-flex items-center gap-2">
-                                      {getCurrencyFlag(currencyGroup.label) ? (
-                                        <span aria-hidden="true">
-                                          {getCurrencyFlag(currencyGroup.label)}
-                                        </span>
-                                      ) : null}
+                                    <span className="inline-flex items-center gap-1.5">
+                                      {CURRENCY_FLAGS.get(currencyGroup.label)}
                                       {currencyGroup.label}
                                     </span>
                                   </TableHead>
                                 ) : null}
                                 <TableCell
                                   headers={`${rowHeaderIds} economic-calendar-column-impact`}
-                                  className="hidden w-28 align-top min-[1440px]:table-cell"
+                                  className="hidden min-[980px]:table-cell"
                                 >
-                                  <Badge
-                                    {...getEconomicCalendarImpactBadgeProps(
-                                      entry.impact
-                                    )}
-                                  >
-                                    {getEconomicCalendarImpactLabel(
-                                      entry.impact,
-                                      dictionary
-                                    )}
-                                  </Badge>
+                                  <ImpactBadge entry={entry} />
                                 </TableCell>
                                 <TableCell
                                   headers={`${rowHeaderIds} economic-calendar-column-event`}
-                                  className="min-w-40 align-top whitespace-normal min-[1440px]:min-w-72"
+                                  className="whitespace-normal"
                                 >
-                                  <div className="flex min-w-0 flex-col gap-2">
-                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                      <Link
-                                        id={`economic-calendar-entry-table-${entry.id}`}
-                                        data-economic-calendar-entry-id={
-                                          entry.id
-                                        }
-                                        data-economic-calendar-entry-trigger="title"
-                                        href={detailPath}
-                                        onClick={(event) =>
-                                          rememberReadingPosition(
-                                            event,
-                                            listPath
-                                          )
-                                        }
-                                        className="line-clamp-2 min-w-0 font-medium break-words hover:underline"
-                                      >
-                                        {entryTitle}
-                                      </Link>
-                                      <Badge
-                                        className="hidden min-[1440px]:inline-flex"
-                                        variant={getEconomicCalendarStatusVariant(
-                                          entry.status
-                                        )}
-                                      >
-                                        {getEconomicCalendarStatusLabel(
-                                          entry.status,
-                                          dictionary
-                                        )}
-                                      </Badge>
-                                    </div>
-                                    <div className="flex flex-wrap items-center gap-2 min-[1440px]:hidden">
-                                      <Badge
-                                        {...getEconomicCalendarImpactBadgeProps(
-                                          entry.impact
-                                        )}
-                                      >
-                                        {getEconomicCalendarImpactLabel(
-                                          entry.impact,
-                                          dictionary
-                                        )}
-                                      </Badge>
-                                      <Badge
-                                        variant={getEconomicCalendarStatusVariant(
-                                          entry.status
-                                        )}
-                                      >
-                                        {getEconomicCalendarStatusLabel(
-                                          entry.status,
-                                          dictionary
-                                        )}
-                                      </Badge>
+                                  <div className="flex min-w-0 flex-col items-start gap-1">
+                                    <Link
+                                      id={`economic-calendar-entry-table-${entry.id}`}
+                                      data-economic-calendar-entry-id={entry.id}
+
+                                      href={detailPath}
+                                      onClick={(event) =>
+                                        rememberReadingPosition(event, listPath)
+                                      }
+                                      className="min-w-0 font-medium wrap-anywhere hover:underline focus-visible:outline-2 focus-visible:outline-ring"
+                                    >
+                                      {entryTitle}
+                                    </Link>
+                                    <div className="min-[980px]:hidden">
+                                      <ImpactBadge entry={entry} />
                                     </div>
                                   </div>
                                 </TableCell>
                                 <TableCell
                                   headers={`${rowHeaderIds} economic-calendar-column-actual`}
                                   data-value-column="actual"
-                                  className="w-20 text-right align-top text-sm min-[1440px]:w-28"
+                                  className="text-right tabular-nums"
                                 >
-                                  <ActualValue
-                                    actual={entry.actualValue}
+                                  <Metric
+                                    actual
+                                    value={entry.actualValue}
                                     forecast={entry.forecastValue}
-                                    fallback={dictionary.common.notAvailable}
                                   />
                                 </TableCell>
                                 <TableCell
                                   headers={`${rowHeaderIds} economic-calendar-column-forecast`}
                                   data-value-column="forecast"
-                                  className="w-20 text-right align-top text-sm tabular-nums min-[1440px]:w-28"
+                                  className="text-right tabular-nums"
                                 >
-                                  {formatEconomicCalendarValue(
-                                    entry.forecastValue,
-                                    dictionary.common.notAvailable
-                                  )}
+                                  <Metric value={entry.forecastValue} />
                                 </TableCell>
                                 <TableCell
                                   headers={`${rowHeaderIds} economic-calendar-column-previous`}
                                   data-value-column="previous"
-                                  className="w-20 text-right align-top text-sm tabular-nums min-[1440px]:w-28"
+                                  className="text-right tabular-nums"
                                 >
-                                  {formatEconomicCalendarValue(
-                                    entry.previousValue,
-                                    dictionary.common.notAvailable
-                                  )}
+                                  <Metric value={entry.previousValue} />
                                 </TableCell>
                                 <TableCell
-                                  headers={`${rowHeaderIds} economic-calendar-column-actions`}
-                                  className="w-12 text-right align-top min-[1440px]:w-20"
+                                  headers={`${rowHeaderIds} economic-calendar-column-status`}
+                                  className="text-center"
                                 >
-                                  <Link
-                                    id={`economic-calendar-entry-action-${entry.id}`}
-                                    data-economic-calendar-entry-id={entry.id}
-                                    data-economic-calendar-entry-trigger="action"
-                                    href={detailPath}
-                                    onClick={(event) =>
-                                      rememberReadingPosition(event, listPath)
-                                    }
-                                    aria-label={formatMessage(
-                                      dictionary.economicCalendar
-                                        .viewDetailsForEvent,
-                                      { title: entryTitle }
-                                    )}
-                                    className={buttonVariants({
-                                      variant: "ghost",
-                                      size: "icon-sm",
-                                    })}
-                                  >
-                                    <Eye data-icon="inline-start" />
-                                  </Link>
+                                  <StatusBadge entry={entry} />
                                 </TableCell>
                               </TableRow>
                             )

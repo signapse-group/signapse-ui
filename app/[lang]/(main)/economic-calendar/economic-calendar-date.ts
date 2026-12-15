@@ -41,8 +41,6 @@ export interface EconomicCalendarDateState {
   previousDate: string
   selectedDate: string
   todayDate: string
-  weekEnd: string
-  weekStart: string
 }
 
 function pad2(value: number) {
@@ -262,12 +260,10 @@ export function getEconomicCalendarDateState(
 ): EconomicCalendarDateState {
   const todayDate = getUtc7DateKey(now)
   const selectedDate = parseUtc7Date(value, todayDate)
-  const weekStart = getUtc7WeekStart(selectedDate)
-  const weekEnd = addUtc7Days(weekStart, 6)
 
   return {
-    days: Array.from({ length: 7 }, (_, index) => {
-      const date = addUtc7Days(weekStart, index)
+    days: Array.from({ length: 29 }, (_, index) => {
+      const date = addUtc7Days(selectedDate, index - 14)
 
       return {
         date,
@@ -278,7 +274,5 @@ export function getEconomicCalendarDateState(
     previousDate: addUtc7Days(selectedDate, -1),
     selectedDate,
     todayDate,
-    weekEnd,
-    weekStart,
   }
 }

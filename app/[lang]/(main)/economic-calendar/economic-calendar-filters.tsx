@@ -1,6 +1,6 @@
 "use client"
 
-import { ChevronDown, Filter, X } from "lucide-react"
+import { Filter, X } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useEffect, useMemo, useRef, useState, useTransition } from "react"
 
@@ -120,7 +120,7 @@ export function EconomicCalendarFilters({
   }, [mobileFiltersOpen])
 
   const selectClasses =
-    "min-h-11 w-full min-[768px]:min-h-9 min-[768px]:w-[140px]"
+    "min-h-11 w-full min-[768px]:min-h-8 min-[768px]:w-[140px]"
 
   return (
     <div
@@ -157,14 +157,6 @@ export function EconomicCalendarFilters({
               })
             : dictionary.economicCalendar.filtersTitle}
         </span>
-        <ChevronDown
-          data-icon="inline-end"
-          aria-hidden="true"
-          className={cn(
-            "transition-transform",
-            mobileFiltersOpen && "rotate-180"
-          )}
-        />
       </Button>
 
       <div
@@ -231,7 +223,7 @@ export function EconomicCalendarFilters({
                 aria-busy={isPending}
               >
                 <SelectValue
-                  placeholder={dictionary.economicCalendar.currencyFilterLabel}
+                  placeholder={dictionary.economicCalendar.allCurrencies}
                 />
               </SelectTrigger>
               <SelectContent align="start">
@@ -285,7 +277,7 @@ export function EconomicCalendarFilters({
                 aria-busy={isPending}
               >
                 <SelectValue
-                  placeholder={dictionary.economicCalendar.impactFilterLabel}
+                  placeholder={dictionary.economicCalendar.allImpacts}
                 />
               </SelectTrigger>
               <SelectContent align="start">

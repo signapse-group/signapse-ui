@@ -165,26 +165,25 @@ afterEach(() => {
 })
 
 describe("EconomicCalendarList", () => {
-  it("shows the event count across mobile and wide layouts only", () => {
+  it("shows the count, selected day and a scrollable range spanning the year boundary", () => {
     renderList([entry(1, "0")])
-
-    expect(screen.getByText("1 sự kiện")).toHaveClass(
-      "inline-flex",
-      "min-[768px]:hidden",
-      "min-[1440px]:inline-flex"
+    expect(screen.getByText("1 sự kiện")).toBeVisible()
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      /1.*2026/
+    )
+    const days = within(screen.getByRole("group")).getAllByRole("button")
+    expect(days).toHaveLength(29)
+    expect(days[14]).toHaveAttribute("aria-current", "date")
+    fireEvent.keyDown(days[14], { key: "PageUp" })
+    expect(mocks.push).toHaveBeenCalledWith(
+      "/vi/economic-calendar?date=2025-12-29"
     )
   })
-
-  it("keeps the UTC+7 week and selected day on a UTC host", () => {
-    renderList([])
-    expect(
-      screen.getByRole("group", { name: "05 thg 1 - 11 thg 1, 2026" })
-    ).toBeInTheDocument()
-    expect(screen.getByText("Thứ Hai, 5 tháng 1, 2026")).toBeVisible()
-  })
-
   it("groups same-day releases by UTC+07 time and currency and preserves zero versus missing values", () => {
-    const { container } = renderList([entry(1, "0"), entry(2, null)])
+    const { container } = renderList([
+      entry(1, "0", "USD", { impact: null }),
+      entry(2, null),
+    ])
 
     const table = container.querySelector("table") as HTMLElement
     expect(within(table).getByText("00:30").closest("th")).toHaveAttribute(
@@ -198,6 +197,11 @@ describe("EconomicCalendarList", () => {
     const availableRow = document
       .getElementById("economic-calendar-entry-table-1")
       ?.closest("tr")
+    expect(
+      within(availableRow as HTMLElement).getByText("-", {
+        selector: "td[headers~=economic-calendar-column-impact] span",
+      })
+    ).toHaveClass("text-muted-foreground")
     const pendingRow = document
       .getElementById("economic-calendar-entry-table-2")
       ?.closest("tr")
@@ -205,10 +209,7 @@ describe("EconomicCalendarList", () => {
       within(availableRow as HTMLElement).getAllByText("0", { exact: true })
     ).toHaveLength(2)
     expect(
-      within(pendingRow as HTMLElement).getAllByText(
-        viDictionary.common.notAvailable,
-        { exact: true }
-      )
+      within(pendingRow as HTMLElement).getAllByText("-", { exact: true })
     ).toHaveLength(2)
   })
 
@@ -348,7 +349,9 @@ describe("EconomicCalendarList", () => {
       entry(4, "0", "GBP", { forecastValue: "0" }),
       entry(5, "1.2K", "CHF", { forecastValue: "1200" }),
       entry(6, "2.0", "CAD", { forecastValue: null }),
-      entry(7, null, "AUD", { forecastValue: "1.0" }),
+      entry(7, "N/A", "AUD", { forecastValue: "1.0" }),
+      entry(8, "-1.000%", "USD", { forecastValue: "-2.00%" }),
+      entry(9, "1-2", "USD", { forecastValue: "0-2" }),
     ]
     const { container } = renderList(entries)
     const getActual = (id: number) =>
@@ -357,7 +360,13 @@ describe("EconomicCalendarList", () => {
         ?.closest("tr")
         ?.querySelector('[data-value-column="actual"] span')
 
-    expect(getActual(1)).toHaveClass("text-positive-action")
+    expect(getActual(8)).toHaveTextContent("-1.000%")
+    expect(getActual(8)).toHaveClass(
+      "font-semibold",
+      "text-(color:--badge-success-fg)"
+    )
+    expect(getActual(9)?.querySelector("svg")).toBeNull()
+    expect(getActual(1)).toHaveClass("text-(color:--badge-success-fg)")
     expect(getActual(1)?.querySelector("svg")).toBeInTheDocument()
     expect(getActual(2)).toHaveClass("text-negative-action")
     expect(getActual(2)?.querySelector("svg")).toBeInTheDocument()
@@ -366,7 +375,7 @@ describe("EconomicCalendarList", () => {
     expect(getActual(4)?.querySelector("svg")).toBeNull()
     expect(getActual(5)?.querySelector("svg")).toBeNull()
     expect(getActual(6)?.querySelector("svg")).toBeNull()
-    expect(getActual(7)).toHaveTextContent(viDictionary.common.notAvailable)
+    expect(getActual(7)).toHaveTextContent("-")
     expect(getActual(7)?.querySelector("svg")).toBeNull()
   })
 
@@ -599,7 +608,7 @@ describe("EconomicCalendarList", () => {
 
     const first = renderList([entry(1, "1")], mocks.search)
     const detailLink = document.getElementById(
-      "economic-calendar-entry-action-1"
+      "economic-calendar-entry-table-1"
     ) as HTMLAnchorElement
     expect(detailLink.getAttribute("href")).toBe(
       "/economic-calendar/1?date=2026-01-05&q=inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
@@ -607,7 +616,7 @@ describe("EconomicCalendarList", () => {
     fireEvent.click(detailLink)
     expect(
       window.sessionStorage.getItem("economic-calendar-reading-position")
-    ).toContain("economic-calendar-entry-action-1")
+    ).toContain("economic-calendar-entry-table-1")
     first.unmount()
 
     renderList([entry(1, "1")], mocks.search)
@@ -617,7 +626,7 @@ describe("EconomicCalendarList", () => {
       behavior: "auto",
     })
     expect(document.activeElement).toBe(
-      document.getElementById("economic-calendar-entry-action-1")
+      document.getElementById("economic-calendar-entry-table-1")
     )
   })
 
@@ -631,7 +640,7 @@ describe("EconomicCalendarList", () => {
     {
       startWidth: 1024,
       endWidth: 767,
-      clickedId: "economic-calendar-entry-action-1",
+      clickedId: "economic-calendar-entry-table-1",
       expectedFocusId: "economic-calendar-entry-mobile-1",
     },
   ])(
