@@ -871,7 +871,8 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
 
   it.each([
     ["blank name", "", viDictionary.workspace.nameRequired],
-    ["failed save", "New research", "Could not update workspace."],
+    ["failed save", "New research", viDictionary.workspace.updateError],
+    ["rejected action", "New research", viDictionary.workspace.updateError],
   ] as const)(
     "keeps the rename dialog and input after a %s",
     async (failure, value, message) => {
@@ -880,6 +881,11 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
           success: false,
           error: message,
         })
+      }
+      if (failure === "rejected action") {
+        vi.mocked(updateWorkspace).mockRejectedValueOnce(
+          new TypeError("fetch failed")
+        )
       }
       const user = userEvent.setup()
       renderWorkspaceSwitcher()

@@ -198,22 +198,24 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "workspace-exists", error: workspaceChangedError }
     }
 
-    // The API creates the initial watchlist atomically; reading it is a separate permission.
-    const permissions = await getDashboardPermissions()
     let assetsToVerify: Awaited<
       ReturnType<typeof getAllWorkspaceWatchlistAssets>
     > | null = null
-    if (permissions && hasPermission(permissions, "watchlist:read")) {
-      assetsToVerify = await getAllWorkspaceWatchlistAssets(
-        INITIAL_WATCHLIST_SEARCH
-      )
-      if (
-        !Array.isArray(assetsToVerify) ||
-        !assetsToVerify.every(
-          (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+    if (!preserveCurrentSelection) {
+      // A later edit must not negate atomic creation of an additional workspace.
+      const permissions = await getDashboardPermissions()
+      if (permissions && hasPermission(permissions, "watchlist:read")) {
+        assetsToVerify = await getAllWorkspaceWatchlistAssets(
+          INITIAL_WATCHLIST_SEARCH
         )
-      ) {
-        return { status: "uncertain" }
+        if (
+          !Array.isArray(assetsToVerify) ||
+          !assetsToVerify.every(
+            (asset) => Number.isInteger(asset.assetId) && asset.assetId > 0
+          )
+        ) {
+          return { status: "uncertain" }
+        }
       }
     }
 
@@ -238,6 +240,7 @@ async function verifyReconciledWorkspaceCreation(
       return { status: "workspace-exists", error: workspaceChangedError }
     }
     if (
+      !preserveCurrentSelection &&
       assetsToVerify &&
       !sameAssetIds(
         request.assetIds,
@@ -458,10 +461,8 @@ export async function updateWorkspace(
 
     revalidatePath("/", "layout")
     return { success: true, data: savedWorkspace }
-  } catch (error: unknown) {
-    const errorMessage =
-      error instanceof Error ? error.message : dictionary.workspace.updateError
-    return { success: false, error: errorMessage }
+  } catch {
+    return { success: false, error: dictionary.workspace.updateError }
   }
 }
 

@@ -239,19 +239,23 @@ export function WorkspaceSwitcher({
     }
 
     startTransition(async () => {
-      const result = await updateWorkspace(renameTarget.id, {
-        name,
-      })
+      try {
+        const result = await updateWorkspace(renameTarget.id, {
+          name,
+        })
 
-      if (!result.success) {
-        toast.error(result.error)
-        return
+        if (!result.success) {
+          toast.error(result.error)
+          return
+        }
+
+        toast.success(dictionary.workspace.updated)
+        setIsRenameOpen(false)
+        setRenameTarget(null)
+        router.refresh()
+      } catch {
+        toast.error(dictionary.workspace.updateError)
       }
-
-      toast.success(dictionary.workspace.updated)
-      setIsRenameOpen(false)
-      setRenameTarget(null)
-      router.refresh()
     })
   }
 

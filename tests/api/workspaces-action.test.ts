@@ -355,12 +355,13 @@ describe("additional workspace creation action", () => {
     revalidatePath.mockReset()
   })
 
-  it("creates an additional workspace with the request key, then reads back its ID, name, current state, and assets", async () => {
+  it("keeps a committed create successful when its watchlist changes before readback", async () => {
     fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
     readWorkspaceContext
       .mockResolvedValueOnce(readyContext)
       .mockResolvedValueOnce(createdContext)
       .mockResolvedValueOnce(createdContext)
+    getAllWorkspaceWatchlistAssets.mockResolvedValueOnce([{ assetId: 99 }])
 
     await expect(createWorkspace(request)).resolves.toEqual({
       status: "created",
@@ -374,8 +375,9 @@ describe("additional workspace creation action", () => {
         body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
       }
     )
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
     expect(readWorkspaceContext).toHaveBeenCalledTimes(3)
-    expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
   })
 
@@ -400,7 +402,7 @@ describe("additional workspace creation action", () => {
     expect(revalidatePath).toHaveBeenCalledWith("/", "layout")
   })
 
-  it("replays the same request and verifies the exact workspace after an uncertain response", async () => {
+  it("replays the same request to verify the workspace after an uncertain response", async () => {
     fetchAuthenticated.mockResolvedValueOnce(secondaryWorkspace)
     readWorkspaceContext
       .mockResolvedValueOnce(createdContext)
@@ -418,7 +420,8 @@ describe("additional workspace creation action", () => {
         body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
       }
     )
-    expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
   })
 
   it("confirms a replay without replacing a later current workspace", async () => {
@@ -467,7 +470,7 @@ describe("additional workspace creation action", () => {
     })
 
     expect(readWorkspaceContext).toHaveBeenCalledTimes(3)
-    expect(getAllWorkspaceWatchlistAssets).toHaveBeenCalledOnce()
+    expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
   })
 
   it("does not create when the existing workspace context cannot be confirmed", async () => {
@@ -582,5 +585,22 @@ describe("workspace rename action", () => {
       error: "Please enter a workspace name.",
     })
     expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("returns a localized error when the rename request fails at the transport layer", async () => {
+    readWorkspaceContext.mockResolvedValueOnce({
+      status: "ready",
+      workspaces: [current, nonCurrent],
+      currentWorkspace: current,
+    })
+    fetchAuthenticated.mockRejectedValueOnce(new TypeError("fetch failed"))
+
+    await expect(
+      updateWorkspace(nonCurrent.id, { name: "New research" })
+    ).resolves.toEqual({
+      success: false,
+      error: "Could not update workspace.",
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 })
