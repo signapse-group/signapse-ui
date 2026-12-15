@@ -467,7 +467,6 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
             }
             if (failure?.unsupportedVersion) {
               setEditorReadOnly(true)
-              autosaveRef.current = null
             }
           },
           shouldSave: (_currentNoteId, currentContent) =>

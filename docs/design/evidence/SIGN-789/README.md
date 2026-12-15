@@ -4,6 +4,8 @@
 
 Render lấy UI từ code candidate [`a07464966f42f5362ac8fcd8fdc660c76b34c8ec` — merge of current `origin/dev`](https://github.com/signapse-group/signapse-ui/commit/a07464966f42f5362ac8fcd8fdc660c76b34c8ec), trước commit chỉ bổ sung evidence này. PR đích `dev`: [PR #278](https://github.com/signapse-group/signapse-ui/pull/278). Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png). Áp dụng [Responsive Contract](https://github.com/signapse-group/signapse-planing/blob/main/ui-design/references/DESIGN.md#responsive-contract).
 
+Các ảnh render vẫn dùng được cho follow-up hiện tại: thay đổi 409 chỉ giữ nháp và khóa editor; `demo` trở về gutter dùng chung của `origin/dev`, còn Notes tiếp tục đặt gutter riêng qua `editorClassName`. Vì vậy vị trí nội dung Notes trong render không đổi; Blog không còn bị ảnh hưởng.
+
 ## Cách render
 
 - Dùng `/opt/apps/symphony/runtime/render-fe-fixture` trong Chromium Headless với dark theme, tiếng Anh, device scale 1 và zoom 100%.
@@ -11,6 +13,7 @@ Render lấy UI từ code candidate [`a07464966f42f5362ac8fcd8fdc660c76b34c8ec` 
 - State sạch mở ghi chú tổng hợp “Gold market notes” và một ghi chú khác; Save bị vô hiệu hóa.
 - State lỗi dán một PNG tổng hợp 640×360. Update fixture trả về lỗi upload `imageIndex: 0`, hiển thị recovery action trên ảnh đó. Không gọi API, dùng credential hoặc ghi dữ liệu.
 - OpenAPI dev `https://dev-api.signapse.cloud/v3/api-docs` được fetch lúc 2026-12-15 14:29 UTC, revision `2c5abb2c62931dc75617436124c9960e38a8509c`. `PUT /me/notes/{id}` là multipart, yêu cầu `personal-note:update`; request không có title; lỗi 502 có thể trả `imageIndex` theo thứ tự part `images` mới.
+- Follow-up đọc lại OpenAPI dev lúc 2026-12-15 15:32 UTC. Contract vẫn khớp; BE PR #329 và handoff Jira 12567 xác nhận revision đã deploy `5c28d2d2280ddeda35e41276551b4106f2d6f196`.
 
 ## Đối chiếu
 

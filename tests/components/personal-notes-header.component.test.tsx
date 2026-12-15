@@ -2,6 +2,7 @@
 
 import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { useState } from "react"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
@@ -49,24 +50,30 @@ vi.mock("@/components/editor/plate-editor", () => ({
     pendingImagePastesRef?: { current: Set<Promise<void>> }
     readOnly?: boolean
   }) => {
+    const firstChild = initialValue[0]?.children[0]
+    const initialText =
+      firstChild && "text" in firstChild ? String(firstChild.text) : ""
+    const [draft, setDraft] = useState(initialText)
+
     if (!onValueChange) {
       return (
-        <div data-testid="note-content">{JSON.stringify(initialValue)}</div>
+        <div data-readonly={readOnly} data-testid="note-content">
+          {JSON.stringify(noteContent(draft))}
+        </div>
       )
     }
 
-    const firstChild = initialValue[0]?.children[0]
     return (
       <>
         <textarea
           data-slate-editor="true"
           aria-label="Note content"
-          defaultValue={
-            firstChild && "text" in firstChild ? String(firstChild.text) : ""
-          }
-          onChange={(event) =>
-            onValueChange(noteContent(event.currentTarget.value))
-          }
+          value={draft}
+          onChange={(event) => {
+            const nextDraft = event.currentTarget.value
+            setDraft(nextDraft)
+            onValueChange(noteContent(nextDraft))
+          }}
           readOnly={readOnly}
         />
         {initialValue.some(
@@ -758,4 +765,83 @@ it("keeps unsupported note versions read-only", async () => {
   expect(screen.queryByRole("textbox", { name: "Note content" })).toBeNull()
   expect(screen.queryByRole("button", { name: en.common.save })).toBeNull()
   expect(updateContent).not.toHaveBeenCalled()
+})
+
+it("keeps the draft when an update conflict blocks leaving Notes", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+  updateContent.mockResolvedValue({
+    success: false,
+    error: en.personalNotes.unsupportedSaveError,
+    unsupportedVersion: true,
+  })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  const draft = "Keep this draft after a version conflict"
+  const content = noteContent(draft)
+  await user.clear(editor)
+  await user.type(editor, draft)
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en.personalNotes.unsupportedSaveError
+  )
+  expect(screen.getByTestId("note-content")).toHaveTextContent(draft)
+  expect(screen.getByTestId("note-content")).toHaveAttribute(
+    "data-readonly",
+    "true"
+  )
+
+  await user.keyboard("{Escape}")
+
+  await waitFor(() => expect(updateContent).toHaveBeenCalledTimes(2))
+  expect(
+    screen.getByRole("dialog", { name: en.personalNotes.trigger })
+  ).toBeVisible()
+  expect(screen.getByTestId("note-content")).toHaveTextContent(draft)
+  expect(screen.getByTestId("note-content")).toHaveAttribute(
+    "data-readonly",
+    "true"
+  )
+  expect(
+    screen.getByRole("button", { name: summary.title! })
+  ).toHaveAttribute("aria-current", "true")
+  expect(getNote).toHaveBeenCalledOnce()
+  expect(screen.queryByText(en.personalNotes.saved)).not.toBeInTheDocument()
+  expect(updateContent).toHaveBeenNthCalledWith(
+    1,
+    summary.id,
+    content,
+    "en",
+    expect.any(Object)
+  )
+  expect(updateContent).toHaveBeenNthCalledWith(
+    2,
+    summary.id,
+    content,
+    "en",
+    expect.any(Object)
+  )
 })
