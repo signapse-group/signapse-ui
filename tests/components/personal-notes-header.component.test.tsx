@@ -436,10 +436,8 @@ it("creates a meaningful note with a null title and no placeholder persistence",
   await user.type(editor, "A saved body")
   await user.click(screen.getByRole("button", { name: en.common.save }))
 
-  await screen.findByText(en.personalNotes.saved)
-  expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
-    "A saved body"
-  )
+  await screen.findByText(en.personalNotes.untitled)
+  expect(screen.getByTestId("note-content")).toHaveTextContent("A saved body")
   expect(createNoteDirect).toHaveBeenCalledOnce()
   const formData = createNoteDirect.mock.calls[0]?.[0] as FormData
   expect(
@@ -570,7 +568,7 @@ it("waits for a paste in progress before creating and retains it for retry", asy
   )
 
   await user.click(screen.getByRole("button", { name: en.common.save }))
-  await screen.findByText(en.personalNotes.saved)
+  await screen.findByText(en.personalNotes.untitled)
   const retryRequest = createNoteDirect.mock.calls[1]?.[0] as FormData
   expect(retryRequest.getAll("images")).toHaveLength(1)
   expect(
@@ -661,7 +659,7 @@ it("identifies an image-indexed upload failure and renumbers a removed image on 
 
   await user.click(screen.getByRole("button", { name: "Remove last image" }))
   await user.click(screen.getByRole("button", { name: en.common.save }))
-  await screen.findByText(en.personalNotes.saved)
+  await screen.findByText(en.personalNotes.untitled)
   const retryRequest = createNoteDirect.mock.calls[1]?.[0] as FormData
   expect(retryRequest.getAll("images")).toHaveLength(1)
   expect(
@@ -734,7 +732,7 @@ it.each([
       expect(editor).toHaveValue("Pixel-boundary draft")
     } else {
       expect(
-        await screen.findByText(en.personalNotes.saved)
+        await screen.findByText(note.title ?? en.personalNotes.untitled)
       ).toBeInTheDocument()
     }
   }

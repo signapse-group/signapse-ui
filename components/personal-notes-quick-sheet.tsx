@@ -505,7 +505,9 @@ function PersonalNotesQuickSheet() {
         if (activeNoteRef.current === null) {
           setEditorImageUploadEnabled(true)
         }
-        flushSync(() => setEditorReadOnly(false))
+        flushSync(() =>
+          setEditorReadOnly(activeNoteRef.current !== null && !canUpdate)
+        )
       }
     })()
     pendingCreateFlushRef.current = flush

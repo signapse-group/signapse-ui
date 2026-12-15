@@ -5,17 +5,18 @@ import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { createNoteDirect, getNotes, getToken } = vi.hoisted(() => ({
+const { createNoteDirect, getNotes, getToken, updateNote } = vi.hoisted(() => ({
   createNoteDirect: vi.fn(),
   getNotes: vi.fn(),
   getToken: vi.fn(),
+  updateNote: vi.fn(),
 }))
 
 vi.mock("@/app/api/personal-notes/action", () => ({
   deletePersonalNote: vi.fn(),
   getPersonalNote: vi.fn(),
   getPersonalNotes: getNotes,
-  updatePersonalNote: vi.fn(),
+  updatePersonalNote: updateNote,
 }))
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ getToken }),
@@ -83,6 +84,7 @@ const created: PersonalNoteResponse = {
 
 beforeEach(() => {
   createNoteDirect.mockReset()
+  updateNote.mockReset()
   getNotes.mockReset().mockResolvedValue({
     content: [],
     number: 0,
@@ -153,9 +155,56 @@ it("keeps the real Plate draft visible through create failure and retry", async 
   ).toContain("Draft stays in Plate")
 
   await user.click(screen.getByRole("button", { name: en.common.save }))
-  await screen.findByText(en.personalNotes.saved)
-  expect(createNoteDirect).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(createNoteDirect).toHaveBeenCalledTimes(2))
+  await screen.findByText(en.personalNotes.untitled)
+  expect(document.querySelector('[data-slate-editor="true"]')).toHaveAttribute(
+    "contenteditable",
+    "false"
+  )
   expect(
     document.querySelector('[data-slate-editor="true"]')?.textContent
   ).toContain("Draft stays in Plate")
+})
+
+it("keeps a created note read-only without update permission and allows switching to a new draft", async () => {
+  createNoteDirect.mockResolvedValue({ success: true, data: created })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:create"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  await screen.findByRole("button", { name: en.common.save })
+  await user.click(screen.getByRole("button", { name: "Insert test draft" }))
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  await screen.findByText(en.personalNotes.untitled)
+  expect(createNoteDirect).toHaveBeenCalledOnce()
+  expect(document.querySelector('[data-slate-editor="true"]')).toHaveAttribute(
+    "contenteditable",
+    "false"
+  )
+  expect(screen.queryByRole("button", { name: en.common.save })).toBeNull()
+  expect(updateNote).not.toHaveBeenCalled()
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.draftLabel })
+  )
+  await waitFor(() =>
+    expect(document.querySelector('[contenteditable="true"]')).not.toBeNull()
+  )
+  expect(updateNote).not.toHaveBeenCalled()
+
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(updateNote).not.toHaveBeenCalled()
 })
