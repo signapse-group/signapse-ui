@@ -1091,10 +1091,11 @@ function PersonalNotesQuickSheet() {
                     mode="personal-notes"
                     bodyPlaceholder={personalNotes.bodyPlaceholder}
                     containerClassName="h-full"
+                    editorClassName="px-4 sm:px-[max(64px,calc(50%-350px))]"
                     key={editorKey}
                     initialValue={editorInitialValue}
                     imageUpload={
-                      editorImageUploadEnabled ? uploadPastedImage : undefined
+                      selectedNoteId === null ? uploadPastedImage : undefined
                     }
                     onValueChange={
                       editorReadOnly ? undefined : handleEditorChange

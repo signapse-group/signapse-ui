@@ -16,6 +16,7 @@ import { Editor, EditorContainer } from "@/components/ui/editor"
 interface PlateEditorProps {
   bodyPlaceholder?: string
   containerClassName?: string
+  editorClassName?: string
   editorAriaDescribedBy?: string
   editorAriaInvalid?: boolean
   editorId?: string
@@ -31,6 +32,7 @@ interface PlateEditorProps {
 export function PlateEditor({
   bodyPlaceholder,
   containerClassName,
+  editorClassName,
   editorAriaDescribedBy,
   editorAriaInvalid,
   editorId,
@@ -85,6 +87,7 @@ export function PlateEditor({
         <EditorContainer className={containerClassName}>
           <Editor
             id={editorId}
+            className={editorClassName}
             aria-describedby={editorAriaDescribedBy}
             aria-invalid={editorAriaInvalid}
             placeholder={readOnly ? undefined : bodyPlaceholder}
