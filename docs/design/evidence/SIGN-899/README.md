@@ -69,11 +69,11 @@ The 390 × 1051 open-filter state shows Currency = USD, Impact = High, Clear fil
 
 ## API contract
 
-- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched 2026-12-15 04:11:47 UTC; HTTP 200, `info.version=v0`, with no `x-build-revision` response header. The producer revision for this fetch is unverified.
+- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), refreshed 2026-12-15 05:48:19 UTC; HTTP 200, `info.version=v0`, with no `x-build-revision` response header. The producer revision remains unverified.
 - `GET /economic-calendar` publishes `q`, `currencyCode`, `impact` (`LOW`, `MEDIUM`, `HIGH`), inclusive `scheduledFrom`, exclusive `scheduledBefore`, zero-based `page`, `size` (maximum 2000), and `sort` by `scheduledAt` ascending or descending. Published response codes include 200, 400, 401, 403, 409, 500, and 503.
-- The current bearer-authenticated operation is unchanged from the 03:00:16 UTC fetch: same query parameters, `LOW`/`MEDIUM`/`HIGH` impact enum, page size limit of 2000, sort choices, and response codes. The response did not identify a producer build revision. Earlier fetched revisions `88765149b13f2fccfa789ac3f3841df30b742477` and `2970f6ed299f2de0999fe056a18db51c1f01a407` remain historical observations and are not attributed to this fetch.
+- The refreshed bearer-authenticated operation is unchanged from the 04:11:47 UTC fetch: same query parameters, impact enum, page size limit, sort choices, and response codes. The response did not identify a producer build revision. Earlier fetched revisions `88765149b13f2fccfa789ac3f3841df30b742477` and `2970f6ed299f2de0999fe056a18db51c1f01a407` remain historical observations and are not attributed to this fetch.
 - The consumer still maps the selected UTC+07:00 day to inclusive `scheduledFrom` and exclusive `scheduledBefore`, sends the published filter keys, reads through `Page.last`, and checks `economic-calendar:read` before fetching. This UI-only fix leaves the API operation and query mapping unchanged.
-- A normalized comparison of the 04:11:47 UTC response found `GET /economic-calendar` unchanged from 03:00:16 UTC. No producer or API changes were made.
+- A normalized comparison of the 05:48:19 UTC response found `GET /economic-calendar` unchanged from 04:11:47 UTC. No producer or API changes were made.
 
 ## Focus restoration follow-up
 
@@ -121,3 +121,18 @@ The local system Chromium could not start because required shared libraries were
 
 - The component test checks the loading region, control placeholders, metadata and week-strip order. Focused Vitest passed (1 test); `pnpm build`, `pnpm typecheck`, targeted ESLint, Prettier check and `git diff --check` passed.
 - These are synthetic local renders, not Preview browser QA. The existing QA handoff still owns live permission/API behavior, 200% zoom, keyboard/touch operation and detail/back browser flow.
+
+## Event-count breakpoint follow-up
+
+- Candidate UI and tests: [`6c84e048f14ed890bbe86d6d00711fecd731ae90`](https://github.com/signapse-group/signapse-ui/commit/6c84e048f14ed890bbe86d6d00711fecd731ae90). The count is now visible throughout Mobile (`<768px`), hidden in Compact (`768px–1439px`), and visible in Wide (`≥1440px`); the loading placeholder uses the same breakpoints.
+- Design references: SIGN-45 attachment 10461 (Mobile, with the count) and 10460 (Compact, without the count). Both layouts retain their approved date controls, week strip, toolbar, and content grouping.
+- Renderer: managed offline Chromium fixture renderer at 100% CSS zoom and device scale factor 1. The self-contained route fixtures were updated with this candidate's event-count utility classes; their embedded stylesheet already includes those generated responsive utility rules. The fixture omits the application header and sidebar, so sidebar mode is not rendered. The list state is English with 12 synthetic releases, fixed clock 2026-10-01 15:45 UTC+07:00, no filters, and Sync visible in the synthetic permission context. The loading state has no data. Both states were captured in light and dark themes.
+
+| State and viewport     | Comparison                                                                                                          | Light                                        | Dark                                        |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- | ------------------------------------------- |
+| Loaded list, 767 × 900 | Mobile cards; “12 events” appears with timezone and Jump to now, matching 10461. No horizontal overflow is visible. | [PNG](review-list-boundary-767-light.png)    | [PNG](review-list-boundary-767-dark.png)    |
+| Loaded list, 768 × 900 | Compact table; event count is hidden, matching 10460. No horizontal overflow is visible.                            | [PNG](review-list-boundary-768-light.png)    | [PNG](review-list-boundary-768-dark.png)    |
+| Loading, 767 × 900     | Mobile skeleton shows the count placeholder with timezone and Jump to now.                                          | [PNG](loading-review-boundary-767-light.png) | [PNG](loading-review-boundary-767-dark.png) |
+| Loading, 768 × 900     | Compact skeleton hides the count placeholder and keeps timezone and Jump to now.                                    | [PNG](loading-review-boundary-768-light.png) | [PNG](loading-review-boundary-768-dark.png) |
+
+- Focused Vitest passed for the list and skeleton components: 18 tests. Targeted ESLint, Prettier, `pnpm build`, and `pnpm typecheck` passed. These renders are synthetic local evidence, not Preview browser QA; the existing QA handoff remains unchanged.
