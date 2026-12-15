@@ -715,7 +715,7 @@ function EconomicCalendarDateStrip({
   return (
     <section className="grid min-w-0 gap-3 min-[768px]:grid-cols-[minmax(0,1fr)_auto] min-[768px]:items-center">
       <div className="order-1 flex min-w-0 items-center gap-1">
-        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight min-[390px]:text-lg min-[768px]:text-xl">
+        <h1 className="min-w-0 flex-1 truncate text-base font-semibold tracking-tight min-[390px]:text-lg min-[768px]:grow-0 min-[768px]:basis-auto min-[768px]:text-xl">
           <span className="min-[390px]:hidden min-[768px]:hidden">
             {selectedDateCompact}
           </span>
