@@ -10,6 +10,7 @@ import {
   useTransition,
 } from "react"
 import { useAuth } from "@clerk/nextjs"
+import { flushSync } from "react-dom"
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -37,6 +38,7 @@ import {
   buildPersonalNoteCreateFormData,
   createPersonalNoteDirect,
   getPersonalNoteImageIds,
+  getPersonalNoteImageUrls,
   replaceSavedLocalImageUrls,
   type PersonalNoteCreateResult,
 } from "@/app/lib/personal-notes/create"
@@ -115,6 +117,12 @@ const PERSONAL_NOTES_SHEET_CONTENT_ID = "personal-notes-quick-sheet-content"
 const EMPTY_PERSONAL_NOTE: Value = [{ children: [{ text: "" }], type: "p" }]
 
 type DetailStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
+
+interface PendingImagePaste {
+  url: string | null
+  inserted: Promise<void>
+  resolve: () => void
+}
 
 function personalNoteCreateError(
   result: Extract<PersonalNoteCreateResult, { success: false }>,
@@ -205,31 +213,54 @@ function PersonalNotesQuickSheet() {
   const localImageFilesRef = useRef(new Map<string, File>())
   const savedImageIdsRef = useRef(new Map<string, number[]>())
   const pendingImageUrlsRef = useRef<string[]>([])
+  const pendingImagePastesRef = useRef(new Set<PendingImagePaste>())
+  const initialCreatePreparingRef = useRef(false)
+  const pendingCreateFlushRef = useRef<Promise<boolean> | null>(null)
   const imageSequenceRef = useRef(0)
   const lastActionTriggerRef = useRef<HTMLButtonElement | null>(null)
 
-  const uploadPastedImage = useCallback(
-    async (dataUrl: ArrayBuffer | string) => {
-      const blob =
-        typeof dataUrl === "string"
-          ? await (await fetch(dataUrl)).blob()
-          : new Blob([dataUrl])
-      const sequence = ++imageSequenceRef.current
-      const extension =
-        blob.type === "image/jpeg"
-          ? "jpg"
-          : blob.type === "image/png"
-            ? "png"
-            : "image"
-      const file = new File([blob], `pasted-image-${sequence}.${extension}`, {
-        type: blob.type,
-      })
-      const url = URL.createObjectURL(file)
-      localImageFilesRef.current.set(url, file)
-      return url
-    },
-    []
-  )
+  const uploadPastedImage = useCallback((dataUrl: ArrayBuffer | string) => {
+    if (initialCreatePreparingRef.current) {
+      return Promise.reject(new Error("The note is being saved"))
+    }
+
+    let resolveInserted = () => {}
+    const pending: PendingImagePaste = {
+      url: null,
+      inserted: new Promise<void>((resolve) => {
+        resolveInserted = resolve
+      }),
+      resolve: () => resolveInserted(),
+    }
+    pendingImagePastesRef.current.add(pending)
+
+    return (async () => {
+      try {
+        const blob =
+          typeof dataUrl === "string"
+            ? await (await fetch(dataUrl)).blob()
+            : new Blob([dataUrl])
+        const sequence = ++imageSequenceRef.current
+        const extension =
+          blob.type === "image/jpeg"
+            ? "jpg"
+            : blob.type === "image/png"
+              ? "png"
+              : "image"
+        const file = new File([blob], `pasted-image-${sequence}.${extension}`, {
+          type: blob.type,
+        })
+        const url = URL.createObjectURL(file)
+        localImageFilesRef.current.set(url, file)
+        pending.url = url
+        return url
+      } catch (error) {
+        pendingImagePastesRef.current.delete(pending)
+        pending.resolve()
+        throw error
+      }
+    })()
+  }, [])
 
   function clearLocalImages() {
     for (const url of localImageFilesRef.current.keys()) {
@@ -445,7 +476,40 @@ function PersonalNotesQuickSheet() {
   }
 
   async function flushCurrentEditor() {
-    return autosaveRef.current?.flush() ?? true
+    const autosave = autosaveRef.current
+    if (!autosave) return true
+    if (activeNoteRef.current !== null) return autosave.flush()
+    if (pendingCreateFlushRef.current) return pendingCreateFlushRef.current
+
+    initialCreatePreparingRef.current = true
+    setEditorImageUploadEnabled(false)
+    const flush = (async () => {
+      try {
+        await Promise.all(
+          Array.from(
+            pendingImagePastesRef.current,
+            (pending) => pending.inserted
+          )
+        )
+        flushSync(() => setEditorReadOnly(true))
+        return await autosave.flush()
+      } finally {
+        initialCreatePreparingRef.current = false
+        if (activeNoteRef.current === null) {
+          setEditorImageUploadEnabled(true)
+        }
+        flushSync(() => setEditorReadOnly(false))
+      }
+    })()
+    pendingCreateFlushRef.current = flush
+
+    try {
+      return await flush
+    } finally {
+      if (pendingCreateFlushRef.current === flush) {
+        pendingCreateFlushRef.current = null
+      }
+    }
   }
 
   async function loadNoteDetail(noteId: number) {
@@ -538,6 +602,14 @@ function PersonalNotesQuickSheet() {
 
   function handleEditorChange(value: Value) {
     autosaveRef.current?.change(value)
+
+    const imageUrls = new Set(getPersonalNoteImageUrls(value))
+    for (const pending of pendingImagePastesRef.current) {
+      if (pending.url && imageUrls.has(pending.url)) {
+        pendingImagePastesRef.current.delete(pending)
+        pending.resolve()
+      }
+    }
   }
 
   function handleSave() {

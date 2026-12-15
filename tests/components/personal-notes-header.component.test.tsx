@@ -437,6 +437,113 @@ it("creates a meaningful note with a null title and no placeholder persistence",
   ).toBeVisible()
 })
 
+it("waits for a paste in progress before creating and retains it for retry", async () => {
+  const created: PersonalNoteResponse = {
+    ...note,
+    id: 42,
+    title: null,
+    content: [
+      {
+        type: "p",
+        children: [
+          { text: "Draft before paste" },
+          { type: "img", imageId: 90, children: [{ text: "" }] },
+        ],
+      },
+    ],
+  }
+  getNotes.mockResolvedValue({
+    content: [],
+    number: 0,
+    numberOfElements: 0,
+    totalElements: 0,
+    totalPages: 0,
+    empty: true,
+    last: true,
+  })
+
+  let resolveBlob!: (blob: Blob) => void
+  const blob = new Promise<Blob>((resolve) => {
+    resolveBlob = resolve
+  })
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => ({ blob: async () => blob }))
+  )
+
+  let finishCreate!: (result: unknown) => void
+  createNoteDirect
+    .mockImplementationOnce(
+      () => new Promise((resolve) => (finishCreate = resolve))
+    )
+    .mockResolvedValueOnce({ success: true, data: created })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:create"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  await user.type(editor, "Draft before paste")
+  await user.click(screen.getByRole("button", { name: "Paste image" }))
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+  await act(async () => {
+    await Promise.resolve()
+  })
+
+  expect(createNoteDirect).not.toHaveBeenCalled()
+
+  await act(async () => {
+    resolveBlob(new Blob(["image"], { type: "image/png" }))
+  })
+  await waitFor(() => expect(createNoteDirect).toHaveBeenCalledOnce())
+
+  const firstRequest = createNoteDirect.mock.calls[0]?.[0] as FormData
+  expect(firstRequest.getAll("images")).toHaveLength(1)
+  expect(
+    JSON.parse(await readBlobText(firstRequest.get("request") as Blob))
+      .content[0].children.filter(
+        (child: { type?: string }) => child.type === "img"
+      )
+      .map((image: { imageIndex: number }) => image.imageIndex)
+  ).toEqual([0])
+  expect(screen.queryByRole("textbox", { name: "Note content" })).toBeNull()
+
+  await act(async () => {
+    finishCreate({ success: false, reason: "upload", imageIndex: 0 })
+  })
+  expect(await screen.findByRole("alert")).toHaveTextContent(
+    en.personalNotes.imageUploadFailedForImage.replaceAll("{index}", "1")
+  )
+  expect(await screen.findByLabelText("Pasted image count")).toHaveTextContent(
+    "1"
+  )
+  expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
+    "Draft before paste"
+  )
+
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+  await screen.findByText(en.personalNotes.saved)
+  const retryRequest = createNoteDirect.mock.calls[1]?.[0] as FormData
+  expect(retryRequest.getAll("images")).toHaveLength(1)
+  expect(
+    JSON.parse(await readBlobText(retryRequest.get("request") as Blob))
+      .content[0].children.filter(
+        (child: { type?: string }) => child.type === "img"
+      )
+      .map((image: { imageIndex: number }) => image.imageIndex)
+  ).toEqual([0])
+})
+
 it("identifies an image-indexed upload failure and renumbers a removed image on retry", async () => {
   const created: PersonalNoteResponse = {
     ...note,

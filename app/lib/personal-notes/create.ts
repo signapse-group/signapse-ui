@@ -34,6 +34,22 @@ function isRecord(value: unknown): value is ContentRecord {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+export function getPersonalNoteImageUrls(content: Value): string[] {
+  const urls: string[] = []
+  const visit = (value: unknown) => {
+    if (!isRecord(value)) return
+
+    if (value.type === "img" && typeof value.url === "string") {
+      urls.push(value.url)
+    }
+
+    if (Array.isArray(value.children)) value.children.forEach(visit)
+  }
+
+  content.forEach(visit)
+  return urls
+}
+
 export function buildPersonalNoteCreateFormData(
   request: PersonalNoteCreateRequest,
   localImages: ReadonlyMap<string, File>
