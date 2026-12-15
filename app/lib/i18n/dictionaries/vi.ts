@@ -754,6 +754,12 @@ export const vi = {
     saved: "Đã lưu",
     saveError:
       "Không thể lưu thay đổi mới nhất. Hãy thử lại trước khi rời ghi chú này.",
+    apiNotConfigured: "Chưa cấu hình dịch vụ ghi chú. Bản nháp vẫn được giữ.",
+    authenticationRequired:
+      "Bạn cần đăng nhập lại trước khi lưu. Bản nháp vẫn được giữ.",
+    contentTooLarge: "Nội dung ghi chú phải có dung lượng tối đa 5 MiB.",
+    unsupportedSaveError:
+      "Phiên bản nội dung của ghi chú này chưa được hỗ trợ để lưu. Bản nháp vẫn được giữ.",
     invalidContent: "Nội dung ghi chú không hợp lệ.",
     createError: "Không thể lưu ghi chú. Bản nháp vẫn còn; hãy thử lại.",
     createConfigurationError:
@@ -762,6 +768,15 @@ export const vi = {
       "Chưa xác minh được phiên đăng nhập. Bản nháp vẫn còn.",
     permissionError: "Bạn chưa có quyền tạo ghi chú. Bản nháp vẫn còn.",
     updateError: "Không thể cập nhật ghi chú.",
+    imageLoadError: "Không thể tải ảnh này.",
+    imageUploadError: "Không thể tải ảnh lên. Hãy thử lưu lại hoặc gỡ ảnh này.",
+    imagePasteError: "Không thể chèn ảnh. Hãy dán lại ảnh trước khi lưu.",
+    imageCaptionPlaceholder: "Viết chú thích...",
+    retryImage: "Thử tải ảnh lại",
+    retrySave: "Thử lưu lại",
+    removeImage: "Gỡ ảnh",
+    unsupportedImage: "Hãy dùng ảnh PNG hoặc JPEG, hoặc gỡ ảnh này.",
+    imageTooLarge: "Mỗi ảnh tối đa 5 MiB và 25 triệu điểm ảnh.",
     imageInvalid:
       "Ảnh {index} phải là PNG hoặc JPEG, tối đa 5 MiB và 25 triệu điểm ảnh.",
     imageMissing: "Hãy gỡ ảnh này rồi dán lại trước khi lưu.",
@@ -769,8 +784,6 @@ export const vi = {
       "Không thể tải ảnh lên. Bản nháp vẫn còn; hãy thử lại hoặc gỡ ảnh rồi lưu lại.",
     imageUploadFailedForImage:
       "Không thể lưu ảnh {index}. Hãy thử lại hoặc gỡ ảnh {index} khỏi bản nháp.",
-    imageAddToSavedNoteUnavailable:
-      "Để thêm ảnh, hãy tạo ghi chú mới rồi dán ảnh trước khi lưu.",
     actionsLabel: "Hành động cho {title}",
     rename: "Đổi tên",
     renameTitle: "Đổi tên ghi chú",

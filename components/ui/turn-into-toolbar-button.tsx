@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/components/ui/dropdown-menu-content-in-overlay"
 import { getBlockType, setBlockType } from "@/components/editor/transforms"
+import { cn } from "@/lib/utils"
 
 import { ToolbarButton, ToolbarMenuGroup } from "./toolbar"
 
@@ -165,11 +166,10 @@ export function TurnIntoToolbarButton(
     <DropdownMenu open={open} onOpenChange={setOpen} modal={false} {...props}>
       <ToolbarButton
         render={<DropdownMenuTrigger />}
-        className={
-          editorMode === "personal-notes"
-            ? "min-w-[72px] min-[768px]:min-w-[125px]"
-            : "min-w-[125px]"
-        }
+        className={cn(
+          "min-w-[125px]",
+          editorMode === "personal-notes" && "max-md:min-w-0 max-md:px-1"
+        )}
         pressed={open}
         tooltip="Turn into"
         isDropdown

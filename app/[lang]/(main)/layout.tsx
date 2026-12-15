@@ -240,7 +240,13 @@ export default async function Layout({
                   className="w-full min-w-0 md:w-auto"
                 />
               }
-              notes={canReadNotes ? <PersonalNotesQuickSheet /> : null}
+              notes={
+                canReadNotes ? (
+                  <PersonalNotesQuickSheet
+                    apiBaseUrl={process.env.API_BASE_URL}
+                  />
+                ) : null
+              }
             />
             <div
               id="main-content"

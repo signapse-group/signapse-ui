@@ -155,6 +155,15 @@ export const personalNoteMutationSchema = z.object({
   contentSchemaVersion: z.literal(PERSONAL_NOTE_CONTENT_SCHEMA_VERSION),
 })
 
+export const personalNoteResponseSchema = z.object({
+  id: z.number().int().positive(),
+  title: z.string().nullable(),
+  content: z.array(z.unknown()).transform((value) => value as Value),
+  contentSchemaVersion: z.number().int().positive(),
+  createdDate: z.string(),
+  lastModifiedDate: z.string(),
+})
+
 export type PersonalNoteMutationRequest = z.infer<
   typeof personalNoteMutationSchema
 >

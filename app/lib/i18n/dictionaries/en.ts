@@ -755,6 +755,13 @@ export const en: Dictionary = {
     saved: "Saved",
     saveError:
       "Could not save your latest changes. Try again before leaving this note.",
+    apiNotConfigured:
+      "The note service is not configured. Your draft is still here.",
+    authenticationRequired:
+      "Sign in again before saving. Your draft is still here.",
+    contentTooLarge: "Note content must be 5 MiB or smaller.",
+    unsupportedSaveError:
+      "This note uses a content version this editor cannot save. Your draft is still here.",
     invalidContent: "The note content is invalid.",
     createError:
       "Could not save this note. Your draft is still here; try again.",
@@ -765,6 +772,16 @@ export const en: Dictionary = {
     permissionError:
       "You do not have permission to create notes. Your draft is still here.",
     updateError: "Could not update the note.",
+    imageLoadError: "This image could not be loaded.",
+    imageUploadError:
+      "This image could not be saved. Retry the save or remove this image.",
+    imagePasteError: "Could not add this image. Paste it again before saving.",
+    imageCaptionPlaceholder: "Write a caption...",
+    retryImage: "Retry image",
+    retrySave: "Retry save",
+    removeImage: "Remove image",
+    unsupportedImage: "Use a PNG or JPEG image, or remove this image.",
+    imageTooLarge: "Each image must be at most 5 MiB and 25 million pixels.",
     imageInvalid:
       "Image {index} must be a PNG or JPEG no larger than 5 MiB and 25 megapixels.",
     imageMissing: "Remove this image and paste it again before saving.",
@@ -772,8 +789,6 @@ export const en: Dictionary = {
       "The image upload failed. Your draft is still here; retry or remove the images and save again.",
     imageUploadFailedForImage:
       "Image {index} failed to save. Retry, or remove image {index} from this draft.",
-    imageAddToSavedNoteUnavailable:
-      "To add an image, create a new note and paste it before saving.",
     actionsLabel: "Actions for {title}",
     rename: "Rename",
     renameTitle: "Rename note",
