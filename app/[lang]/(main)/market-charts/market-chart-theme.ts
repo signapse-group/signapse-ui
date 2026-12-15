@@ -117,6 +117,10 @@ function getCssTextVariable(name: string, fallback: string) {
   )
 }
 
+export function getMarketChartCalendarMarkerColor() {
+  return getCssTextVariable("--color-sky-500", "#00a6f4")
+}
+
 export interface CreateChartStylesResult {
   grid: {
     horizontal: {
@@ -441,7 +445,7 @@ export function createChartStyles(
         },
       },
       vertical: {
-        line: { color: palette.axis },
+        line: { color: getMarketChartCalendarMarkerColor() },
         text: {
           backgroundColor: palette.crosshairBackground,
           color: palette.crosshairText,
