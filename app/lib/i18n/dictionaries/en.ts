@@ -794,6 +794,8 @@ export const en: Dictionary = {
     renameTitle: "Rename note",
     renameDescription: "Change the title shown in your note list.",
     titleLabel: "Title",
+    titleTooLong: "Titles can be at most 255 characters after trimming surrounding whitespace.",
+    renameRequiresContent: "Add valid content to the note before changing its title.",
     renamePending: "Saving…",
     renameSuccess: "Note renamed.",
     renameError: "Could not rename the note.",

@@ -31,7 +31,7 @@ import {
   deletePersonalNote,
   getPersonalNote,
   getPersonalNotes,
-  updatePersonalNote,
+  updatePersonalNoteTitle,
 } from "@/app/api/personal-notes/action"
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
@@ -51,6 +51,7 @@ import {
   PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
   PERSONAL_NOTE_IMAGE_MAX_BYTES,
   PERSONAL_NOTE_IMAGE_MAX_PIXELS,
+  personalNoteTitleUpdateSchema,
   type PersonalNoteMutationRequest,
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
@@ -838,6 +839,10 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
         toast.error(personalNotes.renameError)
         return
       }
+      if (!isPersonalNoteContentMeaningful(detail.content)) {
+        toast.error(personalNotes.renameRequiresContent)
+        return
+      }
 
       setRenameTarget(detail)
       setRenameValue(detail.title ?? "")
@@ -852,15 +857,18 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
     event.preventDefault()
     if (!renameTarget || isRenamePending) return
 
+    const request = personalNoteTitleUpdateSchema.safeParse({
+      title: renameValue,
+    })
+    if (!request.success) {
+      setRenameError(personalNotes.titleTooLong)
+      return
+    }
+
     const target = renameTarget
-    const trimmedTitle = renameValue.trim()
     setRenameError(null)
     startRenameTransition(async () => {
-      const result = await updatePersonalNote(target.id, {
-        title: trimmedTitle || null,
-        content: target.content,
-        contentSchemaVersion: PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
-      })
+      const result = await updatePersonalNoteTitle(target.id, request.data)
 
       if (!result.success) {
         setRenameError(result.error || personalNotes.renameError)
@@ -1090,6 +1098,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                                       type="button"
                                       variant="ghost"
                                       size="icon-sm"
+                                      className="max-md:size-11"
                                       disabled={actionsDisabled}
                                       aria-label={formatMessage(
                                         personalNotes.actionsLabel,
@@ -1349,10 +1358,12 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                 <Input
                   id="personal-note-title"
                   value={renameValue}
-                  maxLength={255}
                   disabled={isRenamePending}
                   aria-invalid={Boolean(renameError)}
-                  onChange={(event) => setRenameValue(event.target.value)}
+                  onChange={(event) => {
+                    setRenameValue(event.target.value)
+                    setRenameError(null)
+                  }}
                 />
                 <FieldError>{renameError}</FieldError>
               </Field>

@@ -155,6 +155,15 @@ export const personalNoteMutationSchema = z.object({
   contentSchemaVersion: z.literal(PERSONAL_NOTE_CONTENT_SCHEMA_VERSION),
 })
 
+export const personalNoteTitleUpdateSchema = z.object({
+  title: z
+    .string()
+    .trim()
+    .max(255)
+    .transform((value) => value || null)
+    .nullable(),
+})
+
 export const personalNoteResponseSchema = z.object({
   id: z.number().int().positive(),
   title: z.string().nullable(),
@@ -166,6 +175,9 @@ export const personalNoteResponseSchema = z.object({
 
 export type PersonalNoteMutationRequest = z.infer<
   typeof personalNoteMutationSchema
+>
+export type PersonalNoteTitleUpdateRequest = z.infer<
+  typeof personalNoteTitleUpdateSchema
 >
 
 export interface PersonalNoteSummaryResponse {

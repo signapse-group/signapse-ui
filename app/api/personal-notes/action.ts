@@ -5,8 +5,9 @@ import type { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { mapPrivatePersonalNoteImageUrls } from "@/app/lib/personal-notes/create"
 import {
-  personalNoteMutationSchema,
-  type PersonalNoteMutationRequest,
+  personalNoteResponseSchema,
+  personalNoteTitleUpdateSchema,
+  type PersonalNoteTitleUpdateRequest,
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
 } from "@/app/lib/personal-notes/definitions"
@@ -28,68 +29,43 @@ export async function getPersonalNote(
   )
 }
 
-export async function updatePersonalNote(
+export async function updatePersonalNoteTitle(
   id: number,
-  request: PersonalNoteMutationRequest
+  request: PersonalNoteTitleUpdateRequest
 ): Promise<ActionResult<PersonalNoteResponse>> {
   const dictionary = await getServerDictionary()
-  const parsed = personalNoteMutationSchema.safeParse(request)
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { success: false, error: dictionary.personalNotes.renameError }
+  }
+
+  const parsed = personalNoteTitleUpdateSchema.safeParse(request)
 
   if (!parsed.success) {
-    return { success: false, error: dictionary.personalNotes.invalidContent }
+    return {
+      success: false,
+      error: parsed.error.issues.some((issue) => issue.code === "too_big")
+        ? dictionary.personalNotes.titleTooLong
+        : dictionary.personalNotes.renameError,
+    }
   }
 
   try {
-    const note = await fetchAuthenticated<PersonalNoteResponse>(
-      `/me/notes/${id}`,
+    const value = await fetchAuthenticated<unknown>(
+      `/me/notes/${id}/title`,
       {
         method: "PUT",
-        body: JSON.stringify({
-          ...parsed.data,
-          content: withoutPrivateImageUrls(parsed.data.content),
-        }),
+        body: JSON.stringify(parsed.data),
       }
     )
-    return { success: true, data: mapPrivatePersonalNoteImageUrls(note) }
-  } catch (error) {
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : dictionary.personalNotes.updateError,
+    const note = personalNoteResponseSchema.safeParse(value)
+    if (!note.success || note.data.id !== id) {
+      return { success: false, error: dictionary.personalNotes.renameError }
     }
+
+    return { success: true, data: mapPrivatePersonalNoteImageUrls(note.data) }
+  } catch {
+    return { success: false, error: dictionary.personalNotes.renameError }
   }
-}
-
-function withoutPrivateImageUrls(
-  content: PersonalNoteMutationRequest["content"]
-): PersonalNoteMutationRequest["content"] {
-  const visit = (value: unknown): unknown => {
-    if (!value || typeof value !== "object" || Array.isArray(value)) {
-      return value
-    }
-
-    const element = value as Record<string, unknown>
-    const children = Array.isArray(element.children)
-      ? element.children.map(visit)
-      : element.children
-    const sanitized: Record<string, unknown> = Array.isArray(element.children)
-      ? { ...element, children }
-      : { ...element }
-
-    if (
-      element.type === "img" &&
-      typeof element.imageId === "number" &&
-      Number.isSafeInteger(element.imageId)
-    ) {
-      delete sanitized.url
-    }
-
-    return sanitized
-  }
-
-  return content.map(visit) as PersonalNoteMutationRequest["content"]
 }
 
 export async function deletePersonalNote(

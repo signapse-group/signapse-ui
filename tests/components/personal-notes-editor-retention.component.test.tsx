@@ -5,18 +5,18 @@ import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { createNoteDirect, getNotes, getToken, updateNote } = vi.hoisted(() => ({
+const { createNoteDirect, getNotes, getToken, updateTitle } = vi.hoisted(() => ({
   createNoteDirect: vi.fn(),
   getNotes: vi.fn(),
   getToken: vi.fn(),
-  updateNote: vi.fn(),
+  updateTitle: vi.fn(),
 }))
 
 vi.mock("@/app/api/personal-notes/action", () => ({
   deletePersonalNote: vi.fn(),
   getPersonalNote: vi.fn(),
   getPersonalNotes: getNotes,
-  updatePersonalNote: updateNote,
+  updatePersonalNoteTitle: updateTitle,
 }))
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ getToken }),
@@ -84,7 +84,7 @@ const created: PersonalNoteResponse = {
 
 beforeEach(() => {
   createNoteDirect.mockReset()
-  updateNote.mockReset()
+  updateTitle.mockReset()
   getNotes.mockReset().mockResolvedValue({
     content: [],
     number: 0,
@@ -194,7 +194,7 @@ it("keeps a created note read-only without update permission and allows switchin
     "false"
   )
   expect(screen.queryByRole("button", { name: en.common.save })).toBeNull()
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 
   await user.click(
     screen.getByRole("button", { name: en.personalNotes.draftLabel })
@@ -202,9 +202,9 @@ it("keeps a created note read-only without update permission and allows switchin
   await waitFor(() =>
     expect(document.querySelector('[contenteditable="true"]')).not.toBeNull()
   )
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 
   await user.keyboard("{Escape}")
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
-  expect(updateNote).not.toHaveBeenCalled()
+  expect(updateTitle).not.toHaveBeenCalled()
 })

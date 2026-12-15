@@ -789,6 +789,10 @@ export const vi = {
     renameTitle: "Đổi tên ghi chú",
     renameDescription: "Thay đổi tiêu đề hiển thị trong danh sách ghi chú.",
     titleLabel: "Tiêu đề",
+    titleTooLong:
+      "Tiêu đề không được dài quá 255 ký tự sau khi bỏ khoảng trắng đầu và cuối.",
+    renameRequiresContent:
+      "Hãy thêm nội dung hợp lệ vào ghi chú trước khi đổi tiêu đề.",
     renamePending: "Đang lưu…",
     renameSuccess: "Đã đổi tên ghi chú.",
     renameError: "Không thể đổi tên ghi chú.",

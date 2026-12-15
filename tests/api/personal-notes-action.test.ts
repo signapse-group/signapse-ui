@@ -3,6 +3,8 @@ const { testDictionary } = vi.hoisted(() => ({
   testDictionary: {
     personalNotes: {
       updateError: "Note update failed",
+      renameError: "Note rename failed",
+      titleTooLong: "Title is too long",
       deleteError: "Note delete failed",
     },
   },
@@ -21,19 +23,13 @@ import {
   deletePersonalNote,
   getPersonalNote,
   getPersonalNotes,
-  updatePersonalNote,
+  updatePersonalNoteTitle,
 } from "@/app/api/personal-notes/action"
 import type { PersonalNoteMutationRequest } from "@/app/lib/personal-notes/definitions"
 
 const noteContent: PersonalNoteMutationRequest["content"] = [
   { type: "p", children: [{ text: "Track gold" }] },
 ]
-
-const noteRequest: PersonalNoteMutationRequest = {
-  title: "Gold thesis",
-  content: noteContent,
-  contentSchemaVersion: 1,
-}
 
 const noteResponse = {
   id: 3,
@@ -90,23 +86,114 @@ describe("Personal Notes actions", () => {
     })
   })
 
-  it("updates the saved title through the existing endpoint without placeholders", async () => {
-    const untitled = { ...noteRequest, title: null }
+  it("updates only the saved title through its dedicated endpoint", async () => {
+    const contentWithImage: PersonalNoteMutationRequest["content"] = [
+      {
+        type: "p",
+        children: [
+          { text: "Track gold" },
+          { type: "img", imageId: 44, children: [{ text: "" }] },
+        ],
+      },
+    ]
     vi.mocked(fetchAuthenticated).mockResolvedValue({
       ...noteResponse,
-      title: null,
+      title: "Gold thesis",
+      content: contentWithImage,
     })
 
-    await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({
+    await expect(
+      updatePersonalNoteTitle(3, { title: "  Gold thesis  " })
+    ).resolves.toMatchObject({
       success: true,
+      data: {
+        title: "Gold thesis",
+        content: [
+          {
+            children: [
+              { text: "Track gold" },
+              {
+                type: "img",
+                imageId: 44,
+                url: "/api/personal-notes/images/44",
+              },
+            ],
+          },
+        ],
+      },
     })
-    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
       method: "PUT",
-      body: JSON.stringify(untitled),
+      body: JSON.stringify({ title: "Gold thesis" }),
     })
   })
 
-  it("keeps the existing delete action and reports update/delete failures", async () => {
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ])("rejects an invalid note ID (%s) without sending a request", async (id) => {
+    await expect(
+      updatePersonalNoteTitle(id, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a missing nullable title", { ...noteResponse, title: undefined }],
+    ["a different note ID", { ...noteResponse, id: 4 }],
+  ])("rejects a successful response with %s", async (_reason, response) => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(response as never)
+
+    await expect(
+      updatePersonalNoteTitle(3, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+  })
+
+  it.each([null, "  \t  "])(
+    "sends an explicit nullable title when clearing with %s",
+    async (title) => {
+      vi.mocked(fetchAuthenticated).mockResolvedValue({
+        ...noteResponse,
+        title: null,
+      })
+
+      await expect(
+        updatePersonalNoteTitle(3, { title })
+      ).resolves.toMatchObject({ success: true, data: { title: null } })
+      expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+        method: "PUT",
+        body: JSON.stringify({ title: null }),
+      })
+    }
+  )
+
+  it("allows 255 characters after trimming and rejects longer titles", async () => {
+    const maxTitle = "x".repeat(255)
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: maxTitle,
+    })
+
+    await expect(
+      updatePersonalNoteTitle(3, { title: ` ${maxTitle} ` })
+    ).resolves.toMatchObject({ success: true, data: { title: maxTitle } })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+      method: "PUT",
+      body: JSON.stringify({ title: maxTitle }),
+    })
+
+    vi.mocked(fetchAuthenticated).mockClear()
+    await expect(
+      updatePersonalNoteTitle(3, { title: "x".repeat(256) })
+    ).resolves.toEqual({ success: false, error: "Title is too long" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("keeps the existing delete action and localizes rename errors", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(undefined)
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: true,
@@ -119,13 +206,34 @@ describe("Personal Notes actions", () => {
     vi.mocked(fetchAuthenticated).mockRejectedValue(
       new Error("Notes backend down")
     )
-    await expect(updatePersonalNote(3, noteRequest)).resolves.toEqual({
+    await expect(
+      updatePersonalNoteTitle(3, { title: "Gold thesis" })
+    ).resolves.toEqual({
       success: false,
-      error: "Notes backend down",
+      error: "Note rename failed",
     })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+      method: "PUT",
+      body: JSON.stringify({ title: "Gold thesis" }),
+    })
+
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: false,
       error: "Notes backend down",
     })
   })
+
+  it.each([403, 409, 503])(
+    "does not expose upstream details for a %i rename failure",
+    async (status) => {
+      const error = Object.assign(new Error("untrusted upstream detail"), {
+        status,
+      })
+      vi.mocked(fetchAuthenticated).mockRejectedValue(error)
+
+      await expect(
+        updatePersonalNoteTitle(3, { title: "Gold thesis" })
+      ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    }
+  )
 })
