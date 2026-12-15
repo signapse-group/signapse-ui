@@ -1680,11 +1680,12 @@ function ChartSurface({
   )
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
-  const [calendarPanelOpen, setCalendarPanelOpen] = useState(false)
+  const [calendarListOpen, setCalendarPanelOpen] = useState(false)
   const [calendarSelection, setCalendarSelection] = useState<{
     event: MarketChartEconomicCalendarEventResponse
     groupEvents: MarketChartEconomicCalendarEventResponse[]
   } | null>(null)
+  const calendarPanelOpen = calendarListOpen || (isMobile && !!calendarSelection)
   const [calendarPopoverEventKey, setCalendarPopoverEventKey] = useState<
     string | null
   >(null)
@@ -2214,6 +2215,7 @@ function ChartSurface({
   )
 
   const handleCalendarBackToList = useCallback(() => {
+    setCalendarPanelOpen(true)
     setCalendarSelection(null)
     setCalendarPopoverEventKey(null)
   }, [])

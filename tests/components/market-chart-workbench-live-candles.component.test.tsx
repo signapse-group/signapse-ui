@@ -186,6 +186,7 @@ vi.mock(
         timeframe,
         annotations,
         calendarEvents,
+        onCalendarEventSelect,
         liveCandle,
         liveQuote,
         liveQuoteIsLive,
@@ -202,6 +203,7 @@ vi.mock(
         pricePrecision?: number | null
         timeframe: MarketChartTimeframe
         annotations: Array<{ id?: string; time?: string }>
+        onCalendarEventSelect: (event: unknown, group: unknown[]) => void
         calendarEvents: Array<{ id?: number; title?: string | null }>
         liveCandle: MarketChartCandleItemResponse | null
         liveQuote: { assetId: number; price: number } | null
@@ -303,6 +305,15 @@ vi.mock(
             { "data-testid": "chart-annotations" },
             JSON.stringify(annotations)
           ),
+          calendarEvents.length > 0 &&
+            React.createElement(
+              "button",
+              {
+                onClick: () =>
+                  onCalendarEventSelect(calendarEvents[0], calendarEvents),
+              },
+              "Select calendar marker"
+            ),
           React.createElement(
             "output",
             { "data-testid": "chart-calendar-events" },
@@ -716,6 +727,43 @@ describe("Market chart quote-driven candle flow", () => {
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
     FakeEventSource.drawingCurrent = null
     FakeEventSource.drawingInstances = []
+  })
+
+  it("keeps a marker detail readable when resizing to mobile with the list closed", async () => {
+    const event = createNextEvent(17, "Resize CPI")
+    getCalendarEvents.mockResolvedValue({ success: true, data: [event] })
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    const media = Object.assign(new EventTarget(), { matches: true })
+    vi.stubGlobal("matchMedia", () => media)
+    render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+        />
+      </LocalizationProvider>
+    )
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole("button", { name: "Select calendar marker" })
+    )
+    expect(screen.queryByTestId("market-chart-calendar-panel")).toBeNull()
+    act(() => {
+      media.matches = false
+      media.dispatchEvent(new Event("change"))
+    })
+    expect(
+      await screen.findByTestId("calendar-event-detail")
+    ).toHaveTextContent("Resize CPI")
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.marketCharts.calendar.backToList,
+      })
+    )
+    expect(screen.getByTestId("market-chart-calendar-panel")).toBeVisible()
   })
 
   it.each(["asset", "timeframe"] as const)(

@@ -3719,7 +3719,14 @@ export const MarketChartCanvas = forwardRef<
       ) : null}
       {candlePane && (nextEventBadge || drawingStatus)
         ? createPortal(
-            <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-end gap-2">
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-x-2 z-20 flex items-end gap-2",
+                nextEventBadge && calendarLayerEnabled && calendarEventGroups.length
+                  ? "bottom-10"
+                  : "bottom-2"
+              )}
+            >
               {nextEventBadge ? (
                 <div className="visible min-w-0 flex-1">{nextEventBadge}</div>
               ) : null}

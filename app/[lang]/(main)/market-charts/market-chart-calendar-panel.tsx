@@ -421,7 +421,7 @@ export function MarketChartCalendarPanel({
       id="market-chart-calendar-panel"
       data-testid="market-chart-calendar-panel"
       aria-label={dictionary.marketCharts.calendar.legendLabel}
-      className="flex min-h-0 min-w-0 flex-col border-t bg-background min-[768px]:border-t-0 min-[768px]:border-l"
+      className="flex h-full min-h-0 min-w-0 flex-col border-t bg-background min-[768px]:border-t-0 min-[768px]:border-l"
     >
       <header className="flex min-h-12 items-center justify-between gap-2 border-b px-3 py-2">
         <h2 className="min-w-0 truncate text-sm font-semibold">
