@@ -128,6 +128,31 @@ describe("Personal Notes actions", () => {
     })
   })
 
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ])("rejects an invalid note ID (%s) without sending a request", async (id) => {
+    await expect(
+      updatePersonalNoteTitle(id, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a missing nullable title", { ...noteResponse, title: undefined }],
+    ["a different note ID", { ...noteResponse, id: 4 }],
+  ])("rejects a successful response with %s", async (_reason, response) => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(response as never)
+
+    await expect(
+      updatePersonalNoteTitle(3, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+  })
+
   it.each([null, "  \t  "])(
     "sends an explicit nullable title when clearing with %s",
     async (title) => {
@@ -168,7 +193,7 @@ describe("Personal Notes actions", () => {
     expect(fetchAuthenticated).not.toHaveBeenCalled()
   })
 
-  it("keeps the existing delete action and reports update/delete failures", async () => {
+  it("keeps the existing delete action and localizes rename errors", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(undefined)
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: true,
@@ -185,11 +210,30 @@ describe("Personal Notes actions", () => {
       updatePersonalNoteTitle(3, { title: "Gold thesis" })
     ).resolves.toEqual({
       success: false,
-      error: "Notes backend down",
+      error: "Note rename failed",
     })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+      method: "PUT",
+      body: JSON.stringify({ title: "Gold thesis" }),
+    })
+
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: false,
       error: "Notes backend down",
     })
   })
+
+  it.each([403, 409, 503])(
+    "does not expose upstream details for a %i rename failure",
+    async (status) => {
+      const error = Object.assign(new Error("untrusted upstream detail"), {
+        status,
+      })
+      vi.mocked(fetchAuthenticated).mockRejectedValue(error)
+
+      await expect(
+        updatePersonalNoteTitle(3, { title: "Gold thesis" })
+      ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    }
+  )
 })

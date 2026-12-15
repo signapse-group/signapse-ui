@@ -5,6 +5,7 @@ import type { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { mapPrivatePersonalNoteImageUrls } from "@/app/lib/personal-notes/create"
 import {
+  personalNoteResponseSchema,
   personalNoteTitleUpdateSchema,
   type PersonalNoteTitleUpdateRequest,
   type PersonalNoteResponse,
@@ -33,6 +34,10 @@ export async function updatePersonalNoteTitle(
   request: PersonalNoteTitleUpdateRequest
 ): Promise<ActionResult<PersonalNoteResponse>> {
   const dictionary = await getServerDictionary()
+  if (!Number.isSafeInteger(id) || id <= 0) {
+    return { success: false, error: dictionary.personalNotes.renameError }
+  }
+
   const parsed = personalNoteTitleUpdateSchema.safeParse(request)
 
   if (!parsed.success) {
@@ -45,22 +50,21 @@ export async function updatePersonalNoteTitle(
   }
 
   try {
-    const note = await fetchAuthenticated<PersonalNoteResponse>(
+    const value = await fetchAuthenticated<unknown>(
       `/me/notes/${id}/title`,
       {
         method: "PUT",
         body: JSON.stringify(parsed.data),
       }
     )
-    return { success: true, data: mapPrivatePersonalNoteImageUrls(note) }
-  } catch (error) {
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : dictionary.personalNotes.updateError,
+    const note = personalNoteResponseSchema.safeParse(value)
+    if (!note.success || note.data.id !== id) {
+      return { success: false, error: dictionary.personalNotes.renameError }
     }
+
+    return { success: true, data: mapPrivatePersonalNoteImageUrls(note.data) }
+  } catch {
+    return { success: false, error: dictionary.personalNotes.renameError }
   }
 }
 
