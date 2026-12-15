@@ -674,6 +674,57 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     expect(routerRefresh).toHaveBeenCalledOnce()
   })
 
+  it("retries an unresolved create with the same request and never posts a new ID", async () => {
+    vi.mocked(createWorkspace).mockResolvedValue({ status: "uncertain" })
+    vi.mocked(reconcileWorkspaceCreation).mockResolvedValue({
+      status: "uncertain",
+    })
+    const user = userEvent.setup()
+    renderWorkspaceSwitcher()
+
+    await user.click(screen.getByRole("button", { name: /Workspace/ }))
+    await user.click(
+      await screen.findByRole("menuitem", {
+        name: viDictionary.workspace.createAction,
+      })
+    )
+    const dialog = await screen.findByRole("dialog")
+    const form = viDictionary.workspace.onboarding
+    await user.type(
+      within(dialog).getByLabelText(viDictionary.workspace.nameLabel),
+      "Macro Research"
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.continue })
+    )
+    await user.click(
+      await within(dialog).findByRole("checkbox", { name: /SPY/ })
+    )
+    await user.click(
+      within(dialog).getByRole("button", { name: form.createAction })
+    )
+
+    await waitFor(() =>
+      expect(reconcileWorkspaceCreation).toHaveBeenCalledOnce()
+    )
+    const request = vi.mocked(createWorkspace).mock.calls[0][0]
+    expect(reconcileWorkspaceCreation).toHaveBeenNthCalledWith(1, request)
+    expect(
+      within(dialog).getByRole("button", { name: form.retryOutcomeCheck })
+    ).toBeVisible()
+
+    await user.click(
+      within(dialog).getByRole("button", { name: form.retryOutcomeCheck })
+    )
+
+    await waitFor(() =>
+      expect(reconcileWorkspaceCreation).toHaveBeenCalledTimes(2)
+    )
+    expect(reconcileWorkspaceCreation).toHaveBeenNthCalledWith(2, request)
+    expect(createWorkspace).toHaveBeenCalledOnce()
+    expect(dialog).toBeVisible()
+  })
+
   it("keeps the later current workspace when a replay confirms B is no longer current", async () => {
     const createdWorkspace: WorkspaceResponse = {
       ...secondaryWorkspace,
@@ -733,7 +784,7 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
   it("keeps workspace A and the selected assets after a create error", async () => {
     vi.mocked(createWorkspace).mockResolvedValue({
       status: "failed",
-      error: "Workspace could not be created",
+      error: viDictionary.workspace.createValidationError,
     })
     const user = userEvent.setup()
     renderWorkspaceSwitcher()
@@ -761,7 +812,7 @@ describe("WorkspaceSwitcher Base UI menu contract", () => {
     )
 
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      "Workspace could not be created"
+      viDictionary.workspace.createValidationError
     )
     expect(within(dialog).getByRole("checkbox", { name: /SPY/ })).toBeChecked()
     expect(dialog).toBeVisible()

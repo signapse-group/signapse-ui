@@ -114,6 +114,8 @@ describe("initial workspace creation action", () => {
     getServerDictionary.mockReset().mockResolvedValue({
       workspace: {
         createError: "Could not create workspace.",
+        createValidationError:
+          "Workspace details are invalid or exceed the available limits.",
         switchError: "Could not switch workspace.",
         onboarding: {
           permissionDescription: "Workspace access is missing.",
@@ -165,16 +167,16 @@ describe("initial workspace creation action", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it("returns a definitive backend error without discarding the draft", async () => {
+  it("localizes validation errors without exposing backend response text", async () => {
     fetchAuthenticated.mockRejectedValueOnce(
-      Object.assign(new Error("The watchlist limit was exceeded."), {
+      Object.assign(new Error("raw upstream quota detail"), {
         status: 400,
       })
     )
 
     await expect(createInitialWorkspace(request)).resolves.toEqual({
       status: "failed",
-      error: "The watchlist limit was exceeded.",
+      error: "Workspace details are invalid or exceed the available limits.",
     })
     expect(revalidatePath).not.toHaveBeenCalled()
   })
@@ -327,6 +329,8 @@ describe("additional workspace creation action", () => {
     getServerDictionary.mockReset().mockResolvedValue({
       workspace: {
         createError: "Could not create workspace.",
+        createValidationError:
+          "Workspace details are invalid or exceed the available limits.",
         updateError: "Could not update workspace.",
         nameRequired: "Please enter a workspace name.",
         onboarding: {
@@ -422,6 +426,41 @@ describe("additional workspace creation action", () => {
     )
     expect(fetchAuthenticated).toHaveBeenCalledOnce()
     expect(getAllWorkspaceWatchlistAssets).not.toHaveBeenCalled()
+  })
+
+  it("keeps an unsuccessful create replay uncertain instead of exposing an HTTP error", async () => {
+    fetchAuthenticated.mockRejectedValueOnce(
+      Object.assign(new Error("raw permission response"), { status: 403 })
+    )
+
+    await expect(reconcileWorkspaceCreation(request)).resolves.toEqual({
+      status: "uncertain",
+    })
+    expect(fetchAuthenticated).toHaveBeenCalledOnce()
+    expect(fetchAuthenticated).toHaveBeenCalledWith(
+      "/me/workspaces?requestId=66c4e5a5-88cc-44d7-a17b-59b5b3d6bb8b",
+      {
+        method: "POST",
+        body: JSON.stringify({ name: "Research", assetIds: [12, 5] }),
+      }
+    )
+  })
+
+  it.each([
+    [400, "Workspace details are invalid or exceed the available limits."],
+    [403, "Workspace access is missing."],
+    [409, "Could not create workspace."],
+  ])("uses safe localized copy for create HTTP %s", async (status, error) => {
+    fetchAuthenticated.mockRejectedValueOnce(
+      Object.assign(new Error("raw upstream response"), { status })
+    )
+    readWorkspaceContext.mockResolvedValueOnce(readyContext)
+
+    await expect(createWorkspace(request)).resolves.toEqual({
+      status: "failed",
+      error,
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   it("confirms a replay without replacing a later current workspace", async () => {

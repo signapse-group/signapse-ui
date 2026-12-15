@@ -474,6 +474,8 @@ export const vi = {
     created: "Đã tạo không gian làm việc.",
     updated: "Đã cập nhật không gian làm việc.",
     createError: "Không thể tạo không gian làm việc.",
+    createValidationError:
+      "Thông tin không gian làm việc không hợp lệ hoặc vượt quá giới hạn workspace hay tài sản.",
     updateError: "Không thể cập nhật không gian làm việc.",
     switchError: "Không thể chuyển không gian làm việc.",
     onboarding: {

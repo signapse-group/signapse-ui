@@ -106,7 +106,8 @@ type InitialWorkspaceRequestResult =
   | { status: "uncertain" }
 
 async function requestInitialWorkspaceCreation(
-  request: InitialWorkspaceCreateRequest
+  request: InitialWorkspaceCreateRequest,
+  isReplay = false
 ): Promise<InitialWorkspaceRequestResult> {
   const dictionary = await getServerDictionary()
 
@@ -129,16 +130,19 @@ async function requestInitialWorkspaceCreation(
     return { status: "response", workspace }
   } catch (error: unknown) {
     const status = getHttpStatus(error)
-    if (status === undefined || status >= 500) {
+    if (status === undefined || status >= 500 || isReplay) {
+      // A failed replay cannot prove that the original request did not commit.
       return { status: "uncertain" }
     }
 
     return {
       status: "failed",
       error:
-        error instanceof Error
-          ? error.message
-          : dictionary.workspace.createError,
+        status === 400
+          ? dictionary.workspace.createValidationError
+          : status === 403
+            ? dictionary.workspace.onboarding.permissionDescription
+            : dictionary.workspace.createError,
     }
   }
 }
@@ -314,7 +318,7 @@ export async function reconcileInitialWorkspaceCreation(
     }
   }
 
-  const replay = await requestInitialWorkspaceCreation(validRequest)
+  const replay = await requestInitialWorkspaceCreation(validRequest, true)
   if (replay.status !== "response") return replay
 
   return verifyReconciledWorkspaceCreation(
@@ -383,7 +387,7 @@ export async function reconcileWorkspaceCreation(
 
   if (!(await canCreateWorkspace())) return { status: "uncertain" }
 
-  const replay = await requestInitialWorkspaceCreation(validRequest)
+  const replay = await requestInitialWorkspaceCreation(validRequest, true)
   if (replay.status !== "response") return replay
 
   return verifyReconciledWorkspaceCreation(

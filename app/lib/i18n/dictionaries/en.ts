@@ -480,6 +480,8 @@ export const en: Dictionary = {
     created: "Workspace created.",
     updated: "Workspace updated.",
     createError: "Could not create workspace.",
+    createValidationError:
+      "Workspace details are invalid or exceed the available workspace or asset limits.",
     updateError: "Could not update workspace.",
     switchError: "Could not switch workspace.",
     onboarding: {
