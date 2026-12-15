@@ -604,7 +604,6 @@ describe("MarketConversationAssistant submission contract", () => {
       .mockResolvedValueOnce({ content: [existing], last: true })
     getMarketConversationMessages.mockResolvedValue({
       content: [],
-      stoppedTurns: [],
       hasMore: false,
       stoppedTurns: [],
     })
