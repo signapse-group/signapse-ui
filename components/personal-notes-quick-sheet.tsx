@@ -2,6 +2,7 @@
 
 import {
   useCallback,
+  type ClipboardEvent,
   type FormEvent,
   type KeyboardEvent,
   useEffect,
@@ -124,6 +125,15 @@ interface PendingImagePaste {
   resolve: () => void
 }
 
+function createPendingImagePaste(): PendingImagePaste {
+  let resolve = () => {}
+  const inserted = new Promise<void>((resolvePromise) => {
+    resolve = resolvePromise
+  })
+
+  return { url: null, inserted, resolve }
+}
+
 function personalNoteCreateError(
   result: Extract<PersonalNoteCreateResult, { success: false }>,
   imageCount: number,
@@ -214,25 +224,20 @@ function PersonalNotesQuickSheet() {
   const savedImageIdsRef = useRef(new Map<string, number[]>())
   const pendingImageUrlsRef = useRef<string[]>([])
   const pendingImagePastesRef = useRef(new Set<PendingImagePaste>())
+  const pendingImagePasteUploadsRef = useRef<PendingImagePaste[]>([])
   const initialCreatePreparingRef = useRef(false)
   const pendingCreateFlushRef = useRef<Promise<boolean> | null>(null)
   const imageSequenceRef = useRef(0)
   const lastActionTriggerRef = useRef<HTMLButtonElement | null>(null)
 
   const uploadPastedImage = useCallback((dataUrl: ArrayBuffer | string) => {
-    if (initialCreatePreparingRef.current) {
+    const pending = pendingImagePasteUploadsRef.current.shift()
+    if (!pending && initialCreatePreparingRef.current) {
       return Promise.reject(new Error("The note is being saved"))
     }
 
-    let resolveInserted = () => {}
-    const pending: PendingImagePaste = {
-      url: null,
-      inserted: new Promise<void>((resolve) => {
-        resolveInserted = resolve
-      }),
-      resolve: () => resolveInserted(),
-    }
-    pendingImagePastesRef.current.add(pending)
+    const imagePaste = pending ?? createPendingImagePaste()
+    pendingImagePastesRef.current.add(imagePaste)
 
     return (async () => {
       try {
@@ -252,11 +257,11 @@ function PersonalNotesQuickSheet() {
         })
         const url = URL.createObjectURL(file)
         localImageFilesRef.current.set(url, file)
-        pending.url = url
+        imagePaste.url = url
         return url
       } catch (error) {
-        pendingImagePastesRef.current.delete(pending)
-        pending.resolve()
+        pendingImagePastesRef.current.delete(imagePaste)
+        imagePaste.resolve()
         throw error
       }
     })()
@@ -482,7 +487,6 @@ function PersonalNotesQuickSheet() {
     if (pendingCreateFlushRef.current) return pendingCreateFlushRef.current
 
     initialCreatePreparingRef.current = true
-    setEditorImageUploadEnabled(false)
     const flush = (async () => {
       try {
         await Promise.all(
@@ -491,7 +495,10 @@ function PersonalNotesQuickSheet() {
             (pending) => pending.inserted
           )
         )
-        flushSync(() => setEditorReadOnly(true))
+        flushSync(() => {
+          setEditorImageUploadEnabled(false)
+          setEditorReadOnly(true)
+        })
         return await autosave.flush()
       } finally {
         initialCreatePreparingRef.current = false
@@ -610,6 +617,25 @@ function PersonalNotesQuickSheet() {
         pending.resolve()
       }
     }
+  }
+
+  function handleEditorPasteCapture(event: ClipboardEvent<HTMLDivElement>) {
+    const imageFiles = Array.from(event.clipboardData.files).filter((file) =>
+      file.type.startsWith("image/")
+    )
+    if (!imageFiles.length || !editorImageUploadEnabled) return
+
+    if (initialCreatePreparingRef.current) {
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
+
+    imageFiles.forEach(() => {
+      const pending = createPendingImagePaste()
+      pendingImagePastesRef.current.add(pending)
+      pendingImagePasteUploadsRef.current.push(pending)
+    })
   }
 
   function handleSave() {
@@ -1009,7 +1035,10 @@ function PersonalNotesQuickSheet() {
             className="flex min-h-0 min-w-0 flex-1 flex-col"
             aria-busy={detailStatus === "loading"}
           >
-            <div className="relative min-h-0 flex-1 overflow-auto">
+            <div
+              className="relative min-h-0 flex-1 overflow-auto"
+              onPasteCapture={handleEditorPasteCapture}
+            >
               {detailStatus === "loading" ? (
                 <div className="p-6" role="status">
                   <span className="sr-only">{personalNotes.detailLoading}</span>

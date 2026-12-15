@@ -3,6 +3,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -70,9 +71,34 @@ vi.mock("@/components/editor/plate-editor", () => ({
       setValue(next)
       onValueChange(next)
     }
+    const insertPastedImage = async (dataUrl: ArrayBuffer | string) => {
+      if (!imageUpload) return
+      const url = await imageUpload(dataUrl)
+      update([
+        {
+          type: "p",
+          children: [
+            { text: String(text ?? "") },
+            ...imageNodes,
+            { type: "img", url, children: [{ text: "" }] },
+          ],
+        },
+      ])
+    }
 
     return (
-      <>
+      <div
+        onPaste={(event) => {
+          const file = event.clipboardData.files[0]
+          if (!file || !imageUpload) return
+
+          const reader = new FileReader()
+          reader.addEventListener("load", () => {
+            if (reader.result) void insertPastedImage(reader.result)
+          })
+          reader.readAsDataURL(file)
+        }}
+      >
         <textarea
           aria-label="Note content"
           value={String(text ?? "")}
@@ -90,19 +116,9 @@ vi.mock("@/components/editor/plate-editor", () => ({
             <output aria-label="Pasted image count">{imageNodes.length}</output>
             <button
               type="button"
-              onClick={async () => {
-                const url = await imageUpload("data:image/png;base64,YQ==")
-                update([
-                  {
-                    type: "p",
-                    children: [
-                      { text: String(text ?? "") },
-                      ...imageNodes,
-                      { type: "img", url, children: [{ text: "" }] },
-                    ],
-                  },
-                ])
-              }}
+              onClick={() =>
+                void insertPastedImage("data:image/png;base64,YQ==")
+              }
             >
               Paste image
             </button>
@@ -126,7 +142,7 @@ vi.mock("@/components/editor/plate-editor", () => ({
             ) : null}
           </div>
         ) : null}
-      </>
+      </div>
     )
   },
 }))
@@ -200,6 +216,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
 })
 
@@ -466,10 +483,20 @@ it("waits for a paste in progress before creating and retains it for retry", asy
   const blob = new Promise<Blob>((resolve) => {
     resolveBlob = resolve
   })
-  vi.stubGlobal(
-    "fetch",
-    vi.fn(async () => ({ blob: async () => blob }))
-  )
+  const fetchImage = vi.fn(async () => ({ blob: async () => blob }))
+  vi.stubGlobal("fetch", fetchImage)
+  let finishFileRead!: () => void
+  vi.spyOn(FileReader.prototype, "readAsDataURL").mockImplementation(function (
+    this: FileReader
+  ) {
+    finishFileRead = () => {
+      Object.defineProperty(this, "result", {
+        configurable: true,
+        value: "data:image/png;base64,YQ==",
+      })
+      this.dispatchEvent(new Event("load"))
+    }
+  })
 
   let finishCreate!: (result: unknown) => void
   createNoteDirect
@@ -494,12 +521,23 @@ it("waits for a paste in progress before creating and retains it for retry", asy
   )
   const editor = await screen.findByRole("textbox", { name: "Note content" })
   await user.type(editor, "Draft before paste")
-  await user.click(screen.getByRole("button", { name: "Paste image" }))
+  const pasteEvent = new Event("paste", { bubbles: true, cancelable: true })
+  Object.defineProperty(pasteEvent, "clipboardData", {
+    value: {
+      files: [new File(["image"], "pasted.png", { type: "image/png" })],
+    },
+  })
+  fireEvent(editor, pasteEvent)
   await user.click(screen.getByRole("button", { name: en.common.save }))
   await act(async () => {
     await Promise.resolve()
   })
 
+  expect(createNoteDirect).not.toHaveBeenCalled()
+  expect(fetchImage).not.toHaveBeenCalled()
+
+  await act(async () => finishFileRead())
+  await waitFor(() => expect(fetchImage).toHaveBeenCalledOnce())
   expect(createNoteDirect).not.toHaveBeenCalled()
 
   await act(async () => {
