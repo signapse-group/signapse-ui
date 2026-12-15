@@ -2,6 +2,8 @@
 
 Captured on 2026-12-15 from the candidate component with the offline FE fixture renderer. The screenshots use the dark theme and locally built Geist fonts.
 
+The rendered Notes implementation is from commit `255d7d4` before syncing the current `dev` base. The Notes component, editor mode, toolbar and styles used for the affected compositions are unchanged in the rebased candidate. The base sync brought in unrelated economic-calendar and workflow changes.
+
 | File                     | Source reference                       | State and viewport                              |
 | ------------------------ | -------------------------------------- | ----------------------------------------------- |
 | `draft-wide.png`         | SIGN-40 attachment 10427, `EoB3.png`   | New-note draft with existing notes at 1520×1024 |
