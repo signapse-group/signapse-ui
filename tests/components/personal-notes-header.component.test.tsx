@@ -1008,7 +1008,7 @@ it("keeps the title draft after a server conflict, retries, and supports keyboar
   const titleInput = within(dialog).getByRole("textbox", {
     name: en.personalNotes.titleLabel,
   })
-  expect(titleInput).toHaveFocus()
+  await waitFor(() => expect(titleInput).toHaveFocus())
   await user.clear(titleInput)
   await user.type(titleInput, "Keep this draft")
   await user.click(
