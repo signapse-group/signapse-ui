@@ -1,5 +1,20 @@
 # SIGN-398 workspace management evidence
 
+## Latest candidate — desktop workspace selector comparison — 2026-12-15
+
+UI code candidate `0dc74f0f` was compared with [SIGN-37 attachment 10351](https://signapse-group.atlassian.net/browse/SIGN-37?focusedAttachmentId=10351), `uHIMN.png`, at 1520×1568. The candidate render shows the selector open on the Overview with the sidebar expanded, dark theme, English locale, and `US Market Watch` current.
+
+- The trigger sits in the same header slot before Notes, language and theme controls. The open menu aligns to the trigger's left edge and has the same 288px width and vertical start as the reference.
+- The current workspace row has the reference highlight, check and Active label. Every row has its rename action; Create workspace remains visible below the workspace list.
+- `US Market Watch` and `Crypto Research` fit without clipping. No selector layout or text-fit discrepancy remains in this state.
+- [Candidate selector render — 1520×1568](rendered-final/selector-open-desktop-en-0dc74f0.png)
+
+The fixture uses the candidate `WorkspaceSwitcher`, repository `AppHeader`, production CSS, fonts and button primitives with synthetic workspace data. Its breadcrumb and non-target header controls are local fixtures; the Overview content is a placeholder. It makes no API calls and does not establish live behavior.
+
+The current dev OpenAPI was fetched without cache at `2026-12-15T05:44:43Z` from <https://dev-api.signapse.cloud/v3/api-docs>, root `x-build-revision` `5c28d2d2280ddeda35e41276551b4106f2d6f196`. `POST /me/workspaces` requires `workspace:create`, `watchlist:create`, a UUID `requestId` and `{ name, assetIds }`; the response requires `id`, `name` and `currentWorkspace`, and replay returns the same workspace without overriding a later selection. `GET /me/workspaces` returns owned workspaces. `PUT /me/workspaces/{id}` requires `workspace:update` and returns the saved workspace. `GET /watchlists` requires `watchlist:read` and is scoped to the current workspace; QA follows the accepted readback sequence in Jira comment 12553.
+
+Local verification on code candidate `0dc74f0f`: focused Vitest passed (3 files, 65 tests); targeted ESLint passed with 0 warnings; `pnpm typecheck`, `pnpm build`, `pnpm test:contract` (99 operations), Prettier and `git diff --check` passed. Current-head GitHub Verify and both Vercel Preview checks are required after this evidence update.
+
 ## Accepted design source
 
 The approved Jira PNGs on [SIGN-36](https://signapse-group.atlassian.net/browse/SIGN-36) were downloaded and inspected: create name step 10350 (`pkQ9p.png`, 1520×1024) and 10353 (`Qt4hz.png`, 390×844); asset step 10357 (`NuEHG.png`, 1520×1024) and 10361 (`b1CDBn.png`, 390×844); selected-assets boundary 10369 (`DTBJR.png`); discard confirmation 10371 (`Q6TUO.png`, 1520×1024) and 10374 (`I8iOa.png`, 390×844); and created Overview 10377 (`J1t7m.png`, 1520×1375). Rename reference 10380 (`uof7S.png`, 1520×1568) shows a non-current workspace. [SIGN-37](https://signapse-group.atlassian.net/browse/SIGN-37) selector references are 10351 (`uHIMN.png`, 1520×1568) and 10355 (`voYI4.png`, 360×844).
