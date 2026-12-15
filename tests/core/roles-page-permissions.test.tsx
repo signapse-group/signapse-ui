@@ -34,6 +34,7 @@ import { AccessDenied } from "@/components/access-denied"
 const role: RoleResponse = {
   id: 901,
   key: "CONTENT_REVIEWER",
+  roleType: "CUSTOM",
   name: "Content Reviewer",
   description: "Can review content.",
   permissions: [],
@@ -82,6 +83,7 @@ describe("role page permission gates", () => {
     expect(rolesPage.type).toBe(RoleListPage)
     expect(rolesPage.props.canCreate).toBe(false)
     expect(detailPage.type).toBe(RoleDetailPage)
+    expect(detailPage.props.canEditRoleInformation).toBe(false)
   })
 
   it("shows the list and create entry to a role:read and role:create caller", async () => {
@@ -119,7 +121,31 @@ describe("role page permission gates", () => {
       role,
       permissionCatalog: catalog,
       canEditPermissions: true,
+      canEditRoleInformation: true,
     })
+  })
+
+  it.each([
+    { label: "SYSTEM", candidate: { ...role, roleType: "SYSTEM" } },
+    {
+      label: "missing roleType",
+      candidate: { ...role, roleType: undefined } as unknown as RoleResponse,
+    },
+    {
+      label: "an unknown roleType",
+      candidate: { ...role, roleType: "UNKNOWN" } as unknown as RoleResponse,
+    },
+  ])("keeps role information read-only for $label", async ({ candidate }) => {
+    mocks.getCurrentPermissions.mockResolvedValue(["role:read", "role:update"])
+    mocks.getRoleByKey.mockResolvedValue(candidate)
+    mocks.getPermissions.mockResolvedValue([])
+
+    const detailPage = await RoleDetailRoute({
+      params: Promise.resolve({ roleKey: candidate.key }),
+    })
+
+    expect(detailPage.type).toBe(RoleDetailPage)
+    expect(detailPage.props.canEditRoleInformation).toBe(false)
   })
 
   it("keeps ADMIN read-only and does not request the permission catalog", async () => {

@@ -74,6 +74,10 @@ export default async function RoleDetailRoute({
   let permissionCatalogLoadFailed = false
   const canRequestPermissionCatalog =
     role.key !== "ADMIN" && hasPermission(permissions, ROLE_UPDATE_PERMISSION)
+  const canEditRoleInformation =
+    role.roleType === "CUSTOM" &&
+    hasPermission(permissions, ROLE_READ_PERMISSION) &&
+    hasPermission(permissions, ROLE_UPDATE_PERMISSION)
 
   if (canRequestPermissionCatalog) {
     try {
@@ -89,6 +93,7 @@ export default async function RoleDetailRoute({
       permissionCatalog={permissionCatalog}
       canEditPermissions={permissionCatalog !== undefined}
       permissionCatalogLoadFailed={permissionCatalogLoadFailed}
+      canEditRoleInformation={canEditRoleInformation}
     />
   )
 }

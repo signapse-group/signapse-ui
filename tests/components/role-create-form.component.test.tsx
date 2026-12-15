@@ -110,6 +110,7 @@ describe("role creation form", () => {
     const createdRole: RoleResponse = {
       id: 903,
       key: "ROLE_RESEARCH_ANALYST",
+      roleType: "CUSTOM",
       name: "Research Analyst",
       description: null,
       permissions: [],
@@ -151,6 +152,7 @@ describe("role creation form", () => {
       data: {
         id: 903,
         key: "ROLE_RESEARCH_ANALYST",
+        roleType: "CUSTOM",
         name: "Research Analyst",
         description: null,
         permissions: [],
@@ -230,6 +232,7 @@ describe("role creation form", () => {
       data: {
         id: 903,
         key: "ROLE_RESEARCH_ANALYST",
+        roleType: "CUSTOM",
         name: "Research Analyst",
         description: null,
         permissions: [],

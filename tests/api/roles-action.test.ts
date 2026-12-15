@@ -22,6 +22,7 @@ import {
   createRole,
   getRoleByKey,
   getRoles,
+  updateRoleInformation,
   updateRolePermissions,
 } from "@/app/api/roles/action"
 import { en } from "@/app/lib/i18n/dictionaries/en"
@@ -120,6 +121,7 @@ describe("createRole action", () => {
   const role: RoleResponse = {
     id: 903,
     key: "ROLE_RESEARCH_ANALYST",
+    roleType: "CUSTOM",
     name: "Research Analyst",
     description: null,
     permissions: [],
@@ -207,5 +209,146 @@ describe("createRole action", () => {
       error: en.roles.createError,
     })
     expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  })
+})
+
+describe("updateRoleInformation action", () => {
+  const role: RoleResponse = {
+    id: 904,
+    key: "RESEARCH_ANALYST",
+    roleType: "CUSTOM",
+    name: "Research Analyst",
+    description: null,
+    permissions: [],
+  }
+
+  it("sends only normalized role information and revalidates detail and list", async () => {
+    mocks.fetchAuthenticated.mockResolvedValue(role)
+
+    await expect(
+      updateRoleInformation("RESEARCH/ANALYST", {
+        name: "  Research Analyst  ",
+        description: null,
+      })
+    ).resolves.toEqual({ success: true, data: role })
+
+    expect(mocks.fetchAuthenticated).toHaveBeenCalledWith(
+      "/roles/RESEARCH%2FANALYST",
+      {
+        method: "PUT",
+        body: JSON.stringify({
+          name: "Research Analyst",
+          description: null,
+        }),
+      }
+    )
+    expect(mocks.revalidatePath).toHaveBeenNthCalledWith(1, "/roles")
+    expect(mocks.revalidatePath).toHaveBeenNthCalledWith(
+      2,
+      "/roles/RESEARCH%2FANALYST"
+    )
+  })
+
+  it("accepts the unchanged name", async () => {
+    mocks.fetchAuthenticated.mockResolvedValue(role)
+
+    await expect(
+      updateRoleInformation("RESEARCH_ANALYST", {
+        name: "Research Analyst",
+        description: "Can review research.",
+      })
+    ).resolves.toEqual({ success: true, data: role })
+  })
+
+  it("rejects blank and overlong names before making a request", async () => {
+    await expect(
+      updateRoleInformation("RESEARCH_ANALYST", {
+        name: "  ",
+        description: null,
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: en.roles.displayNameRequired,
+      field: "name",
+    })
+    await expect(
+      updateRoleInformation("RESEARCH_ANALYST", {
+        name: "R".repeat(256),
+        description: null,
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: en.roles.displayNameTooLong,
+      field: "name",
+    })
+
+    expect(mocks.fetchAuthenticated).not.toHaveBeenCalled()
+    expect(mocks.revalidatePath).not.toHaveBeenCalled()
+  })
+
+  it("uses the active locale for validation errors", async () => {
+    mocks.getRequestLocale.mockResolvedValue("vi")
+    mocks.getDictionary.mockResolvedValue(viDictionary)
+
+    await expect(
+      updateRoleInformation("RESEARCH_ANALYST", {
+        name: " ",
+        description: null,
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: viDictionary.roles.displayNameRequired,
+      field: "name",
+    })
+  })
+
+  it.each([
+    {
+      status: 409,
+      code: "ROLE_NAME_ALREADY_EXISTS",
+      message: "A role with this display name already exists.",
+      field: "name",
+    },
+    {
+      status: 409,
+      code: "ROLE_INFORMATION_IMMUTABLE",
+      message: "System role information cannot be changed.",
+    },
+    { status: 400, message: "Role display name is required.", field: "name" },
+    { status: 403, message: "Role update permission denied" },
+    { status: 503, message: "Roles are temporarily unavailable" },
+  ])(
+    "returns the producer error for HTTP $status without claiming success",
+    async ({ status, code, message, field }) => {
+      mocks.fetchAuthenticated.mockRejectedValue(
+        Object.assign(new Error(message), { status, code })
+      )
+
+      await expect(
+        updateRoleInformation("RESEARCH_ANALYST", {
+          name: "Research Analyst",
+          description: null,
+        })
+      ).resolves.toEqual({
+        success: false,
+        error: message,
+        ...(field ? { field } : {}),
+      })
+      expect(mocks.revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
+  it("uses the localized fallback for transport errors", async () => {
+    mocks.fetchAuthenticated.mockRejectedValue(new TypeError("fetch failed"))
+
+    await expect(
+      updateRoleInformation("RESEARCH_ANALYST", {
+        name: "Research Analyst",
+        description: null,
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: en.roles.updateInformationError,
+    })
   })
 })
