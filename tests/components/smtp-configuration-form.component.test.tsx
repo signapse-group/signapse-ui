@@ -1044,6 +1044,162 @@ describe("SmtpConfigurationForm", () => {
     expect(screen.getByLabelText(labelPattern(t.host))).toHaveValue("")
   })
 
+  it.each(["Cancel button", "Escape"] as const)(
+    "keeps the configuration and draft when Delete is canceled with %s",
+    async (cancelMethod) => {
+      const user = userEvent.setup()
+      renderForm(configuredOff, accessWith({ update: true, delete: true }))
+      const host = screen.getByLabelText(labelPattern(t.host))
+      await user.clear(host)
+      await user.type(host, "smtp.draft.example.net")
+
+      const trigger = screen.getByRole("button", { name: t.delete })
+      await user.click(trigger)
+      const dialog = await screen.findByRole("alertdialog")
+      if (cancelMethod === "Escape") {
+        await user.keyboard("{Escape}")
+      } else {
+        await user.click(
+          within(dialog).getByRole("button", {
+            name: viDictionary.common.cancel,
+          })
+        )
+      }
+
+      await vi.waitFor(() =>
+        expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+      )
+      expect(host).toHaveValue("smtp.draft.example.net")
+      expect(
+        screen.getByRole("switch", { name: t.deliveryToggleLabel })
+      ).toHaveAttribute("aria-checked", "false")
+      expect(deleteSmtpConfiguration).not.toHaveBeenCalled()
+      expect(toast.success).not.toHaveBeenCalled()
+      if (cancelMethod === "Escape") {
+        expect(document.activeElement).toBe(trigger)
+      }
+    }
+  )
+
+  it.each([
+    { locale: "en" as const, dictionary: enDictionary },
+    { locale: "vi" as const, dictionary: viDictionary },
+  ])(
+    "disables Delete and explains how to turn delivery off in $locale",
+    ({ locale, dictionary }) => {
+      const copy = dictionary.smtpConfiguration
+      renderForm(
+        { ...configuredOff, enabled: true },
+        accessWith({ delete: true }),
+        locale,
+        dictionary
+      )
+
+      expect(screen.getByRole("button", { name: copy.delete })).toBeDisabled()
+      expect(screen.getByText(copy.deleteEnabledHelper)).toBeInTheDocument()
+      expect(deleteSmtpConfiguration).not.toHaveBeenCalled()
+    }
+  )
+
+  it("does not expose Delete without delete permission", () => {
+    renderForm(configuredOff, accessWith({ update: true }))
+
+    expect(screen.getByRole("button", { name: t.save })).toBeInTheDocument()
+    expect(
+      screen.queryByRole("button", { name: t.delete })
+    ).not.toBeInTheDocument()
+    expect(deleteSmtpConfiguration).not.toHaveBeenCalled()
+  })
+
+  it("keeps configuration and draft after a failed Delete", async () => {
+    const user = userEvent.setup()
+    vi.mocked(deleteSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error: "Delete was rejected",
+    })
+    renderForm(configuredOff, accessWith({ update: true, delete: true }))
+    const host = screen.getByLabelText(labelPattern(t.host))
+    await user.clear(host)
+    await user.type(host, "smtp.draft.example.net")
+
+    await user.click(screen.getByRole("button", { name: t.delete }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: t.delete }))
+
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Delete was rejected")
+    )
+    expect(screen.getByRole("alertdialog")).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+    await user.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: viDictionary.common.cancel,
+      })
+    )
+    await vi.waitFor(() =>
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+    )
+    expect(host).toHaveValue("smtp.draft.example.net")
+    expect(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    ).toHaveAttribute("aria-checked", "false")
+  })
+
+  it("closes a stale Delete confirmation and requires renewed confirmation after reload", async () => {
+    const user = userEvent.setup()
+    const replacement = {
+      ...configuredOff,
+      configurationId: 42,
+      version: configuredOff.version,
+      host: "smtp.recreated.example.net",
+    }
+    vi.mocked(getSmtpConfiguration).mockResolvedValue(replacement)
+    vi.mocked(deleteSmtpConfiguration)
+      .mockResolvedValueOnce({
+        success: false,
+        error: "Configuration changed elsewhere",
+        code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+      })
+      .mockResolvedValueOnce({ success: true, data: undefined })
+    renderForm(configuredOff, accessWith({ update: true, delete: true }))
+    const host = screen.getByLabelText(labelPattern(t.host))
+    await user.clear(host)
+    await user.type(host, "smtp.draft.example.net")
+
+    await user.click(screen.getByRole("button", { name: t.delete }))
+    const dialog = await screen.findByRole("alertdialog")
+    await user.click(within(dialog).getByRole("button", { name: t.delete }))
+
+    await vi.waitFor(() => {
+      expect(screen.getByText(replacement.host)).toBeInTheDocument()
+      expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument()
+      expect(document.activeElement).toBe(
+        screen.getByRole("heading", { name: t.conflictTitle })
+      )
+    })
+    expect(host).toHaveValue("smtp.draft.example.net")
+    expect(deleteSmtpConfiguration).toHaveBeenCalledTimes(1)
+    expect(deleteSmtpConfiguration).toHaveBeenLastCalledWith({
+      configurationId: configuredOff.configurationId,
+      version: configuredOff.version,
+    })
+    expect(toast.success).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole("button", { name: t.delete }))
+    const renewedDialog = await screen.findByRole("alertdialog")
+    await user.click(
+      within(renewedDialog).getByRole("button", { name: t.delete })
+    )
+
+    await vi.waitFor(() =>
+      expect(deleteSmtpConfiguration).toHaveBeenCalledTimes(2)
+    )
+    expect(deleteSmtpConfiguration).toHaveBeenLastCalledWith({
+      configurationId: replacement.configurationId,
+      version: replacement.version,
+    })
+  })
+
   it("renders data read-only without exposing management controls or a password input", () => {
     renderForm(configuredOff, noAccess)
 

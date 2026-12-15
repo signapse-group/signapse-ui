@@ -340,4 +340,25 @@ describe("SMTP configuration authenticated actions", () => {
       code: SMTP_CONFIGURATION_VERSION_CONFLICT,
     })
   })
+
+  it("preserves Delete conflicts without revalidating as a success", async () => {
+    vi.mocked(fetchAuthenticated).mockRejectedValue(
+      Object.assign(new Error("Configuration changed elsewhere"), {
+        code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+      })
+    )
+
+    await expect(
+      deleteSmtpConfiguration({ configurationId: 12, version: 7 })
+    ).resolves.toEqual({
+      success: false,
+      error: "Configuration changed elsewhere",
+      code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+    })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/smtp-configuration", {
+      method: "DELETE",
+      body: JSON.stringify({ configurationId: 12, version: 7 }),
+    })
+    expect(revalidatePath).not.toHaveBeenCalled()
+  })
 })

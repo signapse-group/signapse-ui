@@ -196,6 +196,7 @@ export function SmtpConfigurationForm({
   const t = dictionary.smtpConfiguration
   const router = useRouter()
   const headingRef = useRef<HTMLHeadingElement>(null)
+  const conflictHeadingRef = useRef<HTMLHeadingElement>(null)
   const [configurationOverride, setConfigurationOverride] =
     useState<SmtpConfigurationResponse | null>(null)
   const [conflictReloadState, setConflictReloadState] = useState<
@@ -435,7 +436,12 @@ export function SmtpConfigurationForm({
         router.refresh()
         requestAnimationFrame(() => headingRef.current?.focus())
       } else {
+        const conflict = isConflict(result)
+        if (conflict) setDeleteOpen(false)
         await showActionError(result, t.deleteError)
+        if (conflict) {
+          requestAnimationFrame(() => conflictHeadingRef.current?.focus())
+        }
       }
     } catch {
       toast.error(t.deleteError)
@@ -468,7 +474,12 @@ export function SmtpConfigurationForm({
         >
           <div className="flex min-w-0 flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="flex min-w-0 flex-col gap-1">
-              <h2 id="smtp-conflict-title" className="font-semibold">
+              <h2
+                ref={conflictHeadingRef}
+                id="smtp-conflict-title"
+                tabIndex={-1}
+                className="font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {t.conflictTitle}
               </h2>
               {conflictReloadState === "loading" ? (
