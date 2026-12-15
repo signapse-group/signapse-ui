@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -122,16 +123,23 @@ function renderList(
   )
 }
 
+function setNow(value: string | number) {
+  mocks.now = typeof value === "string" ? Date.parse(value) : value
+  vi.setSystemTime(mocks.now)
+}
+
 beforeEach(() => {
+  vi.useFakeTimers()
   vi.clearAllMocks()
   mocks.search = ""
   mocks.now = Date.parse("2026-01-05T00:00:00+07:00")
-  vi.spyOn(Date, "now").mockImplementation(() => mocks.now)
+  vi.setSystemTime(mocks.now)
 })
 
 afterEach(() => {
   cleanup()
   window.sessionStorage.clear()
+  vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
@@ -262,7 +270,7 @@ describe("EconomicCalendarList", () => {
   })
 
   it("places Now by scheduled time in both sorts and counts down to the earliest future event", () => {
-    mocks.now = Date.parse("2026-01-05T05:00:00Z")
+    setNow("2026-01-05T05:00:00Z")
     const before = entry(1, null, "USD", {
       scheduledAt: "2026-01-05T01:00:00Z",
       status: "PENDING",
@@ -352,6 +360,20 @@ describe("EconomicCalendarList", () => {
         beforeEdge: false,
       },
       {
+        now: "2026-01-05T05:00:00Z",
+        sort: "scheduledAt_asc" as const,
+        entries: [first, last],
+        edgeId: 1,
+        beforeEdge: false,
+      },
+      {
+        now: "2026-01-05T05:00:00Z",
+        sort: "scheduledAt_desc" as const,
+        entries: [last, first],
+        edgeId: 1,
+        beforeEdge: true,
+      },
+      {
         now: "2026-01-05T11:00:00Z",
         sort: "scheduledAt_desc" as const,
         entries: [last, first],
@@ -361,7 +383,7 @@ describe("EconomicCalendarList", () => {
     ]
 
     for (const testCase of cases) {
-      mocks.now = Date.parse(testCase.now)
+      setNow(testCase.now)
       const view = renderList(testCase.entries, "", "2026-01-05", testCase.sort)
       const table = view.container.querySelector("table") as HTMLElement
       const rows = [...table.querySelectorAll("tbody tr")]
@@ -398,8 +420,39 @@ describe("EconomicCalendarList", () => {
     )
   })
 
+  it("updates Now on the scheduled minute and removes the countdown after the last release", () => {
+    setNow("2026-01-05T02:59:30Z")
+    const due = entry(1, null, "USD", {
+      scheduledAt: "2026-01-05T03:00:00Z",
+      status: "PENDING",
+    })
+    const { container } = renderList([due])
+    const table = container.querySelector("table") as HTMLElement
+    const markerSelector = '[data-current-time-marker="compact"]'
+    const releaseRow = document
+      .getElementById("economic-calendar-entry-table-1")
+      ?.closest("tr") as HTMLTableRowElement
+    const rows = () => [...table.querySelectorAll("tbody tr")]
+    const markerRow = () =>
+      table.querySelector(markerSelector) as HTMLTableRowElement
+
+    expect(rows().indexOf(markerRow())).toBeLessThan(rows().indexOf(releaseRow))
+    expect(screen.getAllByText("Còn 1 phút")).not.toHaveLength(0)
+
+    act(() => vi.advanceTimersByTime(29_999))
+    expect(markerRow()).toHaveTextContent("09:59")
+    act(() => vi.advanceTimersByTime(1))
+
+    expect(rows().indexOf(markerRow())).toBeGreaterThan(
+      rows().indexOf(releaseRow)
+    )
+    expect(
+      screen.getAllByText(viDictionary.economicCalendar.noUpcomingEventsToday)
+    ).not.toHaveLength(0)
+  })
+
   it("keeps Now but replaces the countdown when no matching releases remain", () => {
-    mocks.now = Date.parse("2026-01-05T16:00:00Z")
+    setNow("2026-01-05T16:00:00Z")
     renderList([
       entry(1, null, "USD", {
         scheduledAt: "2026-01-05T15:00:00Z",

@@ -119,9 +119,19 @@ interface ReadingPosition {
 }
 
 function subscribeToMinute(callback: () => void) {
-  const intervalId = window.setInterval(callback, 60_000)
+  let timeoutId: number
 
-  return () => window.clearInterval(intervalId)
+  function scheduleNextMinute() {
+    const delay = 60_000 - (Date.now() % 60_000)
+    timeoutId = window.setTimeout(() => {
+      scheduleNextMinute()
+      callback()
+    }, delay)
+  }
+
+  scheduleNextMinute()
+
+  return () => window.clearTimeout(timeoutId)
 }
 
 function getMinuteSnapshot() {
@@ -383,8 +393,8 @@ function shouldRenderCurrentTimeLineBeforeGroup(
   }
 
   return sort === "scheduledAt_desc"
-    ? timeGroup.key <= nowTimeKey
-    : timeGroup.key >= nowTimeKey
+    ? timeGroup.key < nowTimeKey
+    : timeGroup.key > nowTimeKey
 }
 
 function getComparableValue(value: string | null | undefined) {
