@@ -54,13 +54,26 @@ For UI changes, apply the [UI design gate](docs/design/DESIGN.md#ui-design-gate)
 - **Before approving a layout change**, the reviewer opens the accepted reference and the render, records which layout relationships hold and identifies any discrepancies. Approve merge once the comparison confirms the accepted layout and any in-scope defects have been fixed and rechecked. If a required view is missing, identify it and keep merge pending until it can be inspected.
 - **Other UI changes.** Compare the affected UI using the candidate Preview or still-valid render evidence when available. Hand any outstanding browser observations to the verification owner below once applicable FE checks pass.
 
-QA owns browser automation on the shared runner, native zoom and other browser-dependent acceptance checks, and live UI/API feature testing. For a Task without dedicated QA, hand accepted coverage to the coordinator. In the handoff, give the state, expected result and candidate revision. FE completes its contribution when its local, review and delivery checks pass.
+FE may use the shared browser slot for [offline layout screenshots](#offline-layout-screenshots). QA owns browser test automation, native zoom and other browser-dependent acceptance checks, and live UI/API feature testing. For a Task without dedicated QA, hand accepted coverage to the coordinator. In the handoff, give the state, expected result and candidate revision. FE completes its contribution when its local, review and delivery checks pass.
 
 Keep producer-published OpenAPI lookup and required publication/revision evidence under [API consumer standards](docs/api-consumer.md), lint/typecheck, required CI/build/Preview, independent review and [deployed-revision verification](.agents/skills/code-review/SKILL.md#verify-the-delivered-build). FE owns these contract and delivery checks and resolves defects and missing mandatory local evidence in the assigned phase. Record producer contract gaps as producer dependencies under the [consumer standards](docs/api-consumer.md#dependencies-and-discrepancies) and keep their owners visible in the handoff.
 
 When resuming an unfinished assignment with legacy browser or live-test wording, reconcile it under [blockers and resume](#blockers-and-resume).
 
 Use the operator-managed ignored `.env.local` for application inputs. Keep credentials, cookies and auth artifacts out of Git and evidence.
+
+### Offline layout screenshots
+
+On Symphony FE, use the installed [fixture renderer](scripts/render-fe-fixture) when a required view lacks usable evidence. From the assigned workspace, bundle the candidate component, surrounding layout, styles, fonts and scripts into one self-contained HTML file with synthetic data. Render the required state directly. A hand-built imitation cannot verify the candidate.
+
+```sh
+/opt/apps/symphony/runtime/render-fe-fixture fixture.html 390x844 mobile.png
+/opt/apps/symphony/runtime/render-fe-fixture fixture.html 1440x900 desktop.png
+```
+
+Choose the affected viewports and a fresh output path for each capture. Open each PNG, verify the state and assets, and link reviewable evidence in the PR with the comparison, revision and any fixture limitations. Repeat affected views after fixes.
+
+The command takes the shared browser lease and runs Chromium Headless inside Bubblewrap without network, credentials or checkout access. Use only trusted local fixtures. Keep isolation and the lease intact. Exit 73 means busy. Wait at least 30 seconds before retrying. Capture works without project Playwright dependencies or `pnpm test:browser`.
 
 ### Required PR build checks
 
@@ -101,7 +114,7 @@ For an impediment in assigned work, name the affected output and continue meanin
 | Vận hành (Operations) | Retry temporary runner contention and continue independent work. Escalate missing access, credentials, services, runners, deployed instructions or recovery outside the grant to the operator. The coordinator handles new authority. |
 | Dependency            | Required producer output still missing or incorrect: give the producer the specific gap and link its record if available. Check native dependency direction.                                                                          |
 
-If Preview or a render script fails to show a required UI state, try rendering the candidate component locally with representative fixtures at the affected viewport sizes. If the local attempt fails, record the error and which observation is still missing.
+If Preview or a render script fails to show a required UI state, try [offline layout screenshots](#offline-layout-screenshots) with the candidate component. If the local attempt fails, record the error and which observation is still missing.
 
 State observed symptoms, evidence and next check when the mechanism is unknown. Name one owner and specific action per point; if unassigned, ask the coordinator to identify the owner. Distinguish the owner of the output from the operator or other actor who must intervene.
 

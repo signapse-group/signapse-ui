@@ -44,7 +44,7 @@ Continue here only with the In Review grant. Use both review verdicts, blocking 
 
 A successful Vercel Preview build for the assessed PR head satisfies the Preview check, including when the Preview URL requires sign-in.
 
-If a required layout render is missing, record the UI state, viewport and expected visual result in PR feedback. Read back the feedback, then transition `In Review → Progress` so FE Implement can supply a local render using representative fixtures. On the next review, inspect the render before approving merge.
+If a required layout render is missing, record the UI state, viewport and expected visual result in PR feedback. Read back the feedback, then transition `In Review → Progress` so FE Implement can supply [offline layout screenshots](../../../CONTRIBUTING.md#offline-layout-screenshots). On the next review, inspect the render before approving merge.
 
 For blocking findings, conflicts or in-scope required check gaps, durably save/read back actionable PR feedback tied to the assessed candidate:
 
