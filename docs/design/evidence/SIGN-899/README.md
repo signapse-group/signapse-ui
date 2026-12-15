@@ -38,14 +38,21 @@ The 390×1051 filter panel is open with Currency = USD and Impact = HIGH in both
 - Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched 2026-12-15 01:54:44 UTC; producer `x-build-revision`: `2970f6ed299f2de0999fe056a18db51c1f01a407`.
 - `GET /economic-calendar` publishes `q`, `currencyCode`, `impact` (`LOW`, `MEDIUM`, `HIGH`), inclusive `scheduledFrom`, exclusive `scheduledBefore`, zero-based `page`, `size` (maximum 2000), and `sort` by `scheduledAt` ascending or descending. Published response codes include 200, 400, 401, 403, 409, 500, and 503.
 - The producer build revision changed from `88765149b13f2fccfa789ac3f3841df30b742477` to `2970f6ed299f2de0999fe056a18db51c1f01a407` between the two dev fetches. The published Economic Calendar list operation and its parameters were unchanged. The candidate keeps the existing API operation and query mapping; no producer or API changes were made.
+- Re-fetched the same URL on 2026-12-15 at 02:25:47 UTC: HTTP 200, `info.version=v0`; this response omitted the `x-build-revision` header. The latest producer Git revision is therefore unverified; the earlier `2970f6ed...` value is not assumed to identify this fetch. A normalized comparison found `GET /economic-calendar` unchanged from the 01:54:44 UTC fetch.
+
+## Focus restoration follow-up
+
+- Implemented in commit `d3100db90bbf1903dc09068700cf7505f21fdbcc`. It records the event and trigger kind, keeps the exact trigger when rendered, and otherwise focuses a rendered trigger for the same event. It does not change the visible layout, so the render matrix above remains valid for composition, theme, state and viewport comparisons.
+- Focused Vitest after the change: 3 files, 22 tests passed. The list tests cover returning from detail after resizing mobile-to-compact (`390→768px`) and compact-to-mobile (`1024→767px`), preserving query and scroll while restoring focus to the visible link.
+- `pnpm typecheck`, `pnpm build`, `pnpm test:contract` and full `pnpm lint` passed. Lint reported 10 pre-existing warnings in unrelated files; after the final test-helper typing cleanup, targeted ESLint on both changed files passed without warnings or errors.
 
 ## Local verification
 
-- Focused Vitest: 3 files, 20 tests passed, including the controlled-clock transition from 09:59:30 to 10:00 UTC+07:00 and the no-upcoming-events state after the day's last release.
+- Focused Vitest: 3 files, 22 tests passed, including the controlled-clock transition from 09:59:30 to 10:00 UTC+07:00, the no-upcoming-events state after the day's last release, and the resize return-focus cases above.
 - `pnpm test:contract`: passed, fixture consistency for 101 operations.
 - `pnpm lint`: passed with 10 existing warnings in unrelated files; no warnings or errors in changed files.
 - `pnpm typecheck`: passed.
 - `pnpm build`: passed.
-- The full suite passed at the prior candidate (`e942eda`) with 159 files and 1,753 tests; the current candidate reran the three affected Economic Calendar test files.
+- The full suite passed at the prior candidate (`e942eda`) with 159 files and 1,753 tests; the follow-up candidate reran the three affected Economic Calendar test files.
 
 CI and Vercel Preview checks for the pushed PR head are linked from PR #277. No dev deployment was run in Implement; merge, dev delivery and delivered-revision verification belong to In Review.
