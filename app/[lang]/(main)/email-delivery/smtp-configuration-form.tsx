@@ -453,6 +453,12 @@ export function SmtpConfigurationForm({
   const deliveryLabel = savedConfiguration.enabled
     ? t.deliveryOn
     : t.deliveryOff
+  const deliveryPending =
+    operation === "enable"
+      ? t.enablePending
+      : operation === "disable"
+        ? t.disablePending
+        : null
 
   return (
     <div className="flex w-full flex-col gap-6">
@@ -710,8 +716,21 @@ export function SmtpConfigurationForm({
                 </div>
               </CardHeader>
               <CardContent className="flex flex-col gap-4">
+                {deliveryPending ? (
+                  <p
+                    role="status"
+                    aria-live="polite"
+                    aria-atomic="true"
+                    className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground"
+                  >
+                    <Spinner aria-hidden="true" />
+                    <span>{deliveryPending}</span>
+                  </p>
+                ) : null}
                 <p className="text-sm text-muted-foreground">
-                  {t.enableHelper}
+                  {savedConfiguration.configured
+                    ? t.enableHelper
+                    : t.unconfiguredEnableHelper}
                 </p>
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-4 text-sm">
                   <dt className="text-muted-foreground">{t.configured}</dt>

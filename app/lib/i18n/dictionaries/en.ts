@@ -3408,6 +3408,10 @@ export const en: Dictionary = {
     deliveryOnDescription: "New system emails use the saved SMTP settings.",
     enableHelper:
       "Enabling verifies the saved SMTP connection. Form changes take effect after saving.",
+    unconfiguredEnableHelper:
+      "Save an SMTP configuration before turning on system email delivery.",
+    enablePending: "Turning system email delivery on…",
+    disablePending: "Turning system email delivery off…",
     configured: "Configured",
     notConfigured: "Not configured",
     passwordConfigured: "Password saved",

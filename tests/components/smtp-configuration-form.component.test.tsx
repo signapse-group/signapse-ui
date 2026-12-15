@@ -294,6 +294,20 @@ describe("SmtpConfigurationForm", () => {
     expect(screen.getByText(t.readOnly)).toBeInTheDocument()
   })
 
+  it("does not allow delivery to be enabled before SMTP is configured", async () => {
+    const user = userEvent.setup()
+    renderForm(unconfigured, accessWith({ toggle: true }))
+    const deliverySwitch = screen.getByRole("switch", {
+      name: t.deliveryToggleLabel,
+    })
+
+    expect(deliverySwitch).toHaveAttribute("aria-disabled", "true")
+    expect(screen.getByText(t.deliveryOff)).toBeInTheDocument()
+    expect(screen.getByText(t.unconfiguredEnableHelper)).toBeInTheDocument()
+    await user.click(deliverySwitch)
+    expect(enableSmtpConfiguration).not.toHaveBeenCalled()
+  })
+
   it("does not use create permission to expose Save for an existing configuration", () => {
     renderForm(configuredOff, createOnlyAccess)
 
@@ -954,40 +968,144 @@ describe("SmtpConfigurationForm", () => {
     expect(getSmtpConfiguration).toHaveBeenCalledTimes(2)
   })
 
-  it("changes delivery only after the versioned response succeeds", async () => {
-    const user = userEvent.setup()
-    const enableResult =
-      deferred<Awaited<ReturnType<typeof enableSmtpConfiguration>>>()
-    vi.mocked(enableSmtpConfiguration).mockReturnValue(enableResult.promise)
-    renderForm(configuredOff)
-    const deliverySwitch = screen.getByRole("switch", {
-      name: t.deliveryToggleLabel,
-    })
+  it.each([
+    { locale: "vi" as const, dictionary: viDictionary },
+    { locale: "en" as const, dictionary: enDictionary },
+  ])(
+    "changes delivery only after the versioned response succeeds ($locale)",
+    async ({ locale, dictionary }) => {
+      const user = userEvent.setup()
+      const localized = dictionary.smtpConfiguration
+      const enableResult =
+        deferred<Awaited<ReturnType<typeof enableSmtpConfiguration>>>()
+      const disableResult =
+        deferred<Awaited<ReturnType<typeof disableSmtpConfiguration>>>()
+      vi.mocked(enableSmtpConfiguration).mockReturnValue(enableResult.promise)
+      vi.mocked(disableSmtpConfiguration).mockReturnValue(disableResult.promise)
+      renderForm(configuredOff, allAccess, locale, dictionary)
+      const deliverySwitch = screen.getByRole("switch", {
+        name: localized.deliveryToggleLabel,
+      })
 
-    await user.click(deliverySwitch)
+      deliverySwitch.focus()
+      expect(deliverySwitch).toHaveFocus()
+      await user.keyboard(" ")
+      expect(enableSmtpConfiguration).toHaveBeenCalledWith({
+        configurationId: 12,
+        version: 7,
+      })
+      expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
+      expect(deliverySwitch).toHaveAttribute("aria-disabled", "true")
+      const enableStatus = screen.getByText(localized.enablePending)
+      expect(enableStatus.closest('[role="status"]')).toHaveAttribute(
+        "aria-live",
+        "polite"
+      )
+      expect(enableStatus.closest('[role="status"]')).toHaveAttribute(
+        "aria-atomic",
+        "true"
+      )
+      expect(screen.getByText(localized.deliveryOff)).toBeInTheDocument()
+      await user.click(deliverySwitch)
+      expect(enableSmtpConfiguration).toHaveBeenCalledTimes(1)
+
+      enableResult.resolve({
+        success: true,
+        data: { ...configuredOff, enabled: true, version: 8 },
+      })
+      await vi.waitFor(() =>
+        expect(deliverySwitch).toHaveAttribute("aria-checked", "true")
+      )
+      expect(
+        screen.queryByText(localized.enablePending)
+      ).not.toBeInTheDocument()
+      expect(screen.getByText(localized.deliveryOn)).toBeInTheDocument()
+
+      await user.keyboard(" ")
+      expect(disableSmtpConfiguration).toHaveBeenCalledWith({
+        configurationId: 12,
+        version: 8,
+      })
+      expect(deliverySwitch).toHaveAttribute("aria-checked", "true")
+      expect(screen.getByText(localized.disablePending)).toBeInTheDocument()
+      expect(screen.getByText(localized.deliveryOn)).toBeInTheDocument()
+
+      disableResult.resolve({
+        success: true,
+        data: { ...configuredOff, version: 9 },
+      })
+      await vi.waitFor(() =>
+        expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
+      )
+      expect(
+        screen.queryByText(localized.disablePending)
+      ).not.toBeInTheDocument()
+      expect(screen.getByText(localized.deliveryOff)).toBeInTheDocument()
+    }
+  )
+
+  it("keeps the confirmed state and draft after a failed delivery toggle", async () => {
+    const user = userEvent.setup()
+    vi.mocked(enableSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error: "Connection validation failed",
+    })
+    renderForm(configuredOff, accessWith({ update: true, toggle: true }))
+    const fromName = screen.getByLabelText(labelPattern(t.fromName))
+    await user.clear(fromName)
+    await user.type(fromName, "Draft sender")
+    await user.click(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    )
+
+    await vi.waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("Connection validation failed")
+    )
+    expect(fromName).toHaveValue("Draft sender")
+    expect(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    ).toHaveAttribute("aria-checked", "false")
+    expect(screen.getByText(t.deliveryOff)).toBeInTheDocument()
+    expect(toast.success).not.toHaveBeenCalled()
+  })
+
+  it("reloads a replacement with the same version after a toggle conflict", async () => {
+    const user = userEvent.setup()
+    const replacementConfiguration = {
+      ...configuredOff,
+      enabled: true,
+      configurationId: 42,
+      host: "smtp.current.example.net",
+    }
+    vi.mocked(enableSmtpConfiguration).mockResolvedValue({
+      success: false,
+      error: "Configuration version is stale",
+      code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+    })
+    vi.mocked(getSmtpConfiguration).mockResolvedValue(replacementConfiguration)
+    renderForm(configuredOff, accessWith({ update: true, toggle: true }))
+    const fromName = screen.getByLabelText(labelPattern(t.fromName))
+    await user.clear(fromName)
+    await user.type(fromName, "Draft sender")
+    await user.click(
+      screen.getByRole("switch", { name: t.deliveryToggleLabel })
+    )
+
+    await vi.waitFor(() => {
+      expect(getSmtpConfiguration).toHaveBeenCalledTimes(1)
+      expect(routerRefresh).toHaveBeenCalledTimes(1)
+    })
     expect(enableSmtpConfiguration).toHaveBeenCalledWith({
       configurationId: 12,
       version: 7,
     })
-    expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
-    expect(deliverySwitch).toHaveAttribute("aria-disabled", "true")
-
-    enableResult.resolve({
-      success: true,
-      data: { ...configuredOff, enabled: true, version: 8 },
+    expect(screen.getByText(t.conflictTitle)).toBeInTheDocument()
+    expect(screen.getByText(replacementConfiguration.host)).toBeInTheDocument()
+    expect(fromName).toHaveValue("Draft sender")
+    expect(toast.error).toHaveBeenCalledWith("Configuration version is stale", {
+      description: `${SMTP_CONFIGURATION_VERSION_CONFLICT}. ${t.conflictRecovery}`,
     })
-    await vi.waitFor(() =>
-      expect(deliverySwitch).toHaveAttribute("aria-checked", "true")
-    )
-
-    await user.click(deliverySwitch)
-    expect(disableSmtpConfiguration).toHaveBeenCalledWith({
-      configurationId: 12,
-      version: 8,
-    })
-    await vi.waitFor(() =>
-      expect(deliverySwitch).toHaveAttribute("aria-checked", "false")
-    )
+    expect(toast.success).not.toHaveBeenCalled()
   })
 
   it("allows the delivery switch only with toggle permission", async () => {

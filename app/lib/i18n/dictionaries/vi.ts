@@ -3380,6 +3380,10 @@ export const vi = {
     deliveryOnDescription: "Email hệ thống mới sẽ dùng cấu hình SMTP đã lưu.",
     enableHelper:
       "Khi bật, kết nối SMTP đã lưu sẽ được kiểm tra. Thay đổi trong biểu mẫu có hiệu lực sau khi lưu.",
+    unconfiguredEnableHelper:
+      "Hãy lưu cấu hình SMTP trước khi bật gửi email hệ thống.",
+    enablePending: "Đang bật gửi email hệ thống…",
+    disablePending: "Đang tắt gửi email hệ thống…",
     configured: "Đã cấu hình",
     notConfigured: "Chưa cấu hình",
     passwordConfigured: "Đã lưu mật khẩu",
