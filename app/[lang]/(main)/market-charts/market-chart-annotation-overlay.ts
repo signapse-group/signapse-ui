@@ -31,6 +31,18 @@ export type MarketChartAnnotationMarkerPosition = MarketChartMarker & {
   y: number
 }
 
+export function getMarketChartCalendarGuideX(
+  positions: MarketChartAnnotationMarkerPosition[],
+  markerIds: (string | null | undefined)[]
+) {
+  for (const markerId of markerIds) {
+    const marker = positions.find(
+      ({ kind, group }) => kind === "calendar" && group.id === markerId
+    )
+    if (marker) return marker.x
+  }
+}
+
 type MarkerPalette = Record<
   MarketChartAnnotationDirection | "UNKNOWN" | "CALENDAR" | "SEPARATOR",
   string
@@ -310,11 +322,11 @@ export function registerMarketChartAnnotationOverlay() {
         labelFont: `500 ${size}px ${family}`,
         selectedId: data.selectedId,
         focusedId: data.focusedId,
-        calendarGuideX: positions.find(
-          ({ kind, group }) =>
-            kind === "calendar" &&
-            group.id === (data.hoveredCalendarId ?? data.focusedId)
-        )?.x,
+        calendarGuideX: getMarketChartCalendarGuideX(positions, [
+          data.hoveredCalendarId,
+          data.selectedId,
+          data.focusedId,
+        ]),
         paneHeight: bounding.height,
         interactive: data.interactive,
       }

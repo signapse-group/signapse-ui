@@ -21,9 +21,11 @@ type ComparableCalendarValue = {
 function parseComparableCalendarValue(
   value: string | null | undefined
 ): ComparableCalendarValue | null {
-  const match = value?.trim().match(
-    /^([+-]?)\s*(?:([$€£¥]|[A-Z]{3})\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([A-Z][A-Z0-9]*(?:\s+[A-Z][A-Z0-9]*)*|%)?$/i
-  )
+  const match = value
+    ?.trim()
+    .match(
+      /^([+-]?)\s*(?:([$€£¥]|[A-Z]{3})\s*)?((?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?|\.\d+)\s*([A-Z][A-Z0-9]*(?:\s+[A-Z][A-Z0-9]*)*|%)?$/i
+    )
 
   if (!match) {
     return null
@@ -73,6 +75,71 @@ export function getMarketChartCalendarEventTimestamp(
   const time = event.time ? Date.parse(event.time) : NaN
 
   return Number.isFinite(time) ? time : null
+}
+
+export function getMarketChartCalendarEventKey(
+  event: MarketChartEconomicCalendarEventResponse
+): string {
+  if (event.id !== undefined && event.id !== null) {
+    return `id:${event.id}`
+  }
+
+  return `anonymous:${JSON.stringify([
+    getMarketChartCalendarEventTimestamp(event),
+    event.assetId,
+    event.title,
+    event.currencyCode,
+    event.type,
+  ])}`
+}
+
+export function sortMarketChartCalendarEvents(
+  events: readonly MarketChartEconomicCalendarEventResponse[]
+): MarketChartEconomicCalendarEventResponse[] {
+  return events
+    .map((event, index) => ({
+      event,
+      index,
+      timestamp: getMarketChartCalendarEventTimestamp(event),
+    }))
+    .sort(
+      (left, right) =>
+        (left.timestamp ?? Number.POSITIVE_INFINITY) -
+          (right.timestamp ?? Number.POSITIVE_INFINITY) ||
+        left.index - right.index
+    )
+    .map(({ event }) => event)
+}
+
+export function groupMarketChartCalendarEventsByLocalDay(
+  events: readonly MarketChartEconomicCalendarEventResponse[]
+): Array<{
+  key: string
+  timestamp: number | null
+  events: MarketChartEconomicCalendarEventResponse[]
+}> {
+  const groups = new Map<
+    string,
+    {
+      key: string
+      timestamp: number | null
+      events: MarketChartEconomicCalendarEventResponse[]
+    }
+  >()
+
+  for (const event of sortMarketChartCalendarEvents(events)) {
+    const timestamp = getMarketChartCalendarEventTimestamp(event)
+    const date = timestamp === null ? null : new Date(timestamp)
+    const key = date
+      ? `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`
+      : "unscheduled"
+    const group = groups.get(key) ?? { key, timestamp, events: [] }
+
+    group.events.push(event)
+    groups.set(key, group)
+  }
+
+  return [...groups.values()]
 }
 
 export function createMarketChartFutureCalendarRequest({

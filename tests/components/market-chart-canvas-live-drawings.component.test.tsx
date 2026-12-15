@@ -7,8 +7,10 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   registerOverlay,
@@ -1249,6 +1251,12 @@ describe("MarketChartCanvas annotation detail", () => {
         removeEventListener: vi.fn(),
       }))
 
+      const longDescription =
+        "Synthetic, non-personal economic calendar detail for regression coverage. "
+          .repeat(12)
+          .slice(0, 445)
+      expect(longDescription).toHaveLength(445)
+
       const pane = document.createElement("div")
       pane.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
       chartFixture.getDom.mockImplementation((paneId) =>
@@ -1278,6 +1286,32 @@ describe("MarketChartCanvas annotation detail", () => {
               calendarLayerEnabled
               calendarEventGroups={[
                 {
+                  id: "calendar-group",
+                  time: 26,
+                  anchorPrice: 40,
+                  priority: "normal",
+                  events: [
+                    {
+                      id: 2,
+                      time: "1970-01-01T00:00:00.026Z",
+                      title: "US Natural Gas Storage",
+                      currencyCode: "USD",
+                      impact: "HIGH",
+                      status: "PENDING",
+                      description: longDescription,
+                    },
+                    {
+                      id: 3,
+                      time: "1970-01-01T00:00:00.026Z",
+                      title: "US CPI",
+                      currencyCode: "USD",
+                      impact: "HIGH",
+                      status: "PENDING",
+                      description: "Synthetic second grouped release.",
+                    },
+                  ],
+                },
+                {
                   id: "calendar-future",
                   time: 27,
                   anchorPrice: 40,
@@ -1290,6 +1324,7 @@ describe("MarketChartCanvas annotation detail", () => {
                       currencyCode: "USD",
                       impact: "HIGH",
                       status: "PENDING",
+                      description: longDescription,
                     },
                   ],
                 },
@@ -1334,6 +1369,7 @@ describe("MarketChartCanvas annotation detail", () => {
       }
 
       const view = render(<Chart annotationDetailSuspended={false} />)
+      const user = userEvent.setup()
       const overlays = chartFixture.overlays.filter(
         ({ name }) => name === MARKET_CHART_ANNOTATION_OVERLAY
       )
@@ -1368,6 +1404,17 @@ describe("MarketChartCanvas annotation detail", () => {
             convertToPixel: (value: number) => value,
           } as OverlayCreateFiguresCallbackParams<unknown>["yAxis"],
         })
+      const openCalendarMarker = (x: number) => {
+        act(() => {
+          const figure = draw(5)
+          if (figure && !Array.isArray(figure)) {
+            template?.onClick?.({ chart, overlay, figure, x, y: 84 })
+          }
+        })
+        act(() => {
+          draw(5)
+        })
+      }
 
       act(() => {
         draw()
@@ -1402,6 +1449,13 @@ describe("MarketChartCanvas annotation detail", () => {
             },
             {
               kind: "calendar",
+              group: { id: "calendar-group" },
+              x: 60,
+              y: 84,
+              countLabel: "2",
+            },
+            {
+              kind: "calendar",
               group: { id: "calendar-future" },
               x: 90,
               y: 84,
@@ -1432,39 +1486,130 @@ describe("MarketChartCanvas annotation detail", () => {
       act(() => navigator.focus())
       fireEvent.keyDown(navigator, { key: "ArrowRight" })
       expect(navigator).toHaveAccessibleName(/2.*sự kiện/)
-      fireEvent.click(navigator, { detail: 0 })
+      await user.keyboard("{Enter}")
       act(() => {
         draw(5)
       })
       expect(await screen.findByText("hot-second selected")).toBeInTheDocument()
-      act(() => {
-        const figure = draw(5)
-        if (figure && !Array.isArray(figure)) {
-          template?.onClick?.({ chart, overlay, figure, x: 90, y: 84 })
-        }
-      })
-      act(() => {
-        draw(5)
-      })
+      const chartRange = chartFixture.getVisibleRange()
+      const setSymbol = chartFixture.chart.setSymbol as ReturnType<typeof vi.fn>
+      const setPeriod = chartFixture.chart.setPeriod as ReturnType<typeof vi.fn>
+      const scrollToDataIndex = chartFixture.chart
+        .scrollToDataIndex as ReturnType<typeof vi.fn>
+      const chartContextCalls = {
+        setSymbol: setSymbol.mock.calls.length,
+        setPeriod: setPeriod.mock.calls.length,
+        scrollToDataIndex: scrollToDataIndex.mock.calls.length,
+      }
+      openCalendarMarker(90)
       const calendarDetail = await screen.findByRole("heading", {
         name: "US jobs release",
       })
       expect(
         calendarDetail.closest(`[data-slot="${slot}"]`)
       ).toBeInTheDocument()
+      const closeButton = screen.getByRole("button", {
+        name: viDictionary.common.close,
+      })
+      expect(closeButton).toBeVisible()
+      expect(
+        screen.getAllByRole("button", { name: viDictionary.common.close })
+      ).toHaveLength(1)
       expect(screen.queryByText("hot-second selected")).not.toBeInTheDocument()
-      fireEvent.keyDown(calendarDetail, { key: "Escape" })
+      expect(screen.getByText(longDescription)).toBeVisible()
+      expect(
+        screen.getByText(longDescription).closest('[data-slot="scroll-area"]')
+      ).toHaveClass("max-h-80")
+      await user.click(closeButton)
       await waitFor(() => expect(calendarDetail).not.toBeInTheDocument())
-      act(() => navigator.focus())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
       fireEvent.keyDown(navigator, { key: "End" })
       expect(navigator).toHaveAccessibleName(/US jobs release/)
-      fireEvent.click(navigator, { detail: 0 })
+      await user.keyboard("{Enter}")
       act(() => {
         draw(5)
       })
+      const keyboardSingleDetail = await screen.findByRole("heading", {
+        name: "US jobs release",
+      })
+      const keyboardSingleClose = screen.getByRole("button", {
+        name: viDictionary.common.close,
+      })
+      expect(screen.getByText(longDescription)).toBeVisible()
+      await user.tab()
+      await waitFor(() => expect(keyboardSingleClose).toHaveFocus())
+      await user.keyboard("{Enter}")
+      await waitFor(() => expect(keyboardSingleDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(60)
       expect(
-        await screen.findByRole("heading", { name: "US jobs release" })
-      ).toBeInTheDocument()
+        await screen.findByRole("heading", { name: "US Natural Gas Storage" })
+      ).toBeVisible()
+      expect(screen.getByText(longDescription)).toBeVisible()
+      expect(
+        screen.queryByRole("heading", { name: "US CPI" })
+      ).not.toBeInTheDocument()
+      const groupedReleases = screen.getByRole("group", {
+        name: viDictionary.marketCharts.calendar.groupSelection,
+      })
+      const secondRelease = within(groupedReleases).getByRole("button", {
+        name: "US CPI",
+      })
+      await user.click(secondRelease)
+      expect(
+        await screen.findByRole("heading", { name: "US CPI" })
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("heading", { name: "US Natural Gas Storage" })
+      ).not.toBeInTheDocument()
+      const groupedClose = screen.getByRole("button", {
+        name: viDictionary.common.close,
+      })
+      expect(
+        screen.getAllByRole("button", { name: viDictionary.common.close })
+      ).toHaveLength(1)
+      await user.click(groupedClose)
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("heading", { name: "US Natural Gas Storage" })
+        ).not.toBeInTheDocument()
+      )
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(60)
+      const keyboardDetail = await screen.findByRole("heading", {
+        name: "US Natural Gas Storage",
+      })
+      const keyboardClose = screen.getByRole("button", {
+        name: viDictionary.common.close,
+      })
+      act(() => keyboardClose.focus())
+      await user.keyboard("{Enter}")
+      await waitFor(() => expect(keyboardDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(60)
+      const escapeDetail = await screen.findByRole("heading", {
+        name: "US Natural Gas Storage",
+      })
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(escapeDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(90)
+      const outsideDetail = await screen.findByRole("heading", {
+        name: "US jobs release",
+      })
+      await user.click(document.body)
+      await waitFor(() => expect(outsideDetail).not.toBeInTheDocument())
+      expect(chartFixture.getVisibleRange()).toEqual(chartRange)
+      expect(setSymbol).toHaveBeenCalledTimes(chartContextCalls.setSymbol)
+      expect(setPeriod).toHaveBeenCalledTimes(chartContextCalls.setPeriod)
+      expect(scrollToDataIndex).toHaveBeenCalledTimes(
+        chartContextCalls.scrollToDataIndex
+      )
     }
   )
 })

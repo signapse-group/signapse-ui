@@ -1,0 +1,59 @@
+#!/bin/bash
+# Offline screenshots for Symphony FE. Only the fixture enters the browser.
+set -euo pipefail
+umask 077
+runtime=/opt/apps/symphony/runtime
+lock=$runtime/locks/signapse-ui-integration.lock
+shell=$HOME/.cache/ms-playwright/chromium_headless_shell-1259/chrome-headless-shell-linux64
+workspace=$(pwd -P)
+case "$workspace" in
+  /opt/apps/symphony/workspaces-fe-jira/*) ;;
+  *) echo 'Run from the assigned FE workspace.' >&2; exit 2 ;;
+esac
+if [[ $# != 3 || ! $2 =~ ^([1-9][0-9]{1,3})x([1-9][0-9]{1,3})$ || $3 != *.png ]]; then
+  echo 'Usage: render-fe-fixture fixture.html WIDTHxHEIGHT new.png' >&2
+  exit 2
+fi
+w=${BASH_REMATCH[1]}
+h=${BASH_REMATCH[2]}
+(( w <= 4096 && h <= 4096 )) || exit 2
+src=$(realpath -e -- "$1")
+dst=$(realpath -m -- "$3")
+if [[ $src != "$workspace"/*.html || ! -f $src || $dst != "$workspace"/*.png || -e $3 || -L $3 ]]; then
+  echo 'Use a workspace HTML fixture and a fresh workspace PNG path.' >&2
+  exit 2
+fi
+test -x "$shell/chrome-headless-shell" || { echo 'Missing Chromium Headless 1259.' >&2; exit 1; }
+tmp=$(mktemp -d "$runtime/tmp-fe-testing/render.XXXXXXXX")
+trap 'rm -rf -- "$tmp"' EXIT
+cp -- "$src" "$tmp/index.html"
+mkdir "$tmp/out"
+# The host blocks Chromium user namespaces. Bubblewrap provides the outer
+# sandbox instead. Never run the inner browser command on the host.
+python3 /usr/local/lib/signapse-cleanup/managed_temp.py \
+  python3 "$runtime/browser_lease.py" run "$lock" timeout -k 3s 30s \
+  bwrap --die-with-parent --unshare-all --unshare-user --disable-userns --new-session --clearenv \
+  --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv LD_LIBRARY_PATH /deps \
+  --ro-bind /usr /usr --symlink usr/lib /lib --symlink usr/lib64 /lib64 --symlink usr/bin /bin \
+  --ro-bind /etc/fonts /etc/fonts --ro-bind /etc/ld.so.cache /etc/ld.so.cache \
+  --ro-bind "$runtime/playwright-deps/usr/lib/x86_64-linux-gnu" /deps \
+  --ro-bind "$runtime/playwright-deps/usr/share/fonts" /usr/share/fonts \
+  --ro-bind "$shell" /chrome --tmpfs /tmp --dev /dev --proc /proc \
+  --ro-bind "$tmp/index.html" /index.html --bind "$tmp/out" /out \
+  /chrome/chrome-headless-shell --no-sandbox --disable-dev-shm-usage \
+  --log-level=3 --user-data-dir=/tmp/profile --window-size="$w,$h" --virtual-time-budget=2000 \
+  --screenshot=/out/render.png file:///index.html
+python3 - "$tmp/out/render.png" "$dst" "$w" "$h" <<'PY'
+from pathlib import Path
+import struct, sys
+src, dst, width, height = sys.argv[1:]
+png = Path(src)
+if png.is_symlink() or not png.is_file():
+    sys.exit("Missing screenshot")
+data = png.read_bytes()
+if not data.startswith(b"\x89PNG\r\n\x1a\n") or struct.unpack(">II", data[16:24]) != (int(width), int(height)):
+    sys.exit("Invalid PNG or viewport")
+with open(dst, "xb") as out:
+    out.write(data)
+print(dst)
+PY

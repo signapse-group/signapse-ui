@@ -64,7 +64,13 @@ import {
   DrawerContentInOverlay,
   DrawerInOverlay,
 } from "@/components/ui/drawer-content-in-overlay"
-import { Popover, PopoverTrigger } from "@/components/ui/popover"
+import {
+  Popover,
+  PopoverClose,
+  PopoverHeader,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover"
 import { PopoverContentInOverlay } from "@/components/ui/popover-content-in-overlay"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
@@ -89,6 +95,7 @@ import {
 } from "./market-chart-annotations"
 import {
   getMarketChartCalendarActualDirection,
+  getMarketChartCalendarEventKey,
   getMarketChartCalendarEventTimestamp,
 } from "./market-chart-calendar-helpers"
 import {
@@ -238,6 +245,8 @@ interface MarketChartCanvasProps {
   annotationGroups?: MarketChartAnnotationGroup[]
   calendarEventGroups?: MarketChartEconomicCalendarEventGroup[]
   calendarEvents?: MarketChartEconomicCalendarEventResponse[]
+  selectedCalendarEventKey?: string | null
+  calendarDetailInPanel?: boolean
   calendarLayerEnabled: boolean
   warmAnnotationGroups?: MarketChartAnnotationGroup[]
   annotationLayerEnabled: boolean
@@ -255,6 +264,12 @@ interface MarketChartCanvasProps {
   savedDrawingsVersion?: number
   onAnnotationSelect?: (groupId: string) => void
   onAnnotationClose?: () => void
+  onCalendarEventSelect?: (
+    event: MarketChartEconomicCalendarEventResponse,
+    groupEvents: MarketChartEconomicCalendarEventResponse[]
+  ) => void
+  onCalendarDetailClose?: () => void
+  onCalendarPopoverOpenChange?: (eventKey: string | null) => void
   renderAnnotationDetail?: (
     group: MarketChartAnnotationGroup,
     isMobile: boolean
@@ -282,10 +297,22 @@ export interface CandlePaneLayout {
 
 export function MarketChartCalendarEventList({
   events,
+  selectedEventKey,
+  onSelectEvent,
 }: {
   events: MarketChartEconomicCalendarEventResponse[]
+  selectedEventKey?: string | null
+  onSelectEvent?: (
+    event: MarketChartEconomicCalendarEventResponse,
+    groupEvents?: MarketChartEconomicCalendarEventResponse[]
+  ) => void
 }) {
   const { dictionary, formatDateTime } = useLocalization()
+  const selectedEvent =
+    events.find(
+      (event) => getMarketChartCalendarEventKey(event) === selectedEventKey
+    ) ?? events[0]
+  const displayedEvents = selectedEvent ? [selectedEvent] : []
 
   function getEventTitle(event: MarketChartEconomicCalendarEventResponse) {
     return (
@@ -296,138 +323,177 @@ export function MarketChartCalendarEventList({
   }
 
   return (
-    <ScrollArea className="max-h-80 [&>[data-slot=scroll-area-viewport]]:max-h-80">
-      <div className="flex flex-col p-1 pr-3">
-        {events.map((event, index) => {
-          const eventTimestamp = getMarketChartCalendarEventTimestamp(event)
-          const releaseValues = [
-            {
-              key: "actualValue",
-              label: dictionary.marketCharts.calendar.actual,
-              value:
-                event.actualValue?.trim() || dictionary.common.notAvailable,
-            },
-            {
-              key: "forecastValue",
-              label: dictionary.marketCharts.calendar.forecast,
-              value:
-                event.forecastValue?.trim() || dictionary.common.notAvailable,
-            },
-            {
-              key: "previousValue",
-              label: dictionary.marketCharts.calendar.previous,
-              value:
-                event.previousValue?.trim() || dictionary.common.notAvailable,
-            },
-          ]
-          const actualDirection = getMarketChartCalendarActualDirection(
-            event.actualValue,
-            event.forecastValue
-          )
+    <div className="flex min-w-0 flex-col gap-2">
+      {events.length > 1 && onSelectEvent ? (
+        <div
+          role="group"
+          aria-label={dictionary.marketCharts.calendar.groupSelection}
+          className="flex min-w-0 flex-wrap gap-1"
+        >
+          {events.map((event) => {
+            const eventKey = getMarketChartCalendarEventKey(event)
 
-          return (
-            <Fragment
-              key={event.id ?? `${eventTimestamp ?? "unknown"}-${index}`}
-            >
-              <article className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <AppTimeMetadata icon={CalendarClock}>
-                    {formatDateTime(
-                      eventTimestamp ?? event.time,
-                      MARKER_DATE_TIME_OPTIONS,
-                      dictionary.marketCharts.format.notAvailable
-                    )}
-                  </AppTimeMetadata>
-                  {event.impact?.trim() ? (
+            return (
+              <Button
+                key={eventKey}
+                type="button"
+                variant={
+                  eventKey ===
+                  (selectedEvent
+                    ? getMarketChartCalendarEventKey(selectedEvent)
+                    : null)
+                    ? "secondary"
+                    : "ghost"
+                }
+                size="sm"
+                className="min-h-11 max-w-full justify-start"
+                aria-pressed={
+                  eventKey ===
+                  (selectedEvent
+                    ? getMarketChartCalendarEventKey(selectedEvent)
+                    : null)
+                }
+                onClick={() => onSelectEvent(event, events)}
+              >
+                <span className="truncate">{getEventTitle(event)}</span>
+              </Button>
+            )
+          })}
+        </div>
+      ) : null}
+      <ScrollArea className="max-h-80 [&>[data-slot=scroll-area-viewport]]:max-h-80">
+        <div className="flex flex-col p-1 pr-3">
+          {displayedEvents.map((event, index) => {
+            const eventTimestamp = getMarketChartCalendarEventTimestamp(event)
+            const releaseValues = [
+              {
+                key: "actualValue",
+                label: dictionary.marketCharts.calendar.actual,
+                value: event.actualValue?.trim() || "—",
+              },
+              {
+                key: "forecastValue",
+                label: dictionary.marketCharts.calendar.forecast,
+                value: event.forecastValue?.trim() || "—",
+              },
+              {
+                key: "previousValue",
+                label: dictionary.marketCharts.calendar.previous,
+                value: event.previousValue?.trim() || "—",
+              },
+            ]
+            const actualDirection = getMarketChartCalendarActualDirection(
+              event.actualValue,
+              event.forecastValue
+            )
+
+            return (
+              <Fragment
+                key={event.id ?? `${eventTimestamp ?? "unknown"}-${index}`}
+              >
+                <article className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <AppTimeMetadata icon={CalendarClock}>
+                      {formatDateTime(
+                        eventTimestamp ?? event.time,
+                        MARKER_DATE_TIME_OPTIONS,
+                        dictionary.marketCharts.format.notAvailable
+                      )}
+                    </AppTimeMetadata>
+                    {event.impact?.trim() ? (
+                      <Badge
+                        {...getEconomicCalendarImpactBadgeProps(event.impact)}
+                      >
+                        {getEconomicCalendarImpactLabel(
+                          event.impact,
+                          dictionary
+                        )}
+                      </Badge>
+                    ) : null}
+                  </div>
+                  <h3 className="text-sm font-semibold break-words text-foreground">
+                    {getEventTitle(event)}
+                  </h3>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {event.currencyCode?.trim() ? (
+                      <span className="text-xs font-medium text-muted-foreground">
+                        {event.currencyCode.trim()}
+                      </span>
+                    ) : null}
                     <Badge
-                      {...getEconomicCalendarImpactBadgeProps(event.impact)}
+                      variant={getEconomicCalendarStatusVariant(event.status)}
                     >
-                      {getEconomicCalendarImpactLabel(event.impact, dictionary)}
+                      {event.status
+                        ? dictionary.marketCharts.calendar.statusLabels[
+                            event.status
+                          ]
+                        : dictionary.common.notAvailable}
                     </Badge>
+                  </div>
+                  {releaseValues.length > 0 ? (
+                    <dl className="grid grid-cols-3 gap-2">
+                      {releaseValues.map((item) => (
+                        <div key={item.key} className="min-w-0">
+                          <dt className="text-xs text-muted-foreground">
+                            {item.label}
+                          </dt>
+                          <dd
+                            className={cn(
+                              "flex min-w-0 items-start gap-1 break-words tabular-nums",
+                              item.key === "actualValue"
+                                ? cn(
+                                    "text-base font-semibold",
+                                    actualDirection === "higher"
+                                      ? "text-green-600 dark:text-green-400"
+                                      : actualDirection === "lower"
+                                        ? "text-red-600 dark:text-red-400"
+                                        : "text-foreground"
+                                  )
+                                : "text-sm font-medium text-muted-foreground"
+                            )}
+                          >
+                            {item.key === "actualValue" &&
+                            actualDirection === "higher" ? (
+                              <ArrowUp
+                                aria-hidden="true"
+                                className="mt-0.5 size-3.5 shrink-0"
+                              />
+                            ) : item.key === "actualValue" &&
+                              actualDirection === "lower" ? (
+                              <ArrowDown
+                                aria-hidden="true"
+                                className="mt-0.5 size-3.5 shrink-0"
+                              />
+                            ) : null}
+                            <span className="break-words">{item.value}</span>
+                          </dd>
+                        </div>
+                      ))}
+                    </dl>
                   ) : null}
-                </div>
-                <h3 className="text-sm font-semibold break-words text-foreground">
-                  {getEventTitle(event)}
-                </h3>
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {event.currencyCode?.trim() ? (
-                    <span className="text-xs font-medium text-muted-foreground">
-                      {event.currencyCode.trim()}
-                    </span>
+                  {event.revision?.trim() ? (
+                    <p className="text-xs text-muted-foreground">
+                      {dictionary.marketCharts.calendar.revision}:{" "}
+                      <span className="tabular-nums">
+                        {event.revision.trim()}
+                      </span>
+                    </p>
                   ) : null}
-                  <Badge
-                    variant={getEconomicCalendarStatusVariant(event.status)}
-                  >
-                    {event.status
-                      ? dictionary.marketCharts.calendar.statusLabels[
-                          event.status
-                        ]
-                      : dictionary.common.notAvailable}
-                  </Badge>
-                </div>
-                {releaseValues.length > 0 ? (
-                  <dl className="grid grid-cols-3 gap-2">
-                    {releaseValues.map((item) => (
-                      <div key={item.key} className="min-w-0">
-                        <dt className="text-xs text-muted-foreground">
-                          {item.label}
-                        </dt>
-                        <dd
-                          className={cn(
-                            "flex min-w-0 items-start gap-1 break-words tabular-nums",
-                            item.key === "actualValue"
-                              ? cn(
-                                  "text-base font-semibold",
-                                  actualDirection === "higher"
-                                    ? "text-green-600 dark:text-green-400"
-                                    : actualDirection === "lower"
-                                      ? "text-red-600 dark:text-red-400"
-                                      : "text-foreground"
-                                )
-                              : "text-sm font-medium text-muted-foreground"
-                          )}
-                        >
-                          {item.key === "actualValue" &&
-                          actualDirection === "higher" ? (
-                            <ArrowUp
-                              aria-hidden="true"
-                              className="mt-0.5 size-3.5 shrink-0"
-                            />
-                          ) : item.key === "actualValue" &&
-                            actualDirection === "lower" ? (
-                            <ArrowDown
-                              aria-hidden="true"
-                              className="mt-0.5 size-3.5 shrink-0"
-                            />
-                          ) : null}
-                          <span className="break-words">{item.value}</span>
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                  {event.description?.trim() ? (
+                    <p className="text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
+                      {event.description}
+                    </p>
+                  ) : null}
+                </article>
+                {index < displayedEvents.length - 1 ? (
+                  <Separator className="my-2" />
                 ) : null}
-                {event.revision?.trim() ? (
-                  <p className="text-xs text-muted-foreground">
-                    {dictionary.marketCharts.calendar.revision}:{" "}
-                    <span className="tabular-nums">
-                      {event.revision.trim()}
-                    </span>
-                  </p>
-                ) : null}
-                {event.description?.trim() ? (
-                  <p className="text-xs leading-relaxed break-words whitespace-pre-wrap text-muted-foreground">
-                    {event.description}
-                  </p>
-                ) : null}
-              </article>
-              {index < events.length - 1 ? (
-                <Separator className="my-2" />
-              ) : null}
-            </Fragment>
-          )
-        })}
-      </div>
-    </ScrollArea>
+              </Fragment>
+            )
+          })}
+        </div>
+      </ScrollArea>
+    </div>
   )
 }
 
@@ -1206,6 +1272,8 @@ export const MarketChartCanvas = forwardRef<
     annotationGroups = EMPTY_ANNOTATION_GROUPS,
     calendarEventGroups = EMPTY_CALENDAR_GROUPS,
     calendarEvents = [],
+    selectedCalendarEventKey = null,
+    calendarDetailInPanel = false,
     calendarLayerEnabled,
     warmAnnotationGroups = [],
     annotationLayerEnabled,
@@ -1228,6 +1296,9 @@ export const MarketChartCanvas = forwardRef<
     savedDrawingsVersion = 0,
     onAnnotationClose,
     onAnnotationSelect,
+    onCalendarEventSelect,
+    onCalendarDetailClose,
+    onCalendarPopoverOpenChange,
     onDrawingSelectionChange,
     onDrawingToolComplete,
     onDrawingChange,
@@ -1457,17 +1528,32 @@ export const MarketChartCanvas = forwardRef<
     onAnnotationSelect,
     onAnnotationClose,
   })
+  const calendarCallbacksRef = useRef({
+    onCalendarEventSelect,
+    onCalendarDetailClose,
+  })
   const [hasVisibleMarkers, setHasVisibleMarkers] = useState(false)
   const [markerDetailPosition, setMarkerDetailPosition] =
     useState<MarketChartAnnotationMarkerPosition | null>(null)
   const [keyboardMarkerId, setKeyboardMarkerId] = useState<string | null>(null)
   const [keyboardMarkersFocused, setKeyboardMarkersFocused] = useState(false)
-  const [selectedCalendarMarkerId, setSelectedCalendarMarkerId] = useState<
-    string | null
-  >(null)
   const [hoveredCalendarMarkerId, setHoveredCalendarMarkerId] = useState<
     string | null
   >(null)
+  const [canvasCalendarSelection, setCanvasCalendarSelection] = useState<
+    string | null
+  >(null)
+  const activeCalendarEventKey = onCalendarEventSelect
+    ? selectedCalendarEventKey
+    : canvasCalendarSelection
+  const selectedCalendarMarkerId = activeCalendarEventKey
+    ? (calendarEventGroups.find(({ events }) =>
+        events.some(
+          (event) =>
+            getMarketChartCalendarEventKey(event) === activeCalendarEventKey
+        )
+      )?.id ?? null)
+    : null
   const selectedMarkerId = selectedCalendarMarkerId ?? selectedAnnotationGroupId
   const markerData = useMemo(() => {
     const markers: MarketChartMarker[] = annotationGroups.map((group) => ({
@@ -1515,9 +1601,20 @@ export const MarketChartCanvas = forwardRef<
       annotationCallbacksRef.current
     if (marker.kind === "calendar") {
       onAnnotationClose?.()
-      setSelectedCalendarMarkerId(marker.group.id)
+      const selectedEvent = marker.group.events[0]
+      if (selectedEvent) {
+        if (calendarCallbacksRef.current.onCalendarEventSelect) {
+          calendarCallbacksRef.current.onCalendarEventSelect(
+            selectedEvent,
+            marker.group.events
+          )
+        } else {
+          setCanvasCalendarSelection(
+            getMarketChartCalendarEventKey(selectedEvent)
+          )
+        }
+      }
     } else {
-      setSelectedCalendarMarkerId(null)
       onAnnotationSelect?.(marker.group.id)
     }
   }, [])
@@ -1627,6 +1724,13 @@ export const MarketChartCanvas = forwardRef<
   useEffect(() => {
     annotationCallbacksRef.current = { onAnnotationSelect, onAnnotationClose }
   }, [onAnnotationSelect, onAnnotationClose])
+
+  useEffect(() => {
+    calendarCallbacksRef.current = {
+      onCalendarEventSelect,
+      onCalendarDetailClose,
+    }
+  }, [onCalendarDetailClose, onCalendarEventSelect])
 
   useEffect(() => {
     warmAnnotationGroupsRef.current = warmAnnotationGroups
@@ -2813,7 +2917,6 @@ export const MarketChartCanvas = forwardRef<
       markerDetailPositionRef.current = null
       setHasVisibleMarkers(false)
       setMarkerDetailPosition(null)
-      setSelectedCalendarMarkerId(null)
       setHoveredCalendarMarkerId(null)
       setWarmBandPositions([])
       setOutcomeHoverBand(null)
@@ -2850,7 +2953,6 @@ export const MarketChartCanvas = forwardRef<
           ? (positions.find(({ group }) => group.id === selectedMarkerId) ??
             null)
           : null
-        if (selectedCalendarMarkerId && !next) setSelectedCalendarMarkerId(null)
         const previous = markerDetailPositionRef.current
         if (
           previous?.group !== next?.group ||
@@ -2878,7 +2980,6 @@ export const MarketChartCanvas = forwardRef<
     keyboardMarkerId,
     keyboardMarkersFocused,
     markerData,
-    selectedCalendarMarkerId,
     selectedMarkerId,
     selectMarker,
   ])
@@ -3281,8 +3382,23 @@ export const MarketChartCanvas = forwardRef<
       : null
   const markerDetailOpen = Boolean(
     markerDetail &&
-    (markerDetail.kind === "calendar" || !annotationDetailSuspended)
+    (markerDetail.kind === "calendar"
+      ? !isMobile || !calendarDetailInPanel
+      : !annotationDetailSuspended)
   )
+  useEffect(() => {
+    onCalendarPopoverOpenChange?.(
+      markerDetailOpen && markerDetail?.kind === "calendar"
+        ? (activeCalendarEventKey ?? null)
+        : null
+    )
+  }, [
+    isMobile,
+    markerDetail?.kind,
+    markerDetailOpen,
+    onCalendarPopoverOpenChange,
+    activeCalendarEventKey,
+  ])
   const keyboardMarkerLabel = useMemo(() => {
     const marker = markerData.find(({ group }) => group.id === keyboardMarkerId)
     if (!marker) return dictionary.marketCharts.annotations.browseMarkers
@@ -3335,7 +3451,11 @@ export const MarketChartCanvas = forwardRef<
       if (marker) selectMarker(marker)
     } else if (markerDetailOpen) {
       if (markerDetail?.kind === "calendar") {
-        setSelectedCalendarMarkerId(null)
+        if (calendarCallbacksRef.current.onCalendarDetailClose) {
+          calendarCallbacksRef.current.onCalendarDetailClose()
+        } else {
+          setCanvasCalendarSelection(null)
+        }
       } else {
         onAnnotationClose?.()
       }
@@ -3392,39 +3512,54 @@ export const MarketChartCanvas = forwardRef<
   )
 
   const calendarDetail = markerDetail?.kind === "calendar" && (
-    <MarketChartCalendarEventList events={markerDetail.group.events} />
+    <MarketChartCalendarEventList
+      events={markerDetail.group.events}
+      selectedEventKey={activeCalendarEventKey}
+      onSelectEvent={(event, groupEvents) =>
+        calendarCallbacksRef.current.onCalendarEventSelect
+          ? calendarCallbacksRef.current.onCalendarEventSelect(
+              event,
+              groupEvents ?? markerDetail.group.events
+            )
+          : setCanvasCalendarSelection(getMarketChartCalendarEventKey(event))
+      }
+    />
   )
+  const markerCalendarCloseButtonRef = useRef<HTMLButtonElement>(null)
   const markerDetails = isMobile ? (
-    <DrawerInOverlay
-      open={markerDetailOpen}
-      onOpenChange={handleMarkerDetailOpenChange}
-      showSwipeHandle
-    >
-      {markerKeyboardTrigger && (
-        <DrawerTrigger render={markerKeyboardTrigger} />
-      )}
-      {markerDetailOpen &&
-        markerDetail &&
-        (markerDetail.kind === "calendar" ? (
-          <DrawerContentInOverlay>
-            <DrawerHeader className="flex-row items-center justify-between border-b">
-              <DrawerTitle>
-                {dictionary.marketCharts.calendar.legendLabel}
-              </DrawerTitle>
-              <DrawerClose render={<Button variant="outline" size="sm" />}>
-                {dictionary.common.close}
-              </DrawerClose>
-            </DrawerHeader>
-            <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
-              {calendarDetail}
-            </div>
-          </DrawerContentInOverlay>
-        ) : (
-          renderAnnotationDetail?.(markerDetail.group, true)
-        ))}
-    </DrawerInOverlay>
+    calendarDetailInPanel && markerDetail?.kind === "calendar" ? null : (
+      <DrawerInOverlay
+        open={markerDetailOpen}
+        onOpenChange={handleMarkerDetailOpenChange}
+        showSwipeHandle
+      >
+        {markerKeyboardTrigger && (
+          <DrawerTrigger render={markerKeyboardTrigger} />
+        )}
+        {markerDetailOpen &&
+          markerDetail &&
+          (markerDetail.kind === "calendar" ? (
+            <DrawerContentInOverlay>
+              <DrawerHeader className="flex-row items-center justify-between border-b">
+                <DrawerTitle>
+                  {dictionary.marketCharts.calendar.legendLabel}
+                </DrawerTitle>
+                <DrawerClose render={<Button variant="outline" size="sm" />}>
+                  {dictionary.common.close}
+                </DrawerClose>
+              </DrawerHeader>
+              <div className="p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+                {calendarDetail}
+              </div>
+            </DrawerContentInOverlay>
+          ) : (
+            renderAnnotationDetail?.(markerDetail.group, true)
+          ))}
+      </DrawerInOverlay>
+    )
   ) : (
     <Popover
+      modal={markerDetail?.kind === "calendar" ? "trap-focus" : false}
       open={markerDetailOpen}
       onOpenChange={handleMarkerDetailOpenChange}
     >
@@ -3444,17 +3579,41 @@ export const MarketChartCanvas = forwardRef<
           )}
           <PopoverContentInOverlay
             anchor={markerAnchorRef}
+            collisionBoundary={
+              markerDetail.kind === "calendar" ? candlePane : undefined
+            }
+            initialFocus={markerCalendarCloseButtonRef}
             align="start"
             side={markerDetail.kind === "calendar" ? "top" : "right"}
             className={
               markerDetail.kind === "calendar"
-                ? "w-[min(24rem,calc(100vw_-_1.5rem))]"
+                ? "w-[min(24rem,calc(100vw_-_1.5rem))] max-w-[var(--available-width)]"
                 : "w-[min(22rem,calc(100vw_-_1.5rem))] gap-1"
             }
           >
-            {markerDetail.kind === "calendar"
-              ? calendarDetail
-              : renderAnnotationDetail?.(markerDetail.group, false)}
+            {markerDetail.kind === "calendar" ? (
+              <>
+                <PopoverHeader className="flex-row items-center justify-between gap-2 border-b pb-2">
+                  <PopoverTitle className="sr-only">
+                    {dictionary.marketCharts.calendar.legendLabel}
+                  </PopoverTitle>
+                  <PopoverClose
+                    render={
+                      <Button
+                        ref={markerCalendarCloseButtonRef}
+                        variant="outline"
+                        size="sm"
+                      />
+                    }
+                  >
+                    {dictionary.common.close}
+                  </PopoverClose>
+                </PopoverHeader>
+                {calendarDetail}
+              </>
+            ) : (
+              renderAnnotationDetail?.(markerDetail.group, false)
+            )}
           </PopoverContentInOverlay>
         </>
       )}
@@ -3560,7 +3719,14 @@ export const MarketChartCanvas = forwardRef<
       ) : null}
       {candlePane && (nextEventBadge || drawingStatus)
         ? createPortal(
-            <div className="pointer-events-none absolute inset-x-2 bottom-2 z-20 flex items-end gap-2">
+            <div
+              className={cn(
+                "pointer-events-none absolute inset-x-2 z-20 flex items-end gap-2",
+                nextEventBadge && calendarLayerEnabled && calendarEventGroups.length
+                  ? "bottom-10"
+                  : "bottom-2"
+              )}
+            >
               {nextEventBadge ? (
                 <div className="visible min-w-0 flex-1">{nextEventBadge}</div>
               ) : null}
