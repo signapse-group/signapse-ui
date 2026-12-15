@@ -754,14 +754,22 @@ export const vi = {
     saved: "Đã lưu",
     saveError:
       "Không thể lưu thay đổi mới nhất. Hãy thử lại trước khi rời ghi chú này.",
+    apiNotConfigured: "Chưa cấu hình dịch vụ ghi chú. Bản nháp vẫn được giữ.",
+    authenticationRequired:
+      "Bạn cần đăng nhập lại trước khi lưu. Bản nháp vẫn được giữ.",
+    contentTooLarge: "Nội dung ghi chú phải có dung lượng tối đa 5 MiB.",
+    unsupportedSaveError:
+      "Phiên bản nội dung của ghi chú này chưa được hỗ trợ để lưu. Bản nháp vẫn được giữ.",
     invalidContent: "Nội dung ghi chú không hợp lệ.",
     createError: "Không thể tạo ghi chú.",
     updateError: "Không thể cập nhật ghi chú.",
     imageLoadError: "Không thể tải ảnh này.",
+    imageUploadError: "Không thể tải ảnh lên. Hãy thử lưu lại hoặc gỡ ảnh này.",
     retryImage: "Thử tải ảnh lại",
+    retrySave: "Thử lưu lại",
     removeImage: "Gỡ ảnh",
     unsupportedImage: "Hãy dùng ảnh PNG hoặc JPEG, hoặc gỡ ảnh này.",
-    imageTooLarge: "Mỗi ảnh phải có dung lượng tối đa 5 MiB.",
+    imageTooLarge: "Mỗi ảnh tối đa 5 MiB và 25 triệu điểm ảnh.",
     actionsLabel: "Hành động cho {title}",
     rename: "Đổi tên",
     renameTitle: "Đổi tên ghi chú",

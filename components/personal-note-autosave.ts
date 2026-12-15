@@ -1,4 +1,3 @@
-import type { ActionResult } from "@/app/lib/definitions"
 import { isPersonalNoteContentMeaningful } from "@/app/lib/personal-notes/content"
 import type { PersonalNoteResponse } from "@/app/lib/personal-notes/definitions"
 import type { Value } from "platejs"
@@ -6,14 +5,32 @@ import type { Value } from "platejs"
 export type PersonalNoteSaveStatus =
   "idle" | "dirty" | "saving" | "saved" | "error"
 
+export type PersonalNoteSaveResult =
+  | { success: true; data: PersonalNoteResponse }
+  | {
+      success: false
+      error?: string
+      imageIndex?: number
+      unsupportedVersion?: boolean
+    }
+
+interface PersonalNoteSaveFailure {
+  imageIndex?: number
+  unsupportedVersion?: boolean
+}
+
 interface PersonalNoteAutosaveOptions {
   noteId: number | null
   onSaved: (note: PersonalNoteResponse) => void
-  onStatusChange: (status: PersonalNoteSaveStatus, error?: string) => void
+  onStatusChange: (
+    status: PersonalNoteSaveStatus,
+    error?: string,
+    failure?: PersonalNoteSaveFailure
+  ) => void
   persist: (
     noteId: number | null,
     content: Value
-  ) => Promise<ActionResult<PersonalNoteResponse>>
+  ) => Promise<PersonalNoteSaveResult>
 }
 
 export function createPersonalNoteAutosave({
@@ -41,7 +58,7 @@ export function createPersonalNoteAutosave({
 
       onStatusChange("saving")
 
-      let result: ActionResult<PersonalNoteResponse>
+      let result: PersonalNoteSaveResult
       try {
         result = await persist(noteId, targetContent)
       } catch {
@@ -50,7 +67,10 @@ export function createPersonalNoteAutosave({
       }
 
       if (!result.success) {
-        onStatusChange("error", result.error)
+        onStatusChange("error", result.error, {
+          imageIndex: result.imageIndex,
+          unsupportedVersion: result.unsupportedVersion,
+        })
         return false
       }
 

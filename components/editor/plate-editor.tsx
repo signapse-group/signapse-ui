@@ -7,6 +7,7 @@ import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react"
 
 import { EditorKit } from "@/components/editor/editor-kit"
 import { PersonalNoteImageKit } from "@/components/editor/plugins/personal-note-image-kit"
+import { PersonalNoteImageUploadErrorContext } from "@/components/personal-note-image-element"
 import {
   EditorModeProvider,
   type EditorMode,
@@ -21,6 +22,8 @@ interface PlateEditorProps {
   editorId?: string
   mode?: EditorMode
   initialValue: Value
+  imageUploadErrorIndex?: number | null
+  onRetryImageUpload?: () => void
   onValueChange?: (value: Value) => void
   personalNoteImages?: boolean
   readOnly?: boolean
@@ -34,6 +37,8 @@ export function PlateEditor({
   editorId,
   mode = "default",
   initialValue,
+  imageUploadErrorIndex = null,
+  onRetryImageUpload,
   onValueChange,
   personalNoteImages = false,
   readOnly = false,
@@ -69,26 +74,73 @@ export function PlateEditor({
     },
     [bodyPlaceholder, editorId, plugins]
   )
+  const imageUploadErrorPath = React.useMemo(() => {
+    if (imageUploadErrorIndex === null) return null
+
+    let currentIndex = 0
+    const findPath = (
+      nodes: unknown,
+      parentPath: number[] = []
+    ): number[] | null => {
+      if (!Array.isArray(nodes)) return null
+
+      for (const [index, node] of nodes.entries()) {
+        if (typeof node !== "object" || node === null || Array.isArray(node)) {
+          continue
+        }
+
+        const record = node as Record<string, unknown>
+        const path = [...parentPath, index]
+        if (record.type === "img") {
+          const imageId = record.imageId
+          const savedImage =
+            (typeof imageId === "number" &&
+              Number.isSafeInteger(imageId) &&
+              imageId > 0) ||
+            (typeof imageId === "string" &&
+              /^\d+$/.test(imageId) &&
+              Number.isSafeInteger(Number(imageId)) &&
+              Number(imageId) > 0)
+
+          if (!savedImage) {
+            if (currentIndex === imageUploadErrorIndex) return path
+            currentIndex += 1
+          }
+        }
+
+        const childPath = findPath(record.children, path)
+        if (childPath) return childPath
+      }
+
+      return null
+    }
+
+    return findPath(editor.children)
+  }, [editor.children, imageUploadErrorIndex])
 
   return (
     <EditorModeProvider mode={mode}>
-      <Plate
-        editor={editor}
-        onValueChange={
-          onValueChange ? ({ value }) => onValueChange(value) : undefined
-        }
-        readOnly={readOnly}
+      <PersonalNoteImageUploadErrorContext.Provider
+        value={{ path: imageUploadErrorPath, onRetry: onRetryImageUpload }}
       >
-        <EditorContainer className={containerClassName}>
-          <Editor
-            id={editorId}
-            aria-describedby={editorAriaDescribedBy}
-            aria-invalid={editorAriaInvalid}
-            placeholder={readOnly ? undefined : bodyPlaceholder}
-            variant="demo"
-          />
-        </EditorContainer>
-      </Plate>
+        <Plate
+          editor={editor}
+          onValueChange={
+            onValueChange ? ({ value }) => onValueChange(value) : undefined
+          }
+          readOnly={readOnly}
+        >
+          <EditorContainer className={containerClassName}>
+            <Editor
+              id={editorId}
+              aria-describedby={editorAriaDescribedBy}
+              aria-invalid={editorAriaInvalid}
+              placeholder={readOnly ? undefined : bodyPlaceholder}
+              variant="demo"
+            />
+          </EditorContainer>
+        </Plate>
+      </PersonalNoteImageUploadErrorContext.Provider>
     </EditorModeProvider>
   )
 }

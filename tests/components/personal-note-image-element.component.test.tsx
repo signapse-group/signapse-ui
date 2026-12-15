@@ -70,7 +70,10 @@ vi.mock("@/components/ui/resize-handle", () => ({
 
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
-import { PersonalNoteImageElement } from "@/components/personal-note-image-element"
+import {
+  PersonalNoteImageElement,
+  PersonalNoteImageUploadErrorContext,
+} from "@/components/personal-note-image-element"
 
 beforeEach(() => removeNodes.mockReset())
 afterEach(cleanup)
@@ -103,6 +106,41 @@ it("shows recovery controls beside the failed image and retries or removes that 
   expect(screen.queryByRole("alert")).toBeNull()
 
   fireEvent.error(screen.getByRole("img", { name: "Gold chart" }))
+  fireEvent.click(
+    screen.getByRole("button", { name: en.personalNotes.removeImage })
+  )
+  expect(removeNodes).toHaveBeenCalledWith({ at: [2] })
+})
+
+it("identifies an upload failure by the current image path and retries the save", () => {
+  const retrySave = vi.fn()
+  const props = {
+    element: {
+      type: "img",
+      url: "data:image/png;base64,fixture",
+      children: [{ text: "" }],
+    },
+    attributes: { alt: "Failed image" },
+    children: null,
+  } as unknown as PlateElementProps<TImageElement>
+
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PersonalNoteImageUploadErrorContext.Provider
+        value={{ path: [2], onRetry: retrySave }}
+      >
+        <PersonalNoteImageElement {...props} />
+      </PersonalNoteImageUploadErrorContext.Provider>
+    </LocalizationProvider>
+  )
+
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    en.personalNotes.imageUploadError
+  )
+  fireEvent.click(
+    screen.getByRole("button", { name: en.personalNotes.retrySave })
+  )
+  expect(retrySave).toHaveBeenCalledOnce()
   fireEvent.click(
     screen.getByRole("button", { name: en.personalNotes.removeImage })
   )

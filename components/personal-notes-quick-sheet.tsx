@@ -8,6 +8,7 @@ import {
   useState,
   useTransition,
 } from "react"
+import { useAuth } from "@clerk/nextjs"
 import {
   CircleAlertIcon,
   EllipsisIcon,
@@ -30,7 +31,6 @@ import {
   getPersonalNotes,
   updatePersonalNote,
 } from "@/app/api/personal-notes/action"
-import { updatePersonalNoteContent } from "@/app/api/personal-notes/update"
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
@@ -43,6 +43,7 @@ import {
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
 } from "@/app/lib/personal-notes/definitions"
+import { updatePersonalNoteContent } from "@/app/lib/personal-notes/update"
 import {
   PERSONAL_NOTE_CREATE_PERMISSION,
   PERSONAL_NOTE_DELETE_PERMISSION,
@@ -110,7 +111,8 @@ const EMPTY_PERSONAL_NOTE: Value = [{ children: [{ text: "" }], type: "p" }]
 
 type DetailStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
 
-function PersonalNotesQuickSheet() {
+function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
+  const { getToken } = useAuth()
   const { dictionary, formatMessage, locale } = useLocalization()
   const personalNotes = dictionary.personalNotes
   const canCreate = useHasPermission(PERSONAL_NOTE_CREATE_PERMISSION)
@@ -129,6 +131,8 @@ function PersonalNotesQuickSheet() {
   const [editorHasContent, setEditorHasContent] = useState(false)
   const [editorKey, setEditorKey] = useState(0)
   const [saveStatus, setSaveStatus] = useState<PersonalNoteSaveStatus>("idle")
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const [failedImageIndex, setFailedImageIndex] = useState<number | null>(null)
   const [renameOpen, setRenameOpen] = useState(false)
   const [renameTarget, setRenameTarget] = useState<PersonalNoteResponse | null>(
     null
@@ -151,6 +155,7 @@ function PersonalNotesQuickSheet() {
   const editorKeyRef = useRef(0)
   const activeNoteRef = useRef<PersonalNoteResponse | null>(null)
   const lastActionTriggerRef = useRef<HTMLButtonElement | null>(null)
+  const restoreEditorFocusRef = useRef(false)
 
   useEffect(() => {
     function handleFullscreenChange() {
@@ -161,6 +166,14 @@ function PersonalNotesQuickSheet() {
     return () =>
       document.removeEventListener("fullscreenchange", handleFullscreenChange)
   }, [])
+
+  useEffect(() => {
+    if (!restoreEditorFocusRef.current) return
+    restoreEditorFocusRef.current = false
+    sheetContentRef.current
+      ?.querySelector<HTMLElement>('[data-slate-editor="true"]')
+      ?.focus()
+  }, [editorKey])
 
   function reconcileSummary(note: PersonalNoteResponse) {
     const summary: PersonalNoteSummaryResponse = {
@@ -197,8 +210,13 @@ function PersonalNotesQuickSheet() {
   function syncActiveNote(note: PersonalNoteResponse) {
     activeNoteRef.current = note
     setSelectedNoteId(note.id)
-    setEditorInitialValue(personalNoteContentForEditor(note.content))
-    setEditorHasContent(isPersonalNoteContentMeaningful(note.content))
+    const content = personalNoteContentForEditor(note.content)
+    setEditorInitialValue(content)
+    setEditorHasContent(isPersonalNoteContentMeaningful(content))
+    setSaveError(null)
+    setFailedImageIndex(null)
+    editorKeyRef.current += 1
+    setEditorKey(editorKeyRef.current)
     reconcileSummary(note)
   }
 
@@ -214,6 +232,8 @@ function PersonalNotesQuickSheet() {
     setEditorHasContent(isPersonalNoteContentMeaningful(content))
     setEditorReadOnly(!editable)
     setSaveStatus("idle")
+    setSaveError(null)
+    setFailedImageIndex(null)
     editorKeyRef.current += 1
     setEditorKey(editorKeyRef.current)
 
@@ -221,7 +241,24 @@ function PersonalNotesQuickSheet() {
       ? createPersonalNoteAutosave({
           noteId: note?.id ?? null,
           onSaved: syncActiveNote,
-          onStatusChange: setSaveStatus,
+          onStatusChange: (status, _error, failure) => {
+            setSaveStatus(status)
+            setSaveError(
+              status !== "error"
+                ? null
+                : failure?.unsupportedVersion
+                  ? personalNotes.unsupportedSaveError
+                  : personalNotes.saveError
+            )
+            setFailedImageIndex(
+              status === "error" ? (failure?.imageIndex ?? null) : null
+            )
+            if (status === "error") restoreEditorFocusRef.current = false
+            if (failure?.unsupportedVersion) {
+              setEditorReadOnly(true)
+              autosaveRef.current = null
+            }
+          },
           persist: (currentNoteId, currentContent) => {
             const request: PersonalNoteMutationRequest = {
               title: activeNoteRef.current?.title ?? null,
@@ -235,9 +272,19 @@ function PersonalNotesQuickSheet() {
                   currentContent,
                   locale,
                   {
-                    imageTooLarge: personalNotes.imageTooLarge,
-                    unsupportedImage: personalNotes.unsupportedImage,
-                    updateError: personalNotes.updateError,
+                    apiBaseUrl,
+                    getToken: () => getToken({ template: "signapse" }),
+                    messages: {
+                      apiNotConfigured: personalNotes.apiNotConfigured,
+                      authenticationRequired:
+                        personalNotes.authenticationRequired,
+                      contentTooLarge: personalNotes.contentTooLarge,
+                      imageTooLarge: personalNotes.imageTooLarge,
+                      invalidContent: personalNotes.invalidContent,
+                      unsupportedImage: personalNotes.unsupportedImage,
+                      unsupportedVersion: personalNotes.unsupportedSaveError,
+                      updateError: personalNotes.updateError,
+                    },
                   }
                 )
           },
@@ -345,8 +392,19 @@ function PersonalNotesQuickSheet() {
   }
 
   function handleEditorChange(value: Value) {
+    if (saveStatus === "saving") return
+
     setEditorHasContent(isPersonalNoteContentMeaningful(value))
+    setFailedImageIndex(null)
     autosaveRef.current?.change(value)
+  }
+
+  function retryFailedImageUpload() {
+    setFailedImageIndex(null)
+    restoreEditorFocusRef.current =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('[data-slate-editor="true"]') !== null
+    void flushCurrentEditor()
   }
 
   function handleSave() {
@@ -356,6 +414,9 @@ function PersonalNotesQuickSheet() {
     ) {
       return
     }
+    restoreEditorFocusRef.current =
+      document.activeElement instanceof HTMLElement &&
+      document.activeElement.closest('[data-slate-editor="true"]') !== null
     void flushCurrentEditor()
   }
 
@@ -801,32 +862,30 @@ function PersonalNotesQuickSheet() {
                     key={editorKey}
                     initialValue={editorInitialValue}
                     personalNoteImages
+                    imageUploadErrorIndex={failedImageIndex}
+                    onRetryImageUpload={retryFailedImageUpload}
                     onValueChange={
                       editorReadOnly ? undefined : handleEditorChange
                     }
-                    readOnly={editorReadOnly}
+                    readOnly={editorReadOnly || saveStatus === "saving"}
                   />
-                  {!editorReadOnly ? (
-                    <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2">
-                      {saveStatus === "error" ? (
-                        <span
-                          className="line-clamp-2 max-w-sm text-right text-xs text-destructive"
-                          role="alert"
-                        >
-                          {personalNotes.saveError}
-                        </span>
-                      ) : null}
+                  <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2">
+                    {saveStatus === "error" ? (
                       <span
-                        className="sr-only"
-                        role="status"
-                        aria-live="polite"
+                        className="line-clamp-2 max-w-sm text-right text-xs text-destructive"
+                        role="alert"
                       >
-                        {saveStatus === "saving"
-                          ? personalNotes.saving
-                          : saveStatus === "saved"
-                            ? personalNotes.saved
-                            : null}
+                        {saveError ?? personalNotes.saveError}
                       </span>
+                    ) : null}
+                    <span className="sr-only" role="status" aria-live="polite">
+                      {saveStatus === "saving"
+                        ? personalNotes.saving
+                        : saveStatus === "saved"
+                          ? personalNotes.saved
+                          : null}
+                    </span>
+                    {!editorReadOnly ? (
                       <Button
                         type="button"
                         size="icon-lg"
@@ -852,8 +911,8 @@ function PersonalNotesQuickSheet() {
                           <SaveIcon data-icon="inline-start" />
                         )}
                       </Button>
-                    </div>
-                  ) : null}
+                    ) : null}
+                  </div>
                 </>
               ) : (
                 <Empty>

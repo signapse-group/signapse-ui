@@ -2,7 +2,7 @@
 
 ## Candidate và nguồn
 
-Render được tạo từ working tree của PR [#278](https://github.com/signapse-group/signapse-ui/pull/278), cùng mã nguồn sẽ gắn với commit candidate trong PR. Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png).
+Render được tạo từ code candidate `ce9158fa` của PR [#278](https://github.com/signapse-group/signapse-ui/pull/278). Các sửa đổi tiếp theo chỉ đổi đường gửi API và thêm trạng thái lỗi có điều kiện; màn hình sạch trong hai capture không đổi. Nguồn thiết kế SIGN-40: [desktop, attachment 10428](https://signapse-group.atlassian.net/secure/attachment/10428/eh5uV.png) và [mobile, attachment 10430](https://signapse-group.atlassian.net/secure/attachment/10430/ev1pX.png).
 
 ## Cách render
 
@@ -15,6 +15,7 @@ Render được tạo từ working tree của PR [#278](https://github.com/signa
 
 - Wide: list ở cạnh editor, nội dung chiếm vùng chính và Save nằm góc dưới bên phải như khung thiết kế.
 - Mobile: list ở trên editor, Save nằm góc dưới bên phải. Không có overflow ngang ngoài viewport: document/sheet/editor lần lượt rộng 390/389/389 CSS px ở viewport 390px; tại 1520px, document/sheet/editor rộng 1520/1151/863px.
+- So với cả hai PNG nguồn, quan hệ list/editor, vùng nội dung và vị trí Save giữ đúng trên desktop/mobile. Capture chỉ biểu diễn state sạch, không có media hoặc lỗi upload.
 - Toolbar mobile hiện wrap thành bốn hàng, trong khi PNG nguồn thể hiện hai hàng. Đây là khác biệt quan sát được trong editor hiện tại; giao QA xác nhận mật độ toolbar/khả năng thao tác trên browser.
 - Fixture chỉ có văn bản, nên ảnh/media đã lưu và panel lỗi ảnh không xuất hiện trong render. Hành vi proxy ảnh và retry/gỡ ảnh được kiểm bằng component/API tests; render browser cho ảnh sẽ do QA kiểm tra.
 - Chưa kiểm tra viewport 360px, zoom thực 200%, keyboard/focus hoặc lưu trên dev. Các mục này thuộc handoff QA.

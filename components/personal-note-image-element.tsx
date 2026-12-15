@@ -1,6 +1,6 @@
 "use client"
 
-import { useState } from "react"
+import { createContext, useContext, useState } from "react"
 import { ImageOffIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
 
 import type { TImageElement } from "platejs"
@@ -22,6 +22,11 @@ import {
 } from "@/components/ui/resize-handle"
 import { cn } from "@/lib/utils"
 
+export const PersonalNoteImageUploadErrorContext = createContext<{
+  path: number[] | null
+  onRetry?: () => void
+}>({ path: null })
+
 export const PersonalNoteImageElement = withHOC(
   ResizableProvider,
   function PersonalNoteImageElement(props: PlateElementProps<TImageElement>) {
@@ -29,6 +34,7 @@ export const PersonalNoteImageElement = withHOC(
     const { align = "center", focused, readOnly, selected } = useMediaState()
     const width = useResizableValue("width")
     const editor = useEditorRef()
+    const uploadError = useContext(PersonalNoteImageUploadErrorContext)
     const [loadFailed, setLoadFailed] = useState(false)
     const [retryCount, setRetryCount] = useState(0)
     const { isDragging, handleRef } = useDraggable({
@@ -39,6 +45,13 @@ export const PersonalNoteImageElement = withHOC(
       const path = editor.api.findPath(props.element)
       if (path) editor.tf.removeNodes({ at: path })
     }
+
+    const imagePath = editor.api.findPath(props.element)
+    const uploadFailed =
+      uploadError.path !== null &&
+      imagePath !== undefined &&
+      uploadError.path.length === imagePath.length &&
+      uploadError.path.every((part, index) => part === imagePath[index])
 
     return (
       <MediaToolbar plugin={ImagePlugin}>
@@ -70,7 +83,7 @@ export const PersonalNoteImageElement = withHOC(
               />
             </Resizable>
 
-            {loadFailed ? (
+            {loadFailed || uploadFailed ? (
               <div
                 className="mt-2 flex max-w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm"
                 role="alert"
@@ -80,22 +93,37 @@ export const PersonalNoteImageElement = withHOC(
                     className="size-4 shrink-0"
                     aria-hidden="true"
                   />
-                  {dictionary.personalNotes.imageLoadError}
+                  {uploadFailed
+                    ? dictionary.personalNotes.imageUploadError
+                    : dictionary.personalNotes.imageLoadError}
                 </span>
                 {!readOnly ? (
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => {
-                        setLoadFailed(false)
-                        setRetryCount((count) => count + 1)
-                      }}
-                    >
-                      <RefreshCwIcon data-icon="inline-start" />
-                      {dictionary.personalNotes.retryImage}
-                    </Button>
+                    {uploadFailed ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={uploadError.onRetry}
+                      >
+                        <RefreshCwIcon data-icon="inline-start" />
+                        {dictionary.personalNotes.retrySave}
+                      </Button>
+                    ) : null}
+                    {loadFailed ? (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setLoadFailed(false)
+                          setRetryCount((count) => count + 1)
+                        }}
+                      >
+                        <RefreshCwIcon data-icon="inline-start" />
+                        {dictionary.personalNotes.retryImage}
+                      </Button>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"

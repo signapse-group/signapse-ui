@@ -5,11 +5,17 @@ import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { getNote, getNotes, updateContent, updateNote } = vi.hoisted(() => ({
-  getNote: vi.fn(),
-  getNotes: vi.fn(),
-  updateContent: vi.fn(),
-  updateNote: vi.fn(),
+const { getNote, getNotes, getToken, updateContent, updateNote } = vi.hoisted(
+  () => ({
+    getNote: vi.fn(),
+    getNotes: vi.fn(),
+    getToken: vi.fn(),
+    updateContent: vi.fn(),
+    updateNote: vi.fn(),
+  })
+)
+vi.mock("@clerk/nextjs", () => ({
+  useAuth: () => ({ getToken }),
 }))
 vi.mock("@/app/api/personal-notes/action", () => ({
   createPersonalNote: vi.fn(),
@@ -18,15 +24,19 @@ vi.mock("@/app/api/personal-notes/action", () => ({
   getPersonalNotes: getNotes,
   updatePersonalNote: updateNote,
 }))
-vi.mock("@/app/api/personal-notes/update", () => ({
+vi.mock("@/app/lib/personal-notes/update", () => ({
   updatePersonalNoteContent: updateContent,
 }))
 vi.mock("@/components/editor/plate-editor", () => ({
   PlateEditor: ({
     initialValue,
+    imageUploadErrorIndex,
+    onRetryImageUpload,
     onValueChange,
   }: {
     initialValue: Value
+    imageUploadErrorIndex?: number | null
+    onRetryImageUpload?: () => void
     onValueChange?: (value: Value) => void
   }) => {
     if (!onValueChange) {
@@ -37,15 +47,27 @@ vi.mock("@/components/editor/plate-editor", () => ({
 
     const firstChild = initialValue[0]?.children[0]
     return (
-      <textarea
-        aria-label="Note content"
-        defaultValue={
-          firstChild && "text" in firstChild ? String(firstChild.text) : ""
-        }
-        onChange={(event) =>
-          onValueChange(noteContent(event.currentTarget.value))
-        }
-      />
+      <>
+        <textarea
+          aria-label="Note content"
+          defaultValue={
+            firstChild && "text" in firstChild ? String(firstChild.text) : ""
+          }
+          onChange={(event) =>
+            onValueChange(noteContent(event.currentTarget.value))
+          }
+        />
+        {imageUploadErrorIndex !== null &&
+        imageUploadErrorIndex !== undefined ? (
+          <div role="alert">Failed upload image {imageUploadErrorIndex}</div>
+        ) : null}
+        {imageUploadErrorIndex !== null &&
+        imageUploadErrorIndex !== undefined ? (
+          <button type="button" onClick={onRetryImageUpload}>
+            Retry failed image save
+          </button>
+        ) : null}
+      </>
     )
   },
 }))
@@ -80,6 +102,7 @@ const note: PersonalNoteResponse = {
 beforeEach(() => {
   getNote.mockReset()
   getNotes.mockReset()
+  getToken.mockReset().mockResolvedValue("clerk-token")
   updateContent.mockReset()
   updateNote.mockReset()
 })
@@ -335,6 +358,103 @@ it.each([
     ).toHaveAttribute("aria-current", "true")
   }
 )
+
+it("marks the upload image from the API index and lets the user retry the save", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+  const content = noteContent("Draft with a failed image")
+  updateContent
+    .mockResolvedValueOnce({
+      success: false,
+      error: "Backend text is not shown",
+      imageIndex: 1,
+    })
+    .mockResolvedValueOnce({ success: true, data: { ...note, content } })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet apiBaseUrl="https://api.example.test" />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  await user.clear(editor)
+  await user.type(editor, "Draft with a failed image")
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  expect(await screen.findByText("Failed upload image 1")).toBeVisible()
+  expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
+    "Draft with a failed image"
+  )
+  expect(screen.getByText(en.personalNotes.saveError)).toHaveAttribute(
+    "role",
+    "alert"
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: "Retry failed image save" })
+  )
+  expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
+  expect(updateContent).toHaveBeenCalledTimes(2)
+})
+
+it("requests a signapse Clerk token when saving a stored note", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+  updateContent.mockImplementation(async (_id, _content, _locale, options) => {
+    await options.getToken()
+    return { success: false, error: "not shown" }
+  })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet apiBaseUrl="https://api.example.test" />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  await user.clear(editor)
+  await user.type(editor, "Updated through direct API")
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  await waitFor(() => expect(getToken).toHaveBeenCalledOnce())
+  expect(getToken).toHaveBeenCalledWith({ template: "signapse" })
+  expect(screen.getByRole("alert")).toHaveTextContent(
+    en.personalNotes.saveError
+  )
+})
 
 it("keeps unsupported note versions read-only", async () => {
   const unsupportedNote = { ...note, contentSchemaVersion: 2 }
