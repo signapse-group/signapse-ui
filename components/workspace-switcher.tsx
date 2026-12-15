@@ -347,7 +347,7 @@ export function WorkspaceSwitcher({
                         <BriefcaseBusinessIcon className="size-4 text-muted-foreground" />
                       </div>
                       <div className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-medium break-words whitespace-normal md:truncate">
+                        <span className="font-medium break-words whitespace-normal max-md:text-[13px] max-md:leading-5 md:truncate">
                           {workspace.name}
                         </span>
                         <span className="truncate text-xs text-muted-foreground">
