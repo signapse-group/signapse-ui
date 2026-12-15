@@ -9,11 +9,13 @@ import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
   getSmtpConfigurationRequestSchema,
+  getSmtpConfigurationUpdateRequestSchema,
   getSmtpConfigurationVersionRequestSchema,
   smtpConfigurationResponseSchema,
   type SmtpConfigurationActionResult,
   type SmtpConfigurationRequest,
   type SmtpConfigurationResponse,
+  type SmtpConfigurationUpdateRequest,
   type SmtpConfigurationVersionRequest,
 } from "@/app/lib/smtp-configuration/definitions"
 
@@ -46,6 +48,12 @@ function getRequestSchema(dictionary: Dictionary) {
   )
 }
 
+function getUpdateRequestSchema(dictionary: Dictionary) {
+  return getSmtpConfigurationUpdateRequestSchema(
+    dictionary.smtpConfiguration.validation
+  )
+}
+
 function getVersionRequestSchema(dictionary: Dictionary) {
   return getSmtpConfigurationVersionRequestSchema(
     dictionary.smtpConfiguration.validation
@@ -70,10 +78,10 @@ export async function getSmtpConfiguration(): Promise<SmtpConfigurationResponse>
 }
 
 export async function saveSmtpConfiguration(
-  request: SmtpConfigurationRequest
+  request: SmtpConfigurationUpdateRequest
 ): Promise<SmtpConfigurationActionResult<SmtpConfigurationResponse>> {
   const dictionary = await getSmtpDictionary()
-  const parsed = getRequestSchema(dictionary).safeParse(request)
+  const parsed = getUpdateRequestSchema(dictionary).safeParse(request)
 
   if (!parsed.success) {
     return {

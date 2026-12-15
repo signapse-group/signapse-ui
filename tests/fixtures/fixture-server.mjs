@@ -558,6 +558,7 @@ function createState() {
       configured: true,
       enabled: false,
       passwordConfigured: true,
+      configurationId: 1,
       version: 1,
       host: "smtp.example.com",
       port: 587,
@@ -2280,6 +2281,7 @@ function smtpConfigurationResponse(configuration) {
         configured: false,
         enabled: false,
         passwordConfigured: false,
+        configurationId: null,
         version: null,
         host: null,
         port: null,
@@ -2298,7 +2300,7 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     method === "GET" && pathname === "/smtp-configuration"
       ? ["smtp-configuration:read"]
       : method === "PUT" && pathname === "/smtp-configuration"
-        ? ["smtp-configuration:create", "smtp-configuration:update"]
+        ? [current ? "smtp-configuration:update" : "smtp-configuration:create"]
         : method === "POST" && pathname === "/smtp-configuration/test"
           ? ["smtp-configuration:test"]
           : method === "POST" &&
@@ -2329,9 +2331,16 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
   }
 
   if (method === "PUT" && pathname === "/smtp-configuration") {
+    const connectionIdentityChanged =
+      current &&
+      (body?.host?.trim() !== current.host.trim() ||
+        body?.username?.trim() !== current.username.trim())
     if (
-      (current && body?.version !== current.version) ||
-      (!current && body?.version !== undefined)
+      (current &&
+        (body?.configurationId !== current.configurationId ||
+          body?.version !== current.version)) ||
+      (!current &&
+        (body?.configurationId !== undefined || body?.version !== undefined))
     ) {
       return {
         __status: 409,
@@ -2341,7 +2350,10 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
         ),
       }
     }
-    if (!current?.passwordConfigured && !body?.password) {
+    if (
+      (!current?.passwordConfigured || connectionIdentityChanged) &&
+      !body?.password
+    ) {
       return {
         __status: 422,
         payload: errorPayload(
@@ -2356,6 +2368,7 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
       enabled: current?.enabled ?? false,
       passwordConfigured:
         Boolean(body?.password) || Boolean(current?.passwordConfigured),
+      configurationId: current?.configurationId ?? 1,
       version: current ? current.version + 1 : 1,
       host: body.host,
       port: body.port,
@@ -2387,7 +2400,11 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     (pathname === "/smtp-configuration/enable" ||
       pathname === "/smtp-configuration/disable")
   ) {
-    if (!current || body?.version !== current.version) {
+    if (
+      !current ||
+      body?.configurationId !== current.configurationId ||
+      body?.version !== current.version
+    ) {
       return {
         __status: 409,
         payload: errorPayload(
@@ -2406,7 +2423,11 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
   }
 
   if (method === "DELETE" && pathname === "/smtp-configuration") {
-    if (!current || body?.version !== current.version) {
+    if (
+      !current ||
+      body?.configurationId !== current.configurationId ||
+      body?.version !== current.version
+    ) {
       return {
         __status: 409,
         payload: errorPayload(

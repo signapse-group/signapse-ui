@@ -58,6 +58,7 @@ const configuration = {
   configured: true,
   enabled: false,
   passwordConfigured: true,
+  configurationId: 12,
   version: 7,
   host: "smtp.example.net",
   port: 587,
@@ -98,6 +99,7 @@ describe("SMTP configuration authenticated actions", () => {
       configured: false,
       enabled: false,
       passwordConfigured: false,
+      configurationId: null,
       version: null,
       host: null,
       port: null,
@@ -113,10 +115,8 @@ describe("SMTP configuration authenticated actions", () => {
 
   it("rejects a status response that omits OpenAPI-required nullable properties", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue({
-      configured: false,
-      enabled: false,
-      passwordConfigured: false,
-      version: null,
+      ...configuration,
+      configurationId: undefined,
     })
 
     await expect(getSmtpConfiguration()).rejects.toThrow(
@@ -138,18 +138,42 @@ describe("SMTP configuration authenticated actions", () => {
     expect(fetchAuthenticated).not.toHaveBeenCalled()
   })
 
-  it("saves the update draft with its version and omits an empty password", async () => {
+  it("saves the update draft with its identity and omits an empty password", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(configuration)
 
     await expect(
-      saveSmtpConfiguration({ ...draft, version: 7 })
+      saveSmtpConfiguration({ ...draft, configurationId: 12, version: 7 })
     ).resolves.toEqual({ success: true, data: configuration })
 
     expect(fetchAuthenticated).toHaveBeenCalledWith("/smtp-configuration", {
       method: "PUT",
-      body: JSON.stringify({ ...draft, version: 7 }),
+      body: JSON.stringify({ ...draft, configurationId: 12, version: 7 }),
     })
     expect(revalidatePath).toHaveBeenCalledWith("/email-delivery")
+  })
+
+  it("rejects an update with only half of the configuration identity", async () => {
+    await expect(
+      saveSmtpConfiguration({ ...draft, configurationId: 12 })
+    ).resolves.toEqual({ success: false, error: "Version required" })
+
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("rejects an explicitly empty password instead of sending it to the API", async () => {
+    await expect(
+      saveSmtpConfiguration({
+        ...draft,
+        configurationId: 12,
+        version: 7,
+        password: "",
+      })
+    ).resolves.toEqual({
+      success: false,
+      error: "Leave the saved password blank",
+    })
+
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
   })
 
   it("trims the fields the API trims before sending a Save request", async () => {
@@ -157,6 +181,8 @@ describe("SMTP configuration authenticated actions", () => {
 
     await saveSmtpConfiguration({
       ...draft,
+      configurationId: 12,
+      version: 7,
       host: " smtp.example.net ",
       username: " notifications@example.net ",
       fromAddress: " alerts@example.net ",
@@ -174,6 +200,8 @@ describe("SMTP configuration authenticated actions", () => {
         securityMode: draft.securityMode,
         fromAddress: draft.fromAddress,
         fromName: draft.fromName,
+        configurationId: 12,
+        version: 7,
       }),
     })
   })
@@ -201,25 +229,27 @@ describe("SMTP configuration authenticated actions", () => {
     expect(revalidatePath).not.toHaveBeenCalled()
   })
 
-  it("sends the current version for enable, disable, and delete", async () => {
+  it("sends the current identity and version for enable, disable, and delete", async () => {
     vi.mocked(fetchAuthenticated)
       .mockResolvedValueOnce({ ...configuration, enabled: true, version: 8 })
       .mockResolvedValueOnce({ ...configuration, version: 9 })
       .mockResolvedValueOnce(undefined)
 
     await expect(
-      enableSmtpConfiguration({ version: 7 })
+      enableSmtpConfiguration({ configurationId: 12, version: 7 })
     ).resolves.toMatchObject({
       success: true,
       data: { enabled: true, version: 8 },
     })
     await expect(
-      disableSmtpConfiguration({ version: 8 })
+      disableSmtpConfiguration({ configurationId: 12, version: 8 })
     ).resolves.toMatchObject({
       success: true,
       data: { enabled: false, version: 9 },
     })
-    await expect(deleteSmtpConfiguration({ version: 9 })).resolves.toEqual({
+    await expect(
+      deleteSmtpConfiguration({ configurationId: 12, version: 9 })
+    ).resolves.toEqual({
       success: true,
       data: undefined,
     })
@@ -227,17 +257,26 @@ describe("SMTP configuration authenticated actions", () => {
     expect(fetchAuthenticated).toHaveBeenNthCalledWith(
       1,
       "/smtp-configuration/enable",
-      { method: "POST", body: JSON.stringify({ version: 7 }) }
+      {
+        method: "POST",
+        body: JSON.stringify({ configurationId: 12, version: 7 }),
+      }
     )
     expect(fetchAuthenticated).toHaveBeenNthCalledWith(
       2,
       "/smtp-configuration/disable",
-      { method: "POST", body: JSON.stringify({ version: 8 }) }
+      {
+        method: "POST",
+        body: JSON.stringify({ configurationId: 12, version: 8 }),
+      }
     )
     expect(fetchAuthenticated).toHaveBeenNthCalledWith(
       3,
       "/smtp-configuration",
-      { method: "DELETE", body: JSON.stringify({ version: 9 }) }
+      {
+        method: "DELETE",
+        body: JSON.stringify({ configurationId: 12, version: 9 }),
+      }
     )
   })
 
@@ -278,7 +317,7 @@ describe("SMTP configuration authenticated actions", () => {
     )
 
     await expect(
-      saveSmtpConfiguration({ ...draft, version: 7 })
+      saveSmtpConfiguration({ ...draft, configurationId: 12, version: 7 })
     ).resolves.toEqual({
       success: false,
       error: "Configuration changed elsewhere",
