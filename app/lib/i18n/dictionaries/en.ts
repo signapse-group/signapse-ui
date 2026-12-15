@@ -3405,10 +3405,11 @@ export const en: Dictionary = {
       "The saved connection will be checked before it replaces the current settings.",
     test: "Send test email",
     testPending: "Sending test email…",
-    testSuccess: "Test email sent to your signed-in account.",
+    testSuccess:
+      "Test email sent to the email address on your signed-in account.",
     testError: "Could not send the test email.",
     testHelper:
-      "Uses the form values and sends to your signed-in account. It does not save changes.",
+      "Uses the current form values and sends the test email to the email address on your signed-in account. It does not save changes.",
     enableSuccess: "System email delivery is on.",
     enableError: "Could not enable system email delivery.",
     disableSuccess: "System email delivery is off.",

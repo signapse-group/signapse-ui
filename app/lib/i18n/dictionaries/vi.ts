@@ -3377,10 +3377,11 @@ export const vi = {
       "Kết nối đã lưu sẽ được kiểm tra trước khi thay thế cấu hình hiện tại.",
     test: "Gửi email thử",
     testPending: "Đang gửi email thử…",
-    testSuccess: "Đã gửi email thử đến tài khoản bạn đang đăng nhập.",
+    testSuccess:
+      "Đã gửi email thử đến địa chỉ email của tài khoản bạn đang đăng nhập.",
     testError: "Không thể gửi email thử.",
     testHelper:
-      "Dùng giá trị trong biểu mẫu và gửi đến tài khoản đang đăng nhập. Thao tác này không lưu thay đổi.",
+      "Dùng các giá trị hiện tại trong biểu mẫu để gửi email thử đến địa chỉ email của tài khoản bạn đang đăng nhập. Thao tác này không lưu thay đổi.",
     enableSuccess: "Đã bật gửi email hệ thống.",
     enableError: "Không thể bật gửi email hệ thống.",
     disableSuccess: "Đã tắt gửi email hệ thống.",
