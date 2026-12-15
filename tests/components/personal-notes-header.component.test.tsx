@@ -672,6 +672,43 @@ it("shows the localized fallback for null and empty legacy titles and reads empt
   expect(updateNote).not.toHaveBeenCalled()
 })
 
+it("opens a legacy note with empty-array content and closes without saving", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue({ ...note, content: [] })
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  await user.click(screen.getByRole("button", { name: "Account research" }))
+
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  expect(editor).toHaveValue("")
+
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+
+  expect(createNoteDirect).not.toHaveBeenCalled()
+  expect(updateNote).not.toHaveBeenCalled()
+})
+
 it("keeps unsupported note versions read only", async () => {
   const unsupported = { ...summary, contentSchemaVersion: 2 }
   getNotes.mockResolvedValue({

@@ -742,6 +742,9 @@ function PersonalNotesQuickSheet() {
                   onClick={() => void handleNewNote()}
                 >
                   <SquarePenIcon data-icon="inline-start" />
+                  <span className="hidden md:inline">
+                    {personalNotes.draftLabel}
+                  </span>
                 </Button>
               ) : null}
               <Button
