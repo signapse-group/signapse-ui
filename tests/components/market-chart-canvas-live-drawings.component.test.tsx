@@ -7,7 +7,6 @@ import {
   fireEvent,
   render,
   screen,
-  within,
   waitFor,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -1506,21 +1505,14 @@ describe("MarketChartCanvas annotation detail", () => {
         name: "US jobs release",
       })
       expect(
-        calendarDetail.closest(`[data-slot="${slot}"]`)
+        calendarDetail.closest('[data-slot="popover-content"]')
       ).toBeInTheDocument()
-      const closeButton = screen.getByRole("button", {
-        name: viDictionary.common.close,
-      })
-      expect(closeButton).toBeVisible()
       expect(
-        screen.getAllByRole("button", { name: viDictionary.common.close })
-      ).toHaveLength(1)
+        screen.queryByRole("button", { name: viDictionary.common.close })
+      ).toBeNull()
       expect(screen.queryByText("hot-second selected")).not.toBeInTheDocument()
       expect(screen.getByText(longDescription)).toBeVisible()
-      expect(
-        screen.getByText(longDescription).closest('[data-slot="scroll-area"]')
-      ).toHaveClass("max-h-80")
-      await user.click(closeButton)
+      await user.keyboard("{Escape}")
       await waitFor(() => expect(calendarDetail).not.toBeInTheDocument())
       await waitFor(() => expect(navigator).toHaveFocus())
 
@@ -1533,13 +1525,7 @@ describe("MarketChartCanvas annotation detail", () => {
       const keyboardSingleDetail = await screen.findByRole("heading", {
         name: "US jobs release",
       })
-      const keyboardSingleClose = screen.getByRole("button", {
-        name: viDictionary.common.close,
-      })
-      expect(screen.getByText(longDescription)).toBeVisible()
-      await user.tab()
-      await waitFor(() => expect(keyboardSingleClose).toHaveFocus())
-      await user.keyboard("{Enter}")
+      await user.keyboard("{Escape}")
       await waitFor(() => expect(keyboardSingleDetail).not.toBeInTheDocument())
       await waitFor(() => expect(navigator).toHaveFocus())
 
@@ -1548,47 +1534,23 @@ describe("MarketChartCanvas annotation detail", () => {
         await screen.findByRole("heading", { name: "US Natural Gas Storage" })
       ).toBeVisible()
       expect(screen.getByText(longDescription)).toBeVisible()
+      expect(screen.getByRole("heading", { name: "US CPI" })).toBeVisible()
       expect(
-        screen.queryByRole("heading", { name: "US CPI" })
-      ).not.toBeInTheDocument()
-      const groupedReleases = screen.getByRole("group", {
-        name: viDictionary.marketCharts.calendar.groupSelection,
-      })
-      const secondRelease = within(groupedReleases).getByRole("button", {
-        name: "US CPI",
-      })
-      await user.click(secondRelease)
-      expect(
-        await screen.findByRole("heading", { name: "US CPI" })
-      ).toBeVisible()
-      expect(
-        screen.queryByRole("heading", { name: "US Natural Gas Storage" })
-      ).not.toBeInTheDocument()
-      const groupedClose = screen.getByRole("button", {
-        name: viDictionary.common.close,
-      })
-      expect(
-        screen.getAllByRole("button", { name: viDictionary.common.close })
-      ).toHaveLength(1)
-      await user.click(groupedClose)
-      await waitFor(() =>
-        expect(
-          screen.queryByRole("heading", { name: "US Natural Gas Storage" })
-        ).not.toBeInTheDocument()
-      )
-      await waitFor(() => expect(navigator).toHaveFocus())
-
-      openCalendarMarker(60)
-      const keyboardDetail = await screen.findByRole("heading", {
+        screen.queryByRole("group", {
+          name: viDictionary.marketCharts.calendar.groupSelection,
+        })
+      ).toBeNull()
+      const keyboardDetail = screen.getByRole("heading", {
         name: "US Natural Gas Storage",
       })
-      const keyboardClose = screen.getByRole("button", {
-        name: viDictionary.common.close,
-      })
-      act(() => keyboardClose.focus())
-      await user.keyboard("{Enter}")
+      fireEvent.blur(window)
       await waitFor(() => expect(keyboardDetail).not.toBeInTheDocument())
-      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(60)
+      const focusDetail = await screen.findByRole("heading", { name: "US CPI" })
+      const region = focusDetail.closest('[role="region"]')!
+      fireEvent.blur(region, { relatedTarget: document.body })
+      await waitFor(() => expect(focusDetail).not.toBeInTheDocument())
 
       openCalendarMarker(60)
       const escapeDetail = await screen.findByRole("heading", {

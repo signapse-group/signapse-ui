@@ -3,7 +3,7 @@
 import { cleanup, render, screen } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { useState, type ComponentProps } from "react"
+import type { ComponentProps } from "react"
 
 vi.mock("klinecharts", () => ({
   registerOverlay: vi.fn(),
@@ -12,8 +12,10 @@ vi.mock("klinecharts", () => ({
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { MarketChartEconomicCalendarEventResponse } from "@/app/lib/market-charts/definitions"
-import { getMarketChartCalendarEventKey } from "@/app/[lang]/(main)/market-charts/market-chart-calendar-helpers"
-import { MarketChartCalendarPanel } from "@/app/[lang]/(main)/market-charts/market-chart-calendar-panel"
+import {
+  MarketChartCalendarPane,
+  MarketChartCalendarPanel,
+} from "@/app/[lang]/(main)/market-charts/market-chart-calendar-panel"
 
 const now = Date.parse("2026-09-08T10:00:00.000Z")
 
@@ -55,17 +57,11 @@ function renderPanel(
     upcomingEvents: [firstUpcoming, secondUpcoming],
     currentTimestamp: now,
     selectedImpacts: ["HIGH"],
-    selectedEvent: null,
     selectedEventGroup: [],
-    selectedEventKey: null,
-    detailInChart: false,
     loading: false,
-    refreshing: false,
     loadError: null,
-    onImpactChange: vi.fn(),
     onRefresh: vi.fn(),
     onClose: vi.fn(),
-    onBackToList: vi.fn(),
     onSelectEvent: vi.fn(),
     ...overrides,
   }
@@ -84,7 +80,68 @@ describe("MarketChartCalendarPanel", () => {
     }
   })
 
-  afterEach(() => cleanup())
+  afterEach(() => {
+    cleanup()
+    vi.unstubAllGlobals()
+  })
+
+  it("centers Now inside the calendar without changing selection", async () => {
+    const onSelectEvent = vi.fn()
+    renderPanel({ onSelectEvent })
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
+    const nowRow = screen.getByTestId("market-chart-calendar-now")
+    const viewport = nowRow.closest('[data-slot="scroll-area-viewport"]')!
+    const scrollTo = vi.fn()
+    Object.defineProperties(viewport, {
+      scrollTo: { value: scrollTo },
+      clientHeight: { value: 300 },
+    })
+    Object.defineProperty(nowRow, "offsetHeight", { value: 20 })
+    vi.spyOn(nowRow, "getBoundingClientRect").mockReturnValue(
+      new DOMRect(0, 600, 300, 20)
+    )
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.calendar.locateNow,
+      })
+    )
+    expect(scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 460 }))
+    expect(onSelectEvent).not.toHaveBeenCalled()
+  })
+
+  it("resizes with arrow keys, clamps and resets the panel", async () => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    )
+    const width = vi
+      .spyOn(Element.prototype, "clientWidth", "get")
+      .mockReturnValue(1000)
+    try {
+      render(
+        <LocalizationProvider locale="vi" dictionary={viDictionary}>
+          <MarketChartCalendarPane>
+            <div />
+          </MarketChartCalendarPane>
+        </LocalizationProvider>
+      )
+      const handle = screen.getByRole("separator", {
+        name: viDictionary.marketCharts.calendar.resizePanel,
+      })
+      handle.focus()
+      await userEvent.keyboard("{ArrowLeft}")
+      expect(handle).toHaveAttribute("aria-valuenow", "396")
+      await userEvent.keyboard("{End}{ArrowLeft}")
+      expect(handle).toHaveAttribute("aria-valuenow", "660")
+      await userEvent.keyboard("{Enter}")
+      expect(handle).toHaveAttribute("aria-valuenow", "380")
+    } finally {
+      width.mockRestore()
+    }
+  })
 
   it("orders All events by schedule and places Now between past and future releases", () => {
     renderPanel()
@@ -100,6 +157,45 @@ describe("MarketChartCalendarPanel", () => {
         .getByTestId("market-chart-calendar-now")
         .compareDocumentPosition(rows[1]!) & Node.DOCUMENT_POSITION_FOLLOWING
     ).toBeTruthy()
+  })
+
+  it("shares the minute and currency flag across releases without merging row actions", async () => {
+    const other = {
+      ...pastEvent,
+      id: 11,
+      title: "Pound release",
+      currencyCode: "GBP",
+    }
+    const second = {
+      ...pastEvent,
+      id: 12,
+      title: "Second dollar release",
+      currencyCode: " usd ",
+      description: "Second description",
+    }
+    const onSelectEvent = vi.fn()
+    renderPanel({
+      allEvents: [pastEvent, other, second, firstUpcoming],
+      onSelectEvent,
+    })
+    const rows = screen.getAllByTestId("market-chart-calendar-event-row")
+    expect(rows[1]).toHaveTextContent(second.title!)
+    expect(rows[2]).toHaveTextContent(other.title!)
+    expect(rows.map((row) => row.querySelectorAll("svg").length)).toEqual([
+      1, 0, 1, 1,
+    ])
+    expect(rows[1]).toHaveAccessibleName(/USD/)
+    expect(rows[1]!.querySelectorAll(".sr-only")).toHaveLength(2)
+    expect(rows[2]!.querySelectorAll(".sr-only")).toHaveLength(1)
+    await userEvent.click(rows[1]!)
+    expect(onSelectEvent).toHaveBeenCalledWith(second)
+    await userEvent.click(
+      screen.getByRole("button", {
+        name: /Second dollar release/,
+        expanded: false,
+      })
+    )
+    expect(screen.getByText(second.description)).toBeVisible()
   })
 
   it("uses an em dash for missing values in calendar rows", () => {
@@ -166,17 +262,11 @@ describe("MarketChartCalendarPanel", () => {
               upcomingEvents: [],
               currentTimestamp: now,
               selectedImpacts: [],
-              selectedEvent: null,
               selectedEventGroup: [],
-              selectedEventKey: null,
-              detailInChart: false,
               loading: false,
-              refreshing: false,
               loadError: null,
-              onImpactChange: vi.fn(),
               onRefresh,
               onClose: vi.fn(),
-              onBackToList: vi.fn(),
               onSelectEvent: vi.fn(),
             },
           }}
@@ -194,17 +284,11 @@ describe("MarketChartCalendarPanel", () => {
           upcomingEvents={[]}
           currentTimestamp={now}
           selectedImpacts={["HIGH"]}
-          selectedEvent={null}
           selectedEventGroup={[]}
-          selectedEventKey={null}
-          detailInChart={false}
           loading={false}
-          refreshing={false}
           loadError={null}
-          onImpactChange={vi.fn()}
           onRefresh={onRefresh}
           onClose={vi.fn()}
-          onBackToList={vi.fn()}
           onSelectEvent={vi.fn()}
         />
       </LocalizationProvider>
@@ -220,17 +304,11 @@ describe("MarketChartCalendarPanel", () => {
           upcomingEvents={[]}
           currentTimestamp={now}
           selectedImpacts={["HIGH"]}
-          selectedEvent={null}
           selectedEventGroup={[]}
-          selectedEventKey={null}
-          detailInChart={false}
           loading={false}
-          refreshing={false}
           loadError={viDictionary.marketCharts.calendar.loadError}
-          onImpactChange={vi.fn()}
           onRefresh={onRefresh}
           onClose={vi.fn()}
-          onBackToList={vi.fn()}
           onSelectEvent={vi.fn()}
         />
       </LocalizationProvider>
@@ -246,93 +324,50 @@ describe("MarketChartCalendarPanel", () => {
     expect(onRefresh).toHaveBeenCalledOnce()
   })
 
-  it("keeps cached rows on refresh error and shares the impact filter callback", async () => {
-    const user = userEvent.setup()
+  it("keeps cached rows and retry without duplicate filters", async () => {
     const onRefresh = vi.fn()
-    const onImpactChange = vi.fn()
-    renderPanel({
-      loadError: viDictionary.marketCharts.calendar.loadError,
-      refreshing: true,
-      onRefresh,
-      onImpactChange,
-    })
-
+    renderPanel({ loadError: "offline", onRefresh })
     expect(screen.getByRole("status")).toHaveTextContent(
       viDictionary.marketCharts.calendar.stale
     )
-    expect(screen.getByText("Past publication", { exact: false })).toBeVisible()
-
-    await user.click(
-      screen.getByRole("button", {
+    expect(
+      screen.getAllByTestId("market-chart-calendar-event-row")
+    ).toHaveLength(3)
+    expect(
+      screen.queryByRole("button", {
         name: viDictionary.marketCharts.calendar.filterImpacts,
       })
-    )
-    await user.click(
-      screen.getByRole("checkbox", {
-        name: viDictionary.marketCharts.controls.impactOptionLabels.HIGH,
-      })
-    )
-    expect(onImpactChange).toHaveBeenCalledWith("HIGH", false)
-    await user.click(
+    ).toBeNull()
+    await userEvent.click(
       screen.getByRole("button", {
-        name: viDictionary.marketCharts.calendar.refreshCalendar,
+        name: viDictionary.marketCharts.calendar.retry,
       })
     )
     expect(onRefresh).toHaveBeenCalledOnce()
   })
 
-  it("shows one selected detail and lets the user move within the marker group", async () => {
-    const user = userEvent.setup()
+  it("highlights a marker group and expands descriptions independently of row clicks", async () => {
     const onSelectEvent = vi.fn()
-    const selectedEventKey = getMarketChartCalendarEventKey(firstUpcoming)
-    const { rerender } = renderPanel({
-      selectedEvent: firstUpcoming,
+    const release = { ...pastEvent, description: "Full release text" }
+    renderPanel({
+      allEvents: [release, firstUpcoming, secondUpcoming],
       selectedEventGroup: [firstUpcoming, secondUpcoming],
-      selectedEventKey,
-      detailInChart: false,
       onSelectEvent,
     })
-
-    expect(
-      screen.getByRole("heading", { name: "First upcoming publication" })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole("heading", { name: "Second upcoming publication" })
-    ).not.toBeInTheDocument()
-
-    await user.click(
-      screen.getByRole("button", { name: "Second upcoming publication" })
-    )
-    expect(onSelectEvent).toHaveBeenCalledWith(secondUpcoming, [
-      firstUpcoming,
-      secondUpcoming,
+    const rows = screen.getAllByTestId("market-chart-calendar-event-row")
+    expect(rows.map((row) => row.getAttribute("aria-pressed"))).toEqual([
+      "false",
+      "true",
+      "true",
     ])
-
-    rerender(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <MarketChartCalendarPanel
-          allEvents={[secondUpcoming, pastEvent, firstUpcoming]}
-          upcomingEvents={[firstUpcoming, secondUpcoming]}
-          currentTimestamp={now}
-          selectedImpacts={["HIGH"]}
-          selectedEvent={secondUpcoming}
-          selectedEventGroup={[firstUpcoming, secondUpcoming]}
-          selectedEventKey={getMarketChartCalendarEventKey(secondUpcoming)}
-          detailInChart={false}
-          loading={false}
-          refreshing={false}
-          loadError={null}
-          onImpactChange={vi.fn()}
-          onRefresh={vi.fn()}
-          onClose={vi.fn()}
-          onBackToList={vi.fn()}
-          onSelectEvent={onSelectEvent}
-        />
-      </LocalizationProvider>
-    )
-    expect(
-      screen.getByRole("heading", { name: "Second upcoming publication" })
-    ).toBeVisible()
+    await userEvent.click(rows[0]!)
+    expect(onSelectEvent).toHaveBeenCalledOnce()
+    expect(screen.queryByText(release.description)).toBeNull()
+    const toggle = screen.getAllByRole("button", { expanded: false })[0]!
+    await userEvent.click(toggle)
+    expect(screen.getByText(release.description)).toBeVisible()
+    await userEvent.click(toggle)
+    expect(screen.queryByText(release.description)).toBeNull()
   })
 
   it("announces Actual direction and shows an arrow only when it differs from Forecast", () => {
@@ -374,60 +409,5 @@ describe("MarketChartCalendarPanel", () => {
     )
     expect(lowerRow.querySelector("[data-icon]")).toBeInTheDocument()
     expect(equalRow.querySelector("[data-icon]")).not.toBeInTheDocument()
-  })
-
-  it("moves focus into detail and restores it to the selected list row", async () => {
-    const user = userEvent.setup()
-
-    function SelectableCalendarPanel() {
-      const [selection, setSelection] = useState<{
-        event: MarketChartEconomicCalendarEventResponse
-        group: MarketChartEconomicCalendarEventResponse[]
-      } | null>(null)
-
-      return (
-        <LocalizationProvider locale="vi" dictionary={viDictionary}>
-          <MarketChartCalendarPanel
-            allEvents={[secondUpcoming, pastEvent, firstUpcoming]}
-            upcomingEvents={[firstUpcoming, secondUpcoming]}
-            currentTimestamp={now}
-            selectedImpacts={["HIGH"]}
-            selectedEvent={selection?.event ?? null}
-            selectedEventGroup={selection?.group ?? []}
-            selectedEventKey={
-              selection ? getMarketChartCalendarEventKey(selection.event) : null
-            }
-            detailInChart={false}
-            loading={false}
-            refreshing={false}
-            loadError={null}
-            onImpactChange={vi.fn()}
-            onRefresh={vi.fn()}
-            onClose={vi.fn()}
-            onBackToList={() => setSelection(null)}
-            onSelectEvent={(event, group) =>
-              setSelection({ event, group: group ?? [event] })
-            }
-          />
-        </LocalizationProvider>
-      )
-    }
-
-    render(<SelectableCalendarPanel />)
-    const row = screen.getByRole("button", {
-      name: /First upcoming publication/,
-    })
-    row.focus()
-    await user.keyboard("{Enter}")
-
-    const backButton = screen.getByRole("button", {
-      name: viDictionary.marketCharts.calendar.backToList,
-    })
-    expect(backButton).toHaveFocus()
-
-    await user.click(backButton)
-    expect(
-      screen.getByRole("button", { name: /First upcoming publication/ })
-    ).toHaveFocus()
   })
 })

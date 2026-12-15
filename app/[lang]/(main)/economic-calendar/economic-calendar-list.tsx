@@ -1,16 +1,6 @@
 "use client"
 
-import {
-  AU,
-  CA,
-  CH,
-  CN,
-  EU,
-  GB,
-  JP,
-  NZ,
-  US,
-} from "country-flag-icons/react/3x2"
+import { CurrencyFlag } from "./currency-flag"
 import {
   ArrowDown,
   ArrowUp,
@@ -110,25 +100,6 @@ interface EconomicCalendarDayGroup {
 type DateTimeFormatter = ReturnType<typeof useLocalization>["formatDateTime"]
 const CALENDAR_TIME_ZONE = "Asia/Ho_Chi_Minh"
 const READING_POSITION_KEY = "economic-calendar-reading-position"
-const flagProps = {
-  "aria-hidden": true,
-  preserveAspectRatio: "xMidYMid slice",
-  className: "size-4 shrink-0 rounded-full ring-1 ring-border md:size-[18px]",
-} as const
-const CURRENCY_FLAGS = new Map(
-  Object.entries({
-    AUD: <AU {...flagProps} />,
-    CAD: <CA {...flagProps} />,
-    CHF: <CH {...flagProps} />,
-    CNY: <CN {...flagProps} />,
-    EUR: <EU {...flagProps} />,
-    GBP: <GB {...flagProps} />,
-    JPY: <JP {...flagProps} />,
-    NZD: <NZ {...flagProps} />,
-    USD: <US {...flagProps} />,
-  })
-)
-
 interface ReadingPosition {
   entryId: string
   focusId: string
@@ -1161,7 +1132,7 @@ export function EconomicCalendarList({
                       <span className="text-xs text-muted-foreground">
                         {timeGroup.label}
                       </span>
-                      {CURRENCY_FLAGS.get(currencyGroup.label)}
+                      <CurrencyFlag code={currencyGroup.label} />
                       <span>{currencyGroup.label}</span>
                     </h2>
                     <div role="list">
@@ -1371,7 +1342,9 @@ export function EconomicCalendarList({
                                     className="pt-3 align-top text-sm font-normal"
                                   >
                                     <span className="inline-flex items-center gap-1.5">
-                                      {CURRENCY_FLAGS.get(currencyGroup.label)}
+                                      <CurrencyFlag
+                                        code={currencyGroup.label}
+                                      />
                                       {currencyGroup.label}
                                     </span>
                                   </TableHead>

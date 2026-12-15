@@ -199,14 +199,16 @@ export function registerMarketChartAnnotationOverlay() {
       }
 
       if (calendarGuideX !== undefined) {
-        ctx.beginPath()
-        ctx.moveTo(calendarGuideX, 0)
-        ctx.lineTo(calendarGuideX, paneHeight)
-        ctx.lineWidth = 1 / window.devicePixelRatio
-        ctx.strokeStyle = palette.BEARISH
-        ctx.globalAlpha = 0.8
-        ctx.stroke()
+        // Snap to one physical pixel so fractional marker positions stay crisp.
+        const ratio = window.devicePixelRatio
+        ctx.fillStyle = palette.CALENDAR
         ctx.globalAlpha = 1
+        ctx.fillRect(
+          Math.floor(calendarGuideX * ratio) / ratio,
+          0,
+          1 / ratio,
+          paneHeight
+        )
       }
 
       for (const { kind, group, x, y, countLabel } of positions) {
