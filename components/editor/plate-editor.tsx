@@ -11,6 +11,7 @@ import {
 } from "@/app/lib/personal-notes/content"
 import { EditorKit } from "@/components/editor/editor-kit"
 import { PersonalNoteImageKit } from "@/components/editor/plugins/personal-note-image-kit"
+import { getPersonalNotesImagePlugin } from "@/components/editor/plugins/media-kit"
 import { PersonalNoteImageUploadErrorContext } from "@/components/personal-note-image-element"
 import { insertPersonalNoteImagesFromPaste } from "@/components/editor/plugins/personal-note-image-kit"
 import {
@@ -22,9 +23,13 @@ import { Editor, EditorContainer } from "@/components/ui/editor"
 interface PlateEditorProps {
   bodyPlaceholder?: string
   containerClassName?: string
+  editorClassName?: string
   editorAriaDescribedBy?: string
   editorAriaInvalid?: boolean
   editorId?: string
+  imageUpload?: (
+    dataUrl: ArrayBuffer | string
+  ) => ArrayBuffer | Promise<ArrayBuffer | string> | string
   mode?: EditorMode
   initialValue: Value
   imageUploadErrorIndex?: number | null
@@ -81,6 +86,8 @@ export function PlateEditor({
   editorAriaDescribedBy,
   editorAriaInvalid,
   editorId,
+  editorClassName,
+  imageUpload,
   mode = "default",
   initialValue,
   imageUploadErrorIndex = null,
@@ -92,16 +99,24 @@ export function PlateEditor({
   saveInProgressRef,
   readOnly = false,
 }: PlateEditorProps) {
-  const plugins = React.useMemo(
-    () =>
-      personalNoteImages
-        ? [
-            ...EditorKit.filter((plugin) => plugin.key !== KEYS.img),
-            ...PersonalNoteImageKit,
-          ]
-        : EditorKit,
-    [personalNoteImages]
+  const imagePlugin = React.useMemo(
+    () => (imageUpload ? getPersonalNotesImagePlugin(imageUpload) : null),
+    [imageUpload]
   )
+  const plugins = React.useMemo(() => {
+    if (personalNoteImages) {
+      return [
+        ...EditorKit.filter((plugin) => plugin.key !== KEYS.img),
+        ...PersonalNoteImageKit,
+      ]
+    }
+
+    return imagePlugin
+      ? EditorKit.map((plugin) =>
+          plugin.key === KEYS.img ? imagePlugin : plugin
+        )
+      : EditorKit
+  }, [imagePlugin, personalNoteImages])
   const editor = usePlateEditor(
     {
       id: editorId,
@@ -235,6 +250,7 @@ export function PlateEditor({
           <EditorContainer className={containerClassName}>
             <Editor
               id={editorId}
+              className={editorClassName}
               aria-describedby={editorAriaDescribedBy}
               aria-invalid={editorAriaInvalid}
               onPasteCapture={personalNoteImages ? handlePasteCapture : undefined}

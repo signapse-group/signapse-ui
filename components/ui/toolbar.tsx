@@ -120,7 +120,7 @@ export const ToolbarButton = withTooltip(function ToolbarButton({
   variant,
   ...props
 }: ToolbarButtonProps) {
-  const compactPersonalNote = useEditorMode() === "personal-note"
+  const compactPersonalNote = useEditorMode() === "personal-notes"
   const content = isDropdown ? (
     <>
       <div className="flex flex-1 items-center gap-2 whitespace-nowrap">

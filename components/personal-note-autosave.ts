@@ -3,7 +3,11 @@ import type { PersonalNoteResponse } from "@/app/lib/personal-notes/definitions"
 import type { Value } from "platejs"
 
 export type PersonalNoteSaveStatus =
-  "idle" | "dirty" | "saving" | "saved" | "error"
+  | "idle"
+  | "dirty"
+  | "saving"
+  | "saved"
+  | "error"
 
 export type PersonalNoteSaveResult =
   | { success: true; data: PersonalNoteResponse }
@@ -23,7 +27,7 @@ interface PersonalNoteSaveFailure {
 
 interface PersonalNoteAutosaveOptions {
   noteId: number | null
-  onSaved: (note: PersonalNoteResponse) => void
+  onSaved: (note: PersonalNoteResponse, latestContent: Value) => void
   onStatusChange: (
     status: PersonalNoteSaveStatus,
     error?: string,
@@ -33,6 +37,7 @@ interface PersonalNoteAutosaveOptions {
     noteId: number | null,
     content: Value
   ) => Promise<PersonalNoteSaveResult>
+  shouldSave?: (noteId: number | null, content: Value) => boolean
 }
 
 export function createPersonalNoteAutosave({
@@ -40,6 +45,7 @@ export function createPersonalNoteAutosave({
   onSaved,
   onStatusChange,
   persist,
+  shouldSave = (_noteId, content) => isPersonalNoteContentMeaningful(content),
 }: PersonalNoteAutosaveOptions) {
   let noteId = initialNoteId
   let revision = 0
@@ -49,15 +55,14 @@ export function createPersonalNoteAutosave({
 
   async function drain() {
     while (latestContent && savedRevision < revision) {
-      const targetRevision = revision
-      const targetContent = latestContent
-
-      if (!isPersonalNoteContentMeaningful(targetContent)) {
-        savedRevision = targetRevision
+      if (!shouldSave(noteId, latestContent)) {
+        savedRevision = revision
         onStatusChange("idle")
         return true
       }
 
+      const targetRevision = revision
+      const targetContent = latestContent
       onStatusChange("saving")
 
       let result: PersonalNoteSaveResult
@@ -79,7 +84,7 @@ export function createPersonalNoteAutosave({
 
       noteId = result.data.id
       savedRevision = targetRevision
-      onSaved(result.data)
+      onSaved(result.data, latestContent ?? targetContent)
     }
 
     onStatusChange("saved")
@@ -90,6 +95,12 @@ export function createPersonalNoteAutosave({
     change(content: Value) {
       latestContent = content
       revision += 1
+      if (!shouldSave(noteId, content)) {
+        savedRevision = revision
+        onStatusChange("idle")
+        return
+      }
+
       if (!drainPromise) {
         onStatusChange("dirty")
       }

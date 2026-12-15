@@ -41,6 +41,7 @@ import { TurnIntoToolbarButton } from "./turn-into-toolbar-button"
 export function FixedToolbarButtons() {
   const readOnly = useEditorReadOnly()
   const editorMode = useEditorMode()
+  const compactNotesToolbar = editorMode === "personal-notes"
 
   if (readOnly) return null
 
@@ -54,7 +55,7 @@ export function FixedToolbarButtons() {
 
         <ToolbarGroup
           className={
-            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+            compactNotesToolbar ? "max-md:!hidden" : undefined
           }
         >
           <ExportToolbarButton>
@@ -96,7 +97,7 @@ export function FixedToolbarButtons() {
             <StrikethroughIcon />
           </MarkToolbarButton>
 
-          {editorMode !== "personal-note" ? (
+          {!compactNotesToolbar ? (
             <>
               <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
                 <Code2Icon />
@@ -127,7 +128,7 @@ export function FixedToolbarButtons() {
 
         <ToolbarGroup
           className={
-            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+            compactNotesToolbar ? "max-md:!hidden" : undefined
           }
         >
           <LineHeightToolbarButton />
@@ -139,7 +140,7 @@ export function FixedToolbarButtons() {
 
         <ToolbarGroup
           className={
-            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+            compactNotesToolbar ? "max-md:!hidden" : undefined
           }
         >
           <EmojiToolbarButton />
@@ -158,7 +159,7 @@ export function FixedToolbarButtons() {
           <MarkToolbarButton nodeType={KEYS.highlight} tooltip="Highlight">
             <HighlighterIcon />
           </MarkToolbarButton>
-          {editorMode === "personal-note" ? (
+          {compactNotesToolbar ? (
             <>
               <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
                 <Code2Icon />

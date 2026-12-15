@@ -168,7 +168,7 @@ export function TurnIntoToolbarButton(
         render={<DropdownMenuTrigger />}
         className={cn(
           "min-w-[125px]",
-          editorMode === "personal-note" && "max-md:min-w-0 max-md:px-1"
+          editorMode === "personal-notes" && "max-md:min-w-0 max-md:px-1"
         )}
         pressed={open}
         tooltip="Turn into"

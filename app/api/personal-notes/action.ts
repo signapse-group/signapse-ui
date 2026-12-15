@@ -3,6 +3,7 @@
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import type { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
+import { mapPrivatePersonalNoteImageUrls } from "@/app/lib/personal-notes/create"
 import {
   personalNoteMutationSchema,
   type PersonalNoteMutationRequest,
@@ -22,34 +23,9 @@ export async function getPersonalNotes(
 export async function getPersonalNote(
   id: number
 ): Promise<PersonalNoteResponse> {
-  return fetchAuthenticated<PersonalNoteResponse>(`/me/notes/${id}`)
-}
-
-export async function createPersonalNote(
-  request: PersonalNoteMutationRequest
-): Promise<ActionResult<PersonalNoteResponse>> {
-  const dictionary = await getServerDictionary()
-  const parsed = personalNoteMutationSchema.safeParse(request)
-
-  if (!parsed.success) {
-    return { success: false, error: dictionary.personalNotes.invalidContent }
-  }
-
-  try {
-    const note = await fetchAuthenticated<PersonalNoteResponse>("/me/notes", {
-      method: "POST",
-      body: JSON.stringify(parsed.data),
-    })
-    return { success: true, data: note }
-  } catch (error) {
-    return {
-      success: false,
-      error:
-        error instanceof Error
-          ? error.message
-          : dictionary.personalNotes.createError,
-    }
-  }
+  return mapPrivatePersonalNoteImageUrls(
+    await fetchAuthenticated<PersonalNoteResponse>(`/me/notes/${id}`)
+  )
 }
 
 export async function updatePersonalNote(
@@ -68,10 +44,13 @@ export async function updatePersonalNote(
       `/me/notes/${id}`,
       {
         method: "PUT",
-        body: JSON.stringify(parsed.data),
+        body: JSON.stringify({
+          ...parsed.data,
+          content: withoutPrivateImageUrls(parsed.data.content),
+        }),
       }
     )
-    return { success: true, data: note }
+    return { success: true, data: mapPrivatePersonalNoteImageUrls(note) }
   } catch (error) {
     return {
       success: false,
@@ -81,6 +60,36 @@ export async function updatePersonalNote(
           : dictionary.personalNotes.updateError,
     }
   }
+}
+
+function withoutPrivateImageUrls(
+  content: PersonalNoteMutationRequest["content"]
+): PersonalNoteMutationRequest["content"] {
+  const visit = (value: unknown): unknown => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) {
+      return value
+    }
+
+    const element = value as Record<string, unknown>
+    const children = Array.isArray(element.children)
+      ? element.children.map(visit)
+      : element.children
+    const sanitized: Record<string, unknown> = Array.isArray(element.children)
+      ? { ...element, children }
+      : { ...element }
+
+    if (
+      element.type === "img" &&
+      typeof element.imageId === "number" &&
+      Number.isSafeInteger(element.imageId)
+    ) {
+      delete sanitized.url
+    }
+
+    return sanitized
+  }
+
+  return content.map(visit) as PersonalNoteMutationRequest["content"]
 }
 
 export async function deletePersonalNote(
