@@ -35,9 +35,9 @@ The 390×1051 filter panel is open with Currency = USD and Impact = HIGH in both
 
 ## API contract
 
-- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched 2026-12-15 01:33:46 UTC; producer `x-build-revision`: `88765149b13f2fccfa789ac3f3841df30b742477`.
+- Source: [dev OpenAPI](https://dev-api.signapse.cloud/v3/api-docs), fetched 2026-12-15 01:54:44 UTC; producer `x-build-revision`: `2970f6ed299f2de0999fe056a18db51c1f01a407`.
 - `GET /economic-calendar` publishes `q`, `currencyCode`, `impact` (`LOW`, `MEDIUM`, `HIGH`), inclusive `scheduledFrom`, exclusive `scheduledBefore`, zero-based `page`, `size` (maximum 2000), and `sort` by `scheduledAt` ascending or descending. Published response codes include 200, 400, 401, 403, 409, 500, and 503.
-- The candidate keeps the existing API operation and query mapping; no producer or API changes were made.
+- The producer build revision changed from `88765149b13f2fccfa789ac3f3841df30b742477` to `2970f6ed299f2de0999fe056a18db51c1f01a407` between the two dev fetches. The published Economic Calendar list operation and its parameters were unchanged. The candidate keeps the existing API operation and query mapping; no producer or API changes were made.
 
 ## Local verification
 
