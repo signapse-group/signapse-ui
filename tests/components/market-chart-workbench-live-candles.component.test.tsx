@@ -6,6 +6,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -185,6 +186,7 @@ vi.mock(
         timeframe,
         annotations,
         calendarEvents,
+        onCalendarEventSelect,
         liveCandle,
         liveQuote,
         liveQuoteIsLive,
@@ -201,6 +203,7 @@ vi.mock(
         pricePrecision?: number | null
         timeframe: MarketChartTimeframe
         annotations: Array<{ id?: string; time?: string }>
+        onCalendarEventSelect: (event: unknown, group: unknown[]) => void
         calendarEvents: Array<{ id?: number; title?: string | null }>
         liveCandle: MarketChartCandleItemResponse | null
         liveQuote: { assetId: number; price: number } | null
@@ -302,6 +305,15 @@ vi.mock(
             { "data-testid": "chart-annotations" },
             JSON.stringify(annotations)
           ),
+          calendarEvents.length > 0 &&
+            React.createElement(
+              "button",
+              {
+                onClick: () =>
+                  onCalendarEventSelect(calendarEvents[0], calendarEvents),
+              },
+              "Select calendar marker"
+            ),
           React.createElement(
             "output",
             { "data-testid": "chart-calendar-events" },
@@ -698,9 +710,60 @@ describe("Market chart quote-driven candle flow", () => {
     chartDrawingFixture.current = null
     vi.stubGlobal("EventSource", FakeEventSource)
     vi.stubGlobal("PointerEvent", MouseEvent)
+    if (!HTMLElement.prototype.getAnimations) {
+      Object.defineProperty(HTMLElement.prototype, "getAnimations", {
+        value: () => [],
+      })
+    }
+    vi.stubGlobal(
+      "matchMedia",
+      vi.fn((query: string) => ({
+        matches: query === "(min-width: 768px)",
+        media: query,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+      }))
+    )
     vi.stubGlobal("ResizeObserver", FakeResizeObserver)
     FakeEventSource.drawingCurrent = null
     FakeEventSource.drawingInstances = []
+  })
+
+  it("keeps a marker detail readable when resizing to mobile with the list closed", async () => {
+    const event = createNextEvent(17, "Resize CPI")
+    getCalendarEvents.mockResolvedValue({ success: true, data: [event] })
+    getCandles.mockImplementation(async ({ assetId, timeframe }) => ({
+      success: true,
+      data: createCandleResponse(assetId, timeframe),
+    }))
+    const media = Object.assign(new EventTarget(), { matches: true })
+    vi.stubGlobal("matchMedia", () => media)
+    render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+        />
+      </LocalizationProvider>
+    )
+    const user = userEvent.setup()
+    await user.click(
+      await screen.findByRole("button", { name: "Select calendar marker" })
+    )
+    expect(screen.queryByTestId("market-chart-calendar-panel")).toBeNull()
+    act(() => {
+      media.matches = false
+      media.dispatchEvent(new Event("change"))
+    })
+    expect(
+      await screen.findByTestId("calendar-event-detail")
+    ).toHaveTextContent("Resize CPI")
+    await user.click(
+      screen.getByRole("button", {
+        name: enDictionary.marketCharts.calendar.backToList,
+      })
+    )
+    expect(screen.getByTestId("market-chart-calendar-panel")).toBeVisible()
   })
 
   it.each(["asset", "timeframe"] as const)(
@@ -3422,7 +3485,11 @@ describe("Market chart quote-driven candle flow", () => {
     fireEvent.click(calendarToggle)
     expect(
       screen.queryByTestId("market-chart-next-event-badge")
-    ).not.toBeInTheDocument()
+    ).toBeInTheDocument()
+    fireEvent.click(nextBadge)
+    expect(
+      await screen.findByTestId("calendar-event-detail")
+    ).toHaveTextContent("151:US Natural Gas Storage")
     fireEvent.click(calendarToggle)
     expect(
       screen.getByTestId("market-chart-next-event-badge")
@@ -3470,49 +3537,127 @@ describe("Market chart quote-driven candle flow", () => {
       const chartContext = routeSearchParams.current.toString()
       await user.click(nextBadge)
 
+      const calendarPanel = await screen.findByTestId(
+        "market-chart-calendar-panel"
+      )
       const detail = await screen.findByTestId("calendar-event-detail")
-      const closeButton = await screen.findByRole("button", {
-        name: dictionary.common.close,
-      })
-      expect(closeButton).toBeVisible()
-      expect(
-        screen.getAllByRole("button", { name: dictionary.common.close })
-      ).toHaveLength(1)
       expect(detail).toHaveTextContent("US CPI")
       expect(detail).toHaveTextContent(description)
-      expect(closeButton).toHaveFocus()
 
-      await user.tab()
-      await waitFor(() => expect(closeButton).toHaveFocus())
+      const backToList = screen.getByRole("button", {
+        name: dictionary.marketCharts.calendar.backToList,
+      })
+      backToList.focus()
       await user.keyboard("{Enter}")
       await waitFor(() => expect(detail).not.toBeInTheDocument())
-      await waitFor(() => expect(nextBadge).toHaveFocus())
-      expect(routeSearchParams.current.toString()).toBe(chartContext)
+      expect(calendarPanel).toBeVisible()
+      expect(
+        screen.getByRole("tab", {
+          name: dictionary.marketCharts.calendar.allEvents,
+        })
+      ).toBeVisible()
 
       await user.click(nextBadge)
-      const pointerClose = await screen.findByRole("button", {
+      const reopenedDetail = await screen.findByTestId("calendar-event-detail")
+      expect(reopenedDetail).toHaveTextContent("US CPI")
+      const closePanel = within(calendarPanel).getByRole("button", {
         name: dictionary.common.close,
       })
-      await user.click(pointerClose)
-      await waitFor(() =>
-        expect(
-          screen.queryByTestId("calendar-event-detail")
-        ).not.toBeInTheDocument()
+      await user.click(closePanel)
+      await waitFor(() => expect(calendarPanel).not.toBeInTheDocument())
+      const calendarToggle = screen.getByTestId(
+        "market-chart-calendar-desktop-toggle"
       )
-      await waitFor(() => expect(nextBadge).toHaveFocus())
-
-      await user.click(nextBadge)
-      const escapeDetail = await screen.findByTestId("calendar-event-detail")
-      await user.keyboard("{Escape}")
-      await waitFor(() => expect(escapeDetail).not.toBeInTheDocument())
-
-      await user.click(nextBadge)
-      const outsideDetail = await screen.findByTestId("calendar-event-detail")
-      await user.click(document.body)
-      await waitFor(() => expect(outsideDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(calendarToggle).toHaveFocus())
       expect(routeSearchParams.current.toString()).toBe(chartContext)
     }
   )
+
+  it("opens the calendar without Next and reads historical rows in chart context", async () => {
+    getCandles.mockResolvedValue({
+      success: true,
+      data: createCandleResponse(101, "1m"),
+    })
+
+    const historyEvent: MarketChartEconomicCalendarEventResponse = {
+      id: 250,
+      assetId: 101,
+      currencyCode: "USD",
+      impact: "HIGH",
+      scheduledAt: "2026-08-23T00:00:30.000Z",
+      status: "PENDING",
+      time: "2026-08-23T00:00:30.000Z",
+      title: "Past chart publication",
+    }
+    const eventTime = Date.parse(historyEvent.scheduledAt!)
+    getCalendarEvents.mockImplementation(async (request) =>
+      Date.parse(request.from) <= eventTime &&
+      eventTime < Date.parse(request.to)
+        ? { success: true, data: [historyEvent] }
+        : { success: true, data: [] }
+    )
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartWorkbench
+          watchlistAssets={watchlistAssets}
+          watchlistError={null}
+        />
+      </LocalizationProvider>
+    )
+
+    await screen.findByTestId("chart-rest-candles")
+    expect(
+      screen.queryByRole("button", { name: /Past chart publication/ })
+    ).not.toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId("market-chart-calendar-desktop-toggle"))
+    const row = await screen.findByRole("button", {
+      name: /Past chart publication/,
+    })
+    fireEvent.click(row)
+
+    expect(
+      await screen.findByTestId("calendar-event-detail")
+    ).toHaveTextContent("250:Past chart publication")
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: viDictionary.marketCharts.calendar.backToList,
+      })
+    )
+    expect(
+      screen.getByRole("button", { name: /Past chart publication/ })
+    ).toBeVisible()
+
+    fireEvent.click(
+      screen.getByRole("tab", {
+        name: viDictionary.marketCharts.calendar.upcoming,
+      })
+    )
+    expect(screen.queryByTestId("market-chart-calendar-event-row")).toBeNull()
+    expect(
+      screen.getByText(viDictionary.marketCharts.calendar.noUpcomingEvents)
+    ).toBeVisible()
+
+    fireEvent.click(
+      screen.getByRole("tab", {
+        name: viDictionary.marketCharts.calendar.allEvents,
+      })
+    )
+    expect(
+      await screen.findByRole("button", { name: /Past chart publication/ })
+    ).toBeVisible()
+    fireEvent.click(
+      within(screen.getByTestId("market-chart-calendar-panel")).getByRole(
+        "button",
+        { name: viDictionary.common.close }
+      )
+    )
+    expect(
+      screen.queryByTestId("market-chart-calendar-panel")
+    ).not.toBeInTheDocument()
+    expect(screen.getByTestId("chart-rest-candles")).toBeInTheDocument()
+  })
 
   it("distinguishes loading, an empty calendar, and no selected impacts", async () => {
     getCandles.mockResolvedValue({
@@ -3686,7 +3831,13 @@ describe("Market chart quote-driven candle flow", () => {
       getCalendarEvents.mock.calls.filter(
         ([request]) => Date.parse(request.to) > Date.now()
       ).length
+    const historyCallCount = () =>
+      getCalendarEvents.mock.calls.filter(
+        ([request]) => Date.parse(request.to) <= Date.now()
+      ).length
+    await waitFor(() => expect(historyCallCount()).toBeGreaterThan(0))
     const initialFutureCallCount = futureCallCount()
+    const initialHistoryCallCount = historyCallCount()
 
     await act(async () => {
       if (typeof countdownTick === "function") {
@@ -3702,6 +3853,9 @@ describe("Market chart quote-driven candle flow", () => {
         calendarRefresh()
       }
     })
+    await waitFor(() =>
+      expect(historyCallCount()).toBeGreaterThan(initialHistoryCallCount)
+    )
     await waitFor(() =>
       expect(
         screen.getByRole("button", { name: /US Crude Oil Inventories/ })

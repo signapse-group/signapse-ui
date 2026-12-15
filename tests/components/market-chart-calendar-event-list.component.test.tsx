@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import { cleanup, render, screen } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("klinecharts", () => ({
@@ -10,6 +11,7 @@ vi.mock("klinecharts", () => ({
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { MarketChartEconomicCalendarEventResponse } from "@/app/lib/market-charts/definitions"
+import { getMarketChartCalendarEventKey } from "@/app/[lang]/(main)/market-charts/market-chart-calendar-helpers"
 import { MarketChartCalendarEventList } from "@/app/[lang]/(main)/market-charts/market-chart-canvas"
 
 const event: MarketChartEconomicCalendarEventResponse = {
@@ -70,8 +72,8 @@ describe("MarketChartCalendarEventList", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
 
-  it("keeps every publication readable in a grouped marker list", () => {
-    renderEventList([
+  it("keeps every publication readable in a grouped marker list", async () => {
+    const groupedEvents = [
       event,
       {
         ...event,
@@ -83,17 +85,31 @@ describe("MarketChartCalendarEventList", () => {
         revision: null,
         description: "A separate publication in the same marker group.",
       },
-    ])
+    ]
+    const onSelectEvent = vi.fn()
+
+    render(
+      <LocalizationProvider locale="vi" dictionary={viDictionary}>
+        <MarketChartCalendarEventList
+          events={groupedEvents}
+          selectedEventKey={getMarketChartCalendarEventKey(groupedEvents[0]!)}
+          onSelectEvent={onSelectEvent}
+        />
+      </LocalizationProvider>
+    )
 
     expect(screen.getByRole("heading", { name: event.title! })).toBeVisible()
     expect(
-      screen.getByRole("heading", { name: "US Natural Gas Storage" })
-    ).toBeVisible()
+      screen.queryByRole("heading", { name: "US Natural Gas Storage" })
+    ).not.toBeInTheDocument()
     expect(
-      screen.getByText("A separate publication in the same marker group.", {
-        exact: true,
-      })
+      screen.getByRole("button", { name: "US Natural Gas Storage" })
     ).toBeVisible()
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "US Natural Gas Storage" })
+    )
+    expect(onSelectEvent).toHaveBeenCalledWith(groupedEvents[1], groupedEvents)
   })
 
   it("keeps the full 445-character description in its scroll region", () => {
@@ -167,15 +183,13 @@ describe("MarketChartCalendarEventList", () => {
     expect(
       screen.getByRole("heading", { name: "Pending release" })
     ).toBeVisible()
-    expect(
-      screen.getAllByText(viDictionary.common.notAvailable, { exact: true })
-    ).toHaveLength(3)
+    expect(screen.getAllByText("—", { exact: true })).toHaveLength(3)
     expect(
       screen.getByText(viDictionary.marketCharts.calendar.statusLabels.PENDING)
     ).toBeVisible()
     expect(
       screen
-        .getAllByText(viDictionary.common.notAvailable, { exact: true })[0]
+        .getAllByText("—", { exact: true })[0]
         ?.closest("dd")
         ?.querySelector("svg")
     ).toBeNull()

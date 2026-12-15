@@ -7,6 +7,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
   waitFor,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
@@ -1546,8 +1547,23 @@ describe("MarketChartCanvas annotation detail", () => {
       expect(
         await screen.findByRole("heading", { name: "US Natural Gas Storage" })
       ).toBeVisible()
-      expect(screen.getByRole("heading", { name: "US CPI" })).toBeVisible()
       expect(screen.getByText(longDescription)).toBeVisible()
+      expect(
+        screen.queryByRole("heading", { name: "US CPI" })
+      ).not.toBeInTheDocument()
+      const groupedReleases = screen.getByRole("group", {
+        name: viDictionary.marketCharts.calendar.groupSelection,
+      })
+      const secondRelease = within(groupedReleases).getByRole("button", {
+        name: "US CPI",
+      })
+      await user.click(secondRelease)
+      expect(
+        await screen.findByRole("heading", { name: "US CPI" })
+      ).toBeVisible()
+      expect(
+        screen.queryByRole("heading", { name: "US Natural Gas Storage" })
+      ).not.toBeInTheDocument()
       const groupedClose = screen.getByRole("button", {
         name: viDictionary.common.close,
       })
