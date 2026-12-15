@@ -102,6 +102,26 @@ describe("MarketChartCalendarPanel", () => {
     ).toBeTruthy()
   })
 
+  it("uses an em dash for missing values in calendar rows", () => {
+    const missingValues = {
+      ...pastEvent,
+      actualValue: null,
+      forecastValue: " ",
+      previousValue: undefined,
+    }
+
+    renderPanel({ allEvents: [missingValues] })
+
+    const row = screen.getByTestId("market-chart-calendar-event-row")
+    expect(screen.getAllByText("—", { exact: true })).toHaveLength(3)
+    expect(row).not.toHaveTextContent(
+      viDictionary.marketCharts.calendar.higherThanForecast
+    )
+    expect(row).not.toHaveTextContent(
+      viDictionary.marketCharts.calendar.lowerThanForecast
+    )
+  })
+
   it("keeps Upcoming within the supplied rolling window", async () => {
     const user = userEvent.setup()
     renderPanel()

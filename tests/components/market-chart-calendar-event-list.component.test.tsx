@@ -183,15 +183,13 @@ describe("MarketChartCalendarEventList", () => {
     expect(
       screen.getByRole("heading", { name: "Pending release" })
     ).toBeVisible()
-    expect(
-      screen.getAllByText(viDictionary.common.notAvailable, { exact: true })
-    ).toHaveLength(3)
+    expect(screen.getAllByText("—", { exact: true })).toHaveLength(3)
     expect(
       screen.getByText(viDictionary.marketCharts.calendar.statusLabels.PENDING)
     ).toBeVisible()
     expect(
       screen
-        .getAllByText(viDictionary.common.notAvailable, { exact: true })[0]
+        .getAllByText("—", { exact: true })[0]
         ?.closest("dd")
         ?.querySelector("svg")
     ).toBeNull()

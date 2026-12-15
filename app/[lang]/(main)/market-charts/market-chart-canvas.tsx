@@ -369,20 +369,17 @@ export function MarketChartCalendarEventList({
               {
                 key: "actualValue",
                 label: dictionary.marketCharts.calendar.actual,
-                value:
-                  event.actualValue?.trim() || dictionary.common.notAvailable,
+                value: event.actualValue?.trim() || "—",
               },
               {
                 key: "forecastValue",
                 label: dictionary.marketCharts.calendar.forecast,
-                value:
-                  event.forecastValue?.trim() || dictionary.common.notAvailable,
+                value: event.forecastValue?.trim() || "—",
               },
               {
                 key: "previousValue",
                 label: dictionary.marketCharts.calendar.previous,
-                value:
-                  event.previousValue?.trim() || dictionary.common.notAvailable,
+                value: event.previousValue?.trim() || "—",
               },
             ]
             const actualDirection = getMarketChartCalendarActualDirection(
@@ -3582,12 +3579,15 @@ export const MarketChartCanvas = forwardRef<
           )}
           <PopoverContentInOverlay
             anchor={markerAnchorRef}
+            collisionBoundary={
+              markerDetail.kind === "calendar" ? candlePane : undefined
+            }
             initialFocus={markerCalendarCloseButtonRef}
             align="start"
             side={markerDetail.kind === "calendar" ? "top" : "right"}
             className={
               markerDetail.kind === "calendar"
-                ? "w-[min(24rem,calc(100vw_-_1.5rem))]"
+                ? "w-[min(24rem,calc(100vw_-_1.5rem))] max-w-[var(--available-width)]"
                 : "w-[min(22rem,calc(100vw_-_1.5rem))] gap-1"
             }
           >

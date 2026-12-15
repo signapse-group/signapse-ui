@@ -274,7 +274,7 @@ export function MarketChartCalendarPanel({
         </span>
         <span className="grid grid-cols-3 gap-2">
           {values.map((item) => {
-            const value = item.value?.trim() || dictionary.common.notAvailable
+            const value = item.value?.trim() || "—"
             const valueTone =
               item.key === "actualValue"
                 ? direction === "higher"
