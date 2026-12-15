@@ -201,14 +201,14 @@ describe("personal note update content", () => {
         noteContent()[0],
         imageNode(pngDataUrl(1, 1, 5 * 1024 * 1024 + 1)),
       ] as unknown as Value)
-    ).rejects.toThrow(new PersonalNoteImageUpdateError("image-too-large"))
+    ).rejects.toThrow(new PersonalNoteImageUpdateError("image-too-large", 0))
 
     await expect(
       createPersonalNoteUpdateFormData([
         noteContent()[0],
         imageNode(pngDataUrl(5001, 5000)),
       ] as unknown as Value)
-    ).rejects.toThrow(new PersonalNoteImageUpdateError("image-too-large"))
+    ).rejects.toThrow(new PersonalNoteImageUpdateError("image-too-large", 0))
   })
 
   it("rejects unsupported images, empty content and JSON over 5 MiB", async () => {
@@ -217,7 +217,9 @@ describe("personal note update content", () => {
         noteContent()[0],
         imageNode("data:image/svg+xml;base64,PHN2Zz4="),
       ] as unknown as Value)
-    ).rejects.toThrow(new PersonalNoteImageUpdateError("unsupported-image"))
+    ).rejects.toThrow(
+      new PersonalNoteImageUpdateError("unsupported-image", 0)
+    )
     await expect(
       createPersonalNoteUpdateFormData(noteContent(" \n "))
     ).rejects.toThrow(new PersonalNoteContentUpdateError("invalid-content"))
@@ -352,6 +354,27 @@ describe("personal note update content", () => {
     const request = JSON.parse(await (formData.get("request") as Blob).text())
     expect(request.content[2]).toMatchObject({ type: "img", imageIndex: 0 })
     expect(formData.getAll("images")).toHaveLength(1)
+  })
+
+  it("localizes and indexes a rejected image after saved and new images", async () => {
+    const fetchMock = vi.fn()
+    vi.stubGlobal("fetch", fetchMock)
+    const content = [
+      { type: "img", imageId: 42, children: [{ text: "" }] },
+      imageNode(pngDataUrl()),
+      { type: "img", imageId: 43, children: [{ text: "" }] },
+      imageNode("data:image/svg+xml;base64,PHN2Zz4="),
+    ] as unknown as Value
+
+    await expect(
+      updatePersonalNoteContent(3, content, "en", updateOptions())
+    ).resolves.toEqual({
+      success: false,
+      error: messages.unsupportedImage,
+      imageIndex: 1,
+      clientValidation: true,
+    })
+    expect(fetchMock).not.toHaveBeenCalled()
   })
 
   it.each([undefined, -1, 2, 1.5])(

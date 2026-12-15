@@ -5,15 +5,21 @@ import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { getNote, getNotes, getToken, updateContent, updateNote } = vi.hoisted(
-  () => ({
+const {
+  getNote,
+  getNotes,
+  getToken,
+  updateContent,
+  updateNote,
+  startPendingImagePaste,
+} = vi.hoisted(() => ({
     getNote: vi.fn(),
     getNotes: vi.fn(),
     getToken: vi.fn(),
     updateContent: vi.fn(),
     updateNote: vi.fn(),
-  })
-)
+    startPendingImagePaste: vi.fn(),
+  }))
 vi.mock("@clerk/nextjs", () => ({
   useAuth: () => ({ getToken }),
 }))
@@ -33,12 +39,14 @@ vi.mock("@/components/editor/plate-editor", () => ({
     imageUploadErrorIndex,
     onRetryImageUpload,
     onValueChange,
+    pendingImagePastesRef,
     readOnly,
   }: {
     initialValue: Value
     imageUploadErrorIndex?: number | null
     onRetryImageUpload?: () => void
     onValueChange?: (value: Value) => void
+    pendingImagePastesRef?: { current: Set<Promise<void>> }
     readOnly?: boolean
   }) => {
     if (!onValueChange) {
@@ -59,7 +67,31 @@ vi.mock("@/components/editor/plate-editor", () => ({
           onChange={(event) =>
             onValueChange(noteContent(event.currentTarget.value))
           }
+          readOnly={readOnly}
         />
+        {initialValue.some(
+          (node) =>
+            typeof node === "object" &&
+            node !== null &&
+            "type" in node &&
+            node.type === "img" &&
+            "imageId" in node
+        ) ? (
+          <button
+            type="button"
+            onClick={() => onValueChange(noteContent(""))}
+          >
+            Remove saved image
+          </button>
+        ) : null}
+        <button
+          type="button"
+          onClick={() =>
+            startPendingImagePaste({ pendingImagePastesRef, onValueChange })
+          }
+        >
+          Start pending image paste
+        </button>
         {imageUploadErrorIndex !== null &&
         imageUploadErrorIndex !== undefined ? (
           <div role="alert">Failed upload image {imageUploadErrorIndex}</div>
@@ -109,6 +141,7 @@ beforeEach(() => {
   getToken.mockReset().mockResolvedValue("clerk-token")
   updateContent.mockReset()
   updateNote.mockReset()
+  startPendingImagePaste.mockReset()
 })
 
 afterEach(cleanup)
@@ -350,6 +383,172 @@ it("allows a legacy empty saved note to be filled and updated", async () => {
   )
 })
 
+it("keeps the last saved image when an image-only note is emptied and left", async () => {
+  const imageOnlyNote = {
+    ...note,
+    content: [
+      {
+        type: "img",
+        imageId: 84,
+        url: "/api/personal-notes/images/84",
+        children: [{ text: "" }],
+      },
+    ] as unknown as Value,
+  }
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(imageOnlyNote)
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  await user.click(
+    await screen.findByRole("button", { name: "Remove saved image" })
+  )
+  expect(screen.getByRole("button", { name: en.common.save })).toBeDisabled()
+
+  await user.keyboard("{Escape}")
+  await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument())
+  expect(updateContent).not.toHaveBeenCalled()
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  expect(
+    await screen.findByRole("button", { name: "Remove saved image" })
+  ).toBeVisible()
+  expect(screen.getByRole("button", { name: en.common.save })).toBeDisabled()
+  expect(getNote).toHaveBeenCalledOnce()
+  expect(updateContent).not.toHaveBeenCalled()
+})
+
+it.each(["success", "failure"] as const)(
+  "waits for a pending image paste before submitting after a %s response",
+  async (outcome) => {
+    getNotes.mockResolvedValue({
+      content: [summary],
+      number: 0,
+      numberOfElements: 1,
+      totalElements: 1,
+      totalPages: 1,
+      empty: false,
+      last: true,
+    })
+    getNote.mockResolvedValue(note)
+    const pastedContent = [
+      ...noteContent("Draft with pending image"),
+      {
+        type: "img",
+        url: "data:image/png;base64,fixture",
+        children: [{ text: "" }],
+      },
+    ] as unknown as Value
+    let finishPaste = () => {}
+    startPendingImagePaste.mockImplementation(
+      ({
+        pendingImagePastesRef,
+        onValueChange,
+      }: {
+        pendingImagePastesRef: { current: Set<Promise<void>> }
+        onValueChange?: (value: Value) => void
+      }) => {
+        let resolvePaste = () => {}
+        const paste = new Promise<void>((resolve) => {
+          resolvePaste = resolve
+        })
+        pendingImagePastesRef.current.add(paste)
+        void paste.then(
+          () => pendingImagePastesRef.current.delete(paste),
+          () => pendingImagePastesRef.current.delete(paste)
+        )
+        finishPaste = () => {
+          onValueChange?.(pastedContent)
+          resolvePaste()
+        }
+      }
+    )
+    updateContent
+      .mockResolvedValueOnce(
+        outcome === "success"
+          ? { success: true, data: { ...note, content: pastedContent } }
+          : {
+              success: false,
+              error: "Backend text is not shown",
+              imageIndex: 0,
+            }
+      )
+      .mockResolvedValueOnce({
+        success: true,
+        data: { ...note, content: pastedContent },
+      })
+
+    const user = userEvent.setup()
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <PermissionProvider
+          permissions={["personal-note:read", "personal-note:update"]}
+        >
+          <PersonalNotesQuickSheet />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: en.personalNotes.trigger })
+    )
+    const editor = await screen.findByRole("textbox", { name: "Note content" })
+    await user.clear(editor)
+    await user.type(editor, "Draft with pending image")
+    await user.click(
+      screen.getByRole("button", { name: "Start pending image paste" })
+    )
+    await user.click(screen.getByRole("button", { name: en.common.save }))
+
+    expect(updateContent).not.toHaveBeenCalled()
+    await act(async () => finishPaste())
+    await waitFor(() =>
+      expect(updateContent).toHaveBeenCalledExactlyOnceWith(
+        summary.id,
+        pastedContent,
+        "en",
+        expect.any(Object)
+      )
+    )
+
+    if (outcome === "failure") {
+      expect(await screen.findByText("Failed upload image 0")).toBeVisible()
+      expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
+        "Draft with pending image"
+      )
+      await user.click(screen.getByRole("button", { name: en.common.save }))
+      expect(await screen.findByText(en.personalNotes.saved)).toBeVisible()
+      expect(updateContent).toHaveBeenCalledTimes(2)
+      expect(updateContent.mock.calls[1][1]).toEqual(pastedContent)
+    } else {
+      expect(await screen.findByText(en.personalNotes.saved)).toBeVisible()
+      expect(updateContent).toHaveBeenCalledOnce()
+    }
+  }
+)
+
 it.each([
   {
     shortcut: "Ctrl+S",
@@ -459,10 +658,8 @@ it("keeps the failed image marked through text edits and restores editor focus a
   expect(screen.getByRole("textbox", { name: "Note content" })).toHaveValue(
     "Draft with a failed image"
   )
-  expect(screen.getByText(en.personalNotes.saveError)).toHaveAttribute(
-    "role",
-    "alert"
-  )
+  expect(screen.getByRole("alert")).toHaveTextContent("Failed upload image 1")
+  expect(screen.queryByText(en.personalNotes.saveError)).not.toBeInTheDocument()
 
   await user.type(
     screen.getByRole("textbox", { name: "Note content" }),

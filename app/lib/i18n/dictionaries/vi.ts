@@ -765,6 +765,8 @@ export const vi = {
     updateError: "Không thể cập nhật ghi chú.",
     imageLoadError: "Không thể tải ảnh này.",
     imageUploadError: "Không thể tải ảnh lên. Hãy thử lưu lại hoặc gỡ ảnh này.",
+    imagePasteError: "Không thể chèn ảnh. Hãy dán lại ảnh trước khi lưu.",
+    imageCaptionPlaceholder: "Viết chú thích...",
     retryImage: "Thử tải ảnh lại",
     retrySave: "Thử lưu lại",
     removeImage: "Gỡ ảnh",

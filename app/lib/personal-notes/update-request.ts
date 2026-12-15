@@ -12,7 +12,10 @@ const MAX_IMAGE_BYTES = 5 * 1024 * 1024
 const MAX_IMAGE_PIXELS = 25_000_000
 
 export class PersonalNoteImageUpdateError extends Error {
-  constructor(readonly reason: "unsupported-image" | "image-too-large") {
+  constructor(
+    readonly reason: "unsupported-image" | "image-too-large",
+    readonly imageIndex: number
+  ) {
     super(reason)
   }
 }
@@ -120,26 +123,28 @@ function readImageDimensions(bytes: Uint8Array, mimeType: string) {
   return mimeType === "image/jpeg" ? readJpegDimensions(bytes) : null
 }
 
-function decodePastedImage(dataUrl: string): Blob {
+function decodePastedImage(dataUrl: string, imageIndex: number): Blob {
   const match = /^data:(image\/png|image\/jpeg);base64,([\s\S]+)$/i.exec(
     dataUrl
   )
-  if (!match) throw new PersonalNoteImageUpdateError("unsupported-image")
+  if (!match) {
+    throw new PersonalNoteImageUpdateError("unsupported-image", imageIndex)
+  }
 
   const encoded = match[2]
   if (encoded.length > 4 * Math.ceil(MAX_IMAGE_BYTES / 3)) {
-    throw new PersonalNoteImageUpdateError("image-too-large")
+    throw new PersonalNoteImageUpdateError("image-too-large", imageIndex)
   }
 
   let binary: string
   try {
     binary = atob(encoded)
   } catch {
-    throw new PersonalNoteImageUpdateError("unsupported-image")
+    throw new PersonalNoteImageUpdateError("unsupported-image", imageIndex)
   }
 
   if (binary.length > MAX_IMAGE_BYTES) {
-    throw new PersonalNoteImageUpdateError("image-too-large")
+    throw new PersonalNoteImageUpdateError("image-too-large", imageIndex)
   }
 
   const bytes = new Uint8Array(binary.length)
@@ -150,10 +155,10 @@ function decodePastedImage(dataUrl: string): Blob {
   const mimeType = match[1].toLowerCase()
   const dimensions = readImageDimensions(bytes, mimeType)
   if (!dimensions) {
-    throw new PersonalNoteImageUpdateError("unsupported-image")
+    throw new PersonalNoteImageUpdateError("unsupported-image", imageIndex)
   }
   if (dimensions.width * dimensions.height > MAX_IMAGE_PIXELS) {
-    throw new PersonalNoteImageUpdateError("image-too-large")
+    throw new PersonalNoteImageUpdateError("image-too-large", imageIndex)
   }
 
   return new Blob([bytes], { type: mimeType })
@@ -189,8 +194,9 @@ function prepareNode(value: unknown, images: Blob[]): unknown {
       : typeof prepared.src === "string"
         ? prepared.src
         : ""
-  const image = decodePastedImage(imageUrl)
-  const imageIndex = images.push(image) - 1
+  const imageIndex = images.length
+  const image = decodePastedImage(imageUrl, imageIndex)
+  images.push(image)
   delete prepared.url
   delete prepared.src
   delete prepared.imageId

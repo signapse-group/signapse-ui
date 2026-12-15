@@ -86,10 +86,10 @@ export const PersonalNoteImageElement = withHOC(
 
             {loadFailed || uploadFailed ? (
               <div
-                className="mt-2 flex max-w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm"
+                className="mt-2 flex max-w-full flex-col items-stretch gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm sm:flex-row sm:items-center"
                 role="alert"
               >
-                <span className="flex min-w-0 flex-1 items-center gap-2 text-destructive">
+                <span className="flex w-full min-w-0 items-start gap-2 text-destructive sm:flex-1">
                   <ImageOffIcon
                     className="size-4 shrink-0"
                     aria-hidden="true"
@@ -99,7 +99,7 @@ export const PersonalNoteImageElement = withHOC(
                     : dictionary.personalNotes.imageLoadError}
                 </span>
                 {!readOnly ? (
-                  <div className="flex flex-wrap gap-2">
+                  <div className="flex w-full flex-wrap gap-2 sm:w-auto">
                     {uploadFailed ? (
                       <Button
                         type="button"
@@ -143,7 +143,7 @@ export const PersonalNoteImageElement = withHOC(
               <CaptionTextarea
                 readOnly={readOnly}
                 onFocus={(event) => event.preventDefault()}
-                placeholder="Write a caption..."
+                placeholder={dictionary.personalNotes.imageCaptionPlaceholder}
               />
             </Caption>
           </figure>

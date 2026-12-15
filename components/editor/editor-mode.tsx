@@ -4,7 +4,7 @@ import * as React from "react"
 
 import { KEYS } from "platejs"
 
-export type EditorMode = "default" | "blog"
+export type EditorMode = "default" | "blog" | "personal-note"
 
 const EditorModeContext = React.createContext<EditorMode>("default")
 

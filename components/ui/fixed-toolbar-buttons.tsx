@@ -52,7 +52,11 @@ export function FixedToolbarButtons() {
           <RedoToolbarButton />
         </ToolbarGroup>
 
-        <ToolbarGroup>
+        <ToolbarGroup
+          className={
+            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+          }
+        >
           <ExportToolbarButton>
             <ArrowUpToLineIcon />
           </ExportToolbarButton>
@@ -63,6 +67,9 @@ export function FixedToolbarButtons() {
         <ToolbarGroup>
           <InsertToolbarButton />
           <TurnIntoToolbarButton />
+        </ToolbarGroup>
+
+        <ToolbarGroup>
           <FontSizeToolbarButton />
         </ToolbarGroup>
 
@@ -89,34 +96,52 @@ export function FixedToolbarButtons() {
             <StrikethroughIcon />
           </MarkToolbarButton>
 
-          <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
-            <Code2Icon />
-          </MarkToolbarButton>
+          {editorMode !== "personal-note" ? (
+            <>
+              <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
+                <Code2Icon />
+              </MarkToolbarButton>
 
-          <FontColorToolbarButton nodeType={KEYS.color} tooltip="Text color">
-            <BaselineIcon />
-          </FontColorToolbarButton>
+              <FontColorToolbarButton nodeType={KEYS.color} tooltip="Text color">
+                <BaselineIcon />
+              </FontColorToolbarButton>
 
-          <FontColorToolbarButton
-            nodeType={KEYS.backgroundColor}
-            tooltip="Background color"
-          >
-            <PaintBucketIcon />
-          </FontColorToolbarButton>
+              <FontColorToolbarButton
+                nodeType={KEYS.backgroundColor}
+                tooltip="Background color"
+              >
+                <PaintBucketIcon />
+              </FontColorToolbarButton>
+            </>
+          ) : null}
         </ToolbarGroup>
       </div>
 
       <div className="flex flex-wrap">
         <ToolbarGroup>
           <AlignToolbarButton />
-          <LineHeightToolbarButton />
 
           <NumberedListToolbarButton />
           <BulletedListToolbarButton />
         </ToolbarGroup>
 
+        <ToolbarGroup
+          className={
+            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+          }
+        >
+          <LineHeightToolbarButton />
+        </ToolbarGroup>
+
         <ToolbarGroup>
           <TableToolbarButton />
+        </ToolbarGroup>
+
+        <ToolbarGroup
+          className={
+            editorMode === "personal-note" ? "max-md:!hidden" : undefined
+          }
+        >
           <EmojiToolbarButton />
         </ToolbarGroup>
 
@@ -133,6 +158,24 @@ export function FixedToolbarButtons() {
           <MarkToolbarButton nodeType={KEYS.highlight} tooltip="Highlight">
             <HighlighterIcon />
           </MarkToolbarButton>
+          {editorMode === "personal-note" ? (
+            <>
+              <MarkToolbarButton nodeType={KEYS.code} tooltip="Code (⌘+E)">
+                <Code2Icon />
+              </MarkToolbarButton>
+
+              <FontColorToolbarButton nodeType={KEYS.color} tooltip="Text color">
+                <BaselineIcon />
+              </FontColorToolbarButton>
+
+              <FontColorToolbarButton
+                nodeType={KEYS.backgroundColor}
+                tooltip="Background color"
+              >
+                <PaintBucketIcon />
+              </FontColorToolbarButton>
+            </>
+          ) : null}
         </ToolbarGroup>
       </div>
     </div>

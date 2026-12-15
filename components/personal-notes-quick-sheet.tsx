@@ -147,9 +147,12 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
   const [isRenamePending, startRenameTransition] = useTransition()
   const [isDeletePending, startDeleteTransition] = useTransition()
   const [isFullscreen, setIsFullscreen] = useState(false)
+  const [isFlushingEditor, setIsFlushingEditor] = useState(false)
   const autosaveRef = useRef<ReturnType<
     typeof createPersonalNoteAutosave
   > | null>(null)
+  const pendingImagePastesRef = useRef(new Set<Promise<void>>())
+  const saveInProgressRef = useRef(false)
   const sheetContentRef = useRef<HTMLDivElement | null>(null)
   const detailRequestRef = useRef(0)
   const editorKeyRef = useRef(0)
@@ -241,14 +244,16 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
       ? createPersonalNoteAutosave({
           noteId: note?.id ?? null,
           onSaved: syncActiveNote,
-          onStatusChange: (status, _error, failure) => {
+          onStatusChange: (status, error, failure) => {
             setSaveStatus(status)
             setSaveError(
               status !== "error"
                 ? null
                 : failure?.unsupportedVersion
                   ? personalNotes.unsupportedSaveError
-                  : personalNotes.saveError
+                  : failure?.clientValidation
+                    ? error ?? personalNotes.saveError
+                    : personalNotes.saveError
             )
             if (status === "error") {
               setFailedImageIndex(failure?.imageIndex ?? null)
@@ -300,14 +305,39 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
   }
 
   async function flushCurrentEditor() {
-    const flushed = await (autosaveRef.current?.flush() ?? true)
-    if (flushed && detailStatus === "ready" && !editorHasContent) {
-      initializeEditor(activeNoteRef.current, !editorReadOnly)
+    if (saveInProgressRef.current) return false
+
+    saveInProgressRef.current = true
+    setIsFlushingEditor(true)
+    try {
+      let pasteSucceeded = true
+      while (pendingImagePastesRef.current.size > 0) {
+        const pending = [...pendingImagePastesRef.current]
+        const results = await Promise.allSettled(pending)
+        if (results.some((result) => result.status === "rejected")) {
+          pasteSucceeded = false
+        }
+      }
+
+      if (!pasteSucceeded) {
+        setSaveStatus("error")
+        setSaveError(personalNotes.imagePasteError)
+        return false
+      }
+
+      const flushed = await (autosaveRef.current?.flush() ?? true)
+      if (flushed && detailStatus === "ready" && !editorHasContent) {
+        initializeEditor(activeNoteRef.current, !editorReadOnly)
+      }
+      return flushed
+    } finally {
+      saveInProgressRef.current = false
+      setIsFlushingEditor(false)
     }
-    return flushed
   }
 
   async function loadNoteDetail(noteId: number) {
+    if (saveInProgressRef.current) return false
     if (noteId === selectedNoteId && detailStatus === "ready") {
       return activeNoteRef.current
     }
@@ -410,6 +440,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
 
   function handleSave() {
     if (
+      saveInProgressRef.current ||
       !editorHasContent ||
       (saveStatus !== "dirty" && saveStatus !== "error")
     ) {
@@ -455,7 +486,8 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
   }
 
   async function handleNewNote() {
-    if (!canCreate || !notesPage || hasError) return
+    if (!canCreate || !notesPage || hasError || saveInProgressRef.current)
+      return
     if (!(await flushCurrentEditor())) return
 
     detailRequestRef.current += 1
@@ -693,6 +725,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                       const actionsDisabled =
                         isRenamePending ||
                         isDeletePending ||
+                        isFlushingEditor ||
                         saveStatus === "saving"
 
                       return (
@@ -861,17 +894,25 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                     bodyPlaceholder={personalNotes.bodyPlaceholder}
                     containerClassName="h-full"
                     key={editorKey}
+                    mode="personal-note"
                     initialValue={editorInitialValue}
                     personalNoteImages
                     imageUploadErrorIndex={failedImageIndex}
+                    onFailedImageRemoved={() => setFailedImageIndex(null)}
                     onRetryImageUpload={retryFailedImageUpload}
+                    pendingImagePastesRef={pendingImagePastesRef}
+                    saveInProgressRef={saveInProgressRef}
                     onValueChange={
                       editorReadOnly ? undefined : handleEditorChange
                     }
-                    readOnly={editorReadOnly || saveStatus === "saving"}
+                    readOnly={
+                      editorReadOnly ||
+                      saveStatus === "saving" ||
+                      isFlushingEditor
+                    }
                   />
                   <div className="pointer-events-none absolute right-4 bottom-4 z-10 flex max-w-[calc(100%-2rem)] flex-col items-end gap-2">
-                    {saveStatus === "error" ? (
+                    {saveStatus === "error" && failedImageIndex === null ? (
                       <span
                         className="line-clamp-2 max-w-sm text-right text-xs text-destructive"
                         role="alert"
@@ -892,18 +933,19 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                         size="icon-lg"
                         className="pointer-events-auto"
                         aria-label={
-                          saveStatus === "saving"
+                          saveStatus === "saving" || isFlushingEditor
                             ? personalNotes.saving
                             : dictionary.common.save
                         }
                         aria-keyshortcuts="Control+S Meta+S"
                         disabled={
                           !editorHasContent ||
-                          (saveStatus !== "dirty" && saveStatus !== "error")
+                          (saveStatus !== "dirty" && saveStatus !== "error") ||
+                          isFlushingEditor
                         }
                         onClick={handleSave}
                       >
-                        {saveStatus === "saving" ? (
+                        {saveStatus === "saving" || isFlushingEditor ? (
                           <Spinner
                             data-icon="inline-start"
                             aria-hidden="true"

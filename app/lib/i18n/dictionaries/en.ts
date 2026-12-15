@@ -768,6 +768,8 @@ export const en: Dictionary = {
     imageLoadError: "This image could not be loaded.",
     imageUploadError:
       "This image could not be saved. Retry the save or remove this image.",
+    imagePasteError: "Could not add this image. Paste it again before saving.",
+    imageCaptionPlaceholder: "Write a caption...",
     retryImage: "Retry image",
     retrySave: "Retry save",
     removeImage: "Remove image",

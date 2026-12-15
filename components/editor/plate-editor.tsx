@@ -12,6 +12,7 @@ import {
 import { EditorKit } from "@/components/editor/editor-kit"
 import { PersonalNoteImageKit } from "@/components/editor/plugins/personal-note-image-kit"
 import { PersonalNoteImageUploadErrorContext } from "@/components/personal-note-image-element"
+import { insertPersonalNoteImagesFromPaste } from "@/components/editor/plugins/personal-note-image-kit"
 import {
   EditorModeProvider,
   type EditorMode,
@@ -27,9 +28,12 @@ interface PlateEditorProps {
   mode?: EditorMode
   initialValue: Value
   imageUploadErrorIndex?: number | null
+  onFailedImageRemoved?: () => void
   onRetryImageUpload?: () => void
   onValueChange?: (value: Value) => void
   personalNoteImages?: boolean
+  pendingImagePastesRef?: React.MutableRefObject<Set<Promise<void>>>
+  saveInProgressRef?: React.MutableRefObject<boolean>
   readOnly?: boolean
 }
 
@@ -52,6 +56,25 @@ function imageSource(node: unknown): string | null {
   return typeof record.src === "string" ? record.src : null
 }
 
+function isFailedImageNode(
+  node: unknown,
+  failedImage: { node: unknown; source: string | null }
+) {
+  if (
+    typeof node !== "object" ||
+    node === null ||
+    Array.isArray(node) ||
+    (node as Record<string, unknown>).type !== "img" ||
+    isPersonalNoteSavedImageId((node as Record<string, unknown>).imageId)
+  ) {
+    return false
+  }
+
+  return failedImage.source !== null
+    ? imageSource(node) === failedImage.source
+    : node === failedImage.node
+}
+
 export function PlateEditor({
   bodyPlaceholder,
   containerClassName,
@@ -61,9 +84,12 @@ export function PlateEditor({
   mode = "default",
   initialValue,
   imageUploadErrorIndex = null,
+  onFailedImageRemoved,
   onRetryImageUpload,
   onValueChange,
   personalNoteImages = false,
+  pendingImagePastesRef,
+  saveInProgressRef,
   readOnly = false,
 }: PlateEditorProps) {
   const plugins = React.useMemo(
@@ -137,25 +163,46 @@ export function PlateEditor({
     const path = pathRef ? pathRef.current : failedImage.path
     if (!path) return null
 
-    const node = nodeAtPath(editor.children, path)
-    if (
-      typeof node !== "object" ||
-      node === null ||
-      Array.isArray(node) ||
-      (node as Record<string, unknown>).type !== "img" ||
-      isPersonalNoteSavedImageId((node as Record<string, unknown>).imageId)
-    ) {
-      return null
-    }
-
-    return failedImage.source !== null
-      ? imageSource(node) === failedImage.source
-        ? path
-        : null
-      : node === failedImage.node
-        ? path
-        : null
+    return isFailedImageNode(nodeAtPath(editor.children, path), failedImage)
+      ? path
+      : null
   }, [editor, failedImage, imageUploadErrorIndex])
+
+  const handlePasteCapture = React.useCallback(
+    (event: React.ClipboardEvent<HTMLDivElement>) => {
+      if (!personalNoteImages) return
+
+      const transfer = event.clipboardData
+      const files = Array.from(transfer.files).filter((file) =>
+        file.type.startsWith("image/")
+      )
+      if (!files.length || transfer.getData("text/plain")) return
+
+      event.preventDefault()
+      event.stopPropagation()
+      if (readOnly || saveInProgressRef?.current) return
+
+      const paste = insertPersonalNoteImagesFromPaste(editor, files)
+      const pending = pendingImagePastesRef?.current
+      if (!pending) {
+        void paste.catch(() => {})
+        return
+      }
+
+      pending.add(paste)
+      void paste.then(
+        () => pending.delete(paste),
+        () => pending.delete(paste)
+      )
+    },
+    [
+      editor,
+      pendingImagePastesRef,
+      personalNoteImages,
+      readOnly,
+      saveInProgressRef,
+    ]
+  )
 
   return (
     <EditorModeProvider mode={mode}>
@@ -168,7 +215,20 @@ export function PlateEditor({
         <Plate
           editor={editor}
           onValueChange={
-            onValueChange ? ({ value }) => onValueChange(value) : undefined
+            onValueChange
+              ? ({ value }) => {
+                  if (failedImage && imageUploadErrorIndex !== null) {
+                    const path = failedImagePathRef.current?.current
+                    if (
+                      !path ||
+                      !isFailedImageNode(nodeAtPath(value, path), failedImage)
+                    ) {
+                      onFailedImageRemoved?.()
+                    }
+                  }
+                  onValueChange(value)
+                }
+              : undefined
           }
           readOnly={readOnly}
         >
@@ -177,6 +237,7 @@ export function PlateEditor({
               id={editorId}
               aria-describedby={editorAriaDescribedBy}
               aria-invalid={editorAriaInvalid}
+              onPasteCapture={personalNoteImages ? handlePasteCapture : undefined}
               placeholder={readOnly ? undefined : bodyPlaceholder}
               variant="demo"
             />

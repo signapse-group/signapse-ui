@@ -12,11 +12,13 @@ export type PersonalNoteSaveResult =
       error?: string
       imageIndex?: number
       unsupportedVersion?: boolean
+      clientValidation?: boolean
     }
 
 interface PersonalNoteSaveFailure {
   imageIndex?: number
   unsupportedVersion?: boolean
+  clientValidation?: boolean
 }
 
 interface PersonalNoteAutosaveOptions {
@@ -70,6 +72,7 @@ export function createPersonalNoteAutosave({
         onStatusChange("error", result.error, {
           imageIndex: result.imageIndex,
           unsupportedVersion: result.unsupportedVersion,
+          clientValidation: result.clientValidation,
         })
         return false
       }

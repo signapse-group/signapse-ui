@@ -38,6 +38,7 @@ export type PersonalNoteUpdateResult =
       error: string
       imageIndex?: number
       unsupportedVersion?: boolean
+      clientValidation?: boolean
     }
 
 function configuredApiOrigin(apiBaseUrl: string | undefined): URL | null {
@@ -91,6 +92,8 @@ export async function updatePersonalNoteContent(
           error.reason === "image-too-large"
             ? messages.imageTooLarge
             : messages.unsupportedImage,
+        imageIndex: error.imageIndex,
+        clientValidation: true,
       }
     }
     if (error instanceof PersonalNoteContentUpdateError) {
@@ -100,6 +103,7 @@ export async function updatePersonalNoteContent(
           error.reason === "content-too-large"
             ? messages.contentTooLarge
             : messages.invalidContent,
+        clientValidation: true,
       }
     }
     return { success: false, error: messages.updateError }
