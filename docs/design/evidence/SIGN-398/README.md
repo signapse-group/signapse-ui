@@ -75,3 +75,20 @@ Manual dev handoff remains with QA:
 
 - **SIGN-400:** Vietnamese and English on desktop and mobile. Verify both create steps, shared footer, keyboard/focus, blank and dirty Cancel/×/Escape/outside close, Keep editing/discard, Back preserving draft, creation of B and Overview, same-request replay after lost response, and current/non-current row rename with whitespace/save errors retaining input. For non-current B, capture the watchlist baseline with B current, rename B while A stays current, record ID/name/current before the next step, then separately select B and compare all watchlist pages to the baseline.
 - **SIGN-403:** Compare selector rows, current workspace and displayed names after create/rename with SIGN-37 on desktop/mobile in Vietnamese and English.
+
+## Dirty-draft confirmation design comparison — 2026-12-15
+
+Code candidate `cf51f91c19f88c8465155a21bf025fd832fd0424` updates the confirmation to use the compact centered `AlertDialog` composition while retaining a 384px desktop width and a viewport-fitted mobile width. The render fixture opens the real `WorkspaceSwitcher` create flow, enters a name, advances to asset selection, and cancels; it uses synthetic workspace/assets and makes no API calls.
+
+Compared with the accepted [SIGN-36 desktop frame 10371](https://signapse-group.atlassian.net/browse/SIGN-36?focusedAttachmentId=10371) at 1520×1024 and [mobile frame 10374](https://signapse-group.atlassian.net/browse/SIGN-36?focusedAttachmentId=10374) at 390×844, all four dark-theme renders match the centered trash icon and copy hierarchy and equal-width footer actions. Vietnamese and English titles, descriptions, and actions fit without clipping or page overflow. The underlying create step remains visible under the confirmation overlay.
+
+The candidate renders were captured with `/opt/apps/symphony/runtime/render-fe-fixture`, opened and checked at the recorded viewports:
+
+- [English desktop — 1520×1024](rendered-final/discard-confirmation-en-desktop-cf51f91.png)
+- [English mobile — 390×844](rendered-final/discard-confirmation-en-mobile-cf51f91.png)
+- [Vietnamese desktop — 1520×1024](rendered-final/discard-confirmation-vi-desktop-cf51f91.png)
+- [Vietnamese mobile — 390×844](rendered-final/discard-confirmation-vi-mobile-cf51f91.png)
+
+The current dev OpenAPI was fetched without cache at `2026-12-15T04:59:09Z` from <https://dev-api.signapse.cloud/v3/api-docs>, producer revision `d6b2df5803fe1584189bac2bfa8a47c44b1ea134`. It still requires `workspace:create` and `watchlist:create` plus a UUID `requestId` and `{ name, assetIds }` for create; success and workspace listing require `id`, `name` and `currentWorkspace`. Rename remains `PUT /me/workspaces/{id}` with `workspace:update`. `GET /watchlists` remains scoped to the current workspace; QA uses the accepted sequence in Jira comment 12553 to verify B's saved list after a separate selection.
+
+Local verification on this candidate: focused Vitest passed (3 files, 65 tests); typecheck, build and the contract guard passed (99 operations); Prettier and `git diff --check` passed. The normal `pnpm lint` also scanned pre-existing untracked `.scratch` review fixtures and reported their fixture errors. ESLint excluding `.scratch/**` and `.review-*/**` passed with 0 errors and 10 warnings in unchanged tracked files. The final PR `Verify / check` runs on a clean checkout and remains required for handoff.
