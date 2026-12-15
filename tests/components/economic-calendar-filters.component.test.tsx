@@ -116,4 +116,20 @@ describe("EconomicCalendarFilters", () => {
     expect(next.get("date")).toBe("2026-11-21")
     expect(next.get("sort")).toBe("scheduledAt_desc")
   })
+
+  it("closes the mobile panel with Escape and restores focus to Filters", async () => {
+    const user = userEvent.setup()
+    renderFilters()
+
+    const toggle = screen.getByRole("button", { name: "Bộ lọc (0)" })
+    await user.click(toggle)
+    expect(toggle).toHaveAttribute("aria-expanded", "true")
+
+    await user.keyboard("{Escape}")
+
+    await waitFor(() =>
+      expect(toggle).toHaveAttribute("aria-expanded", "false")
+    )
+    expect(toggle).toHaveFocus()
+  })
 })

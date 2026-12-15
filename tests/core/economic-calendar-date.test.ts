@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest"
 
 import {
   ECONOMIC_CALENDAR_FILTER_PARAMS,
+  buildEconomicCalendarEntryPath,
+  buildEconomicCalendarListPath,
   buildEconomicCalendarQuery,
   clearEconomicCalendarFilters,
   getUtc7DateKeyFromTimestamp,
@@ -9,6 +11,25 @@ import {
 } from "@/app/[lang]/(main)/economic-calendar/economic-calendar-date"
 
 describe("economic calendar filters", () => {
+  it("preserves list context through detail routes without forwarding unrelated params", () => {
+    const params = {
+      date: "2026-11-21",
+      q: "core inflation",
+      currencyCode: "USD",
+      impact: "HIGH",
+      sort: "scheduledAt_desc",
+      page: "3",
+      returnTo: "https://example.invalid",
+    }
+
+    expect(buildEconomicCalendarListPath(params)).toBe(
+      "/economic-calendar?date=2026-11-21&q=core+inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+    )
+    expect(buildEconomicCalendarEntryPath(42, params)).toBe(
+      "/economic-calendar/42?date=2026-11-21&q=core+inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+    )
+  })
+
   it("combines only published date, title, currency, and impact filters", () => {
     expect(
       buildEconomicCalendarQuery("2026-11-21", {

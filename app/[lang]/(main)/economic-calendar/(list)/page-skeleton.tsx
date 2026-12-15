@@ -22,141 +22,167 @@ function EconomicCalendarListPlaceholder({
     <div
       aria-busy="true"
       aria-label={dictionary.navigation.economicCalendar}
-      className="flex flex-col"
+      className="flex min-w-0 flex-col"
       role="region"
     >
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-        <div className="flex w-full flex-1 flex-col gap-4 sm:w-auto sm:flex-row sm:items-center">
-          <Skeleton className="h-9 w-full sm:w-[180px]" />
-          <Skeleton className="h-9 w-full sm:max-w-sm" />
+      <div className="grid min-w-0 gap-3 min-[768px]:grid-cols-[minmax(0,1fr)_auto] min-[768px]:items-center">
+        <div className="flex items-center justify-between gap-3">
+          <Skeleton className="h-7 w-48" />
+          <Skeleton className="hidden h-8 w-36 min-[768px]:block" />
         </div>
-        <div
-          data-slot="app-list-toolbar-trailing"
-          className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-center sm:justify-end"
-        >
-          <Skeleton className="h-11 w-full min-[768px]:hidden" />
-          <Skeleton className="hidden h-9 w-[140px] min-[768px]:block" />
-          <Skeleton className="hidden h-9 w-[140px] min-[768px]:block" />
-          <Skeleton className="h-9 w-full sm:w-[200px]" />
-        </div>
-      </div>
-
-      <div className="mt-4 flex flex-col gap-3 rounded-xl border border-border bg-card p-3">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-wrap items-center gap-2">
-            <Skeleton className="h-8 w-24" />
-            <Skeleton className="h-7 w-7" />
-            <Skeleton className="h-7 w-7" />
-          </div>
-          <Skeleton className="h-5 w-40" />
-        </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7">
+        <div className="order-2 grid grid-cols-7 gap-1 min-[768px]:order-3 min-[768px]:col-span-2">
           {Array.from({ length: 7 }).map((_, index) => (
-            <Skeleton key={index} className="h-8 w-full" />
+            <Skeleton key={index} className="h-11 w-full" />
           ))}
         </div>
+        <div className="order-3 flex items-center justify-between min-[768px]:hidden">
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-8 w-28" />
+        </div>
       </div>
 
-      <div className="mt-4 flex justify-center">
-        <Skeleton className="h-8 w-40" />
+      <div className="mt-4 flex min-w-0 flex-col gap-2 min-[1024px]:flex-row">
+        <div className="flex min-w-0 flex-col gap-2 min-[768px]:flex-row min-[768px]:items-center min-[1024px]:flex-1">
+          <Skeleton className="hidden h-9 w-52 min-[768px]:block" />
+          <Skeleton className="h-10 w-full min-[768px]:w-80 min-[1024px]:w-96" />
+        </div>
+        <div className="flex w-full flex-wrap items-center justify-between gap-2 min-[768px]:flex-nowrap min-[1024px]:w-auto">
+          <div className="flex w-full items-center justify-between gap-2 min-[768px]:hidden">
+            <Skeleton className="h-11 w-24" />
+            <Skeleton className="h-11 w-[132px]" />
+            <Skeleton className="h-11 w-20" />
+          </div>
+          <div className="hidden w-full flex-wrap items-center justify-between gap-2 min-[768px]:flex min-[1024px]:w-auto">
+            <div className="flex items-center gap-2">
+              <Skeleton className="h-9 w-[140px]" />
+              <Skeleton className="h-9 w-[140px]" />
+            </div>
+            <Skeleton className="h-9 w-[200px]" />
+          </div>
+        </div>
       </div>
 
-      <AppListTable>
-        <Table>
+      <div className="mt-4 overflow-hidden rounded-xl border border-border bg-card min-[768px]:hidden">
+        <div className="border-b border-border bg-muted/40 px-3 py-2">
+          <Skeleton className="h-4 w-24" />
+        </div>
+        {Array.from({ length: 2 }).map((_, index) => (
+          <div key={index} className="border-b border-border px-3 py-3">
+            <Skeleton className="h-4 w-4/5" />
+            <div className="mt-2 flex gap-2">
+              <Skeleton className="h-5 w-12 rounded-full" />
+              <Skeleton className="h-5 w-16 rounded-full" />
+            </div>
+            <div className="mt-3 grid grid-cols-3 gap-2">
+              {Array.from({ length: 3 }).map((__, valueIndex) => (
+                <div key={valueIndex}>
+                  <Skeleton className="h-3 w-14" />
+                  <Skeleton className="mt-1 h-4 w-16" />
+                </div>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <AppListTable className="hidden min-[768px]:block">
+        <Table className="min-w-[640px] min-[1440px]:min-w-[960px]">
           <TableHeader>
             <AppListTableHeaderRow>
-              <AppListTableHead className="w-28">
+              <AppListTableHead scope="col" className="w-20 min-[1440px]:w-28">
                 {dictionary.economicCalendar.timeColumn}
               </AppListTableHead>
-              <AppListTableHead className="w-24">
+              <AppListTableHead scope="col" className="w-20 min-[1440px]:w-24">
                 {dictionary.economicCalendar.currencyColumn}
               </AppListTableHead>
-              <AppListTableHead className="w-28">
+              <AppListTableHead
+                scope="col"
+                className="hidden w-28 min-[1440px]:table-cell"
+              >
                 {dictionary.economicCalendar.impactColumn}
               </AppListTableHead>
-              <AppListTableHead className="min-w-72">
+              <AppListTableHead
+                scope="col"
+                className="min-w-40 min-[1440px]:min-w-72"
+              >
                 {dictionary.economicCalendar.eventColumn}
               </AppListTableHead>
-              <AppListTableHead className="w-28">
+              <AppListTableHead
+                scope="col"
+                className="w-20 text-right min-[1440px]:w-28"
+              >
                 {dictionary.economicCalendar.actual}
               </AppListTableHead>
-              <AppListTableHead className="w-28">
+              <AppListTableHead
+                scope="col"
+                className="w-20 text-right min-[1440px]:w-28"
+              >
                 {dictionary.economicCalendar.forecast}
               </AppListTableHead>
-              <AppListTableHead className="w-28">
+              <AppListTableHead
+                scope="col"
+                className="w-20 text-right min-[1440px]:w-28"
+              >
                 {dictionary.economicCalendar.previous}
               </AppListTableHead>
-              <AppListTableHead className="w-20 text-right">
+              <AppListTableHead
+                scope="col"
+                className="w-12 text-right min-[1440px]:w-20"
+              >
                 {dictionary.economicCalendar.actionsColumn}
               </AppListTableHead>
             </AppListTableHeaderRow>
           </TableHeader>
           <TableBody>
-            <TableRow className="bg-muted/30 hover:bg-muted/30">
-              <TableCell colSpan={8} className="px-3 py-2">
-                <Skeleton className="h-4 w-44" />
+            <TableRow>
+              <TableCell rowSpan={2} className="align-top">
+                <Skeleton className="h-4 w-12" />
+              </TableCell>
+              <TableCell rowSpan={2} className="align-top">
+                <Skeleton className="h-4 w-12" />
+              </TableCell>
+              <TableCell className="hidden align-top min-[1440px]:table-cell">
+                <Skeleton className="h-5 w-12 rounded-full" />
+              </TableCell>
+              <TableCell className="align-top">
+                <Skeleton className="h-4 w-4/5" />
+                <Skeleton className="mt-2 h-5 w-28 rounded-full min-[1440px]:hidden" />
+              </TableCell>
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
+              </TableCell>
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
+              </TableCell>
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
+              </TableCell>
+              <TableCell className="text-right align-top">
+                <Skeleton className="ml-auto size-8 rounded" />
               </TableCell>
             </TableRow>
-            <TableRow className="hover:bg-transparent">
-              <TableCell rowSpan={3} className="w-28 bg-muted/10 align-top">
-                <Skeleton className="h-4 w-16" />
+            <TableRow>
+              <TableCell className="hidden align-top min-[1440px]:table-cell">
+                <Skeleton className="h-5 w-12 rounded-full" />
               </TableCell>
-              <TableCell rowSpan={3} className="w-24 bg-muted/5 align-top">
-                <Skeleton className="h-4 w-20" />
+              <TableCell className="align-top">
+                <Skeleton className="h-4 w-3/5" />
+                <Skeleton className="mt-2 h-5 w-28 rounded-full min-[1440px]:hidden" />
               </TableCell>
-              <TableCell className="w-28 align-top">
-                <Skeleton className="h-6 w-24 rounded-full" />
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
               </TableCell>
-              <TableCell className="min-w-72 align-top whitespace-normal">
-                <div className="flex min-w-0 flex-col gap-2">
-                  <Skeleton className="h-4 w-[260px]" />
-                  <Skeleton className="h-3 w-36" />
-                </div>
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
               </TableCell>
-              <TableCell className="w-28 align-top">
-                <Skeleton className="h-4 w-20" />
+              <TableCell className="align-top">
+                <Skeleton className="ml-auto h-4 w-16" />
               </TableCell>
-              <TableCell className="w-28 align-top">
-                <Skeleton className="h-4 w-20" />
-              </TableCell>
-              <TableCell className="w-28 align-top">
-                <Skeleton className="h-4 w-20" />
-              </TableCell>
-              <TableCell className="w-20 text-right align-top">
-                <div className="flex justify-end gap-1">
-                  <Skeleton className="h-8 w-8 rounded" />
-                  <Skeleton className="h-8 w-8 rounded" />
-                </div>
+              <TableCell className="text-right align-top">
+                <Skeleton className="ml-auto size-8 rounded" />
               </TableCell>
             </TableRow>
-            {Array.from({ length: 2 }).map((_, index) => (
-              <TableRow key={index} className="hover:bg-transparent">
-                <TableCell className="w-28 align-top">
-                  <Skeleton className="h-6 w-24 rounded-full" />
-                </TableCell>
-                <TableCell className="min-w-72 align-top whitespace-normal">
-                  <div className="flex min-w-0 flex-col gap-2">
-                    <Skeleton className="h-4 w-[260px]" />
-                    <Skeleton className="h-3 w-36" />
-                  </div>
-                </TableCell>
-                <TableCell className="w-28 align-top">
-                  <Skeleton className="h-4 w-20" />
-                </TableCell>
-                <TableCell className="w-28 align-top">
-                  <Skeleton className="h-4 w-20" />
-                </TableCell>
-                <TableCell className="w-28 align-top">
-                  <Skeleton className="h-4 w-20" />
-                </TableCell>
-                <TableCell className="w-20 text-right align-top">
-                  <div className="flex justify-end gap-1">
-                    <Skeleton className="h-8 w-8 rounded" />
-                    <Skeleton className="h-8 w-8 rounded" />
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
           </TableBody>
         </Table>
       </AppListTable>
