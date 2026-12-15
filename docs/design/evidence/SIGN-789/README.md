@@ -13,7 +13,8 @@ Các ảnh render vẫn dùng được cho follow-up hiện tại: thay đổi 4
 - State sạch mở ghi chú tổng hợp “Gold market notes” và một ghi chú khác; Save bị vô hiệu hóa.
 - State lỗi dán một PNG tổng hợp 640×360. Update fixture trả về lỗi upload `imageIndex: 0`, hiển thị recovery action trên ảnh đó. Không gọi API, dùng credential hoặc ghi dữ liệu.
 - OpenAPI dev `https://dev-api.signapse.cloud/v3/api-docs` được fetch lúc 2026-12-15 14:29 UTC, revision `2c5abb2c62931dc75617436124c9960e38a8509c`. `PUT /me/notes/{id}` là multipart, yêu cầu `personal-note:update`; request không có title; lỗi 502 có thể trả `imageIndex` theo thứ tự part `images` mới.
-- Follow-up đọc lại OpenAPI dev lúc 2026-12-15 15:32 UTC. Contract vẫn khớp; BE PR #329 và handoff Jira 12567 xác nhận revision đã deploy `5c28d2d2280ddeda35e41276551b4106f2d6f196`.
+- BE PR #329 và Jira handoff comment 12567 ghi nhận revision đã deploy trước đó: `5c28d2d2280ddeda35e41276551b4106f2d6f196`.
+- Lần fetch OpenAPI dev hiện tại trước handoff lúc 2026-12-15 15:54 UTC xác định producer `x-build-revision` là `68b93785836e2afdefafbc24299f42cbd898f616`. Contract live của `PUT /me/notes/{id}` vẫn khớp: JSON `request` không có title, `images` lặp lại, giới hạn 5 MiB cho JSON/ảnh, 25 triệu điểm ảnh mỗi ảnh, 409 cho version chưa hỗ trợ và `imageIndex` trong 502.
 
 ## Đối chiếu
 
