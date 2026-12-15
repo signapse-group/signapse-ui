@@ -6,6 +6,7 @@ import { KEYS, type Value } from "platejs"
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react"
 
 import { EditorKit } from "@/components/editor/editor-kit"
+import { PersonalNoteImageKit } from "@/components/editor/plugins/personal-note-image-kit"
 import {
   EditorModeProvider,
   type EditorMode,
@@ -21,6 +22,7 @@ interface PlateEditorProps {
   mode?: EditorMode
   initialValue: Value
   onValueChange?: (value: Value) => void
+  personalNoteImages?: boolean
   readOnly?: boolean
 }
 
@@ -33,13 +35,24 @@ export function PlateEditor({
   mode = "default",
   initialValue,
   onValueChange,
+  personalNoteImages = false,
   readOnly = false,
 }: PlateEditorProps) {
+  const plugins = React.useMemo(
+    () =>
+      personalNoteImages
+        ? [
+            ...EditorKit.filter((plugin) => plugin.key !== KEYS.img),
+            ...PersonalNoteImageKit,
+          ]
+        : EditorKit,
+    [personalNoteImages]
+  )
   const editor = usePlateEditor(
     {
       id: editorId,
       plugins: [
-        ...EditorKit,
+        ...plugins,
         BlockPlaceholderPlugin.configure({
           options: {
             className:
@@ -54,7 +67,7 @@ export function PlateEditor({
       ],
       value: initialValue,
     },
-    [bodyPlaceholder, editorId]
+    [bodyPlaceholder, editorId, plugins]
   )
 
   return (

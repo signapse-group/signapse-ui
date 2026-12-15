@@ -1,13 +1,10 @@
 import type { ActionResult } from "@/app/lib/definitions"
+import { isPersonalNoteContentMeaningful } from "@/app/lib/personal-notes/content"
 import type { PersonalNoteResponse } from "@/app/lib/personal-notes/definitions"
 import type { Value } from "platejs"
 
 export type PersonalNoteSaveStatus =
-  | "idle"
-  | "dirty"
-  | "saving"
-  | "saved"
-  | "error"
+  "idle" | "dirty" | "saving" | "saved" | "error"
 
 interface PersonalNoteAutosaveOptions {
   noteId: number | null
@@ -35,6 +32,13 @@ export function createPersonalNoteAutosave({
     while (latestContent && savedRevision < revision) {
       const targetRevision = revision
       const targetContent = latestContent
+
+      if (!isPersonalNoteContentMeaningful(targetContent)) {
+        savedRevision = targetRevision
+        onStatusChange("idle")
+        return true
+      }
+
       onStatusChange("saving")
 
       let result: ActionResult<PersonalNoteResponse>

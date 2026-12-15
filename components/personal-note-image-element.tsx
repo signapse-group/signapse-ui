@@ -1,0 +1,127 @@
+"use client"
+
+import { useState } from "react"
+import { ImageOffIcon, RefreshCwIcon, Trash2Icon } from "lucide-react"
+
+import type { TImageElement } from "platejs"
+import type { PlateElementProps } from "platejs/react"
+
+import { useDraggable } from "@platejs/dnd"
+import { Image, ImagePlugin, useMediaState } from "@platejs/media/react"
+import { ResizableProvider, useResizableValue } from "@platejs/resizable"
+import { PlateElement, useEditorRef, withHOC } from "platejs/react"
+
+import { useLocalization } from "@/app/lib/i18n/provider"
+import { Button } from "@/components/ui/button"
+import { Caption, CaptionTextarea } from "@/components/ui/caption"
+import { MediaToolbar } from "@/components/ui/media-toolbar"
+import {
+  mediaResizeHandleVariants,
+  Resizable,
+  ResizeHandle,
+} from "@/components/ui/resize-handle"
+import { cn } from "@/lib/utils"
+
+export const PersonalNoteImageElement = withHOC(
+  ResizableProvider,
+  function PersonalNoteImageElement(props: PlateElementProps<TImageElement>) {
+    const { dictionary } = useLocalization()
+    const { align = "center", focused, readOnly, selected } = useMediaState()
+    const width = useResizableValue("width")
+    const editor = useEditorRef()
+    const [loadFailed, setLoadFailed] = useState(false)
+    const [retryCount, setRetryCount] = useState(0)
+    const { isDragging, handleRef } = useDraggable({
+      element: props.element,
+    })
+
+    function removeImage() {
+      const path = editor.api.findPath(props.element)
+      if (path) editor.tf.removeNodes({ at: path })
+    }
+
+    return (
+      <MediaToolbar plugin={ImagePlugin}>
+        <PlateElement {...props} className="py-2.5">
+          <figure className="group relative m-0">
+            <Resizable align={align} options={{ align, readOnly }}>
+              <ResizeHandle
+                className={mediaResizeHandleVariants({ direction: "left" })}
+                options={{ direction: "left" }}
+              />
+              <div>
+                <Image
+                  key={retryCount}
+                  ref={handleRef}
+                  className={cn(
+                    "block w-full max-w-full cursor-pointer object-cover px-0",
+                    "rounded-sm",
+                    focused && selected && "ring-2 ring-ring ring-offset-2",
+                    isDragging && "opacity-50"
+                  )}
+                  alt={props.attributes.alt as string | undefined}
+                  onError={() => setLoadFailed(true)}
+                  onLoad={() => setLoadFailed(false)}
+                />
+              </div>
+              <ResizeHandle
+                className={mediaResizeHandleVariants({ direction: "right" })}
+                options={{ direction: "right" }}
+              />
+            </Resizable>
+
+            {loadFailed ? (
+              <div
+                className="mt-2 flex max-w-full flex-wrap items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2 text-sm"
+                role="alert"
+              >
+                <span className="flex min-w-0 flex-1 items-center gap-2 text-destructive">
+                  <ImageOffIcon
+                    className="size-4 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {dictionary.personalNotes.imageLoadError}
+                </span>
+                {!readOnly ? (
+                  <div className="flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        setLoadFailed(false)
+                        setRetryCount((count) => count + 1)
+                      }}
+                    >
+                      <RefreshCwIcon data-icon="inline-start" />
+                      {dictionary.personalNotes.retryImage}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      onClick={removeImage}
+                    >
+                      <Trash2Icon data-icon="inline-start" />
+                      {dictionary.personalNotes.removeImage}
+                    </Button>
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
+            <Caption style={{ width }} align={align}>
+              <CaptionTextarea
+                readOnly={readOnly}
+                onFocus={(event) => event.preventDefault()}
+                placeholder="Write a caption..."
+              />
+            </Caption>
+          </figure>
+
+          {props.children}
+        </PlateElement>
+      </MediaToolbar>
+    )
+  }
+)

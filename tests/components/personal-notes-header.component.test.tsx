@@ -5,9 +5,10 @@ import userEvent from "@testing-library/user-event"
 import type { Value } from "platejs"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 
-const { getNote, getNotes, updateNote } = vi.hoisted(() => ({
+const { getNote, getNotes, updateContent, updateNote } = vi.hoisted(() => ({
   getNote: vi.fn(),
   getNotes: vi.fn(),
+  updateContent: vi.fn(),
   updateNote: vi.fn(),
 }))
 vi.mock("@/app/api/personal-notes/action", () => ({
@@ -16,6 +17,9 @@ vi.mock("@/app/api/personal-notes/action", () => ({
   getPersonalNote: getNote,
   getPersonalNotes: getNotes,
   updatePersonalNote: updateNote,
+}))
+vi.mock("@/app/api/personal-notes/update", () => ({
+  updatePersonalNoteContent: updateContent,
 }))
 vi.mock("@/components/editor/plate-editor", () => ({
   PlateEditor: ({
@@ -76,6 +80,7 @@ const note: PersonalNoteResponse = {
 beforeEach(() => {
   getNote.mockReset()
   getNotes.mockReset()
+  updateContent.mockReset()
   updateNote.mockReset()
 })
 
@@ -161,7 +166,7 @@ it.each(["closing the sheet", "switching notes", "creating a new note"])(
     getNote.mockResolvedValue(note)
     const draft = "Unsaved research"
     const content = noteContent(draft)
-    updateNote
+    updateContent
       .mockResolvedValueOnce({ success: false, error: "Fixture save failure" })
       .mockResolvedValueOnce({ success: true, data: { ...note, content } })
 
@@ -211,13 +216,157 @@ it.each(["closing the sheet", "switching notes", "creating a new note"])(
       screen.getByRole("button", { name: summary.title! })
     ).toHaveAttribute("aria-current", "true")
     expect(getNote).toHaveBeenCalledTimes(1)
-    const request = { title: summary.title, content, contentSchemaVersion: 1 }
-    expect(updateNote).toHaveBeenCalledExactlyOnceWith(summary.id, request)
+    expect(updateContent).toHaveBeenCalledExactlyOnceWith(
+      summary.id,
+      content,
+      "en",
+      expect.any(Object)
+    )
 
     await user.click(screen.getByRole("button", { name: en.common.save }))
 
     expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
-    expect(updateNote).toHaveBeenCalledTimes(2)
-    expect(updateNote).toHaveBeenNthCalledWith(2, summary.id, request)
+    expect(updateContent).toHaveBeenCalledTimes(2)
+    expect(updateNote).not.toHaveBeenCalled()
   }
 )
+
+it("keeps the last saved note when empty content is left", async () => {
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(note)
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  await user.clear(editor)
+  await user.type(editor, "  \n")
+
+  expect(screen.getByRole("button", { name: en.common.save })).toBeDisabled()
+  await user.keyboard("{Escape}")
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+  )
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+
+  expect(
+    await screen.findByRole("textbox", { name: "Note content" })
+  ).toHaveValue("Private account note")
+  expect(updateContent).not.toHaveBeenCalled()
+})
+
+it.each([
+  {
+    shortcut: "Ctrl+S",
+    keyboardInput: "{Control>}s{/Control}",
+    title: "Renamed while open",
+  },
+  { shortcut: "Cmd+S", keyboardInput: "{Meta>}s{/Meta}", title: null },
+])(
+  "uses the same content update for $shortcut and keeps the current title",
+  async ({ keyboardInput, title }) => {
+    getNotes.mockResolvedValue({
+      content: [summary],
+      number: 0,
+      numberOfElements: 1,
+      totalElements: 1,
+      totalPages: 1,
+      empty: false,
+      last: true,
+    })
+    getNote.mockResolvedValue(note)
+    const draft = "Saved with keyboard"
+    const content = noteContent(draft)
+    updateContent.mockResolvedValueOnce({
+      success: true,
+      data: { ...note, title, content },
+    })
+    const user = userEvent.setup()
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <PermissionProvider
+          permissions={["personal-note:read", "personal-note:update"]}
+        >
+          <PersonalNotesQuickSheet />
+        </PermissionProvider>
+      </LocalizationProvider>
+    )
+
+    await user.click(
+      screen.getByRole("button", { name: en.personalNotes.trigger })
+    )
+    const editor = await screen.findByRole("textbox", { name: "Note content" })
+    await user.clear(editor)
+    await user.type(editor, draft)
+    await user.keyboard(keyboardInput)
+
+    await waitFor(() => expect(updateContent).toHaveBeenCalledOnce())
+    expect(updateContent).toHaveBeenCalledWith(
+      summary.id,
+      content,
+      "en",
+      expect.any(Object)
+    )
+    expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
+    expect(
+      screen.getByRole("button", {
+        name: title ?? en.personalNotes.untitled,
+      })
+    ).toHaveAttribute("aria-current", "true")
+  }
+)
+
+it("keeps unsupported note versions read-only", async () => {
+  const unsupportedNote = { ...note, contentSchemaVersion: 2 }
+  getNotes.mockResolvedValue({
+    content: [{ ...summary, contentSchemaVersion: 2 }],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(unsupportedNote)
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+
+  expect(
+    await screen.findByText(en.personalNotes.unsupportedTitle)
+  ).toBeVisible()
+  expect(screen.queryByRole("textbox", { name: "Note content" })).toBeNull()
+  expect(screen.queryByRole("button", { name: en.common.save })).toBeNull()
+  expect(updateContent).not.toHaveBeenCalled()
+})

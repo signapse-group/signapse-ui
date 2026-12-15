@@ -30,8 +30,13 @@ import {
   getPersonalNotes,
   updatePersonalNote,
 } from "@/app/api/personal-notes/action"
+import { updatePersonalNoteContent } from "@/app/api/personal-notes/update"
 import type { Page } from "@/app/lib/definitions"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import {
+  isPersonalNoteContentMeaningful,
+  personalNoteContentForEditor,
+} from "@/app/lib/personal-notes/content"
 import {
   PERSONAL_NOTE_CONTENT_SCHEMA_VERSION,
   type PersonalNoteMutationRequest,
@@ -106,7 +111,7 @@ const EMPTY_PERSONAL_NOTE: Value = [{ children: [{ text: "" }], type: "p" }]
 type DetailStatus = "idle" | "loading" | "ready" | "error" | "unsupported"
 
 function PersonalNotesQuickSheet() {
-  const { dictionary, formatMessage } = useLocalization()
+  const { dictionary, formatMessage, locale } = useLocalization()
   const personalNotes = dictionary.personalNotes
   const canCreate = useHasPermission(PERSONAL_NOTE_CREATE_PERMISSION)
   const canUpdate = useHasPermission(PERSONAL_NOTE_UPDATE_PERMISSION)
@@ -121,6 +126,7 @@ function PersonalNotesQuickSheet() {
     null
   )
   const [editorReadOnly, setEditorReadOnly] = useState(true)
+  const [editorHasContent, setEditorHasContent] = useState(false)
   const [editorKey, setEditorKey] = useState(0)
   const [saveStatus, setSaveStatus] = useState<PersonalNoteSaveStatus>("idle")
   const [renameOpen, setRenameOpen] = useState(false)
@@ -191,7 +197,8 @@ function PersonalNotesQuickSheet() {
   function syncActiveNote(note: PersonalNoteResponse) {
     activeNoteRef.current = note
     setSelectedNoteId(note.id)
-    setEditorInitialValue(note.content)
+    setEditorInitialValue(personalNoteContentForEditor(note.content))
+    setEditorHasContent(isPersonalNoteContentMeaningful(note.content))
     reconcileSummary(note)
   }
 
@@ -199,9 +206,12 @@ function PersonalNotesQuickSheet() {
     note: PersonalNoteResponse | null,
     editable: boolean
   ) {
-    const content = note?.content ?? EMPTY_PERSONAL_NOTE
+    const content = personalNoteContentForEditor(
+      note?.content ?? EMPTY_PERSONAL_NOTE
+    )
     activeNoteRef.current = note
     setEditorInitialValue(content)
+    setEditorHasContent(isPersonalNoteContentMeaningful(content))
     setEditorReadOnly(!editable)
     setSaveStatus("idle")
     editorKeyRef.current += 1
@@ -220,7 +230,16 @@ function PersonalNotesQuickSheet() {
             }
             return currentNoteId === null
               ? createPersonalNote(request)
-              : updatePersonalNote(currentNoteId, request)
+              : updatePersonalNoteContent(
+                  currentNoteId,
+                  currentContent,
+                  locale,
+                  {
+                    imageTooLarge: personalNotes.imageTooLarge,
+                    unsupportedImage: personalNotes.unsupportedImage,
+                    updateError: personalNotes.updateError,
+                  }
+                )
           },
         })
       : null
@@ -229,7 +248,11 @@ function PersonalNotesQuickSheet() {
   }
 
   async function flushCurrentEditor() {
-    return autosaveRef.current?.flush() ?? true
+    const flushed = await (autosaveRef.current?.flush() ?? true)
+    if (flushed && detailStatus === "ready" && !editorHasContent) {
+      initializeEditor(activeNoteRef.current, !editorReadOnly)
+    }
+    return flushed
   }
 
   async function loadNoteDetail(noteId: number) {
@@ -243,6 +266,7 @@ function PersonalNotesQuickSheet() {
     autosaveRef.current = null
     setSelectedNoteId(noteId)
     setEditorInitialValue(null)
+    setEditorHasContent(false)
     setSaveStatus("idle")
     setDetailStatus("loading")
 
@@ -260,6 +284,7 @@ function PersonalNotesQuickSheet() {
       return note
     } catch {
       if (requestId === detailRequestRef.current) {
+        setEditorHasContent(false)
         setDetailStatus("error")
       }
       return false
@@ -320,11 +345,17 @@ function PersonalNotesQuickSheet() {
   }
 
   function handleEditorChange(value: Value) {
+    setEditorHasContent(isPersonalNoteContentMeaningful(value))
     autosaveRef.current?.change(value)
   }
 
   function handleSave() {
-    if (saveStatus !== "dirty" && saveStatus !== "error") return
+    if (
+      !editorHasContent ||
+      (saveStatus !== "dirty" && saveStatus !== "error")
+    ) {
+      return
+    }
     void flushCurrentEditor()
   }
 
@@ -769,6 +800,7 @@ function PersonalNotesQuickSheet() {
                     containerClassName="h-full"
                     key={editorKey}
                     initialValue={editorInitialValue}
+                    personalNoteImages
                     onValueChange={
                       editorReadOnly ? undefined : handleEditorChange
                     }
@@ -806,7 +838,8 @@ function PersonalNotesQuickSheet() {
                         }
                         aria-keyshortcuts="Control+S Meta+S"
                         disabled={
-                          saveStatus !== "dirty" && saveStatus !== "error"
+                          !editorHasContent ||
+                          (saveStatus !== "dirty" && saveStatus !== "error")
                         }
                         onClick={handleSave}
                       >
