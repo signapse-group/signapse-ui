@@ -1,7 +1,10 @@
 import type { Value } from "platejs"
 import { z } from "zod"
 
-import { isPersonalNoteContentMeaningful } from "./content"
+import {
+  isPersonalNoteContentMeaningful,
+  isPersonalNoteSavedImageId,
+} from "./content"
 import { PERSONAL_NOTE_CONTENT_SCHEMA_VERSION } from "./definitions"
 
 const MAX_CONTENT_BYTES = 5 * 1024 * 1024
@@ -43,19 +46,6 @@ const personalNoteUpdateRequestSchema = z
     contentSchemaVersion: z.literal(PERSONAL_NOTE_CONTENT_SCHEMA_VERSION),
   })
   .strict()
-
-function isSavedImageId(value: unknown): value is number {
-  if (typeof value === "number") {
-    return Number.isSafeInteger(value) && value > 0
-  }
-
-  return (
-    typeof value === "string" &&
-    /^\d+$/.test(value) &&
-    Number.isSafeInteger(Number(value)) &&
-    Number(value) > 0
-  )
-}
 
 function readJpegDimensions(bytes: Uint8Array) {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null
@@ -185,7 +175,7 @@ function prepareNode(value: unknown, images: Blob[]): unknown {
 
   if (prepared.type !== "img") return prepared
 
-  if (isSavedImageId(prepared.imageId)) {
+  if (isPersonalNoteSavedImageId(prepared.imageId)) {
     prepared.imageId = Number(prepared.imageId)
     delete prepared.url
     delete prepared.src

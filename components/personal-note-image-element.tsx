@@ -23,9 +23,9 @@ import {
 import { cn } from "@/lib/utils"
 
 export const PersonalNoteImageUploadErrorContext = createContext<{
-  path: number[] | null
+  getPath: () => number[] | null
   onRetry?: () => void
-}>({ path: null })
+}>({ getPath: () => null })
 
 export const PersonalNoteImageElement = withHOC(
   ResizableProvider,
@@ -47,11 +47,12 @@ export const PersonalNoteImageElement = withHOC(
     }
 
     const imagePath = editor.api.findPath(props.element)
+    const uploadErrorPath = uploadError.getPath()
     const uploadFailed =
-      uploadError.path !== null &&
+      uploadErrorPath !== null &&
       imagePath !== undefined &&
-      uploadError.path.length === imagePath.length &&
-      uploadError.path.every((part, index) => part === imagePath[index])
+      uploadErrorPath.length === imagePath.length &&
+      uploadErrorPath.every((part, index) => part === imagePath[index])
 
     return (
       <MediaToolbar plugin={ImagePlugin}>

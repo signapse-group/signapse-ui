@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   isPersonalNoteContentMeaningful,
   personalNoteContentForEditor,
+  personalNoteUploadImagePath,
 } from "@/app/lib/personal-notes/content"
 import type { PersonalNoteResponse } from "@/app/lib/personal-notes/definitions"
 import {
@@ -291,32 +292,66 @@ describe("personal note update content", () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it("returns a valid imageIndex only for the new-image part range", async () => {
+  it.each([0, 1])(
+    "maps imageIndex %i to the right new image when saved images are interleaved",
+    async (imageIndex) => {
+      const content = [
+        { type: "img", imageId: 42, children: [{ text: "" }] },
+        imageNode(pngDataUrl()),
+        { type: "img", imageId: 44, children: [{ text: "" }] },
+        imageNode(jpegDataUrl()),
+        { type: "img", imageId: 43, children: [{ text: "" }] },
+      ] as unknown as Value
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ message: "Upload failed", imageIndex }),
+            { status: 502 }
+          )
+        )
+      vi.stubGlobal("fetch", fetchMock)
+
+      await expect(
+        updatePersonalNoteContent(3, content, "en", updateOptions())
+      ).resolves.toEqual({
+        success: false,
+        error: messages.updateError,
+        imageIndex,
+      })
+      expect(personalNoteUploadImagePath(content, 0)).toEqual([1])
+      expect(personalNoteUploadImagePath(content, 1)).toEqual([3])
+      const formData = fetchMock.mock.calls[0][1].body as FormData
+      expect(formData.getAll("images")).toHaveLength(2)
+    }
+  )
+
+  it("reindexes the remaining upload after an earlier failed image is removed", async () => {
     const content = [
-      noteContent()[0],
       { type: "img", imageId: 42, children: [{ text: "" }] },
       imageNode(pngDataUrl()),
+      { type: "img", imageId: 43, children: [{ text: "" }] },
       imageNode(jpegDataUrl()),
     ] as unknown as Value
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        new Response(
-          JSON.stringify({ message: "Upload failed", imageIndex: 1 }),
-          { status: 502 }
-        )
-      )
-    vi.stubGlobal("fetch", fetchMock)
+    const failedPath = personalNoteUploadImagePath(content, 1)
+    expect(failedPath).toEqual([3])
 
-    await expect(
-      updatePersonalNoteContent(3, content, "en", updateOptions())
-    ).resolves.toEqual({
-      success: false,
-      error: messages.updateError,
-      imageIndex: 1,
-    })
+    const retryContent = [content[0], content[2], content[3]] as Value
+    expect(personalNoteUploadImagePath(retryContent, 0)).toEqual([2])
+
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify(responseNote), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    )
+    vi.stubGlobal("fetch", fetchMock)
+    await updatePersonalNoteContent(3, retryContent, "en", updateOptions())
+
     const formData = fetchMock.mock.calls[0][1].body as FormData
-    expect(formData.getAll("images")).toHaveLength(2)
+    const request = JSON.parse(await (formData.get("request") as Blob).text())
+    expect(request.content[2]).toMatchObject({ type: "img", imageIndex: 0 })
+    expect(formData.getAll("images")).toHaveLength(1)
   })
 
   it.each([undefined, -1, 2, 1.5])(

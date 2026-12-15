@@ -9,10 +9,52 @@ function hasText(value: unknown): boolean {
 }
 
 function hasImageId(value: unknown): boolean {
+  return isPersonalNoteSavedImageId(value)
+}
+
+export function isPersonalNoteSavedImageId(value: unknown): boolean {
+  if (typeof value === "number") {
+    return Number.isSafeInteger(value) && value > 0
+  }
+
   return (
-    (typeof value === "number" && Number.isSafeInteger(value) && value > 0) ||
-    (typeof value === "string" && /^\d+$/.test(value) && Number(value) > 0)
+    typeof value === "string" &&
+    /^\d+$/.test(value) &&
+    Number.isSafeInteger(Number(value)) &&
+    Number(value) > 0
   )
+}
+
+export function personalNoteUploadImagePath(
+  content: unknown,
+  imageIndex: number
+): number[] | null {
+  if (!Number.isSafeInteger(imageIndex) || imageIndex < 0) return null
+
+  let currentIndex = 0
+  function findPath(
+    nodes: unknown,
+    parentPath: number[] = []
+  ): number[] | null {
+    if (!Array.isArray(nodes)) return null
+
+    for (const [index, node] of nodes.entries()) {
+      if (!isRecord(node)) continue
+
+      const path = [...parentPath, index]
+      if (node.type === "img" && !isPersonalNoteSavedImageId(node.imageId)) {
+        if (currentIndex === imageIndex) return path
+        currentIndex += 1
+      }
+
+      const childPath = findPath(node.children, path)
+      if (childPath) return childPath
+    }
+
+    return null
+  }
+
+  return findPath(content)
 }
 
 function hasMeaningfulContent(value: unknown): boolean {

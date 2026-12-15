@@ -5,7 +5,10 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react"
 import type { TImageElement } from "platejs"
 import type { PlateElementProps } from "platejs/react"
 
-const { removeNodes } = vi.hoisted(() => ({ removeNodes: vi.fn() }))
+const { findPath, removeNodes } = vi.hoisted(() => ({
+  findPath: vi.fn<(element: unknown) => number[]>(() => [2]),
+  removeNodes: vi.fn(),
+}))
 
 vi.mock("@platejs/dnd", () => ({
   useDraggable: () => ({ isDragging: false, handleRef: null }),
@@ -43,7 +46,7 @@ vi.mock("platejs/react", async () => {
       <div>{children}</div>
     ),
     useEditorRef: () => ({
-      api: { findPath: () => [2] },
+      api: { findPath },
       tf: { removeNodes },
     }),
     withHOC: (_wrapper: unknown, component: unknown) => component,
@@ -70,12 +73,16 @@ vi.mock("@/components/ui/resize-handle", () => ({
 
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { personalNoteUploadImagePath } from "@/app/lib/personal-notes/content"
 import {
   PersonalNoteImageElement,
   PersonalNoteImageUploadErrorContext,
 } from "@/components/personal-note-image-element"
 
-beforeEach(() => removeNodes.mockReset())
+beforeEach(() => {
+  findPath.mockReset().mockReturnValue([2])
+  removeNodes.mockReset()
+})
 afterEach(cleanup)
 
 it("shows recovery controls beside the failed image and retries or removes that node", () => {
@@ -112,28 +119,53 @@ it("shows recovery controls beside the failed image and retries or removes that 
   expect(removeNodes).toHaveBeenCalledWith({ at: [2] })
 })
 
-it("identifies an upload failure by the current image path and retries the save", () => {
+it("marks the indexed new image around saved images and retries or removes that node", () => {
   const retrySave = vi.fn()
-  const props = {
+  const firstImage = {
     element: {
       type: "img",
-      url: "data:image/png;base64,fixture",
+      url: "data:image/png;base64,first",
+      children: [{ text: "" }],
+    },
+    attributes: { alt: "First image" },
+    children: null,
+  } as unknown as PlateElementProps<TImageElement>
+  const failedImage = {
+    element: {
+      type: "img",
+      url: "data:image/png;base64,failed",
       children: [{ text: "" }],
     },
     attributes: { alt: "Failed image" },
     children: null,
   } as unknown as PlateElementProps<TImageElement>
+  const content = [
+    { type: "img", imageId: 42, children: [{ text: "" }] },
+    firstImage.element,
+    { type: "img", imageId: 43, children: [{ text: "" }] },
+    failedImage.element,
+  ]
+  const failedPath = personalNoteUploadImagePath(content, 1)
+  findPath.mockImplementation((element) =>
+    element === failedImage.element ? [3] : [1]
+  )
 
   render(
     <LocalizationProvider locale="en" dictionary={en}>
       <PersonalNoteImageUploadErrorContext.Provider
-        value={{ path: [2], onRetry: retrySave }}
+        value={{
+          getPath: () => personalNoteUploadImagePath(content, 1),
+          onRetry: retrySave,
+        }}
       >
-        <PersonalNoteImageElement {...props} />
+        <PersonalNoteImageElement {...firstImage} />
+        <PersonalNoteImageElement {...failedImage} />
       </PersonalNoteImageUploadErrorContext.Provider>
     </LocalizationProvider>
   )
 
+  expect(failedPath).toEqual([3])
+  expect(screen.getAllByRole("alert")).toHaveLength(1)
   expect(screen.getByRole("alert")).toHaveTextContent(
     en.personalNotes.imageUploadError
   )
@@ -144,5 +176,5 @@ it("identifies an upload failure by the current image path and retries the save"
   fireEvent.click(
     screen.getByRole("button", { name: en.personalNotes.removeImage })
   )
-  expect(removeNodes).toHaveBeenCalledWith({ at: [2] })
+  expect(removeNodes).toHaveBeenCalledWith({ at: [3] })
 })

@@ -168,12 +168,12 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
   }, [])
 
   useEffect(() => {
-    if (!restoreEditorFocusRef.current) return
+    if (!restoreEditorFocusRef.current || saveStatus === "saving") return
     restoreEditorFocusRef.current = false
     sheetContentRef.current
       ?.querySelector<HTMLElement>('[data-slate-editor="true"]')
       ?.focus()
-  }, [editorKey])
+  }, [editorKey, saveStatus])
 
   function reconcileSummary(note: PersonalNoteResponse) {
     const summary: PersonalNoteSummaryResponse = {
@@ -250,10 +250,15 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                   ? personalNotes.unsupportedSaveError
                   : personalNotes.saveError
             )
-            setFailedImageIndex(
-              status === "error" ? (failure?.imageIndex ?? null) : null
-            )
-            if (status === "error") restoreEditorFocusRef.current = false
+            if (status === "error") {
+              setFailedImageIndex(failure?.imageIndex ?? null)
+            } else if (
+              status === "idle" ||
+              status === "saved" ||
+              status === "saving"
+            ) {
+              setFailedImageIndex(null)
+            }
             if (failure?.unsupportedVersion) {
               setEditorReadOnly(true)
               autosaveRef.current = null
@@ -395,15 +400,11 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
     if (saveStatus === "saving") return
 
     setEditorHasContent(isPersonalNoteContentMeaningful(value))
-    setFailedImageIndex(null)
     autosaveRef.current?.change(value)
   }
 
   function retryFailedImageUpload() {
-    setFailedImageIndex(null)
-    restoreEditorFocusRef.current =
-      document.activeElement instanceof HTMLElement &&
-      document.activeElement.closest('[data-slate-editor="true"]') !== null
+    restoreEditorFocusRef.current = true
     void flushCurrentEditor()
   }
 

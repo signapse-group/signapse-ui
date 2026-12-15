@@ -33,11 +33,13 @@ vi.mock("@/components/editor/plate-editor", () => ({
     imageUploadErrorIndex,
     onRetryImageUpload,
     onValueChange,
+    readOnly,
   }: {
     initialValue: Value
     imageUploadErrorIndex?: number | null
     onRetryImageUpload?: () => void
     onValueChange?: (value: Value) => void
+    readOnly?: boolean
   }) => {
     if (!onValueChange) {
       return (
@@ -49,6 +51,7 @@ vi.mock("@/components/editor/plate-editor", () => ({
     return (
       <>
         <textarea
+          data-slate-editor="true"
           aria-label="Note content"
           defaultValue={
             firstChild && "text" in firstChild ? String(firstChild.text) : ""
@@ -61,7 +64,8 @@ vi.mock("@/components/editor/plate-editor", () => ({
         imageUploadErrorIndex !== undefined ? (
           <div role="alert">Failed upload image {imageUploadErrorIndex}</div>
         ) : null}
-        {imageUploadErrorIndex !== null &&
+        {!readOnly &&
+        imageUploadErrorIndex !== null &&
         imageUploadErrorIndex !== undefined ? (
           <button type="button" onClick={onRetryImageUpload}>
             Retry failed image save
@@ -298,6 +302,54 @@ it("keeps the last saved note when empty content is left", async () => {
   expect(updateContent).not.toHaveBeenCalled()
 })
 
+it("allows a legacy empty saved note to be filled and updated", async () => {
+  const legacyNote = { ...note, content: [] }
+  const content = noteContent("Filled legacy note")
+  getNotes.mockResolvedValue({
+    content: [summary],
+    number: 0,
+    numberOfElements: 1,
+    totalElements: 1,
+    totalPages: 1,
+    empty: false,
+    last: true,
+  })
+  getNote.mockResolvedValue(legacyNote)
+  updateContent.mockResolvedValueOnce({
+    success: true,
+    data: { ...legacyNote, content },
+  })
+
+  const user = userEvent.setup()
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <PermissionProvider
+        permissions={["personal-note:read", "personal-note:update"]}
+      >
+        <PersonalNotesQuickSheet />
+      </PermissionProvider>
+    </LocalizationProvider>
+  )
+
+  await user.click(
+    screen.getByRole("button", { name: en.personalNotes.trigger })
+  )
+  const editor = await screen.findByRole("textbox", { name: "Note content" })
+  expect(editor).toHaveValue("")
+  expect(screen.getByRole("button", { name: en.common.save })).toBeDisabled()
+
+  await user.type(editor, "Filled legacy note")
+  await user.click(screen.getByRole("button", { name: en.common.save }))
+
+  expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
+  expect(updateContent).toHaveBeenCalledExactlyOnceWith(
+    summary.id,
+    content,
+    "en",
+    expect.any(Object)
+  )
+})
+
 it.each([
   {
     shortcut: "Ctrl+S",
@@ -359,7 +411,7 @@ it.each([
   }
 )
 
-it("marks the upload image from the API index and lets the user retry the save", async () => {
+it("keeps the failed image marked through text edits and restores editor focus after a failed retry", async () => {
   getNotes.mockResolvedValue({
     content: [summary],
     number: 0,
@@ -372,6 +424,11 @@ it("marks the upload image from the API index and lets the user retry the save",
   getNote.mockResolvedValue(note)
   const content = noteContent("Draft with a failed image")
   updateContent
+    .mockResolvedValueOnce({
+      success: false,
+      error: "Backend text is not shown",
+      imageIndex: 1,
+    })
     .mockResolvedValueOnce({
       success: false,
       error: "Backend text is not shown",
@@ -407,11 +464,26 @@ it("marks the upload image from the API index and lets the user retry the save",
     "alert"
   )
 
+  await user.type(
+    screen.getByRole("textbox", { name: "Note content" }),
+    " revised"
+  )
+  expect(screen.getByText("Failed upload image 1")).toBeVisible()
+
+  await user.click(
+    screen.getByRole("button", { name: "Retry failed image save" })
+  )
+  expect(await screen.findByText("Failed upload image 1")).toBeVisible()
+  expect(screen.getByRole("textbox", { name: "Note content" })).toHaveFocus()
+
   await user.click(
     screen.getByRole("button", { name: "Retry failed image save" })
   )
   expect(await screen.findByText(en.personalNotes.saved)).toBeInTheDocument()
-  expect(updateContent).toHaveBeenCalledTimes(2)
+  expect(updateContent).toHaveBeenCalledTimes(3)
+  expect(updateContent.mock.calls[1][1]).toEqual(
+    noteContent("Draft with a failed image revised")
+  )
 })
 
 it("requests a signapse Clerk token when saving a stored note", async () => {

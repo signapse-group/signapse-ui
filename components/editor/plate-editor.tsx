@@ -5,6 +5,10 @@ import * as React from "react"
 import { KEYS, type Value } from "platejs"
 import { BlockPlaceholderPlugin, Plate, usePlateEditor } from "platejs/react"
 
+import {
+  isPersonalNoteSavedImageId,
+  personalNoteUploadImagePath,
+} from "@/app/lib/personal-notes/content"
 import { EditorKit } from "@/components/editor/editor-kit"
 import { PersonalNoteImageKit } from "@/components/editor/plugins/personal-note-image-kit"
 import { PersonalNoteImageUploadErrorContext } from "@/components/personal-note-image-element"
@@ -27,6 +31,25 @@ interface PlateEditorProps {
   onValueChange?: (value: Value) => void
   personalNoteImages?: boolean
   readOnly?: boolean
+}
+
+function nodeAtPath(content: unknown, path: number[]): unknown {
+  let node = content
+  for (const index of path) {
+    if (!Array.isArray(node)) return null
+    node = node[index]
+  }
+  return node
+}
+
+function imageSource(node: unknown): string | null {
+  if (typeof node !== "object" || node === null || Array.isArray(node)) {
+    return null
+  }
+
+  const record = node as Record<string, unknown>
+  if (typeof record.url === "string") return record.url
+  return typeof record.src === "string" ? record.src : null
 }
 
 export function PlateEditor({
@@ -74,54 +97,73 @@ export function PlateEditor({
     },
     [bodyPlaceholder, editorId, plugins]
   )
-  const imageUploadErrorPath = React.useMemo(() => {
+  const failedImage = React.useMemo(() => {
     if (imageUploadErrorIndex === null) return null
 
-    let currentIndex = 0
-    const findPath = (
-      nodes: unknown,
-      parentPath: number[] = []
-    ): number[] | null => {
-      if (!Array.isArray(nodes)) return null
+    const path = personalNoteUploadImagePath(
+      editor.children,
+      imageUploadErrorIndex
+    )
+    if (!path) return null
 
-      for (const [index, node] of nodes.entries()) {
-        if (typeof node !== "object" || node === null || Array.isArray(node)) {
-          continue
-        }
+    const node = nodeAtPath(editor.children, path)
+    return { path, node, source: imageSource(node) }
+  }, [editor, imageUploadErrorIndex])
+  const failedImagePathRef = React.useRef<ReturnType<
+    typeof editor.api.pathRef
+  > | null>(null)
 
-        const record = node as Record<string, unknown>
-        const path = [...parentPath, index]
-        if (record.type === "img") {
-          const imageId = record.imageId
-          const savedImage =
-            (typeof imageId === "number" &&
-              Number.isSafeInteger(imageId) &&
-              imageId > 0) ||
-            (typeof imageId === "string" &&
-              /^\d+$/.test(imageId) &&
-              Number.isSafeInteger(Number(imageId)) &&
-              Number(imageId) > 0)
+  React.useLayoutEffect(() => {
+    if (!failedImage) {
+      failedImagePathRef.current = null
+      return
+    }
 
-          if (!savedImage) {
-            if (currentIndex === imageUploadErrorIndex) return path
-            currentIndex += 1
-          }
-        }
+    const pathRef = editor.api.pathRef(failedImage.path)
+    failedImagePathRef.current = pathRef
 
-        const childPath = findPath(record.children, path)
-        if (childPath) return childPath
+    return () => {
+      pathRef.unref()
+      if (failedImagePathRef.current === pathRef) {
+        failedImagePathRef.current = null
       }
+    }
+  }, [editor, failedImage])
 
+  const getImageUploadErrorPath = React.useCallback(() => {
+    if (!failedImage || imageUploadErrorIndex === null) return null
+
+    const pathRef = failedImagePathRef.current
+    const path = pathRef ? pathRef.current : failedImage.path
+    if (!path) return null
+
+    const node = nodeAtPath(editor.children, path)
+    if (
+      typeof node !== "object" ||
+      node === null ||
+      Array.isArray(node) ||
+      (node as Record<string, unknown>).type !== "img" ||
+      isPersonalNoteSavedImageId((node as Record<string, unknown>).imageId)
+    ) {
       return null
     }
 
-    return findPath(editor.children)
-  }, [editor.children, imageUploadErrorIndex])
+    return failedImage.source !== null
+      ? imageSource(node) === failedImage.source
+        ? path
+        : null
+      : node === failedImage.node
+        ? path
+        : null
+  }, [editor, failedImage, imageUploadErrorIndex])
 
   return (
     <EditorModeProvider mode={mode}>
       <PersonalNoteImageUploadErrorContext.Provider
-        value={{ path: imageUploadErrorPath, onRetry: onRetryImageUpload }}
+        value={{
+          getPath: getImageUploadErrorPath,
+          onRetry: onRetryImageUpload,
+        }}
       >
         <Plate
           editor={editor}
