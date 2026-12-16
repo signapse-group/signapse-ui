@@ -2413,9 +2413,13 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
         ),
       }
     }
+    const enabled = pathname.endsWith("/enable")
+    if (current.enabled === enabled) {
+      return smtpConfigurationResponse(current)
+    }
     state.smtpConfiguration = {
       ...current,
-      enabled: pathname.endsWith("/enable"),
+      enabled,
       version: current.version + 1,
       lastModifiedDate: NOW,
     }
