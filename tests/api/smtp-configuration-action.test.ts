@@ -296,6 +296,47 @@ describe("SMTP configuration authenticated actions", () => {
     )
   })
 
+  it.each([
+    ["enable", enableSmtpConfiguration, "/smtp-configuration/enable"],
+    ["disable", disableSmtpConfiguration, "/smtp-configuration/disable"],
+  ])(
+    "returns conflict and upstream failures without success for %s",
+    async (_action, action, path) => {
+      const request = { configurationId: 12, version: 7 }
+      const conflict = Object.assign(
+        new Error("The SMTP configuration changed; reload its version."),
+        { status: 409, code: SMTP_CONFIGURATION_VERSION_CONFLICT }
+      )
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(conflict)
+
+      await expect(action(request)).resolves.toEqual({
+        success: false,
+        error: conflict.message,
+        code: SMTP_CONFIGURATION_VERSION_CONFLICT,
+      })
+      expect(fetchAuthenticated).toHaveBeenNthCalledWith(1, path, {
+        method: "POST",
+        body: JSON.stringify(request),
+      })
+
+      const upstreamFailure = Object.assign(
+        new Error("SMTP transport validation failed"),
+        { status: 502 }
+      )
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(upstreamFailure)
+
+      await expect(action(request)).resolves.toEqual({
+        success: false,
+        error: upstreamFailure.message,
+      })
+      expect(fetchAuthenticated).toHaveBeenNthCalledWith(2, path, {
+        method: "POST",
+        body: JSON.stringify(request),
+      })
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
+
   it("rejects an invalid port before sending any request", async () => {
     await expect(
       saveSmtpConfiguration({

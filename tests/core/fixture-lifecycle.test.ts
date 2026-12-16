@@ -53,6 +53,12 @@ function run() {
       fetch(`${baseUrl}${path}`, { headers, signal }),
     post: (path: string, body: BodyInit) =>
       fetch(`${baseUrl}${path}`, { method: "POST", headers, body }),
+    postJson: (path: string, body: Record<string, unknown>) =>
+      fetch(`${baseUrl}${path}`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
     async control(path: string, data: Record<string, unknown> = {}) {
       const response = await fetch(`${baseUrl}/__test/${path}`, {
         method: "POST",
@@ -68,6 +74,48 @@ function run() {
 }
 
 describe("P0 fixture response lifetime", () => {
+  it.each([
+    ["enable", true],
+    ["disable", false],
+  ])(
+    "keeps the SMTP configuration unchanged for repeated %s requests",
+    async (action, enabled) => {
+      const fixture = run()
+      const initial = await (await fixture.get("/smtp-configuration")).json()
+      let current = initial
+
+      if (current.enabled !== enabled) {
+        const firstChange = await fixture.postJson(
+          `/smtp-configuration/${action}`,
+          {
+            configurationId: current.configurationId,
+            version: current.version,
+          }
+        )
+        expect(firstChange.status).toBe(200)
+        current = await firstChange.json()
+      }
+
+      const request = {
+        configurationId: current.configurationId,
+        version: current.version,
+      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const response = await fixture.postJson(
+          `/smtp-configuration/${action}`,
+          request
+        )
+        expect(response.status).toBe(200)
+        const result = await response.json()
+        expect(result).toEqual(current)
+        expect(result.enabled).toBe(enabled)
+        expect(result.version).toBe(current.version)
+      }
+
+      expect((await fixture.state()).smtpConfiguration).toEqual(current)
+    }
+  )
+
   it.each([
     ["image-upload-failure-first", 0],
     ["image-upload-failure-second", 1],
