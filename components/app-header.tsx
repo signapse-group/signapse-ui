@@ -17,7 +17,7 @@ export function AppHeader({
   notes: ReactNode
 }) {
   return (
-    <header className="relative grid shrink-0 grid-cols-[3rem_1px_minmax(0,1fr)_auto_3rem] grid-rows-[3.5rem_2.25rem] items-center after:absolute after:inset-x-0 after:top-14 after:border-b md:flex md:min-h-12 md:flex-wrap md:gap-2 md:border-b md:px-2 md:py-2 md:after:hidden [&:has([data-breadcrumb-desktop]:focus-within)_[data-breadcrumb-mobile]]:hidden [&:has([data-breadcrumb-mobile]:focus-within)_[data-breadcrumb-desktop]]:hidden">
+    <header className="relative grid shrink-0 grid-cols-[3rem_1px_minmax(0,1fr)_auto_3rem] grid-rows-[3.5rem_2.25rem] items-center after:absolute after:inset-x-0 after:top-14 after:border-b after:border-border md:flex md:min-h-12 md:flex-wrap md:gap-2 md:border-b md:px-2 md:py-2 md:after:hidden [&:has([data-breadcrumb-desktop]:focus-within)_[data-breadcrumb-mobile]]:hidden [&:has([data-breadcrumb-mobile]:focus-within)_[data-breadcrumb-desktop]]:hidden">
       <SidebarTrigger
         aria-label={toggleLabel}
         className="col-start-1 row-start-1 h-11 w-12 md:order-1 md:size-7"
