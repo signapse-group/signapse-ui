@@ -94,10 +94,10 @@ export function WorkspaceWatchlistRecovery({
   }
 
   return (
-    <Card className="mx-auto w-full max-w-[45rem]">
-      <CardHeader>
+    <Card className="mx-auto max-h-[max(26rem,calc(100svh-8.5rem))] w-full max-w-3xl gap-3 md:max-h-[max(26rem,calc(100svh-6rem))]">
+      <CardHeader className="shrink-0 sm:px-6">
         <CardTitle>
-          <h2 className="text-2xl font-semibold tracking-tight">
+          <h2 className="text-xl font-semibold tracking-tight wrap-anywhere">
             {formatMessage(dictionary.watchlist.recoveryTitle, {
               name: targetWorkspace.name,
             })}
@@ -107,7 +107,7 @@ export function WorkspaceWatchlistRecovery({
           {dictionary.watchlist.recoveryDescription}
         </CardDescription>
       </CardHeader>
-      <CardContent className="flex min-w-0 flex-col gap-4">
+      <CardContent className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto sm:px-6">
         {!canCreateWatchlist ? (
           <p className="rounded-lg border p-4 text-sm text-muted-foreground">
             {dictionary.watchlist.createPermissionRequired}
@@ -152,6 +152,8 @@ export function WorkspaceWatchlistRecovery({
             canAdd
             canRemove={false}
             disabled={isPending}
+            compact
+            scrollAreaClassName="max-h-none min-h-32"
           />
         ) : null}
 
@@ -174,8 +176,13 @@ export function WorkspaceWatchlistRecovery({
         ) : null}
       </CardContent>
       {canCreateWatchlist ? (
-        <CardFooter className="justify-end">
-          <Button type="button" disabled={!canSave} onClick={handleSave}>
+        <CardFooter className="shrink-0 justify-end bg-muted/20 py-2 sm:px-6">
+          <Button
+            type="button"
+            className="h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
+            disabled={!canSave}
+            onClick={handleSave}
+          >
             {isPending ? (
               <>
                 <Spinner data-icon="inline-start" />
