@@ -173,11 +173,22 @@ export const personalNoteResponseSchema = z.object({
   lastModifiedDate: z.string(),
 })
 
+export const personalNoteTitleUpdateResponseSchema =
+  personalNoteResponseSchema
+    .omit({ createdDate: true, lastModifiedDate: true })
+    .extend({
+      createdDate: z.string().optional(),
+      lastModifiedDate: z.string().optional(),
+    })
+
 export type PersonalNoteMutationRequest = z.infer<
   typeof personalNoteMutationSchema
 >
 export type PersonalNoteTitleUpdateRequest = z.infer<
   typeof personalNoteTitleUpdateSchema
+>
+export type PersonalNoteTitleUpdateResponse = z.infer<
+  typeof personalNoteTitleUpdateResponseSchema
 >
 
 export interface PersonalNoteSummaryResponse {

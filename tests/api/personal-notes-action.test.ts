@@ -128,6 +128,28 @@ describe("Personal Notes actions", () => {
     })
   })
 
+  it("accepts title update responses without optional timestamps", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      id: noteResponse.id,
+      title: "Updated title",
+      content: noteResponse.content,
+      contentSchemaVersion: noteResponse.contentSchemaVersion,
+    })
+
+    const result = await updatePersonalNoteTitle(3, {
+      title: "Updated title",
+    })
+
+    expect(result).toMatchObject({
+      success: true,
+      data: { id: 3, title: "Updated title" },
+    })
+    if (result.success) {
+      expect(result.data).not.toHaveProperty("createdDate")
+      expect(result.data).not.toHaveProperty("lastModifiedDate")
+    }
+  })
+
   it.each([
     0,
     -1,

@@ -272,9 +272,9 @@ function isPersonalNoteResponse(value: unknown): value is PersonalNoteResponse {
   )
 }
 
-export function mapPrivatePersonalNoteImageUrls(
-  note: PersonalNoteResponse
-): PersonalNoteResponse {
+export function mapPrivatePersonalNoteImageUrls<T extends { content: Value }>(
+  note: T
+): T {
   const visit = (value: unknown): unknown => {
     if (!isRecord(value)) return value
 
@@ -298,7 +298,7 @@ export function mapPrivatePersonalNoteImageUrls(
 
   return {
     ...note,
-    content: note.content.map(visit) as PersonalNoteResponse["content"],
+    content: note.content.map(visit) as T["content"],
   }
 }
 

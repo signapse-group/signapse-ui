@@ -123,6 +123,7 @@ vi.mock("@/components/editor/plate-editor", () => ({
 }))
 
 import { en } from "@/app/lib/i18n/dictionaries/en"
+import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { CURRENT_WORKSPACE_CHANGED_EVENT } from "@/app/lib/workspaces/events"
 import type {
@@ -150,7 +151,8 @@ const note: PersonalNoteResponse = {
 }
 
 function renderSavedNotes(
-  permissions = ["personal-note:read", "personal-note:update"]
+  permissions = ["personal-note:read", "personal-note:update"],
+  locale: "en" | "vi" = "en"
 ) {
   getNotes.mockResolvedValue({
     content: [summary],
@@ -164,8 +166,9 @@ function renderSavedNotes(
   getNote.mockResolvedValue(note)
 
   const user = userEvent.setup()
+  const dictionary = locale === "vi" ? viDictionary : en
   render(
-    <LocalizationProvider locale="en" dictionary={en}>
+    <LocalizationProvider locale={locale} dictionary={dictionary}>
       <PermissionProvider permissions={permissions}>
         <PersonalNotesQuickSheet />
       </PermissionProvider>
@@ -176,15 +179,23 @@ function renderSavedNotes(
 
 async function openRenameDialog(
   user: ReturnType<typeof userEvent.setup>,
-  title = summary.title!
+  title = summary.title!,
+  locale: "en" | "vi" = "en"
 ) {
+  const dictionary = locale === "vi" ? viDictionary : en
   await user.click(
-    screen.getByRole("button", { name: `Actions for ${title}` })
+    screen.getByRole("button", {
+      name: dictionary.personalNotes.actionsLabel.replace("{title}", title),
+    })
   )
   await user.click(
-    await screen.findByRole("menuitem", { name: en.personalNotes.rename })
+    await screen.findByRole("menuitem", {
+      name: dictionary.personalNotes.rename,
+    })
   )
-  return screen.findByRole("dialog", { name: en.personalNotes.renameTitle })
+  return screen.findByRole("dialog", {
+    name: dictionary.personalNotes.renameTitle,
+  })
 }
 
 beforeEach(() => {
@@ -894,11 +905,20 @@ it("keeps the draft when an update conflict blocks leaving Notes", async () => {
 
 it("renames and clears titles separately from subsequent body saves", async () => {
   const renamed = { ...note, title: "Research title" }
+  const renamedWithoutTimestamps = {
+    id: renamed.id,
+    title: renamed.title,
+    content: renamed.content,
+    contentSchemaVersion: renamed.contentSchemaVersion,
+  }
   const contentAfterRename = noteContent("Body after rename")
   const cleared = { ...renamed, title: null, content: contentAfterRename }
   const contentAfterClear = noteContent("Body after clearing the title")
   updateTitle
-    .mockResolvedValueOnce({ success: true, data: renamed })
+    .mockResolvedValueOnce({
+      success: true,
+      data: renamedWithoutTimestamps,
+    })
     .mockResolvedValueOnce({ success: true, data: cleared })
   updateContent
     .mockResolvedValueOnce({
@@ -1082,6 +1102,14 @@ it("rejects more than 255 characters after trimming and accepts the 255-characte
 
   expect(await screen.findByText(en.personalNotes.titleTooLong)).toBeVisible()
   expect(titleInput).toHaveValue("x".repeat(256))
+  expect(titleInput).toHaveFocus()
+  expect(titleInput).toHaveAttribute(
+    "aria-describedby",
+    "personal-note-title-error"
+  )
+  expect(within(dialog).getByRole("alert")).toHaveTextContent(
+    en.personalNotes.titleTooLong
+  )
   expect(dialog).toBeVisible()
   expect(updateTitle).not.toHaveBeenCalled()
 
@@ -1111,4 +1139,22 @@ it("does not show rename controls without update permission", async () => {
   expect(
     screen.queryByRole("button", { name: "Actions for Account research" })
   ).not.toBeInTheDocument()
+})
+
+it.each([
+  { locale: "en" as const, dictionary: en },
+  { locale: "vi" as const, dictionary: viDictionary },
+])("localizes the rename dialog close name for $locale", async ({
+  locale,
+  dictionary,
+}) => {
+  const user = renderSavedNotes(undefined, locale)
+  await user.click(
+    screen.getByRole("button", { name: dictionary.personalNotes.trigger })
+  )
+  const dialog = await openRenameDialog(user, summary.title!, locale)
+
+  expect(
+    within(dialog).getByRole("button", { name: dictionary.common.close })
+  ).toBeVisible()
 })
