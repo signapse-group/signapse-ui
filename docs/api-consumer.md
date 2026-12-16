@@ -14,6 +14,14 @@ Trace contract impact through schemas, actions, permissions and UI callers. Vali
 
 Keep Clerk tokens, backend authorization headers and secrets on the server. Build client-facing headers from an allowlist and map upstream failures to safe, localized messages.
 
+### List queries
+
+- Define query types beside the feature. Use `PageQuery` and `buildPageParams` for zero-based API paging and repeated `sort=field,direction`. Use `KeywordPageQuery` and `buildKeywordParams` only where OpenAPI publishes `q`. Reset the UI to the first page when search or filters change.
+- Send only the operation's declared keys. Select them explicitly in the action, including when a caller supplies extra URL or object properties. Keep exact matches such as `email`, `sourceName` and `assetId` separate from keyword search. The server chooses searchable fields and enforces scope.
+- Use plain keys in URL state and `URLSearchParams` for encoding. Trim keywords, omit blank keywords and preserve literal punctuation. Never send `$filter`, even empty, or build field/operator expressions. See the [producer migration table](https://github.com/signapse-group/signapse/pull/303).
+- Translate date controls into inclusive `From` and exclusive `Before` instants with an offset. Use UTC+07:00 for calendar days and the browser's IANA zone for news, including daylight-saving transitions.
+- Test the outgoing request at the authenticated fetch boundary, including absent parameters, repeated sorts and values with punctuation. Keep fixtures aligned with the operation's matching rules and permission checks.
+
 ## Dependencies and discrepancies
 
 For a new or changed API, confirm both the producer handoff and the published revision in the target environment before dependent integration. For unchanged APIs, check the contract needed by the affected feature.

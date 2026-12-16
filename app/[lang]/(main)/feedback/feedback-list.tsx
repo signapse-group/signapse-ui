@@ -4,9 +4,26 @@ import * as React from "react"
 import { Plus } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
+import { useDebouncedCallback } from "use-debounce"
+
 import type { FeedbackListItemViewModel } from "@/app/lib/feedback/mappers"
 import { useLocalization } from "@/app/lib/i18n/provider"
-import { parsePaginationQuery } from "@/app/lib/pagination/query"
+import { parseFeedbackPersonalQuery } from "@/app/lib/feedback/query"
+import { FEEDBACK_STATUSES } from "@/app/lib/feedback/definitions"
+import {
+  AppListToolbar,
+  AppListToolbarLeading,
+  AppListToolbarTrailing,
+} from "@/components/app-list-toolbar"
+import { Input } from "@/components/ui/input"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { LocalizedLink as Link } from "@/components/localized-link"
 import { FeedbackComposeDialog } from "@/components/feedback/feedback-compose-dialog"
 import { AppPaginationFooter } from "@/components/app-pagination-controls"
@@ -61,7 +78,38 @@ export function FeedbackListPage({
   const searchParams = useSearchParams()
   const router = useRouter()
   const [composeOpen, setComposeOpen] = React.useState(false)
-  const { page } = parsePaginationQuery(searchParams)
+  const { page, q, status } = parseFeedbackPersonalQuery(searchParams)
+  const t = dictionary.feedback
+  const search = React.useRef<HTMLInputElement>(null)
+  const options = [
+    { value: "all", label: t.queueAllStatuses },
+    ...FEEDBACK_STATUSES.map((value) => ({ value, label: t.statuses[value] })),
+  ]
+
+  function filter(term: string, selected?: string | null) {
+    const next = new URLSearchParams(searchParams)
+    if (term.trim()) next.set("q", term.trim())
+    else next.delete("q")
+    if (selected && selected !== "all") next.set("status", selected)
+    else next.delete("status")
+    next.set("page", "1")
+    router.replace(pathname + "?" + next.toString())
+  }
+  const submitSearch = useDebouncedCallback(
+    (term: string) => filter(term, status),
+    300
+  )
+
+  React.useEffect(() => {
+    if (search.current && !submitSearch.isPending())
+      search.current.value = q ?? ""
+  }, [q, submitSearch])
+
+  function resetFilters() {
+    submitSearch.cancel()
+    if (search.current) search.current.value = ""
+    filter("")
+  }
   const { isPending, pageSize, setPage, setPageSize } = useAppPaginationQuery({
     totalPages: initialPage?.totalPages,
   })
@@ -94,12 +142,62 @@ export function FeedbackListPage({
         </Button>
       </div>
 
+      <AppListToolbar>
+        <AppListToolbarLeading>
+          <Input
+            ref={search}
+            type="search"
+            defaultValue={q ?? ""}
+            aria-label={t.queueSearchLabel}
+            placeholder={t.queueSearchPlaceholder}
+            className="w-full sm:max-w-sm"
+            onChange={(event) => submitSearch(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") submitSearch.flush()
+            }}
+          />
+        </AppListToolbarLeading>
+        <AppListToolbarTrailing>
+          <Select
+            items={options}
+            value={status ?? "all"}
+            onValueChange={(value) => {
+              submitSearch.cancel()
+              filter(search.current?.value ?? "", value)
+            }}
+          >
+            <SelectTrigger
+              aria-label={t.queueStatusLabel}
+              className="w-full sm:w-48"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {options.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {option.label}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </AppListToolbarTrailing>
+      </AppListToolbar>
+
       {initialError ? (
         <EmptyState
           title={initialErrorTitle ?? dictionary.feedback.historyErrorTitle}
           description={initialError}
           actionLabel={dictionary.feedback.historyRetry}
           onAction={retry}
+        />
+      ) : records.length === 0 && (q || status) ? (
+        <EmptyState
+          title={t.queueNoResultsTitle}
+          description={t.queueNoResultsDescription}
+          actionLabel={dictionary.common.reset}
+          onAction={resetFilters}
         />
       ) : records.length === 0 && !hasNoPageResults ? (
         <EmptyState

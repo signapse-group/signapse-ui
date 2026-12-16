@@ -1,7 +1,7 @@
 "use server"
 
 import { fetchAuthenticated, type BackendApiError } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
@@ -9,6 +9,7 @@ import {
   IdentifiedMarketConversationSummaryResponse,
   MarketConversationDetailResponse,
   MarketConversationMessagePageResponse,
+  MarketConversationQuery,
   MarketConversationSummaryResponse,
   MarketConversationTurnAcceptedResponse,
   MarketConversationTurnCurrentResponse,
@@ -23,7 +24,7 @@ import {
   pageMarketConversationSummaryResponseSchema,
   marketConversationTurnAcceptedResponseSchema,
 } from "@/app/lib/market-query/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 async function getMarketConversationDictionary() {
   return getDictionary(await getRequestLocale())
@@ -52,11 +53,14 @@ function parseOrThrow<T>(
 }
 
 export async function getMarketConversations(
-  searchParams: SearchParams
+  searchParams: MarketConversationQuery
 ): Promise<Page<MarketConversationSummaryResponse>> {
+  const query = buildKeywordParams(searchParams)
+  if (searchParams.assetId !== undefined)
+    query.set("assetId", String(searchParams.assetId))
   const dictionary = await getMarketConversationDictionary()
   const response = await fetchAuthenticated<unknown>(
-    `/market-conversations?${queryParamsToString(searchParams)}`
+    `/market-conversations?${query}`
   )
 
   return parseOrThrow(

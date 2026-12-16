@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import { reportValidationFailure } from "@/app/lib/observability/server"
@@ -11,12 +11,13 @@ import { OBSERVABILITY_OPERATIONS } from "@/app/lib/observability/semantic"
 import {
   MediaReferenceRequest,
   NewsArticleListResponse,
+  NewsArticleQuery,
   NewsArticleResponse,
   NewsPrimaryEventDerivationResult,
   PendingNewsEventDerivationBatchResult,
   newsArticleResponseSchema,
 } from "@/app/lib/news-articles/definitions"
-import { buildFilterQuery, queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 function revalidateNewsArticleRoutes(id?: number) {
   revalidatePath("/news-articles")
@@ -30,10 +31,17 @@ function revalidateNewsArticleRoutes(id?: number) {
 }
 
 export async function getNewsArticles(
-  searchParams: SearchParams
+  searchParams: NewsArticleQuery
 ): Promise<Page<NewsArticleListResponse>> {
+  const query = buildKeywordParams(searchParams)
+  if (searchParams.status) query.set("status", searchParams.status)
+  if (searchParams.sourceName) query.set("sourceName", searchParams.sourceName)
+  if (searchParams.publishedFrom)
+    query.set("publishedFrom", searchParams.publishedFrom)
+  if (searchParams.publishedBefore)
+    query.set("publishedBefore", searchParams.publishedBefore)
   return fetchAuthenticated<Page<NewsArticleListResponse>>(
-    `/news-articles?${queryParamsToString(searchParams)}`
+    `/news-articles?${query}`
   )
 }
 
@@ -95,14 +103,8 @@ export async function getNewsArticleByIdForQuickDetail(
 export async function getNewsArticlePublisherOptions(
   searchTerm = ""
 ): Promise<string[]> {
-  const filter = searchTerm.trim()
-    ? buildFilterQuery({
-        "sourceName[containsIgnoreCase]": searchTerm.trim(),
-      })
-    : undefined
-  const query = filter
-    ? new URLSearchParams({ $filter: filter }).toString()
-    : ""
+  const q = searchTerm.trim()
+  const query = q ? new URLSearchParams({ q }).toString() : ""
 
   return fetchAuthenticated<string[]>(
     `/news-articles/publisher-options${query ? `?${query}` : ""}`

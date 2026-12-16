@@ -1,9 +1,9 @@
 "use server"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildPageParams } from "@/app/lib/utils"
 import {
   saveWorkspaceWatchlistChangesRequestSchema,
   type SaveWorkspaceWatchlistChangesRequest,
@@ -11,15 +11,15 @@ import {
 } from "@/app/lib/watchlists/definitions"
 
 export async function getWorkspaceWatchlistAssets(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<Page<WorkspaceWatchlistAssetListItemResponse>> {
   return fetchAuthenticated<Page<WorkspaceWatchlistAssetListItemResponse>>(
-    `/watchlists?${queryParamsToString(searchParams)}`
+    `/watchlists?${buildPageParams(searchParams)}`
   )
 }
 
 export async function getAllWorkspaceWatchlistAssets(
-  searchParams: SearchParams
+  searchParams: PageQuery
 ): Promise<WorkspaceWatchlistAssetListItemResponse[]> {
   const firstPage = await getWorkspaceWatchlistAssets(searchParams)
   const assets = [...firstPage.content]

@@ -55,7 +55,6 @@ async function AiProviderConfigsContent({
       page: page - 1,
       size,
       sort: buildSortQuery(sort),
-      filter: "",
     })
   } catch (error: unknown) {
     if (error instanceof Error && "status" in error && error.status === 403) {

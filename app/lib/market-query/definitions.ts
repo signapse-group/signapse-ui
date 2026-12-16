@@ -1,3 +1,4 @@
+import type { KeywordPageQuery } from "@/app/lib/definitions"
 import { z } from "zod"
 
 import {
@@ -10,6 +11,10 @@ import {
   type MarketChartDrawingResponse,
 } from "@/app/lib/market-charts/definitions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+
+export interface MarketConversationQuery extends KeywordPageQuery {
+  assetId?: number
+}
 
 export type MarketQueryEvidenceRole =
   "PRIMARY" | "SUPPORTING" | "UPDATE" | "CONTRADICTING" | "CONTEXT"

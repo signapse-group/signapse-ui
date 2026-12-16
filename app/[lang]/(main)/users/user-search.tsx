@@ -2,7 +2,7 @@
 
 import { Search } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useTransition } from "react"
+import { useEffect, useState, useTransition } from "react"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
@@ -12,36 +12,46 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY =
-  "email[containsIgnoreCase],firstName[containsIgnoreCase],lastName[containsIgnoreCase],phone[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "user-search"
 
 export function UserSearch() {
   const searchParams = useSearchParams()
   const pathname = usePathname()
-  const { replace } = useRouter()
+  const { push } = useRouter()
   const { dictionary } = useLocalization()
   const [isPending, startTransition] = useTransition()
-  const currentSearch = searchParams.get(SEARCH_PARAM_KEY)?.toString() || ""
+  const query = searchParams.toString()
+  const currentSearch = searchParams.get(SEARCH_PARAM_KEY) || ""
+  const [search, setSearch] = useState(currentSearch)
 
-  function commitSearch(term: string) {
-    const params = new URLSearchParams(searchParams)
-    const trimmedTerm = term.trim()
-
-    if (trimmedTerm) {
-      params.set(SEARCH_PARAM_KEY, trimmedTerm)
-    } else {
-      params.delete(SEARCH_PARAM_KEY)
+  useEffect(() => {
+    const restoreFromHistory = () => {
+      setSearch(
+        new URLSearchParams(window.location.search).get(SEARCH_PARAM_KEY) || ""
+      )
     }
+    window.addEventListener("popstate", restoreFromHistory)
+    return () => window.removeEventListener("popstate", restoreFromHistory)
+  }, [])
 
-    params.set("page", "1")
+  useEffect(() => {
+    const trimmedSearch = search.trim()
+    if (trimmedSearch === currentSearch) return
 
-    const query = params.toString()
+    const timeout = window.setTimeout(() => {
+      const next = new URLSearchParams(query)
+      if (trimmedSearch) next.set(SEARCH_PARAM_KEY, trimmedSearch)
+      else next.delete(SEARCH_PARAM_KEY)
+      next.set("page", "1")
 
-    startTransition(() => {
-      replace(query ? `${pathname}?${query}` : pathname)
-    })
-  }
+      startTransition(() => {
+        push(`${pathname}?${next}`)
+      })
+    }, 300)
+
+    return () => window.clearTimeout(timeout)
+  }, [currentSearch, pathname, push, query, search, startTransition])
 
   return (
     <div className="w-full sm:w-80 lg:w-96">
@@ -57,17 +67,11 @@ export function UserSearch() {
           )}
         </InputGroupAddon>
         <InputGroupInput
-          key={currentSearch}
-          defaultValue={currentSearch}
+          value={search}
           id={SEARCH_INPUT_ID}
           type="search"
           placeholder={dictionary.users.searchPlaceholder}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") {
-              event.preventDefault()
-              commitSearch(event.currentTarget.value)
-            }
-          }}
+          onChange={(event) => setSearch(event.currentTarget.value)}
         />
       </InputGroup>
     </div>

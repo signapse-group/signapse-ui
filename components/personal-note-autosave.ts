@@ -1,4 +1,4 @@
-import type { ActionResult } from "@/app/lib/definitions"
+import { isPersonalNoteContentMeaningful } from "@/app/lib/personal-notes/content"
 import type { PersonalNoteResponse } from "@/app/lib/personal-notes/definitions"
 import type { Value } from "platejs"
 
@@ -9,14 +9,35 @@ export type PersonalNoteSaveStatus =
   | "saved"
   | "error"
 
+export type PersonalNoteSaveResult =
+  | { success: true; data: PersonalNoteResponse }
+  | {
+      success: false
+      error?: string
+      imageIndex?: number
+      unsupportedVersion?: boolean
+      clientValidation?: boolean
+    }
+
+interface PersonalNoteSaveFailure {
+  imageIndex?: number
+  unsupportedVersion?: boolean
+  clientValidation?: boolean
+}
+
 interface PersonalNoteAutosaveOptions {
   noteId: number | null
-  onSaved: (note: PersonalNoteResponse) => void
-  onStatusChange: (status: PersonalNoteSaveStatus, error?: string) => void
+  onSaved: (note: PersonalNoteResponse, latestContent: Value) => void
+  onStatusChange: (
+    status: PersonalNoteSaveStatus,
+    error?: string,
+    failure?: PersonalNoteSaveFailure
+  ) => void
   persist: (
     noteId: number | null,
     content: Value
-  ) => Promise<ActionResult<PersonalNoteResponse>>
+  ) => Promise<PersonalNoteSaveResult>
+  shouldSave?: (noteId: number | null, content: Value) => boolean
 }
 
 export function createPersonalNoteAutosave({
@@ -24,6 +45,7 @@ export function createPersonalNoteAutosave({
   onSaved,
   onStatusChange,
   persist,
+  shouldSave = (_noteId, content) => isPersonalNoteContentMeaningful(content),
 }: PersonalNoteAutosaveOptions) {
   let noteId = initialNoteId
   let revision = 0
@@ -33,11 +55,17 @@ export function createPersonalNoteAutosave({
 
   async function drain() {
     while (latestContent && savedRevision < revision) {
+      if (!shouldSave(noteId, latestContent)) {
+        savedRevision = revision
+        onStatusChange("idle")
+        return true
+      }
+
       const targetRevision = revision
       const targetContent = latestContent
       onStatusChange("saving")
 
-      let result: ActionResult<PersonalNoteResponse>
+      let result: PersonalNoteSaveResult
       try {
         result = await persist(noteId, targetContent)
       } catch {
@@ -46,13 +74,17 @@ export function createPersonalNoteAutosave({
       }
 
       if (!result.success) {
-        onStatusChange("error", result.error)
+        onStatusChange("error", result.error, {
+          imageIndex: result.imageIndex,
+          unsupportedVersion: result.unsupportedVersion,
+          clientValidation: result.clientValidation,
+        })
         return false
       }
 
       noteId = result.data.id
       savedRevision = targetRevision
-      onSaved(result.data)
+      onSaved(result.data, latestContent ?? targetContent)
     }
 
     onStatusChange("saved")
@@ -63,6 +95,12 @@ export function createPersonalNoteAutosave({
     change(content: Value) {
       latestContent = content
       revision += 1
+      if (!shouldSave(noteId, content)) {
+        savedRevision = revision
+        onStatusChange("idle")
+        return
+      }
+
       if (!drainPromise) {
         onStatusChange("dirty")
       }

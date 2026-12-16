@@ -18,6 +18,7 @@ const roles: RoleResponse[] = [
   {
     id: 901,
     key: "CONTENT_REVIEWER",
+    roleType: "CUSTOM",
     name: "Content Reviewer",
     description: "Can review content.",
     permissions: [
@@ -38,6 +39,7 @@ const roles: RoleResponse[] = [
   {
     id: 902,
     key: "EMPTY_READER",
+    roleType: "CUSTOM",
     name: "Empty reader",
     description: null,
     permissions: [],

@@ -2,24 +2,49 @@ import { describe, expect, it } from "vitest"
 
 import {
   ECONOMIC_CALENDAR_FILTER_PARAMS,
-  buildEconomicCalendarFilter,
+  buildEconomicCalendarEntryPath,
+  buildEconomicCalendarListPath,
+  buildEconomicCalendarQuery,
   clearEconomicCalendarFilters,
   getUtc7DateKeyFromTimestamp,
   setEconomicCalendarFilter,
 } from "@/app/[lang]/(main)/economic-calendar/economic-calendar-date"
 
 describe("economic calendar filters", () => {
+  it("preserves list context through detail routes without forwarding unrelated params", () => {
+    const params = {
+      date: "2026-11-21",
+      q: "core inflation",
+      currencyCode: "USD",
+      impact: "HIGH",
+      sort: "scheduledAt_desc",
+      page: "3",
+      returnTo: "https://example.invalid",
+    }
+
+    expect(buildEconomicCalendarListPath(params)).toBe(
+      "/economic-calendar?date=2026-11-21&q=core+inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+    )
+    expect(buildEconomicCalendarEntryPath(42, params)).toBe(
+      "/economic-calendar/42?date=2026-11-21&q=core+inflation&currencyCode=USD&impact=HIGH&sort=scheduledAt_desc"
+    )
+  })
+
   it("combines only published date, title, currency, and impact filters", () => {
     expect(
-      buildEconomicCalendarFilter("2026-11-21", {
+      buildEconomicCalendarQuery("2026-11-21", {
         [ECONOMIC_CALENDAR_FILTER_PARAMS.title]: "inflation",
         [ECONOMIC_CALENDAR_FILTER_PARAMS.currencyCode]: "USD",
         [ECONOMIC_CALENDAR_FILTER_PARAMS.impact]: "HIGH",
-        "unsupportedField[eq]": "ignored",
+        unsupportedField: "ignored",
       })
-    ).toBe(
-      "scheduledAt ge '2026-11-21T00:00:00+07:00' and scheduledAt lt '2026-11-22T00:00:00+07:00' and containsIgnoreCase(title,'inflation') and currencyCode eq 'USD' and impact eq 'HIGH'"
-    )
+    ).toEqual({
+      scheduledFrom: "2026-11-21T00:00:00+07:00",
+      scheduledBefore: "2026-11-22T00:00:00+07:00",
+      q: "inflation",
+      currencyCode: "USD",
+      impact: "HIGH",
+    })
   })
 
   it("keeps the selected day half-open at the UTC+07:00 boundaries", () => {
@@ -36,7 +61,7 @@ describe("economic calendar filters", () => {
 
   it("removes one filter or clears both while retaining date, title, and sort", () => {
     const current = new URLSearchParams(
-      "date=2026-11-21&title%5BcontainsIgnoreCase%5D=inflation&sort=scheduledAt_desc&currencyCode%5Beq%5D=USD&impact%5Beq%5D=HIGH"
+      "date=2026-11-21&q=inflation&sort=scheduledAt_desc&currencyCode=USD&impact=HIGH"
     )
 
     const withoutCurrency = setEconomicCalendarFilter(

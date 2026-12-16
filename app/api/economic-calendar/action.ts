@@ -3,15 +3,16 @@
 import { revalidatePath } from "next/cache"
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import { ActionResult, Page } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
 import {
   EconomicCalendarListResponse,
+  EconomicCalendarQuery,
   EconomicCalendarResponse,
   EconomicCalendarSyncResponse,
 } from "@/app/lib/economic-calendar/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 const ECONOMIC_CALENDAR_PAGE_SIZE = 2000
 
@@ -27,15 +28,23 @@ function revalidateEconomicCalendarRoutes(id?: number) {
 }
 
 export async function getEconomicCalendarEntries(
-  searchParams: SearchParams
+  searchParams: EconomicCalendarQuery
 ): Promise<Page<EconomicCalendarListResponse>> {
+  const query = buildKeywordParams(searchParams)
+  if (searchParams.currencyCode)
+    query.set("currencyCode", searchParams.currencyCode)
+  if (searchParams.impact) query.set("impact", searchParams.impact)
+  if (searchParams.scheduledFrom)
+    query.set("scheduledFrom", searchParams.scheduledFrom)
+  if (searchParams.scheduledBefore)
+    query.set("scheduledBefore", searchParams.scheduledBefore)
   return fetchAuthenticated<Page<EconomicCalendarListResponse>>(
-    `/economic-calendar?${queryParamsToString(searchParams)}`
+    `/economic-calendar?${query}`
   )
 }
 
 export async function getAllEconomicCalendarEntries(
-  searchParams: Pick<SearchParams, "filter" | "sort">
+  searchParams: Omit<EconomicCalendarQuery, "page" | "size">
 ): Promise<EconomicCalendarListResponse[]> {
   let pageNumber = 0
   let page = await getEconomicCalendarEntries({

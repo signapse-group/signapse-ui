@@ -55,12 +55,15 @@ import {
 import {
   MARKET_CHART_CALENDAR_WAITING_WINDOW_MS,
   createMarketChartFutureCalendarRequest,
+  getMarketChartCalendarEventKey,
   getMarketChartCalendarActualDirection,
   getAwaitingMarketChartCalendarEvents,
   getMarketChartCalendarEventState,
   getMarketChartCalendarEventTimestamp,
   getNextMarketChartCalendarEvent,
   getUpcomingMarketChartCalendarEvents,
+  groupMarketChartCalendarEventsByLocalDay,
+  sortMarketChartCalendarEvents,
 } from "@/app/[lang]/(main)/market-charts/market-chart-calendar-helpers"
 
 const candle = (
@@ -1015,6 +1018,67 @@ describe("market-chart calendar lookahead helpers", () => {
         events,
       }).map(({ id }) => id)
     ).toEqual([2])
+  })
+
+  it("uses the exclusive rolling 7-day end for Upcoming and Next", () => {
+    const endOfWindow = currentTimestamp + 7 * 24 * 60 * 60 * 1000
+    const events = [
+      event(10, new Date(endOfWindow - 1).toISOString()),
+      event(11, new Date(endOfWindow).toISOString()),
+      event(12, new Date(endOfWindow + 1).toISOString()),
+    ]
+
+    expect(
+      getUpcomingMarketChartCalendarEvents({
+        currentTimestamp,
+        events,
+        lookaheadDays: 7,
+      }).map(({ id }) => id)
+    ).toEqual([10])
+    expect(
+      getNextMarketChartCalendarEvent({
+        currentTimestamp,
+        events,
+        lookaheadDays: 7,
+      })?.id
+    ).toBe(10)
+    expect(events.map(({ status }) => status)).toEqual([
+      "PENDING",
+      "PENDING",
+      "PENDING",
+    ])
+  })
+
+  it("orders all events by scheduled time and leaves unscheduled entries last", () => {
+    const events = [
+      event(3, "2026-09-09T10:00:00.000Z"),
+      event(1, "2026-09-08T11:00:00.000Z"),
+      event(2, "2026-09-08T09:30:00.000Z"),
+      { id: 4, title: "Unscheduled release" },
+    ]
+
+    expect(sortMarketChartCalendarEvents(events).map(({ id }) => id)).toEqual([
+      2, 1, 3, 4,
+    ])
+  })
+
+  it("groups releases by browser-local day and uses stable anonymous keys", () => {
+    const firstTime = new Date(2026, 8, 8, 23, 30).toISOString()
+    const nextDayTime = new Date(2026, 8, 9, 0, 5).toISOString()
+    const first = { ...event(1, firstTime), id: undefined }
+    const second = { ...event(2, nextDayTime), id: undefined }
+    const groups = groupMarketChartCalendarEventsByLocalDay([second, first])
+
+    expect(groups.map(({ events: releases }) => releases)).toEqual([
+      [first],
+      [second],
+    ])
+    expect(getMarketChartCalendarEventKey(first)).toBe(
+      getMarketChartCalendarEventKey({ ...first })
+    )
+    expect(getMarketChartCalendarEventKey(first)).not.toBe(
+      getMarketChartCalendarEventKey(second)
+    )
   })
 })
 

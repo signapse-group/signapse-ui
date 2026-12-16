@@ -472,7 +472,6 @@ describe("AI task configuration actions", () => {
     expect(getAiProviderConfigsRaw).toHaveBeenCalledWith({
       page: 0,
       size: 2000,
-      filter: "",
       sort: [],
     })
   })

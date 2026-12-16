@@ -23,15 +23,25 @@ export function formatDateTime(
   value: DateLike,
   locale: AppLocale,
   options: Intl.DateTimeFormatOptions = DEFAULT_DATE_TIME_OPTIONS,
-  fallback = "N/A"
+  fallback = "N/A",
+  defaultTimeZone?: string
 ): string {
-  const date = toDate(value)
+  // An offset-free API timestamp is wall time. Parse and display it in
+  // the same zone so the host's local offset cannot shift its fields.
+  const wallTime =
+    typeof value === "string" &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?$/.test(value)
+  const date = toDate(wallTime ? value + "Z" : value)
 
   if (!date) {
     return fallback
   }
 
-  return new Intl.DateTimeFormat(getIntlLocale(locale), options).format(date)
+  const timeZone = wallTime ? "UTC" : options.timeZone ?? defaultTimeZone
+  return new Intl.DateTimeFormat(getIntlLocale(locale), {
+    ...options,
+    timeZone,
+  }).format(date)
 }
 
 export function formatDate(

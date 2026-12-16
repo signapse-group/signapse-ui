@@ -1,10 +1,10 @@
 "use server"
 
 import { fetchAuthenticated, type BackendApiError } from "@/app/api/auth/action"
-import type { ActionResult, SearchParams } from "@/app/lib/definitions"
+import type { ActionResult, KeywordPageQuery } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import { getRequestLocale } from "@/app/lib/i18n/server"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 import {
   CronjobPageResponseSchema,
   CronjobRequestSchema,
@@ -47,10 +47,10 @@ type UpdateCronjobActionResult =
     }
 
 export async function getCronjobs(
-  searchParams: SearchParams
+  searchParams: KeywordPageQuery
 ): Promise<CronjobPageResponse> {
   const response = await fetchAuthenticated<unknown>(
-    `/cronjobs?${queryParamsToString(searchParams)}`
+    `/cronjobs?${buildKeywordParams(searchParams)}`
   )
   return CronjobPageResponseSchema.parse(response)
 }

@@ -12,6 +12,7 @@ import {
   DropdownMenuRadioGroup,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu"
+import { useEditorMode } from "@/components/editor/editor-mode"
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
 import { cn } from "@/lib/utils"
@@ -119,6 +120,7 @@ export const ToolbarButton = withTooltip(function ToolbarButton({
   variant,
   ...props
 }: ToolbarButtonProps) {
+  const compactPersonalNote = useEditorMode() === "personal-notes"
   const content = isDropdown ? (
     <>
       <div className="flex flex-1 items-center gap-2 whitespace-nowrap">
@@ -144,6 +146,9 @@ export const ToolbarButton = withTooltip(function ToolbarButton({
           size,
           variant,
         }),
+        compactPersonalNote &&
+          size === "sm" &&
+          "max-md:h-6 max-md:min-w-6 max-md:px-0.5",
         isDropdown && "justify-between gap-1 pr-1",
         className
       )}

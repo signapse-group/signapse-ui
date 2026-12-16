@@ -1,6 +1,42 @@
+.chat {
+  --text-sm: 0.8125rem;
+  --text-xs: 0.6875rem;
+}
+
+.chat [data-slot="bubble-content"] {
+  line-height: 1.55;
+}
+
+.chat [data-slot="trace-collapsible-trigger"] {
+  font-size: 0.75rem;
+}
+
+.chat [data-slot="popover-header"] button svg,
+.chat [data-slot="message-footer"] button svg,
+.chat [data-slot="marker-icon"] svg {
+  width: 0.875rem;
+  height: 0.875rem;
+}
+
+.chat [data-slot="message-footer"] span svg {
+  width: 0.6875rem;
+  height: 0.6875rem;
+}
+
+@media (max-width: 63.999rem) {
+  .chat {
+    --text-xs: 0.75rem;
+  }
+
+  .chat [data-slot="popover-header"] button svg {
+    width: 1rem;
+    height: 1rem;
+  }
+}
+
 .markdown {
-  --typeset-size: 0.875rem;
-  --typeset-leading: 1.6;
+  --typeset-size: var(--text-sm);
+  --typeset-leading: 1.55;
   --typeset-flow: 0.875em;
 }
 

@@ -79,6 +79,7 @@ import { NewsOutletDateTime } from "./news-outlet-date-time"
 
 interface NewsOutletListProps {
   newsOutletPage: Page<NewsOutletListResponse>
+  hasSearch: boolean
 }
 
 function formatUrlIdentity(value: string) {
@@ -113,7 +114,10 @@ function getSafeHttpHref(value: string) {
   }
 }
 
-export function NewsOutletListPage({ newsOutletPage }: NewsOutletListProps) {
+export function NewsOutletListPage({
+  newsOutletPage,
+  hasSearch,
+}: NewsOutletListProps) {
   const { dictionary, formatMessage } = useLocalization()
   const newsOutlets = newsOutletPage.content ?? []
   const canCreateNewsOutlet = useHasPermission(NEWS_OUTLET_CREATE_PERMISSION)
@@ -315,9 +319,15 @@ export function NewsOutletListPage({ newsOutletPage }: NewsOutletListProps) {
                   <EmptyMedia variant="icon">
                     <Newspaper />
                   </EmptyMedia>
-                  <EmptyTitle>{dictionary.newsOutlets.emptyTitle}</EmptyTitle>
+                  <EmptyTitle>
+                    {hasSearch
+                      ? dictionary.newsOutlets.noResultsTitle
+                      : dictionary.newsOutlets.emptyTitle}
+                  </EmptyTitle>
                   <EmptyDescription>
-                    {dictionary.newsOutlets.emptyDescription}
+                    {hasSearch
+                      ? dictionary.newsOutlets.noResultsDescription
+                      : dictionary.newsOutlets.emptyDescription}
                   </EmptyDescription>
                 </EmptyHeader>
               </AppListTableEmptyState>

@@ -7,7 +7,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
-import { afterEach, describe, expect, it, vi } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   cloneElement,
   type ComponentProps,
@@ -93,11 +93,16 @@ vi.mock("next/image", () => ({
 }))
 
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
+import { en as enDictionary } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { EventResponse } from "@/app/lib/events/definitions"
 import { formatNewsArticleDateTime } from "@/app/lib/news-articles/date-time"
 import type { NewsArticleResponse } from "@/app/lib/news-articles/definitions"
 
+import {
+  DashboardQuickDetailButton,
+  DashboardQuickDetailProvider,
+} from "@/app/[lang]/(main)/dashboard/dashboard-quick-detail"
 import { LocalEntityQuickDetailDrawer } from "@/app/[lang]/(main)/local-entity-quick-detail-drawer"
 
 const article: NewsArticleResponse = {
@@ -949,5 +954,85 @@ describe("LocalEntityQuickDetailDrawer event navigation", () => {
         })
       ).toBeInTheDocument()
     })
+  })
+})
+
+describe("dashboard quick detail URL behavior", () => {
+  beforeEach(() => {
+    window.history.replaceState({}, "", "/en/dashboard")
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.clearAllMocks()
+    useHasAnyPermission.mockImplementation(() => true)
+    window.history.replaceState({}, "", "/")
+  })
+
+  function renderOverview() {
+    return render(
+      <LocalizationProvider locale="en" dictionary={enDictionary}>
+        <DashboardQuickDetailProvider watchlistAssetIds={[]}>
+          <DashboardQuickDetailButton entity={{ id: event.id, kind: "event" }}>
+            Open Event
+          </DashboardQuickDetailButton>
+          <DashboardQuickDetailButton
+            entity={{ id: article.id, kind: "news-article" }}
+          >
+            Open Article
+          </DashboardQuickDetailButton>
+        </DashboardQuickDetailProvider>
+      </LocalizationProvider>
+    )
+  }
+
+  it("keeps /en/dashboard unchanged when an Event quick detail opens and closes", async () => {
+    getEventByIdForQuickDetail.mockResolvedValueOnce({
+      success: true,
+      data: event,
+    })
+    renderOverview()
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Event" }))
+
+    await waitFor(() => {
+      expect(getEventByIdForQuickDetail).toHaveBeenCalledWith(event.id)
+      expect(screen.getByRole("dialog")).toBeInTheDocument()
+    })
+    expect(window.location.pathname).toBe("/en/dashboard")
+
+    fireEvent.click(
+      screen.getByRole("button", { name: enDictionary.common.close })
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+    expect(window.location.pathname).toBe("/en/dashboard")
+  })
+
+  it("keeps /en/dashboard unchanged when an Article quick detail opens and closes", async () => {
+    getNewsArticleByIdForQuickDetail.mockResolvedValueOnce({
+      success: true,
+      data: article,
+    })
+    renderOverview()
+
+    fireEvent.click(screen.getByRole("button", { name: "Open Article" }))
+
+    await waitFor(() => {
+      expect(getNewsArticleByIdForQuickDetail).toHaveBeenCalledWith(article.id)
+      expect(screen.getByRole("dialog")).toBeInTheDocument()
+    })
+    expect(window.location.pathname).toBe("/en/dashboard")
+
+    fireEvent.click(
+      screen.getByRole("button", { name: enDictionary.common.close })
+    )
+
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    })
+    expect(window.location.pathname).toBe("/en/dashboard")
   })
 })

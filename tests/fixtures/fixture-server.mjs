@@ -558,6 +558,7 @@ function createState() {
       configured: true,
       enabled: false,
       passwordConfigured: true,
+      configurationId: 1,
       version: 1,
       host: "smtp.example.com",
       port: 587,
@@ -573,6 +574,10 @@ function createState() {
     aiProviderConfigurations: aiProviderConfigurations(),
     feedbackScenarios: {},
     preferredLanguage: { isoCode: "vi", name: "Tiếng Việt" },
+    catalog: [
+      { id: 101, name: "Bitcoin", symbol: "BTC/USDT", type: "CRYPTO" },
+      { id: 102, name: "Gold", symbol: "XAUUSD", type: "COMMODITY" },
+    ],
     assets: [
       {
         id: 101,
@@ -789,6 +794,7 @@ function createState() {
       },
     ],
     createdRoles: [],
+    assignedRole: null,
     scenarios: {},
     responses: new Set(),
     pendingRequests: new Map(),
@@ -798,6 +804,7 @@ function createState() {
     nextIds: {
       workspace: 3,
       note: 32,
+      noteImage: 1001,
       schedule: 52,
       feedback: 13,
       newsOutlet: 8,
@@ -918,6 +925,86 @@ function multipartSubmission(body) {
   }
 }
 
+function multipartPersonalNote(body) {
+  if (!body?.__multipart || !Buffer.isBuffer(body.raw)) return null
+  const boundary = body.contentType.match(/boundary=(?:"([^"]+)"|([^;]+))/i)
+  const delimiter = boundary?.[1] ?? boundary?.[2]?.trim()
+  if (!delimiter) return null
+
+  const parts = body.raw.toString("latin1").split(`--${delimiter}`)
+  const requestPart = parts.find((part) =>
+    /Content-Disposition:\s*form-data;\s*name="request"/i.test(part)
+  )
+  const separator = requestPart?.indexOf("\r\n\r\n") ?? -1
+  const requestBytes =
+    separator >= 0
+      ? requestPart?.slice(separator + 4).replace(/\r\n$/, "")
+      : undefined
+  const requestText = requestBytes
+    ? Buffer.from(requestBytes, "latin1").toString("utf8")
+    : undefined
+  let request = null
+  try {
+    request = requestText ? JSON.parse(requestText) : null
+  } catch {
+    request = null
+  }
+
+  const imageParts = parts.filter((part) =>
+    /Content-Disposition:\s*form-data;\s*name="images"/i.test(part)
+  )
+
+  return {
+    request,
+    requestContentType:
+      requestPart?.match(/Content-Type:\s*([^\r\n]+)/i)?.[1]?.trim() ?? "",
+    requestSize: requestBytes ? Buffer.byteLength(requestBytes, "latin1") : 0,
+    images: imageParts.map((part) => {
+      const imageSeparator = part.indexOf("\r\n\r\n")
+      const imageBytes =
+        imageSeparator >= 0
+          ? part.slice(imageSeparator + 4).replace(/\r\n$/, "")
+          : ""
+      return {
+        contentType:
+          part.match(/Content-Type:\s*([^\r\n]+)/i)?.[1]?.trim() ?? "",
+        size: Buffer.byteLength(imageBytes, "latin1"),
+      }
+    }),
+    imageCount: imageParts.length,
+  }
+}
+
+function saveNoteContent(content, imageCount, nextImageId) {
+  let valid = true
+  const visit = (node) => {
+    if (!node || typeof node !== "object" || Array.isArray(node)) {
+      valid = false
+      return node
+    }
+
+    const saved = { ...node }
+    if (Array.isArray(node.children)) {
+      saved.children = node.children.map(visit)
+    }
+    if (node.type === "img") {
+      if (
+        !Number.isInteger(node.imageIndex) ||
+        node.imageIndex < 0 ||
+        node.imageIndex >= imageCount
+      ) {
+        valid = false
+      } else {
+        saved.imageId = nextImageId()
+        delete saved.imageIndex
+      }
+    }
+    return saved
+  }
+
+  return { content: Array.isArray(content) ? content.map(visit) : [], valid }
+}
+
 function getScenario(state, method, pathname) {
   return (
     state.scenarios[`${method} ${pathname}`] ??
@@ -929,52 +1016,30 @@ function getScenario(state, method, pathname) {
 
 function getPageParams(url) {
   const pageNumber = Math.max(0, Number(url.searchParams.get("page") ?? 0))
-  const size = Math.max(1, Number(url.searchParams.get("size") ?? 10))
-  const filterTerms = [...url.searchParams.entries()]
-    .filter(([key]) => key.toLowerCase().includes("containsignorecase"))
-    .map(([, value]) => value)
-    .concat(
-      [...(url.searchParams.get("$filter")?.matchAll(/'([^']+)'/g) ?? [])].map(
-        (match) => match[1]
-      )
-    )
-    .concat(url.searchParams.get("filter") ?? "")
-  const filter = [
-    ...new Set(
-      filterTerms.map((term) => term.trim().toLowerCase()).filter(Boolean)
-    ),
-  ]
-
-  return { pageNumber, size, filter }
+  const size = Math.max(1, Number(url.searchParams.get("size") ?? 20))
+  return { pageNumber, size }
 }
 
 function slicePage(items, url) {
-  const { pageNumber, size, filter } = getPageParams(url)
-  const filtered = filter.length
-    ? items.filter((item) => {
-        const serialized = JSON.stringify(item).toLowerCase()
-        return filter.some((term) => serialized.includes(term))
-      })
-    : items
+  const { pageNumber, size } = getPageParams(url)
   return page(
-    filtered.slice(pageNumber * size, pageNumber * size + size),
+    items.slice(pageNumber * size, pageNumber * size + size),
     pageNumber,
     size,
-    filtered.length
+    items.length
   )
 }
 
+function matchesKeyword(url, ...values) {
+  const q = url.searchParams.get("q")?.trim().toLowerCase()
+  return !q || values.some((value) => value?.toLowerCase().includes(q))
+}
+
 function eventsPage(items, url) {
-  const { pageNumber, size, filter } = getPageParams(url)
-  const filtered = filter.length
-    ? items.filter((event) =>
-        filter.some((term) =>
-          [event.title, event.description, event.canonicalKey].some((value) =>
-            value?.toLowerCase().includes(term)
-          )
-        )
-      )
-    : items
+  const { pageNumber, size } = getPageParams(url)
+  const filtered = items.filter((event) =>
+    matchesKeyword(url, event.title, event.description, event.canonicalKey)
+  )
   const sort = url.searchParams.get("sort")
   const sortOptions = new Set([
     "occurredAt,desc",
@@ -1004,43 +1069,14 @@ function eventsPage(items, url) {
   )
 }
 
-function getNewsArticleFilterValue(filter, expression) {
-  const match = filter.match(expression)
-  return match?.[1]?.replaceAll("''", "'")
-}
-
 function filterAndSortNewsArticles(articles, url) {
-  const filter = url.searchParams.get("$filter") ?? ""
-  const keyword = getNewsArticleFilterValue(
-    filter,
-    /containsIgnoreCase\(keyword,'((?:[^']|'')*)'\)/i
-  )?.toLowerCase()
-  const status = getNewsArticleFilterValue(
-    filter,
-    /\bstatus eq '((?:[^']|'')*)'/i
-  )
-  const sourceName = getNewsArticleFilterValue(
-    filter,
-    /\bsourceName eq '((?:[^']|'')*)'/i
-  )
-  const publishedFrom = getNewsArticleFilterValue(
-    filter,
-    /\bpublishedAt ge '((?:[^']|'')*)'/i
-  )
-  const publishedTo = getNewsArticleFilterValue(
-    filter,
-    /\bpublishedAt lt '((?:[^']|'')*)'/i
-  )
+  const status = url.searchParams.get("status")
+  const sourceName = url.searchParams.get("sourceName")
+  const publishedFrom = url.searchParams.get("publishedFrom")
+  const publishedBefore = url.searchParams.get("publishedBefore")
 
   const filtered = articles.filter((article) => {
-    if (
-      keyword &&
-      ![article.title, article.description].some((value) =>
-        value?.toLowerCase().includes(keyword)
-      )
-    ) {
-      return false
-    }
+    if (!matchesKeyword(url, article.title, article.description)) return false
     if (status && article.status !== status) return false
     if (sourceName && article.sourceName !== sourceName) return false
 
@@ -1054,8 +1090,8 @@ function filterAndSortNewsArticles(articles, url) {
       return false
     }
     if (
-      publishedTo &&
-      (publishedAt === null || publishedAt >= Date.parse(publishedTo))
+      publishedBefore &&
+      (publishedAt === null || publishedAt >= Date.parse(publishedBefore))
     ) {
       return false
     }
@@ -1080,9 +1116,7 @@ function filterAndSortNewsArticles(articles, url) {
     })
   }
 
-  const pagingUrl = new URL(url)
-  pagingUrl.searchParams.delete("$filter")
-  return slicePage(filtered, pagingUrl)
+  return slicePage(filtered, url)
 }
 
 function dashboardSummary(workspaceId, scenario = "success", locale = "en") {
@@ -2247,6 +2281,7 @@ function smtpConfigurationResponse(configuration) {
         configured: false,
         enabled: false,
         passwordConfigured: false,
+        configurationId: null,
         version: null,
         host: null,
         port: null,
@@ -2254,17 +2289,34 @@ function smtpConfigurationResponse(configuration) {
         securityMode: null,
         fromAddress: null,
         fromName: null,
-        createdDate: null,
-        lastModifiedDate: null,
       }
 }
 
 function smtpConfigurationRouteResult(state, method, pathname, body) {
   if (!pathname.startsWith("/smtp-configuration")) return null
 
-  const permission =
-    method === "GET" ? "smtp-configuration:read" : "smtp-configuration:manage"
-  if (!hasFixturePermission(state, permission)) {
+  const current = state.smtpConfiguration
+  const requiredPermissions =
+    method === "GET" && pathname === "/smtp-configuration"
+      ? ["smtp-configuration:read"]
+      : method === "PUT" && pathname === "/smtp-configuration"
+        ? [current ? "smtp-configuration:update" : "smtp-configuration:create"]
+        : method === "POST" && pathname === "/smtp-configuration/test"
+          ? ["smtp-configuration:test"]
+          : method === "POST" &&
+              (pathname === "/smtp-configuration/enable" ||
+                pathname === "/smtp-configuration/disable")
+            ? ["smtp-configuration:toggle"]
+            : method === "DELETE" && pathname === "/smtp-configuration"
+              ? ["smtp-configuration:delete"]
+              : null
+  if (!requiredPermissions) return null
+
+  if (
+    !requiredPermissions.some((permission) =>
+      hasFixturePermission(state, permission)
+    )
+  ) {
     return {
       __status: 403,
       payload: errorPayload(
@@ -2274,15 +2326,21 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     }
   }
 
-  const current = state.smtpConfiguration
   if (method === "GET" && pathname === "/smtp-configuration") {
     return smtpConfigurationResponse(current)
   }
 
   if (method === "PUT" && pathname === "/smtp-configuration") {
+    const connectionIdentityChanged =
+      current &&
+      (body?.host?.trim() !== current.host.trim() ||
+        body?.username?.trim() !== current.username.trim())
     if (
-      (current && body?.version !== current.version) ||
-      (!current && body?.version !== undefined)
+      (current &&
+        (body?.configurationId !== current.configurationId ||
+          body?.version !== current.version)) ||
+      (!current &&
+        (body?.configurationId !== undefined || body?.version !== undefined))
     ) {
       return {
         __status: 409,
@@ -2292,7 +2350,10 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
         ),
       }
     }
-    if (!current?.passwordConfigured && !body?.password) {
+    if (
+      (!current?.passwordConfigured || connectionIdentityChanged) &&
+      !body?.password
+    ) {
       return {
         __status: 422,
         payload: errorPayload(
@@ -2307,6 +2368,7 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
       enabled: current?.enabled ?? false,
       passwordConfigured:
         Boolean(body?.password) || Boolean(current?.passwordConfigured),
+      configurationId: current?.configurationId ?? 1,
       version: current ? current.version + 1 : 1,
       host: body.host,
       port: body.port,
@@ -2338,7 +2400,11 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
     (pathname === "/smtp-configuration/enable" ||
       pathname === "/smtp-configuration/disable")
   ) {
-    if (!current || body?.version !== current.version) {
+    if (
+      !current ||
+      body?.configurationId !== current.configurationId ||
+      body?.version !== current.version
+    ) {
       return {
         __status: 409,
         payload: errorPayload(
@@ -2347,9 +2413,13 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
         ),
       }
     }
+    const enabled = pathname.endsWith("/enable")
+    if (current.enabled === enabled) {
+      return smtpConfigurationResponse(current)
+    }
     state.smtpConfiguration = {
       ...current,
-      enabled: pathname.endsWith("/enable"),
+      enabled,
       version: current.version + 1,
       lastModifiedDate: NOW,
     }
@@ -2357,7 +2427,11 @@ function smtpConfigurationRouteResult(state, method, pathname, body) {
   }
 
   if (method === "DELETE" && pathname === "/smtp-configuration") {
-    if (!current || body?.version !== current.version) {
+    if (
+      !current ||
+      body?.configurationId !== current.configurationId ||
+      body?.version !== current.version
+    ) {
       return {
         __status: 409,
         payload: errorPayload(
@@ -2540,7 +2614,17 @@ function feedbackRouteResult(state, method, pathname, url, body) {
     )
   }
   if (method === "GET" && pathname === "/feedback-submissions") {
-    return slicePage(state.feedback.map(feedbackListItem), url)
+    const status = url.searchParams.get("status")
+    return slicePage(
+      state.feedback
+        .filter(
+          (item) =>
+            (!status || item.status === status) &&
+            matchesKeyword(url, item.content)
+        )
+        .map(feedbackListItem),
+      url
+    )
   }
   if (method === "POST" && pathname === "/me/feedback-submissions") {
     const parsed = multipartSubmission(body)
@@ -2757,7 +2841,10 @@ function responseForRoute(
     if (!name || name.length > 255) {
       return {
         __status: 400,
-        payload: errorPayload("Role display name is invalid", "INVALID_ROLE_NAME"),
+        payload: errorPayload(
+          "Role display name is invalid",
+          "INVALID_ROLE_NAME"
+        ),
       }
     }
 
@@ -2775,6 +2862,32 @@ function responseForRoute(
       __status: 201,
       payload: role,
     }
+  }
+
+  if (method === "GET" && pathname === "/roles/assignable") {
+    const scenario = getScenario(state, method, pathname)
+    if (
+      scenario === "permission-denied" ||
+      !hasFixturePermission(state, "user:role:assign")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Role assignment permission denied", "FORBIDDEN"),
+      }
+    }
+    if (scenario === "outage") {
+      return {
+        __status: 503,
+        payload: errorPayload(
+          "Assignable roles are temporarily unavailable",
+          "UNAVAILABLE"
+        ),
+      }
+    }
+
+    return [...roleReadFixtures(locale), ...state.createdRoles].map(
+      ({ id, name }) => ({ id, name })
+    )
   }
 
   const roleDetailMatch = pathname.match(/^\/roles\/([^/]+)$/)
@@ -2831,17 +2944,128 @@ function responseForRoute(
         payload: errorPayload("Blog permission denied", "FORBIDDEN"),
       }
     }
-    return slicePage([], url)
+    const status = url.searchParams.get("status")
+    const posts = [
+      {
+        id: 1,
+        title: "Fixture market outlook",
+        slug: "fixture-market-outlook",
+        shortDescription: null,
+        status: "DRAFT",
+        publishedAt: null,
+        createdDate: NOW,
+        lastModifiedDate: NOW,
+      },
+    ]
+    return slicePage(
+      posts.filter(
+        (post) =>
+          (!status || post.status === status) && matchesKeyword(url, post.title)
+      ),
+      url
+    )
   }
 
-  if (method === "GET" && pathname === "/users") {
-    if (!hasFixturePermission(state, "user:search")) {
+  if (
+    method === "GET" &&
+    ["/users", "/users/role-options"].includes(pathname)
+  ) {
+    if (!hasFixturePermission(state, "user:view")) {
       return {
         __status: 403,
         payload: errorPayload("User permission denied", "FORBIDDEN"),
       }
     }
-    return slicePage([], url)
+    if (pathname === "/users/role-options") {
+      return [...roleReadFixtures(locale), ...state.createdRoles].map(
+        ({ id, name }) => ({ id, name })
+      )
+    }
+    const roleId = url.searchParams.get("roleId")
+    const active = url.searchParams.get("active")
+    const email = url.searchParams.get("email")
+    const users = [
+      {
+        ...FEEDBACK_OWNER,
+        phone: null,
+        birthday: null,
+        roleId: state.assignedRole?.id ?? null,
+        role_name: state.assignedRole?.name ?? null,
+      },
+    ]
+    return slicePage(
+      users.filter(
+        (user) =>
+          (!email || user.email === email) &&
+          (!roleId || String(user.roleId) === roleId) &&
+          (!active || String(user.active) === active) &&
+          matchesKeyword(
+            url,
+            user.email,
+            user.firstName,
+            user.lastName,
+            user.phone
+          )
+      ),
+      url
+    )
+  }
+
+  const userRoleMatch = pathname.match(/^\/users\/(\d+)\/role$/)
+  if (method === "PATCH" && userRoleMatch) {
+    const scenario = getScenario(state, method, pathname)
+    if (
+      scenario === "permission-denied" ||
+      !hasFixturePermission(state, "user:role:assign")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Role assignment permission denied", "FORBIDDEN"),
+      }
+    }
+    if (scenario === "last-active-admin") {
+      return {
+        __status: 409,
+        payload: errorPayload(
+          "At least one active administrator account must remain.",
+          "LAST_ACTIVE_ADMIN_REQUIRED"
+        ),
+      }
+    }
+    if (Number(userRoleMatch[1]) !== FEEDBACK_OWNER_ID) {
+      return {
+        __status: 404,
+        payload: errorPayload("User not found", "NOT_FOUND"),
+      }
+    }
+    if (!Number.isSafeInteger(body?.roleId) || body.roleId <= 0) {
+      return {
+        __status: 400,
+        payload: errorPayload("Role not found", "ROLE_NOT_FOUND"),
+      }
+    }
+
+    const role = [...roleReadFixtures(locale), ...state.createdRoles].find(
+      (item) => item.id === body.roleId
+    )
+    if (!role) {
+      return {
+        __status: 400,
+        payload: errorPayload("Role not found", "ROLE_NOT_FOUND"),
+      }
+    }
+
+    state.assignedRole = {
+      id: role.id,
+      name: role.name,
+      permissions: role.permissions.map((permission) => permission.key),
+    }
+    return {
+      id: FEEDBACK_OWNER_ID,
+      role_name: role.name,
+      permissions: state.assignedRole.permissions,
+      active: FEEDBACK_OWNER.active,
+    }
   }
 
   if (method === "GET" && pathname === "/me") {
@@ -2943,11 +3167,14 @@ function responseForRoute(
       return {}
     }
 
-    if (getScenario(state, method, pathname) === "short") {
-      return slicePage(shortCronjobDesignRecords(state.cronjobs), url)
-    }
-
-    return slicePage(state.cronjobs, url)
+    const jobs =
+      getScenario(state, method, pathname) === "short"
+        ? shortCronjobDesignRecords(state.cronjobs)
+        : state.cronjobs
+    return slicePage(
+      jobs.filter((job) => matchesKeyword(url, job.jobName)),
+      url
+    )
   }
 
   const cronjobDetailMatch = pathname.match(/^\/cronjobs\/(\d+)$/)
@@ -3010,13 +3237,7 @@ function responseForRoute(
         ),
       }
     }
-    const response = page(
-      state.systemPrompts,
-      Number(url.searchParams.get("page") ?? 0),
-      Number(url.searchParams.get("size") ?? 20),
-      state.systemPrompts.length
-    )
-    return response
+    return slicePage(state.systemPrompts, url)
   }
 
   const systemPromptMatch = pathname.match(/^\/system-prompts\/([^/]+)$/)
@@ -3227,6 +3448,62 @@ function responseForRoute(
   const feedbackResult = feedbackRouteResult(state, method, pathname, url, body)
   if (feedbackResult) return feedbackResult
 
+  if (method === "GET" && pathname === "/market-conversations") {
+    if (!hasFixturePermission(state, "query:execute"))
+      return {
+        __status: 403,
+        payload: errorPayload(
+          "Market conversation permission denied",
+          "FORBIDDEN"
+        ),
+      }
+    const current = state.workspaces.find((item) => item.currentWorkspace)
+    if (!current)
+      return {
+        __status: 409,
+        payload: errorPayload("Select a workspace first", "WORKSPACE_REQUIRED"),
+      }
+    const assetId = url.searchParams.get("assetId")
+    return slicePage(
+      state.marketConversations.filter(
+        (item) =>
+          item.workspaceId === current.id &&
+          (!assetId || item.assetId === Number(assetId)) &&
+          matchesKeyword(url, item.title)
+      ),
+      url
+    )
+  }
+
+  if (method === "GET" && pathname === "/assets") {
+    if (!hasFixturePermission(state, "asset:read"))
+      return {
+        __status: 403,
+        payload: errorPayload("Asset permission denied", "FORBIDDEN"),
+      }
+    const name = url.searchParams.get("name")
+    const symbol = url.searchParams.get("symbol")
+    return slicePage(
+      state.catalog.filter(
+        (asset) =>
+          (!name || asset.name === name) &&
+          (!symbol || asset.symbol === symbol) &&
+          matchesKeyword(url, asset.name, asset.symbol)
+      ),
+      url
+    )
+  }
+
+  if (method === "GET" && ["/medias", "/narratives"].includes(pathname)) {
+    const permission = pathname === "/medias" ? "media:read" : "narrative:read"
+    if (!hasFixturePermission(state, permission))
+      return {
+        __status: 403,
+        payload: errorPayload("Permission denied", "FORBIDDEN"),
+      }
+    return slicePage([], url)
+  }
+
   if (method === "POST" && pathname === "/market-conversations") {
     if (!hasFixturePermission(state, "query:execute")) {
       return {
@@ -3254,6 +3531,7 @@ function responseForRoute(
     }
     const conversation = {
       id: state.nextIds.conversation++,
+      assetId: body.assetId,
       title,
       workspaceId: currentWorkspace.id,
       createdDate: NOW,
@@ -3391,6 +3669,12 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
   }
 
   if (method === "GET" && pathname === "/me/workspaces") {
+    if (!hasFixturePermission(state, "workspace:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Workspace permission denied", "FORBIDDEN"),
+      }
+    }
     return slicePage(state.workspaces, url)
   }
 
@@ -3473,6 +3757,12 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     method === "GET" &&
     (pathname === "/watchlists" || pathname === "/watchlists/assets")
   ) {
+    if (!hasFixturePermission(state, "watchlist:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Watchlist permission denied", "FORBIDDEN"),
+      }
+    }
     const currentWorkspace = state.workspaces.find(
       (item) => item.currentWorkspace
     )
@@ -3564,24 +3854,20 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       }
     }
 
-    const searchTerm = getNewsArticleFilterValue(
-      url.searchParams.get("$filter") ?? "",
-      /containsIgnoreCase\(sourceName,'((?:[^']|'')*)'\)/i
-    )?.toLowerCase()
     return [
       ...new Set(
         state.newsArticles
           .map((article) => article.sourceName)
           .filter((sourceName) => typeof sourceName === "string" && sourceName)
-          .filter(
-            (sourceName) =>
-              !searchTerm || sourceName.toLowerCase().includes(searchTerm)
-          )
+          .filter((sourceName) => matchesKeyword(url, sourceName))
       ),
-    ]
+    ].sort()
   }
 
-  if (method === "GET" && pathname === "/news-outlets") {
+  if (
+    method === "GET" &&
+    ["/news-outlets", "/news-outlets/active"].includes(pathname)
+  ) {
     if (!hasFixturePermission(state, "news-outlet:read")) {
       return {
         __status: 403,
@@ -3589,7 +3875,14 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       }
     }
 
-    return slicePage(state.newsOutlets, url)
+    return slicePage(
+      state.newsOutlets.filter(
+        (outlet) =>
+          (pathname === "/news-outlets" || outlet.active) &&
+          matchesKeyword(url, outlet.name)
+      ),
+      url
+    )
   }
 
   if (method === "POST" && pathname === "/news-outlets") {
@@ -3822,12 +4115,28 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       },
     ]
 
-    return page(
-      entries,
-      Number(url.searchParams.get("page") ?? 0),
-      Number(url.searchParams.get("size") ?? 20),
-      entries.length
+    const currency = url.searchParams.get("currencyCode")
+    const impact = url.searchParams.get("impact")
+    const from = url.searchParams.get("scheduledFrom")
+    const before = url.searchParams.get("scheduledBefore")
+    if (
+      (impact && !["HIGH", "MEDIUM", "LOW"].includes(impact)) ||
+      (from && before && Date.parse(from) >= Date.parse(before))
     )
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid calendar query", "VALIDATION_ERROR"),
+      }
+    const filtered = entries.filter(
+      (item) =>
+        matchesKeyword(url, item.title) &&
+        (!currency || item.currencyCode === currency) &&
+        (!impact || item.impact === impact) &&
+        (!from || Date.parse(item.scheduledAt) >= Date.parse(from)) &&
+        (!before || Date.parse(item.scheduledAt) < Date.parse(before))
+    )
+    if (url.searchParams.get("sort") === "scheduledAt,desc") filtered.reverse()
+    return slicePage(filtered, url)
   }
 
   const economicCalendarDetailMatch = pathname.match(
@@ -3898,7 +4207,10 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
 
   if (method === "GET" && pathname === "/events") {
     const scenario = getScenario(state, method, pathname)
-    if (scenario === "event-list-denied") {
+    if (
+      scenario === "event-list-denied" ||
+      !hasFixturePermission(state, "event:read")
+    ) {
       return {
         __status: 403,
         payload: errorPayload("Event permission denied", "FORBIDDEN"),
@@ -4294,10 +4606,49 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
   }
 
   if (method === "GET" && pathname === "/me/notes") {
+    if (!hasFixturePermission(state, "personal-note:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
     return slicePage(
       state.notes.map((item) => ({ ...item, content: undefined })),
       url
     )
+  }
+
+  const noteImageMatch = pathname.match(/^\/me\/notes\/images\/(\d+)$/)
+  if (method === "GET" && noteImageMatch) {
+    if (!hasFixturePermission(state, "personal-note:read")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
+    const imageId = Number(noteImageMatch[1])
+    const containsImage = (nodes) =>
+      Array.isArray(nodes) &&
+      nodes.some(
+        (node) =>
+          (node?.type === "img" && node.imageId === imageId) ||
+          containsImage(node?.children)
+      )
+    if (!state.notes.some((item) => containsImage(item.content))) {
+      return {
+        __status: 404,
+        payload: errorPayload("Note image not found", "NOT_FOUND"),
+      }
+    }
+
+    return {
+      __binary: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j9XcAAAAASUVORK5CYII=",
+        "base64"
+      ),
+      mimeType: "image/png",
+    }
   }
 
   const noteMatch = pathname.match(/^\/me\/notes\/(\d+)$/)
@@ -4310,6 +4661,34 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
         payload: errorPayload("Note not found", "NOT_FOUND"),
       }
 
+    if (
+      method === "GET" &&
+      !hasFixturePermission(state, "personal-note:read")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+    if (
+      method === "PUT" &&
+      !hasFixturePermission(state, "personal-note:update")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+    if (
+      method === "DELETE" &&
+      !hasFixturePermission(state, "personal-note:delete")
+    ) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
     if (method === "PUT") {
       existing.title = body?.title ?? null
       existing.content = body?.content ?? existing.content
@@ -4317,20 +4696,97 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     }
     if (method === "DELETE") {
       state.notes = state.notes.filter((item) => item.id !== id)
-      return { __status: 204 }
+      return { __status: 200, __empty: true }
     }
     return existing
   }
 
   if (method === "POST" && pathname === "/me/notes") {
-    const created = note(
-      state.nextIds.note++,
-      body?.title ?? null,
-      extractText(body?.content)
+    if (!hasFixturePermission(state, "personal-note:create")) {
+      return {
+        __status: 403,
+        payload: errorPayload("Personal note permission denied", "FORBIDDEN"),
+      }
+    }
+
+    const multipart = multipartPersonalNote(body)
+    const request = multipart?.request
+    if (
+      !request ||
+      !/^application\/json(?:\s*;|$)/i.test(multipart.requestContentType) ||
+      multipart.requestSize > 5 * 1024 * 1024 ||
+      request.contentSchemaVersion !== 1 ||
+      !Array.isArray(request.content) ||
+      request.content.length === 0 ||
+      multipart.images.some(
+        (image) =>
+          !["image/png", "image/jpeg"].includes(image.contentType) ||
+          image.size > 5 * 1024 * 1024
+      )
+    ) {
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid personal note", "VALIDATION_ERROR"),
+      }
+    }
+
+    const scenario = getScenario(state, method, pathname)
+    const uploadFailureIndex = {
+      "image-upload-failure": undefined,
+      "image-upload-failure-no-index": undefined,
+      "image-upload-failure-first": 0,
+      "image-upload-failure-second": 1,
+      "image-upload-failure-invalid-index": multipart.imageCount,
+    }[scenario]
+    if (
+      Object.hasOwn(
+        {
+          "image-upload-failure": true,
+          "image-upload-failure-no-index": true,
+          "image-upload-failure-first": true,
+          "image-upload-failure-second": true,
+          "image-upload-failure-invalid-index": true,
+        },
+        scenario
+      ) &&
+      multipart.imageCount > 0
+    ) {
+      return {
+        __status: 502,
+        payload: {
+          message: "Private image storage is unavailable.",
+          timestamp: NOW,
+          ...(uploadFailureIndex === undefined
+            ? {}
+            : { imageIndex: uploadFailureIndex }),
+        },
+      }
+    }
+
+    const noteId = state.nextIds.note++
+    const savedContent = saveNoteContent(
+      request.content,
+      multipart.imageCount,
+      () => state.nextIds.noteImage++
     )
-    created.content = body?.content ?? created.content
+    if (!savedContent.valid) {
+      return {
+        __status: 400,
+        payload: errorPayload(
+          "Invalid personal note image reference",
+          "VALIDATION_ERROR"
+        ),
+      }
+    }
+
+    const title =
+      typeof request.title === "string" && request.title.trim()
+        ? request.title.trim()
+        : null
+    const created = note(noteId, title, extractText(request.content))
+    created.content = savedContent.content
     state.notes.unshift(created)
-    return created
+    return { __status: 201, payload: created }
   }
 
   if (method === "GET" && pathname === "/telegram/bot-connections")
@@ -4378,7 +4834,10 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
     if (!connection) {
       return {
         __status: 404,
-        payload: errorPayload("Telegram bot connection not found.", "NOT_FOUND"),
+        payload: errorPayload(
+          "Telegram bot connection not found.",
+          "NOT_FOUND"
+        ),
       }
     }
     if (connection.status !== "ACTIVE" && connection.status !== "INVALID") {
@@ -4469,11 +4928,27 @@ Which asset did you mean? The available data is limited. Add TSLA to your watchl
       )
       state.scenarios[`${method} ${pathname}`] = "success"
     }
-    const filter = url.searchParams.get("$filter") ?? ""
-    const featureKey = filter.match(/\bfeatureKey eq '([^']+)'/)?.[1]
-    const workspaceId = filter.match(/\bworkspace\.id eq (\d+)/)?.[1]
+    const featureKey = url.searchParams.get("featureKey")
+    const workspaceId = url.searchParams.get("workspaceId")
+    const permissions = {
+      MARKET_NEWS_ALERT: "telegram-market-news-routing:read",
+      ECONOMIC_CALENDAR_ALERT: "telegram-economic-calendar-routing:read",
+      SCHEDULED_MARKET_ANALYSIS: "telegram-feature-setting:read",
+      SIGNAL_ENGINE: "signal-engine:use",
+    }
+    if (featureKey && !Object.hasOwn(permissions, featureKey))
+      return {
+        __status: 400,
+        payload: errorPayload("Invalid feature", "VALIDATION_ERROR"),
+      }
+    if (featureKey && !hasFixturePermission(state, permissions[featureKey]))
+      return {
+        __status: 403,
+        payload: errorPayload("Feature permission denied", "FORBIDDEN"),
+      }
     return state.featureSettings.filter(
       (setting) =>
+        hasFixturePermission(state, permissions[setting.featureKey]) &&
         (!featureKey || setting.featureKey === featureKey) &&
         (!workspaceId || setting.workspaceId === Number(workspaceId))
     )
@@ -5034,6 +5509,16 @@ const server = createServer(async (request, response) => {
         "P0 fixture rejects authenticated network calls",
         "UNEXPECTED_AUTH"
       )
+    )
+    return
+  }
+
+  if (method === "GET" && url.searchParams.has("$filter")) {
+    state.violations.push({ ...logEntry, reason: "unsupported-query" })
+    sendJson(
+      response,
+      400,
+      errorPayload("Unsupported query parameter", "VALIDATION_ERROR")
     )
     return
   }

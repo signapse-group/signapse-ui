@@ -19,8 +19,7 @@ describe("getAssets catalog lookup boundary", () => {
 
     await expect(
       getAssets({
-        filter:
-          "(containsIgnoreCase(name,'Silver') or containsIgnoreCase(symbol,'Silver'))",
+        q: "Silver",
         page: 0,
         size: 20,
         sort: [{ field: "name", direction: "asc" }],
@@ -32,9 +31,8 @@ describe("getAssets catalog lookup boundary", () => {
     const request = new URL(path, "https://api.example.test")
 
     expect(request.pathname).toBe("/assets")
-    expect(request.searchParams.get("$filter")).toBe(
-      "(containsIgnoreCase(name,'Silver') or containsIgnoreCase(symbol,'Silver'))"
-    )
+    expect(request.searchParams.get("q")).toBe("Silver")
+    expect(request.searchParams.has("$filter")).toBe(false)
     expect(request.searchParams.get("page")).toBe("0")
     expect(request.searchParams.get("size")).toBe("20")
     expect(request.searchParams.get("sort")).toBe("name,asc")

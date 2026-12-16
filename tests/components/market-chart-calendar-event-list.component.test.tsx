@@ -57,19 +57,21 @@ describe("MarketChartCalendarEventList", () => {
       screen.getByText(viDictionary.economicCalendar.impactLabels.HIGH)
     ).toBeVisible()
     expect(
-      screen.getByText(viDictionary.marketCharts.calendar.statusLabels.AVAILABLE)
+      screen.getByText(
+        viDictionary.marketCharts.calendar.statusLabels.AVAILABLE
+      )
     ).toBeVisible()
     expect(screen.getByText(/Revised to -2\.3M/)).toBeVisible()
     expect(actualRow).toHaveClass("text-green-600")
     expect(actualRow?.querySelector("svg")).not.toBeNull()
-    expect(forecastValue.closest("dd")).toHaveClass("text-muted-foreground")
-    expect(previousValue.closest("dd")).toHaveClass("text-muted-foreground")
+    expect(forecastValue.closest("dd")).toHaveClass("text-foreground")
+    expect(previousValue.closest("dd")).toHaveClass("text-foreground")
     expect(screen.queryByText(/vs forecast/i)).not.toBeInTheDocument()
     expect(screen.queryByRole("link")).not.toBeInTheDocument()
   })
 
-  it("keeps every publication readable in a grouped marker list", () => {
-    renderEventList([
+  it("keeps every publication readable in a grouped marker list", async () => {
+    const groupedEvents = [
       event,
       {
         ...event,
@@ -81,17 +83,29 @@ describe("MarketChartCalendarEventList", () => {
         revision: null,
         description: "A separate publication in the same marker group.",
       },
-    ])
+    ]
+    renderEventList(groupedEvents)
+    expect(screen.getAllByRole("heading")).toHaveLength(2)
+    expect(screen.getByText(groupedEvents[1]!.description!)).toBeVisible()
+    expect(screen.queryByRole("button")).toBeNull()
+  })
 
-    expect(screen.getByRole("heading", { name: event.title! })).toBeVisible()
-    expect(
-      screen.getByRole("heading", { name: "US Natural Gas Storage" })
-    ).toBeVisible()
-    expect(
-      screen.getByText("A separate publication in the same marker group.", {
-        exact: true,
-      })
-    ).toBeVisible()
+  it("keeps the full 445-character description in its scroll region", () => {
+    const description =
+      "Synthetic, non-personal economic calendar detail for regression coverage. "
+        .repeat(12)
+        .slice(0, 445)
+    expect(description).toHaveLength(445)
+
+    renderEventList([{ ...event, description }])
+
+    const text = screen.getByText(description)
+    expect(text).toBeVisible()
+    expect(text).not.toHaveClass("line-clamp-3")
+    expect(text.closest('[role="region"]')).toHaveClass(
+      "overflow-y-auto",
+      "overscroll-contain"
+    )
   })
 
   it("marks actual below forecast with a red down arrow", () => {
@@ -110,7 +124,7 @@ describe("MarketChartCalendarEventList", () => {
     expect(actualRow).toHaveClass("text-red-600")
     expect(actualRow?.querySelector("svg")).not.toBeNull()
     expect(screen.getByText("55.2", { exact: true }).closest("dd")).toHaveClass(
-      "text-muted-foreground"
+      "text-foreground"
     )
   })
 
@@ -126,7 +140,9 @@ describe("MarketChartCalendarEventList", () => {
       },
     ])
 
-    const actualRow = screen.getAllByText("0", { exact: true })[0]?.closest("dd")
+    const actualRow = screen
+      .getAllByText("0", { exact: true })[0]
+      ?.closest("dd")
 
     expect(actualRow).toHaveClass("text-foreground")
     expect(actualRow?.querySelector("svg")).toBeNull()
@@ -148,15 +164,13 @@ describe("MarketChartCalendarEventList", () => {
     expect(
       screen.getByRole("heading", { name: "Pending release" })
     ).toBeVisible()
-    expect(
-      screen.getAllByText(viDictionary.common.notAvailable, { exact: true })
-    ).toHaveLength(3)
+    expect(screen.getAllByText("—", { exact: true })).toHaveLength(3)
     expect(
       screen.getByText(viDictionary.marketCharts.calendar.statusLabels.PENDING)
     ).toBeVisible()
     expect(
       screen
-        .getAllByText(viDictionary.common.notAvailable, { exact: true })[0]
+        .getAllByText("—", { exact: true })[0]
         ?.closest("dd")
         ?.querySelector("svg")
     ).toBeNull()

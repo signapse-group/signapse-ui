@@ -1,0 +1,57 @@
+# SIGN-818 — Điều tra trạng thái Trendline sau khi đặt đủ hai điểm
+
+## Kết luận
+
+Mã ở `signapse-ui` tại revision `06e9e8397cb2a1006fd7dd587d35a5eacf79f3a6` cho thấy sau khi Trendline hoàn tất, KLineCharts kết thúc drawing step, FE chọn nét mới và đặt `activeTool=null`. Theo đường này, `aria-pressed` phải là `false`, nét mới vẫn được chọn, nút xóa theo selection được bật và thanh chỉnh style/delete xuất hiện. Click chart kế tiếp đi theo xử lý selection thông thường; nó không tạo draft Trendline thứ hai.
+
+Bug [SIGN-559](https://signapse-group.atlassian.net/browse/SIGN-559), ghi nhận trên build `7167a669af6fe2c45148dac64f503fe3c39ef5b0`, báo `aria-pressed=true` sau khi hoàn tất, đồng thời nút xóa nét được chọn bật và candles không đổi. Mã tại build lỗi cũng có callback chọn drawing và kết thúc active tool. Bằng chứng Bug không ghi lần click chart tiếp theo, giá trị `activeTool`, callback trace hoặc thanh chỉnh style/delete trên plot. Vì selection và active tool là hai trạng thái riêng, ảnh chụp đó chưa phân biệt được công cụ còn nhận thao tác vẽ hay chỉ state của nút còn active. Không kết luận nguyên nhân, Bug đã sửa hoặc QA đã đạt.
+
+## Phạm vi và nguồn
+
+- Contract: [SIGN-461 AC-2](https://signapse-group.atlassian.net/browse/SIGN-461), [SIGN-559](https://signapse-group.atlassian.net/browse/SIGN-559), TC-02/TC-03 trong [`signapse-qa/test-cases/SIGN-461.md`](https://github.com/signapse-group/signapse-qa/blob/f12e6821551c5802beed43321d745557507d9e77/test-cases/SIGN-461.md). SHA-256 của case file: `4990cefdf4bae3f3257f9665ff6ab732d91cf3e368d18785f72c95c466908069`.
+- [SIGN-487 comment 11082](https://signapse-group.atlassian.net/browse/SIGN-487?focusedCommentId=11082) ghi scoped approval cho đúng hash trên. Tuy nhiên file vẫn ghi TC-02/TC-03 `Draft` và phần version nói chưa case nào được Approved. Coordinator/QA cần đồng bộ metadata trước lần chạy case tiếp theo. AC-2 và kết quả mong đợi vẫn rõ để FE đối chiếu.
+- Handoff FE trước đó ở [SIGN-818 comment 12498](https://signapse-group.atlassian.net/browse/SIGN-818?focusedCommentId=12498) được giữ nguyên và dùng làm evidence lịch sử. Báo cáo này bổ sung phép kiểm TC-02/TC-03 vào repo; không chép lại hoặc thay thế comment đó.
+- Build báo lỗi: `7167a669af6fe2c45148dac64f503fe3c39ef5b0`. Mã FE được khảo sát: `06e9e8397cb2a1006fd7dd587d35a5eacf79f3a6` (`HEAD` và `origin/dev` khi bắt đầu). Điểm bắt đầu `39bbcba521efce591354864df73f01450ba829e4` trong Subtask không có diff ở bốn file vẽ chart được truy vết so với revision khảo sát. Bug build và revision khảo sát đều khai báo KLineCharts `10.0.0`.
+- Design attachment 10187 trong SIGN-461 là tham chiếu bố cục/catalog. Trạng thái hoàn tất lấy từ AC-2 và TC-03; không có thay đổi thiết kế. Không tìm thấy ADR hoặc API contract áp dụng cho câu hỏi state cục bộ này.
+
+## Tách trạng thái theo từng thời điểm
+
+| Thời điểm                    | Tool state                                                                                                            | `aria-pressed`                                                                                 | Selection và thao tác sửa                                                                                                                                        | Kết quả được ghi nhận                                                                                                          |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| Chưa chọn tool               | `activeTool=null`; chưa có draft                                                                                      | `false`                                                                                        | Ban đầu không có drawing được chọn; `hasSelectedDrawing=false`, nút xóa nét bị disable                                                                           | Default state trong Workbench khớp AC-2. Bug ghi `aria-pressed=false` trước gesture; không có readback selection riêng.        |
+| Đang tạo draft               | `activeTool=trend-line`; Canvas có một draft                                                                          | Palette Lines báo `true`                                                                       | Draft chưa phải drawing đã hoàn tất. Trong baseline sạch, chưa có nét mới để sửa                                                                                 | Hai test cô lập dùng `setDrawingTool` trực tiếp. Không chạy pointer/browser gesture.                                           |
+| Hoàn tất điểm thứ hai        | KLineCharts kết thúc progress overlay; `onDrawEnd` xóa draft refs; Workbench nhận selection rồi đặt `activeTool=null` | Theo code: `false`                                                                             | `selectedDrawing` và `hasSelectedDrawing` nhận nét mới; nút xóa trên toolbar bật. Toolbar style/delete trên plot chỉ render khi `selectedDrawing && !activeTool` | Bug ghi `true`, nút xóa bật, nét xuất hiện tại anchors. Không có `activeTool` hoặc callback readback để giải thích chênh lệch. |
+| Click chart tiếp theo        | KLineCharts không còn progress overlay đang vẽ                                                                        | Nếu completion callback đã cập nhật Workbench: `false`; nếu state UI bị giữ: có thể còn `true` | Click tiếp theo có thể đổi selection theo vị trí click; nó không bắt đầu draft mới theo đường KLineCharts đã đọc                                                 | Chưa có click tiếp theo trong bằng chứng Bug và chưa mô phỏng pointer thật trong test. Đây là khoảng trống cần phân biệt.      |
+| Đổi tool khi draft còn dở    | Draft cũ bị xóa; tool mới được set active và tạo draft mới                                                            | Palette mới active                                                                             | Không thêm drawing hoàn tất; selection cũ không được dùng làm bằng chứng draft đã commit                                                                         | Test cô lập pass: chỉ còn draft của tool mới; callback lưu drawing không được gọi.                                             |
+| Nhấn Escape khi draft còn dở | Draft bị xóa; completion callback kết thúc active tool                                                                | Workbench sẽ suy ra `false` từ `activeTool=null`                                               | Không thêm drawing hoàn tất; candles/context giữ nguyên                                                                                                          | Test cô lập pass: không còn draft, không gọi callback lưu drawing, completion callback gọi một lần.                            |
+
+## Đối chiếu mã và phép kiểm
+
+Trong revision khảo sát:
+
+1. `app/[lang]/(main)/market-charts/market-chart-canvas.tsx:1779-1800` xử lý `onDrawEnd`: xóa draft refs, gọi `emitDrawingSelection`, phát drawing change và gọi `onDrawingToolComplete`.
+2. `market-chart-workbench.tsx:2654-2665` cập nhật riêng selection/`hasSelectedDrawing` và `activeTool`. `market-chart-workbench.tsx:2708-2714` chỉ hiện toolbar style/delete nổi khi drawing được chọn và không còn active tool.
+3. `market-chart-drawing-toolbar.tsx:228-247` tính `aria-pressed` từ `activeTool`; `:331-339` bật nút xóa theo `hasSelectedDrawing`. Vì vậy nút xóa có thể bật trong lúc `aria-pressed` còn true; trạng thái đó không chứng minh có draft đang nhận điểm.
+4. Đối chiếu cùng đường ở revision `7167...`: `onDrawEnd` cũng xóa draft refs, gọi selection và `onDrawingToolComplete`; Workbench đặt `activeTool=null`; toolbar đọc `aria-pressed` từ `activeTool`. Source không giải thích vì sao run Bug ghi true.
+5. KLineCharts `10.0.0` gọi `progressOverlayComplete()` trước `onDrawEnd` khi overlay bước cuối hoàn tất. Hàm này chuyển overlay sang danh sách hoàn tất và đặt progress info về `null`. Mouse click kế tiếp đi qua nhánh selection thường, không tạo thêm drawing. Đây là kết luận từ source dependency đã pin, chưa phải quan sát pointer ở build báo lỗi.
+
+Đã chạy:
+
+```text
+pnpm exec vitest run tests/components/market-chart-canvas-live-drawings.component.test.tsx
+1 file, 20/20 tests passed
+```
+
+Hai phép kiểm bổ sung trong `tests/components/market-chart-canvas-live-drawings.component.test.tsx` dùng context tổng hợp `BTC/USDT`, `assetId=13`, timeframe `1h`, hai candle tổng hợp và anchors giá 100/105:
+
+- **TC-03, completion:** chọn Trendline, gán hai anchors rồi gọi trực tiếp `onDrawEnd`. Mong đợi: drawing change có hai điểm, selection trỏ tới overlay mới, completion callback gọi một lần, không reset candle chart. Thực tế: đạt; mảng candles tổng hợp không đổi.
+- **TC-02, đổi tool rồi Escape:** bắt đầu Trendline draft với một anchor, đổi sang horizontal line, rồi nhấn Escape. Mong đợi: draft cũ bị bỏ, chỉ còn draft tool mới cho tới Escape; không commit nét và không đổi candles/context. Thực tế: đạt; sau Escape không còn draft, không có drawing change, callback hoàn tất gọi một lần.
+
+Giới hạn: Canvas test mock KLineCharts và gọi handler trực tiếp. Nó không render Workbench/toolbar, không assert `aria-pressed`, nút xóa hoặc toolbar style/delete, không dispatch pointer event thật và không kiểm tra click tiếp theo. Các candle/anchor đều tổng hợp; không dùng giá thị trường hay dữ liệu dùng chung. Test xác nhận đường FE callback và draft cancellation, không tái hiện đầy đủ run `7167...`.
+
+## Bằng chứng, tác động và bước tiếp
+
+- SIGN-559 mô tả môi trường dev, BTC/USDT 1H, build `7167...`, `aria-pressed=true` sau completion, selection delete enabled và candle readback không đổi. Comment evidence trước đó ghi hash attachment `8ae30d8a1090f770844e81f46630a0622d6b5db3fb742d35edd74943359f233e`. Báo cáo này không nhúng ảnh, run ID, actor/account, session, credentials, cookies hoặc dữ liệu watchlist; phép kiểm cục bộ chỉ dùng fixture tổng hợp.
+- Phạm vi mã ảnh hưởng là state lifecycle của drawing trong Market Chart: `market-chart-canvas.tsx`, `market-chart-workbench.tsx`, `market-chart-drawing-toolbar.tsx` và hành vi progress overlay của KLineCharts. Chỉ Trendline được kiểm với hai điểm; chưa tổng quát kết quả cho 31 tool. Không thay đổi mã sản phẩm, API, design, dữ liệu dùng chung hoặc triển khai.
+- Đề xuất: Coordinator/QA cung cấp phép quan sát cô lập trên build `7167...` nếu còn truy cập được, và một revision hiện hành với fixture disposable BTC/USDT 1H. Sau hai điểm, ghi `onDrawEnd`, `onDrawingToolComplete`, `activeTool`, `aria-pressed`, selection, nút xóa/toolbar style, số draft/completed overlay; sau đó click vùng trống và xác nhận không xuất hiện overlay thứ hai. Lặp riêng TC-02 bằng đổi tool và Escape, rồi so asset/timeframe/candles trước-sau. Nếu callback chạy nhưng `aria-pressed` vẫn true sau render, trace state update Workbench; nếu callback không chạy dù overlay hoàn tất, trace event của chart.
+- QA sở hữu quan sát pointer/UI và cleanup fixture; Coordinator quyết định bước tiếp theo và đồng bộ trạng thái TC-02/TC-03 trong case file. FE không kết luận Bug đã sửa hoặc QA đã đạt trong Subtask điều tra này.

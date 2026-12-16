@@ -194,6 +194,12 @@ describe("AccountProfileForm", () => {
     for (const input of passwordInputs) {
       expect(input).toHaveAttribute("type", "password")
       expect(input).toBeRequired()
+      const hint = within(dialog).getByText(input.getAttribute("placeholder")!)
+      expect(hint).toHaveAttribute("aria-hidden", "true")
+      expect(hint).toHaveClass(
+        "group-has-[:placeholder-shown]/password-control:visible",
+        "wrap-anywhere"
+      )
     }
 
     const cancel = within(dialog).getByRole("button", {
@@ -209,6 +215,114 @@ describe("AccountProfileForm", () => {
     expect(firstName).toHaveValue("Ada Draft")
     expect(getMe).not.toHaveBeenCalled()
     expect(clerkUpdatePassword).not.toHaveBeenCalled()
+  })
+
+  it("toggles password visibility independently, keeps validation, and resets on reopen", async () => {
+    const user = userEvent.setup()
+    renderProfile()
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    let dialog = await screen.findByRole("dialog")
+
+    const currentPassword = within(dialog).getByLabelText(/Current password/)
+    const newPassword = within(dialog).getByLabelText(/^New password/)
+    const confirmation = within(dialog).getByLabelText(/Confirm new password/)
+    await user.type(currentPassword, "current-value")
+    await user.type(newPassword, "new-value")
+    await user.type(confirmation, "mismatched-value")
+    await user.click(
+      within(dialog).getByRole("button", { name: "Change password" })
+    )
+    expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en.accountProfile.passwordsDoNotMatch
+    )
+
+    const showCurrent = within(dialog).getByRole("button", {
+      name: en.accountProfile.showCurrentPassword,
+    })
+    showCurrent.focus()
+    await user.keyboard("{Enter}")
+    expect(currentPassword).toHaveAttribute("type", "text")
+    expect(newPassword).toHaveAttribute("type", "password")
+    expect(confirmation).toHaveAttribute("type", "password")
+    expect(currentPassword).toHaveValue("current-value")
+    expect(newPassword).toHaveValue("new-value")
+    expect(confirmation).toHaveValue("mismatched-value")
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: en.accountProfile.showNewPassword,
+      })
+    )
+    expect(currentPassword).toHaveAttribute("type", "text")
+    expect(newPassword).toHaveAttribute("type", "text")
+    expect(confirmation).toHaveAttribute("type", "password")
+    expect(newPassword).toHaveValue("new-value")
+    expect(confirmation).toHaveValue("mismatched-value")
+    expect(confirmation).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      en.accountProfile.passwordsDoNotMatch
+    )
+    expect(getMe).not.toHaveBeenCalled()
+    expect(clerkUpdatePassword).not.toHaveBeenCalled()
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: en.accountProfile.hideCurrentPassword,
+      })
+    )
+    expect(currentPassword).toHaveAttribute("type", "password")
+    expect(newPassword).toHaveAttribute("type", "text")
+
+    await user.click(
+      within(dialog).getByRole("button", {
+        name: en.accountProfile.closePasswordDialog,
+      })
+    )
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+    )
+    await user.click(screen.getByRole("button", { name: "Change password" }))
+    dialog = await screen.findByRole("dialog")
+    for (const input of [
+      within(dialog).getByLabelText(/Current password/),
+      within(dialog).getByLabelText(/^New password/),
+      within(dialog).getByLabelText(/Confirm new password/),
+    ]) {
+      expect(input).toHaveAttribute("type", "password")
+    }
+  })
+
+  it("localizes each password visibility action in Vietnamese", async () => {
+    const user = userEvent.setup()
+    renderProfile({}, "vi")
+    await user.click(screen.getByRole("button", { name: "Đổi mật khẩu" }))
+    const dialog = await screen.findByRole("dialog")
+
+    const showCurrent = within(dialog).getByRole("button", {
+      name: viDictionary.accountProfile.showCurrentPassword,
+    })
+    expect(
+      within(dialog).getByRole("button", {
+        name: viDictionary.accountProfile.showNewPassword,
+      })
+    ).toBeVisible()
+    expect(
+      within(dialog).getByRole("button", {
+        name: viDictionary.accountProfile.showConfirmPassword,
+      })
+    ).toBeVisible()
+
+    await user.click(showCurrent)
+    expect(
+      within(dialog).getByRole("button", {
+        name: viDictionary.accountProfile.hideCurrentPassword,
+      })
+    ).toBeVisible()
+    expect(within(dialog).getByLabelText(/Mật khẩu hiện tại/)).toHaveAttribute(
+      "type",
+      "text"
+    )
   })
 
   it("requires all fields and announces associated field errors", async () => {

@@ -51,6 +51,14 @@ function run() {
   return {
     get: (path: string, signal?: AbortSignal) =>
       fetch(`${baseUrl}${path}`, { headers, signal }),
+    post: (path: string, body: BodyInit) =>
+      fetch(`${baseUrl}${path}`, { method: "POST", headers, body }),
+    postJson: (path: string, body: Record<string, unknown>) =>
+      fetch(`${baseUrl}${path}`, {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }),
     async control(path: string, data: Record<string, unknown> = {}) {
       const response = await fetch(`${baseUrl}/__test/${path}`, {
         method: "POST",
@@ -66,6 +74,117 @@ function run() {
 }
 
 describe("P0 fixture response lifetime", () => {
+  it.each([
+    ["enable", true],
+    ["disable", false],
+  ])(
+    "keeps the SMTP configuration unchanged for repeated %s requests",
+    async (action, enabled) => {
+      const fixture = run()
+      const initial = await (await fixture.get("/smtp-configuration")).json()
+      let current = initial
+
+      if (current.enabled !== enabled) {
+        const firstChange = await fixture.postJson(
+          `/smtp-configuration/${action}`,
+          {
+            configurationId: current.configurationId,
+            version: current.version,
+          }
+        )
+        expect(firstChange.status).toBe(200)
+        current = await firstChange.json()
+      }
+
+      const request = {
+        configurationId: current.configurationId,
+        version: current.version,
+      }
+      for (let attempt = 0; attempt < 2; attempt += 1) {
+        const response = await fixture.postJson(
+          `/smtp-configuration/${action}`,
+          request
+        )
+        expect(response.status).toBe(200)
+        const result = await response.json()
+        expect(result).toEqual(current)
+        expect(result.enabled).toBe(enabled)
+        expect(result.version).toBe(current.version)
+      }
+
+      expect((await fixture.state()).smtpConfiguration).toEqual(current)
+    }
+  )
+
+  it.each([
+    ["image-upload-failure-first", 0],
+    ["image-upload-failure-second", 1],
+    ["image-upload-failure-no-index", undefined],
+    ["image-upload-failure-invalid-index", 2],
+  ])(
+    "keeps a failed multipart note atomic for %s",
+    async (scenario, expectedImageIndex) => {
+      const fixture = run()
+      await fixture.control("permissions", {
+        permissions: ["personal-note:create", "personal-note:read"],
+      })
+      await fixture.control("scenario", {
+        route: "/me/notes",
+        method: "POST",
+        scenario,
+      })
+
+      const before = await (await fixture.get("/me/notes")).json()
+      const formData = new FormData()
+      formData.append(
+        "request",
+        new Blob(
+          [
+            JSON.stringify({
+              title: null,
+              content: [
+                {
+                  type: "p",
+                  children: [
+                    { text: "Draft" },
+                    { type: "img", imageIndex: 0, children: [{ text: "" }] },
+                    { type: "img", imageIndex: 1, children: [{ text: "" }] },
+                  ],
+                },
+              ],
+              contentSchemaVersion: 1,
+            }),
+          ],
+          { type: "application/json" }
+        )
+      )
+      formData.append(
+        "images",
+        new File(["first"], "first.png", { type: "image/png" })
+      )
+      formData.append(
+        "images",
+        new File(["second"], "second.png", { type: "image/png" })
+      )
+
+      const failed = await fixture.post("/me/notes", formData)
+      expect(failed.status).toBe(502)
+      const error = await failed.json()
+      expect(error).toMatchObject({
+        message: expect.any(String),
+        timestamp: expect.any(String),
+      })
+      if (expectedImageIndex === undefined) {
+        expect(error).not.toHaveProperty("imageIndex")
+      } else {
+        expect(error.imageIndex).toBe(expectedImageIndex)
+      }
+
+      const after = await (await fixture.get("/me/notes")).json()
+      expect(after.totalElements).toBe(before.totalElements)
+    }
+  )
+
   it("accepts and reads back prompt content by Unicode code point limit", async () => {
     const headers = {
       "x-signapse-test-run-id": randomUUID(),

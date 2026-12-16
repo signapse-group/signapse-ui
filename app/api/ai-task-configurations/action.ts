@@ -104,7 +104,6 @@ export async function getAiTaskConfigurationConnections(): Promise<
     const providerPage = await getAiProviderConfigsRaw({
       page: 0,
       size: 2000,
-      filter: "",
       sort: [],
     })
     const options = providerPage.content

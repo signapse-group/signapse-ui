@@ -11,10 +11,20 @@ export interface PermissionResponse {
 export interface RoleResponse {
   id: number
   key: string
+  roleType: "SYSTEM" | "CUSTOM"
   name: string
   description: string | null
   permissions: PermissionResponse[]
 }
+
+export const updateRoleInformationRequestSchema = z.object({
+  name: z.string().max(255).trim().min(1),
+  description: z.string().nullable(),
+})
+
+export type UpdateRoleInformationRequest = z.infer<
+  typeof updateRoleInformationRequestSchema
+>
 
 export const updateRolePermissionsRequestSchema = z.object({
   permissionKeys: z

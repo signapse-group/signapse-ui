@@ -33,7 +33,6 @@ import {
 } from "./telegram-configuration"
 
 const WATCHLIST_ASSET_SEARCH = {
-  filter: "",
   page: 0,
   size: 2000,
   sort: [],

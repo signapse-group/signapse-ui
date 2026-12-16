@@ -222,17 +222,10 @@ export async function getTelegramFeatureSettings({
       featureKey: z.enum(TELEGRAM_FEATURE_KEYS).optional(),
     })
     .parse({ workspaceId, featureKey })
-  const filters = [
-    filtersInput.workspaceId === undefined
-      ? null
-      : `workspace.id eq ${filtersInput.workspaceId}`,
-    filtersInput.featureKey === undefined
-      ? null
-      : `featureKey eq '${filtersInput.featureKey}'`,
-  ].filter((filter): filter is string => filter !== null)
   const query = new URLSearchParams()
-
-  if (filters.length > 0) query.set("$filter", filters.join(" and "))
+  if (filtersInput.workspaceId !== undefined)
+    query.set("workspaceId", String(filtersInput.workspaceId))
+  if (filtersInput.featureKey) query.set("featureKey", filtersInput.featureKey)
   const queryString = query.toString()
 
   const response = await fetchAuthenticated<unknown>(
@@ -565,14 +558,16 @@ export async function updateTelegramFeatureSetting(
         body: JSON.stringify(parsed.data),
       }
     )
-    revalidateTelegramConfiguration()
+    if (parsed.data.timezone === undefined) revalidateTelegramConfiguration()
 
     const responseReadback =
       TelegramFeatureSettingReadbackSchema.safeParse(response)
     if (
       responseReadback.success &&
       responseReadback.data.featureKey === parsed.data.featureKey &&
-      responseReadback.data.workspaceId === parsed.data.workspaceId
+      responseReadback.data.workspaceId === parsed.data.workspaceId &&
+      (parsed.data.timezone === undefined ||
+        responseReadback.data.timezone === parsed.data.timezone)
     ) {
       return { success: true, data: responseReadback.data }
     }
@@ -590,7 +585,11 @@ export async function updateTelegramFeatureSetting(
       const savedReadback =
         TelegramFeatureSettingReadbackSchema.safeParse(savedSetting)
 
-      if (savedReadback.success) {
+      if (
+        savedReadback.success &&
+        (parsed.data.timezone === undefined ||
+          savedReadback.data.timezone === parsed.data.timezone)
+      ) {
         return { success: true, data: savedReadback.data }
       }
     } catch {

@@ -71,6 +71,7 @@ const permissions: PermissionResponse[] = [
 const role: RoleResponse = {
   id: 901,
   key: "CONTENT_REVIEWER",
+  roleType: "CUSTOM",
   name: "Content Reviewer",
   description: "Can review content.",
   permissions: [permissions[0], permissions[2], permissions[3]],

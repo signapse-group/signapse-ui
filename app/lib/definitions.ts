@@ -1,8 +1,11 @@
-export interface SearchParams {
-  filter: string
+export interface PageQuery {
   page: number
   size: number
   sort: Sort[]
+}
+
+export interface KeywordPageQuery extends PageQuery {
+  q?: string
 }
 
 export interface Sort {
@@ -37,5 +40,4 @@ export interface Option {
 }
 
 export type ActionResult<T = void> =
-  | { success: true; data: T }
-  | { success: false; error: string }
+  { success: true; data: T } | { success: false; error: string }

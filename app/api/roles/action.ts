@@ -11,7 +11,9 @@ import {
   type PermissionResponse,
   type RoleResponse,
   type CreateRoleRequest,
+  type UpdateRoleInformationRequest,
   type UpdateRolePermissionsRequest,
+  updateRoleInformationRequestSchema,
   updateRolePermissionsRequestSchema,
 } from "@/app/lib/roles/definitions"
 
@@ -74,6 +76,67 @@ export async function createRole(
         typeof error.status === "number"
           ? error.message
           : dictionary.roles.createError,
+      ...(isNameError ? { field: "name" as const } : {}),
+    }
+  }
+}
+
+export async function updateRoleInformation(
+  roleKey: string,
+  request: UpdateRoleInformationRequest
+): Promise<ActionResult<RoleResponse> & { field?: "name" }> {
+  const dictionary = await getDictionary(await getRequestLocale())
+  const parsedRequest = updateRoleInformationRequestSchema.safeParse(request)
+  if (!parsedRequest.success) {
+    const nameIssue = parsedRequest.error.issues.find(
+      (issue) => issue.path[0] === "name"
+    )
+
+    return {
+      success: false,
+      error:
+        nameIssue?.code === "too_big"
+          ? dictionary.roles.displayNameTooLong
+          : nameIssue
+            ? dictionary.roles.displayNameRequired
+            : dictionary.roles.updateInformationError,
+      ...(nameIssue ? { field: "name" as const } : {}),
+    }
+  }
+
+  try {
+    const data = await fetchAuthenticated<RoleResponse>(
+      `/roles/${encodeURIComponent(roleKey)}`,
+      {
+        method: "PUT",
+        body: JSON.stringify(parsedRequest.data),
+      }
+    )
+
+    revalidatePath("/roles")
+    revalidatePath(`/roles/${encodeURIComponent(roleKey)}`)
+
+    return { success: true, data }
+  } catch (error: unknown) {
+    const status =
+      error instanceof Error &&
+      "status" in error &&
+      typeof error.status === "number"
+        ? error.status
+        : undefined
+    const isNameError =
+      status === 400 ||
+      (status === 409 &&
+        error instanceof Error &&
+        "code" in error &&
+        error.code === "ROLE_NAME_ALREADY_EXISTS")
+
+    return {
+      success: false,
+      error:
+        status !== undefined && error instanceof Error
+          ? error.message
+          : dictionary.roles.updateInformationError,
       ...(isNameError ? { field: "name" as const } : {}),
     }
   }

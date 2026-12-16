@@ -1,4 +1,12 @@
+import type { KeywordPageQuery } from "@/app/lib/definitions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+
+export interface EconomicCalendarQuery extends KeywordPageQuery {
+  currencyCode?: string
+  impact?: EconomicCalendarImpactLevel
+  scheduledFrom?: string
+  scheduledBefore?: string
+}
 
 export type EconomicCalendarStatus = "PENDING" | "AVAILABLE"
 

@@ -2,7 +2,7 @@ import { getPersonalFeedback } from "@/app/api/feedback/action"
 import { getFeedbackErrorStatus } from "@/app/lib/feedback/errors"
 import { mapFeedbackListItem } from "@/app/lib/feedback/mappers"
 import { getServerDictionary } from "@/app/lib/i18n/server"
-import { parsePaginationQuery } from "@/app/lib/pagination/query"
+import { parseFeedbackPersonalQuery } from "@/app/lib/feedback/query"
 
 import { FeedbackListPage } from "./feedback-list"
 
@@ -13,15 +13,14 @@ interface FeedbackPageProps {
 export default async function FeedbackPage({
   searchParams,
 }: FeedbackPageProps) {
-  const query = await searchParams
-  const { page, size } = parsePaginationQuery(query)
+  const query = parseFeedbackPersonalQuery(await searchParams)
   const dictionary = await getServerDictionary()
 
   let response: Awaited<ReturnType<typeof getPersonalFeedback>> | null = null
   let initialError: string | undefined
   let initialErrorTitle: string | undefined
   try {
-    response = await getPersonalFeedback({ page, size })
+    response = await getPersonalFeedback(query)
   } catch (error: unknown) {
     response = null
     const status = getFeedbackErrorStatus(error)

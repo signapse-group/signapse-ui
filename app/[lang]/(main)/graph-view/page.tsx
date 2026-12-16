@@ -144,7 +144,6 @@ async function WorkspaceGraph({
   if (graphView.nodes.length === 0 && canReadWatchlist) {
     try {
       const watchlist = await getWorkspaceWatchlistAssets({
-        filter: "",
         page: 0,
         size: 1,
         sort: [],

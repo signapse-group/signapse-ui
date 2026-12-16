@@ -13,7 +13,7 @@ import {
 } from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
-const SEARCH_PARAM_KEY = "title[containsIgnoreCase]"
+const SEARCH_PARAM_KEY = "q"
 const SEARCH_INPUT_ID = "economic-calendar-search"
 
 export function EconomicCalendarSearch() {
@@ -45,11 +45,11 @@ export function EconomicCalendarSearch() {
   }, 300)
 
   return (
-    <div className="w-full sm:w-80 lg:w-96">
+    <div className="w-full min-w-0 min-[1024px]:max-w-96">
       <label htmlFor={SEARCH_INPUT_ID} className="sr-only">
         {dictionary.economicCalendar.searchLabel}
       </label>
-      <InputGroup>
+      <InputGroup className="max-md:min-h-11">
         <InputGroupAddon>
           {isPending ? (
             <Spinner aria-label={dictionary.economicCalendar.searchPending} />

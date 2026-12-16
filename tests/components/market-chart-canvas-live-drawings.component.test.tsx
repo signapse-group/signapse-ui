@@ -9,6 +9,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
   registerOverlay,
@@ -142,6 +143,7 @@ import {
 } from "@/app/[lang]/(main)/market-charts/market-chart-drawing-persistence"
 import type {
   MarketChartAnnotationResponse,
+  MarketChartCandleItemResponse,
   MarketChartDrawingMutationResponse,
   MarketChartDrawingResponse,
   MarketChartDrawingSetResponse,
@@ -171,6 +173,38 @@ class TestResizeObserver {
   unobserve() {}
 }
 
+interface CanvasTestOptions {
+  assetId?: number
+  candles?: MarketChartCandleItemResponse[]
+  drawingToolActive?: boolean
+  savedDrawingsContextKey?: string | null
+  symbol?: string
+}
+
+const syntheticBTC1hCanvasOptions: CanvasTestOptions = {
+  assetId: 13,
+  candles: [
+    {
+      time: "2026-11-05T00:00:00.000Z",
+      open: 100,
+      high: 103,
+      low: 98,
+      close: 102,
+      volume: 10,
+    },
+    {
+      time: "2026-11-05T01:00:00.000Z",
+      open: 102,
+      high: 108,
+      low: 101,
+      close: 106,
+      volume: 12,
+    },
+  ],
+  savedDrawingsContextKey: "7:13:1h",
+  symbol: "BTC/USDT",
+}
+
 function renderCanvas(
   ref: React.RefObject<MarketChartCanvasHandle | null>,
   savedDrawings: MarketChartDrawingResponse[],
@@ -180,23 +214,29 @@ function renderCanvas(
   timeframe: MarketChartTimeframe = "1h",
   onDrawingSelectionChange?: (
     selection: MarketChartDrawingSelection | null
-  ) => void
+  ) => void,
+  options: CanvasTestOptions = {}
 ) {
+  const assetId = options.assetId ?? 11
+  const workspaceId = 7
+
   return (
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <MarketChartCanvas
         ref={ref}
-        assetId={11}
-        workspaceId={7}
-        candles={[]}
+        assetId={assetId}
+        workspaceId={workspaceId}
+        candles={options.candles ?? []}
         dataVersion={0}
         liveQuote={null}
         liveQuoteIsLive={false}
         calendarLayerEnabled={false}
         annotationLayerEnabled={false}
+        drawingToolActive={options.drawingToolActive ?? false}
         timeframe={timeframe}
+        symbol={options.symbol ?? "MARKET"}
         savedDrawings={savedDrawings}
-        savedDrawingsContextKey={contextKey}
+        savedDrawingsContextKey={options.savedDrawingsContextKey ?? contextKey}
         savedDrawingsVersion={savedDrawingsVersion}
         onDrawingChange={onDrawingChange}
         onDrawingSelectionChange={onDrawingSelectionChange}
@@ -385,6 +425,137 @@ describe("MarketChartCanvas saved drawing sync", () => {
       })
     )
     expect(onDrawingToolComplete).toHaveBeenCalledOnce()
+  })
+
+  it("completes a synthetic BTC/USDT 1H trend line and selects the new drawing", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const candles = syntheticBTC1hCanvasOptions.candles!
+    const originalCandles = candles.map((candle) => ({ ...candle }))
+    const ref = createRef<MarketChartCanvasHandle>()
+    const onDrawingChange = vi.fn()
+    const onDrawingSelectionChange = vi.fn()
+    const onDrawingToolComplete = vi.fn()
+    render(
+      renderCanvas(
+        ref,
+        [],
+        0,
+        onDrawingChange,
+        onDrawingToolComplete,
+        "1h",
+        onDrawingSelectionChange,
+        syntheticBTC1hCanvasOptions
+      )
+    )
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.setDrawingTool("trend-line"))
+
+    const draft = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        !("drawingId" in overlay.extendData)
+    )
+    expect(draft).toBeDefined()
+    const points = [
+      { timestamp: Date.parse(candles[0]!.time), value: 100 },
+      { timestamp: Date.parse(candles[1]!.time), value: 105 },
+    ]
+    const resetData = chartFixture.chart.resetData as ReturnType<typeof vi.fn>
+    const resetDataCalls = resetData.mock.calls.length
+    act(() => {
+      chartFixture.overrideOverlay({ id: draft!.id, points })
+      const onDrawEnd = draft!.onDrawEnd as (event: {
+        chart: unknown
+        overlay: unknown
+      }) => void
+      onDrawEnd({ chart: chartFixture.chart, overlay: draft })
+    })
+
+    expect(onDrawingChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        contextKey: "7:13:1h",
+        overlayId: draft!.id,
+        data: expect.objectContaining({
+          tool: "trend-line",
+          points: [
+            { timestamp: points[0]!.timestamp, price: points[0]!.value },
+            { timestamp: points[1]!.timestamp, price: points[1]!.value },
+          ],
+        }),
+      })
+    )
+    expect(onDrawingSelectionChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ id: draft!.id })
+    )
+    expect(onDrawingToolComplete).toHaveBeenCalledOnce()
+    expect(resetData).toHaveBeenCalledTimes(resetDataCalls)
+    expect(candles).toEqual(originalCandles)
+  })
+
+  it("cancels a draft on tool change and Escape without changing BTC/USDT 1H candles", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const candles = syntheticBTC1hCanvasOptions.candles!
+    const originalCandles = candles.map((candle) => ({ ...candle }))
+    const ref = createRef<MarketChartCanvasHandle>()
+    const onDrawingChange = vi.fn()
+    const onDrawingToolComplete = vi.fn()
+    render(
+      renderCanvas(
+        ref,
+        [],
+        0,
+        onDrawingChange,
+        onDrawingToolComplete,
+        "1h",
+        undefined,
+        {
+          ...syntheticBTC1hCanvasOptions,
+          drawingToolActive: true,
+        }
+      )
+    )
+
+    await waitFor(() => expect(ref.current).not.toBeNull())
+    act(() => ref.current!.setDrawingTool("trend-line"))
+    const firstDraft = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        !("drawingId" in overlay.extendData)
+    )
+    expect(firstDraft).toBeDefined()
+    const firstDraftId = String(firstDraft!.id)
+    act(() => {
+      chartFixture.overrideOverlay({
+        id: firstDraftId,
+        points: [{ timestamp: Date.parse(candles[0]!.time), value: 100 }],
+      })
+      ref.current!.setDrawingTool("horizontal-line")
+    })
+
+    expect(chartFixture.overlays.some(({ id }) => id === firstDraftId)).toBe(
+      false
+    )
+    const replacementDraft = chartFixture.overlays.find(
+      (overlay) =>
+        typeof overlay.extendData === "object" &&
+        overlay.extendData !== null &&
+        !("drawingId" in overlay.extendData)
+    )
+    expect(replacementDraft?.extendData).toMatchObject({
+      tool: "horizontal-line",
+    })
+    expect(chartFixture.overlays).toHaveLength(1)
+    expect(onDrawingChange).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(window, { key: "Escape" })
+
+    expect(chartFixture.overlays).toHaveLength(0)
+    expect(onDrawingChange).not.toHaveBeenCalled()
+    expect(onDrawingToolComplete).toHaveBeenCalledOnce()
+    expect(candles).toEqual(originalCandles)
   })
 
   it("keeps the current selection when another saved drawing changes remotely", async () => {
@@ -1079,6 +1250,12 @@ describe("MarketChartCanvas annotation detail", () => {
         removeEventListener: vi.fn(),
       }))
 
+      const longDescription =
+        "Synthetic, non-personal economic calendar detail for regression coverage. "
+          .repeat(12)
+          .slice(0, 445)
+      expect(longDescription).toHaveLength(445)
+
       const pane = document.createElement("div")
       pane.getBoundingClientRect = () => new DOMRect(0, 0, 100, 100)
       chartFixture.getDom.mockImplementation((paneId) =>
@@ -1108,6 +1285,32 @@ describe("MarketChartCanvas annotation detail", () => {
               calendarLayerEnabled
               calendarEventGroups={[
                 {
+                  id: "calendar-group",
+                  time: 26,
+                  anchorPrice: 40,
+                  priority: "normal",
+                  events: [
+                    {
+                      id: 2,
+                      time: "1970-01-01T00:00:00.026Z",
+                      title: "US Natural Gas Storage",
+                      currencyCode: "USD",
+                      impact: "HIGH",
+                      status: "PENDING",
+                      description: longDescription,
+                    },
+                    {
+                      id: 3,
+                      time: "1970-01-01T00:00:00.026Z",
+                      title: "US CPI",
+                      currencyCode: "USD",
+                      impact: "HIGH",
+                      status: "PENDING",
+                      description: "Synthetic second grouped release.",
+                    },
+                  ],
+                },
+                {
                   id: "calendar-future",
                   time: 27,
                   anchorPrice: 40,
@@ -1120,6 +1323,7 @@ describe("MarketChartCanvas annotation detail", () => {
                       currencyCode: "USD",
                       impact: "HIGH",
                       status: "PENDING",
+                      description: longDescription,
                     },
                   ],
                 },
@@ -1164,6 +1368,7 @@ describe("MarketChartCanvas annotation detail", () => {
       }
 
       const view = render(<Chart annotationDetailSuspended={false} />)
+      const user = userEvent.setup()
       const overlays = chartFixture.overlays.filter(
         ({ name }) => name === MARKET_CHART_ANNOTATION_OVERLAY
       )
@@ -1198,6 +1403,17 @@ describe("MarketChartCanvas annotation detail", () => {
             convertToPixel: (value: number) => value,
           } as OverlayCreateFiguresCallbackParams<unknown>["yAxis"],
         })
+      const openCalendarMarker = (x: number) => {
+        act(() => {
+          const figure = draw(5)
+          if (figure && !Array.isArray(figure)) {
+            template?.onClick?.({ chart, overlay, figure, x, y: 84 })
+          }
+        })
+        act(() => {
+          draw(5)
+        })
+      }
 
       act(() => {
         draw()
@@ -1232,6 +1448,13 @@ describe("MarketChartCanvas annotation detail", () => {
             },
             {
               kind: "calendar",
+              group: { id: "calendar-group" },
+              x: 60,
+              y: 84,
+              countLabel: "2",
+            },
+            {
+              kind: "calendar",
               group: { id: "calendar-future" },
               x: 90,
               y: 84,
@@ -1262,39 +1485,93 @@ describe("MarketChartCanvas annotation detail", () => {
       act(() => navigator.focus())
       fireEvent.keyDown(navigator, { key: "ArrowRight" })
       expect(navigator).toHaveAccessibleName(/2.*sự kiện/)
-      fireEvent.click(navigator, { detail: 0 })
+      await user.keyboard("{Enter}")
       act(() => {
         draw(5)
       })
       expect(await screen.findByText("hot-second selected")).toBeInTheDocument()
-      act(() => {
-        const figure = draw(5)
-        if (figure && !Array.isArray(figure)) {
-          template?.onClick?.({ chart, overlay, figure, x: 90, y: 84 })
-        }
-      })
-      act(() => {
-        draw(5)
-      })
+      const chartRange = chartFixture.getVisibleRange()
+      const setSymbol = chartFixture.chart.setSymbol as ReturnType<typeof vi.fn>
+      const setPeriod = chartFixture.chart.setPeriod as ReturnType<typeof vi.fn>
+      const scrollToDataIndex = chartFixture.chart
+        .scrollToDataIndex as ReturnType<typeof vi.fn>
+      const chartContextCalls = {
+        setSymbol: setSymbol.mock.calls.length,
+        setPeriod: setPeriod.mock.calls.length,
+        scrollToDataIndex: scrollToDataIndex.mock.calls.length,
+      }
+      openCalendarMarker(90)
       const calendarDetail = await screen.findByRole("heading", {
         name: "US jobs release",
       })
       expect(
-        calendarDetail.closest(`[data-slot="${slot}"]`)
+        calendarDetail.closest('[data-slot="popover-content"]')
       ).toBeInTheDocument()
+      expect(
+        screen.queryByRole("button", { name: viDictionary.common.close })
+      ).toBeNull()
       expect(screen.queryByText("hot-second selected")).not.toBeInTheDocument()
-      fireEvent.keyDown(calendarDetail, { key: "Escape" })
+      expect(screen.getByText(longDescription)).toBeVisible()
+      await user.keyboard("{Escape}")
       await waitFor(() => expect(calendarDetail).not.toBeInTheDocument())
-      act(() => navigator.focus())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
       fireEvent.keyDown(navigator, { key: "End" })
       expect(navigator).toHaveAccessibleName(/US jobs release/)
-      fireEvent.click(navigator, { detail: 0 })
+      await user.keyboard("{Enter}")
       act(() => {
         draw(5)
       })
+      const keyboardSingleDetail = await screen.findByRole("heading", {
+        name: "US jobs release",
+      })
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(keyboardSingleDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(60)
       expect(
-        await screen.findByRole("heading", { name: "US jobs release" })
-      ).toBeInTheDocument()
+        await screen.findByRole("heading", { name: "US Natural Gas Storage" })
+      ).toBeVisible()
+      expect(screen.getByText(longDescription)).toBeVisible()
+      expect(screen.getByRole("heading", { name: "US CPI" })).toBeVisible()
+      expect(
+        screen.queryByRole("group", {
+          name: viDictionary.marketCharts.calendar.groupSelection,
+        })
+      ).toBeNull()
+      const keyboardDetail = screen.getByRole("heading", {
+        name: "US Natural Gas Storage",
+      })
+      fireEvent.blur(window)
+      await waitFor(() => expect(keyboardDetail).not.toBeInTheDocument())
+
+      openCalendarMarker(60)
+      const focusDetail = await screen.findByRole("heading", { name: "US CPI" })
+      const region = focusDetail.closest('[role="region"]')!
+      fireEvent.blur(region, { relatedTarget: document.body })
+      await waitFor(() => expect(focusDetail).not.toBeInTheDocument())
+
+      openCalendarMarker(60)
+      const escapeDetail = await screen.findByRole("heading", {
+        name: "US Natural Gas Storage",
+      })
+      await user.keyboard("{Escape}")
+      await waitFor(() => expect(escapeDetail).not.toBeInTheDocument())
+      await waitFor(() => expect(navigator).toHaveFocus())
+
+      openCalendarMarker(90)
+      const outsideDetail = await screen.findByRole("heading", {
+        name: "US jobs release",
+      })
+      await user.click(document.body)
+      await waitFor(() => expect(outsideDetail).not.toBeInTheDocument())
+      expect(chartFixture.getVisibleRange()).toEqual(chartRange)
+      expect(setSymbol).toHaveBeenCalledTimes(chartContextCalls.setSymbol)
+      expect(setPeriod).toHaveBeenCalledTimes(chartContextCalls.setPeriod)
+      expect(scrollToDataIndex).toHaveBeenCalledTimes(
+        chartContextCalls.scrollToDataIndex
+      )
     }
   )
 })

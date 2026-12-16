@@ -86,11 +86,15 @@ const outletPage: Page<typeof outlet> = {
   empty: false,
 }
 
-function renderList(permissions: string[]) {
+function renderList(
+  permissions: string[],
+  page = outletPage,
+  hasSearch = false
+) {
   return render(
     <LocalizationProvider locale="vi" dictionary={viDictionary}>
       <PermissionProvider permissions={permissions}>
-        <NewsOutletListPage newsOutletPage={outletPage} />
+        <NewsOutletListPage newsOutletPage={page} hasSearch={hasSearch} />
       </PermissionProvider>
     </LocalizationProvider>
   )
@@ -112,6 +116,38 @@ beforeEach(() => {
 })
 
 afterEach(cleanup)
+
+it.each([true, false])(
+  "distinguishes empty outlets with hasSearch=%s",
+  (hasSearch) => {
+    renderList(
+      [NEWS_OUTLET_READ_PERMISSION],
+      {
+        ...outletPage,
+        content: [],
+        totalElements: 0,
+        numberOfElements: 0,
+        totalPages: 0,
+        empty: true,
+      },
+      hasSearch
+    )
+    const copy = viDictionary.newsOutlets
+    expect(
+      screen.getByText(hasSearch ? copy.noResultsTitle : copy.emptyTitle)
+    ).toBeVisible()
+    expect(
+      screen.getByText(
+        hasSearch ? copy.noResultsDescription : copy.emptyDescription
+      )
+    ).toBeVisible()
+    expect(
+      screen.queryByText(
+        hasSearch ? copy.emptyDescription : copy.noResultsDescription
+      )
+    ).toBeNull()
+  }
+)
 
 describe("News Outlet list permissions", () => {
   it("keeps detail readable without update and hides create, edit, and delete actions without their permissions", () => {

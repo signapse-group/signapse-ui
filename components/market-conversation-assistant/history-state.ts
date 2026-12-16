@@ -1,33 +1,15 @@
-import type { SearchParams } from "@/app/lib/definitions"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import type {
   IdentifiedMarketConversationSummaryResponse,
   MarketChatMessageResponse,
+  MarketConversationQuery,
 } from "@/app/lib/market-query/definitions"
-import { buildFilterQuery } from "@/app/lib/utils"
 
 export const HISTORY_PAGE_SIZE = 10
 export type DemoConversationLabels = Dictionary["demoConversation"]
 const RESPONSE_REVEAL_MIN_DURATION_MS = 600
 const RESPONSE_REVEAL_MAX_DURATION_MS = 4_000
 const RESPONSE_REVEAL_MS_PER_GRAPHEME = 12
-
-export function getConversationHistoryFilterFields(query: string) {
-  return {
-    "title[containsIgnoreCase]": query.trim(),
-  }
-}
-
-export function buildConversationHistoryFilter(
-  query: string,
-  assetId?: number | null
-) {
-  const titleFilter = buildFilterQuery(
-    getConversationHistoryFilterFields(query)
-  )
-  if (assetId == null) return titleFilter
-  return [titleFilter, `asset.id eq ${assetId}`].filter(Boolean).join(" and ")
-}
 
 export function shouldLoadConversationHistory({
   query,
@@ -44,14 +26,19 @@ export function shouldLoadConversationHistory({
 }
 
 export function buildConversationHistorySearchParams(
-  filter: string,
-  page = 0
-): SearchParams {
+  query: string,
+  page = 0,
+  assetId?: number | null
+): MarketConversationQuery {
   return {
-    filter,
+    q: query.trim() || undefined,
+    assetId: assetId ?? undefined,
     page,
     size: HISTORY_PAGE_SIZE,
-    sort: [{ field: "lastModifiedDate", direction: "desc" }],
+    sort: [
+      { field: "lastModifiedDate", direction: "desc" },
+      { field: "id", direction: "desc" },
+    ],
   }
 }
 

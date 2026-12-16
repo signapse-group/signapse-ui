@@ -21,12 +21,7 @@ import {
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { hasAnyPermission, hasPermission } from "@/app/lib/permissions"
 import { canReadNewsArticles } from "@/app/lib/news-articles/permissions"
-import {
-  buildFilterQuery,
-  buildSortQuery,
-  convertSearchCondition,
-  queryParamsToString,
-} from "@/app/lib/utils"
+import { buildSortQuery, buildPageParams } from "@/app/lib/utils"
 import { FIXED_LOCALE } from "@/tests/support/fixtures"
 
 describe("permission boundaries", () => {
@@ -93,49 +88,17 @@ describe("locale configuration and routing", () => {
 })
 
 describe("query serialization", () => {
-  it("escapes search values and formats supported operators", () => {
-    expect(
-      convertSearchCondition("title", "containsIgnoreCase", "O'Brien")
-    ).toBe("containsIgnoreCase(title,'O''Brien')")
-    expect(convertSearchCondition("id", "gt", "12")).toBe("id gt 12")
-    expect(convertSearchCondition("status", "in", ["ACTIVE", "O'K"])).toBe(
-      "status in ('ACTIVE','O''K')"
-    )
-    expect(() => convertSearchCondition("status", "unsupported", "x")).toThrow(
-      "Unsupported operator"
-    )
-  })
-
-  it("builds filters, sorts, and URL query parameters", () => {
-    expect(
-      buildFilterQuery({
-        "title[containsIgnoreCase]": "inflation",
-        "status[in]": ["ACTIVE", "PAUSED"],
-      })
-    ).toBe(
-      "containsIgnoreCase(title,'inflation') and status in ('ACTIVE','PAUSED')"
-    )
-    expect(
-      buildFilterQuery({
-        "name[containsIgnoreCase],symbol[containsIgnoreCase]": "gold",
-      })
-    ).toBe(
-      "(containsIgnoreCase(name,'gold') or containsIgnoreCase(symbol,'gold'))"
-    )
-    expect(buildFilterQuery({ "name[containsIgnoreCase]": "" })).toBe("")
+  it("serializes paging and each sort separately", () => {
     expect(buildSortQuery("name_desc,createdDate")).toEqual([
       { field: "name", direction: "desc" },
       { field: "createdDate", direction: "asc" },
     ])
     expect(
-      queryParamsToString({
-        filter: "status eq 'ACTIVE'",
+      buildPageParams({
         page: 2,
         size: 20,
-        sort: [{ field: "createdDate", direction: "desc" }],
-      })
-    ).toBe(
-      "%24filter=status+eq+%27ACTIVE%27&page=2&size=20&sort=createdDate%2Cdesc"
-    )
+        sort: buildSortQuery("createdDate_desc,id_desc"),
+      }).toString()
+    ).toBe("page=2&size=20&sort=createdDate%2Cdesc&sort=id%2Cdesc")
   })
 })

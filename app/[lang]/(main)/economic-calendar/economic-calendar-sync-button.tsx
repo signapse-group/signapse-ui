@@ -15,10 +15,12 @@ import { cn } from "@/lib/utils"
 
 interface EconomicCalendarSyncButtonProps {
   className?: string
+  compact?: boolean
 }
 
 export function EconomicCalendarSyncButton({
   className,
+  compact = false,
 }: EconomicCalendarSyncButtonProps) {
   const { dictionary, formatDateTime, formatMessage, formatNumber } =
     useLocalization()
@@ -77,7 +79,12 @@ export function EconomicCalendarSyncButton({
       variant="outline"
       onClick={handleSync}
       disabled={isPending}
-      className={cn("gap-2", className)}
+      aria-label={
+        isPending
+          ? dictionary.economicCalendar.syncPending
+          : dictionary.economicCalendar.sync
+      }
+      className={cn(compact ? "gap-1 px-2" : "gap-2", className)}
     >
       {isPending ? (
         <Spinner data-icon="inline-start" />
@@ -86,8 +93,12 @@ export function EconomicCalendarSyncButton({
       )}
       <span>
         {isPending
-          ? dictionary.economicCalendar.syncPending
-          : dictionary.economicCalendar.sync}
+          ? compact
+            ? dictionary.economicCalendar.syncPendingShort
+            : dictionary.economicCalendar.syncPending
+          : compact
+            ? dictionary.economicCalendar.syncShort
+            : dictionary.economicCalendar.sync}
       </span>
     </Button>
   )

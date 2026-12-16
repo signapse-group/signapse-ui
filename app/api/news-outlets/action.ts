@@ -3,7 +3,11 @@
 import { revalidatePath } from "next/cache"
 
 import { fetchAuthenticated, type BackendApiError } from "@/app/api/auth/action"
-import type { ActionResult, Page, SearchParams } from "@/app/lib/definitions"
+import type {
+  ActionResult,
+  Page,
+  KeywordPageQuery,
+} from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import {
   createNewsOutletRequestSchema,
@@ -13,21 +17,21 @@ import {
   type NewsOutletResponse,
   type UpdateNewsOutletRequest,
 } from "@/app/lib/news-outlets/definitions"
-import { queryParamsToString } from "@/app/lib/utils"
+import { buildKeywordParams } from "@/app/lib/utils"
 
 export async function getNewsOutlets(
-  searchParams: SearchParams
+  searchParams: KeywordPageQuery
 ): Promise<Page<NewsOutletListResponse>> {
   return fetchAuthenticated<Page<NewsOutletListResponse>>(
-    `/news-outlets?${queryParamsToString(searchParams)}`
+    `/news-outlets?${buildKeywordParams(searchParams)}`
   )
 }
 
 export async function getActiveNewsOutlets(
-  searchParams: SearchParams
+  searchParams: KeywordPageQuery
 ): Promise<Page<NewsOutletListResponse>> {
   return fetchAuthenticated<Page<NewsOutletListResponse>>(
-    `/news-outlets/active?${queryParamsToString(searchParams)}`
+    `/news-outlets/active?${buildKeywordParams(searchParams)}`
   )
 }
 

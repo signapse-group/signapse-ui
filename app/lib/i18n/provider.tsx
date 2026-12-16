@@ -2,6 +2,7 @@
 
 import * as React from "react"
 
+import { useBrowserTimeZone } from "./browser-time-zone"
 import { AppLocale, getIntlLocale } from "./config"
 import type { Dictionary } from "./dictionary-types"
 import {
@@ -56,6 +57,7 @@ export function LocalizationProvider({
   dictionary,
   children,
 }: LocalizationProviderProps) {
+  const timeZone = useBrowserTimeZone()
   const value = React.useMemo<LocalizationContextValue>(() => {
     const boundFormatDate: BoundDateFormatter = (value, fallback) => {
       return formatDate(value, locale, fallback)
@@ -65,7 +67,7 @@ export function LocalizationProvider({
       options,
       fallback
     ) => {
-      return formatDateTime(value, locale, options, fallback)
+      return formatDateTime(value, locale, options, fallback, timeZone)
     }
     const boundFormatNumber: BoundNumberFormatter = (value, options) => {
       return formatNumber(value, locale, options)
@@ -92,7 +94,7 @@ export function LocalizationProvider({
       formatPercent: boundFormatPercent,
       formatCurrency: boundFormatCurrency,
     }
-  }, [dictionary, locale])
+  }, [dictionary, locale, timeZone])
 
   return (
     <LocalizationContext.Provider value={value}>

@@ -1,11 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
-
 const { testDictionary } = vi.hoisted(() => ({
   testDictionary: {
     personalNotes: {
-      invalidContent: "Note content is invalid",
-      createError: "Note create failed",
       updateError: "Note update failed",
+      renameError: "Note rename failed",
+      titleTooLong: "Title is too long",
       deleteError: "Note delete failed",
     },
   },
@@ -21,26 +20,16 @@ vi.mock("@/app/lib/i18n/server", () => ({
 
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
-  createPersonalNote,
   deletePersonalNote,
   getPersonalNote,
   getPersonalNotes,
-  updatePersonalNote,
+  updatePersonalNoteTitle,
 } from "@/app/api/personal-notes/action"
-import {
-  personalNoteMutationSchema,
-  type PersonalNoteMutationRequest,
-} from "@/app/lib/personal-notes/definitions"
+import type { PersonalNoteMutationRequest } from "@/app/lib/personal-notes/definitions"
 
 const noteContent: PersonalNoteMutationRequest["content"] = [
   { type: "p", children: [{ text: "Track gold" }] },
 ]
-
-const noteRequest: PersonalNoteMutationRequest = {
-  title: "Gold thesis",
-  content: noteContent,
-  contentSchemaVersion: 1,
-}
 
 const noteResponse = {
   id: 3,
@@ -56,62 +45,177 @@ describe("Personal Notes actions", () => {
     vi.mocked(fetchAuthenticated).mockReset()
   })
 
-  it("reads list/detail data with the shared query serializer", async () => {
+  it("reads lists and detail through the existing authenticated actions", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(noteResponse)
 
     await getPersonalNotes({
-      filter: "title eq 'Gold'",
       page: 1,
       size: 20,
       sort: [{ field: "lastModifiedDate", direction: "desc" }],
     })
     expect(fetchAuthenticated).toHaveBeenCalledWith(
-      "/me/notes?%24filter=title+eq+%27Gold%27&page=1&size=20&sort=lastModifiedDate%2Cdesc"
+      "/me/notes?page=1&size=20&sort=lastModifiedDate%2Cdesc"
     )
 
     await getPersonalNote(3)
     expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3")
   })
 
-  it("requires an explicit nullable title and sends null without substituting UI copy", async () => {
-    const noteWithoutTitle = { content: noteContent, contentSchemaVersion: 1 }
-    expect(personalNoteMutationSchema.safeParse(noteWithoutTitle).success).toBe(false)
-
-    const untitled = { ...noteRequest, title: null }
-    vi.mocked(fetchAuthenticated).mockResolvedValue({ ...noteResponse, title: null })
-    await expect(createPersonalNote(untitled)).resolves.toMatchObject({ success: true })
-    await expect(updatePersonalNote(3, untitled)).resolves.toMatchObject({ success: true })
-    expect(fetchAuthenticated).toHaveBeenNthCalledWith(1, "/me/notes", {
-      method: "POST",
-      body: JSON.stringify(untitled),
+  it("maps stored private image IDs to the authenticated image route on read", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: null,
+      content: [
+        {
+          type: "p",
+          children: [
+            { text: "Image note" },
+            { type: "img", imageId: 44, children: [{ text: "" }] },
+          ],
+        },
+      ],
     })
-    expect(fetchAuthenticated).toHaveBeenNthCalledWith(2, "/me/notes/3", {
-      method: "PUT",
-      body: JSON.stringify(untitled),
+
+    await expect(getPersonalNote(3)).resolves.toMatchObject({
+      title: null,
+      content: [
+        {
+          children: [{}, { imageId: 44, url: "/api/personal-notes/images/44" }],
+        },
+      ],
     })
   })
 
-  it("creates, updates, and deletes valid notes", async () => {
-    vi.mocked(fetchAuthenticated).mockResolvedValue(noteResponse)
+  it("updates only the saved title through its dedicated endpoint", async () => {
+    const contentWithImage: PersonalNoteMutationRequest["content"] = [
+      {
+        type: "p",
+        children: [
+          { text: "Track gold" },
+          { type: "img", imageId: 44, children: [{ text: "" }] },
+        ],
+      },
+    ]
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: "Gold thesis",
+      content: contentWithImage,
+    })
 
-    await expect(createPersonalNote(noteRequest)).resolves.toEqual({
+    await expect(
+      updatePersonalNoteTitle(3, { title: "  Gold thesis  " })
+    ).resolves.toMatchObject({
       success: true,
-      data: noteResponse,
+      data: {
+        title: "Gold thesis",
+        content: [
+          {
+            children: [
+              { text: "Track gold" },
+              {
+                type: "img",
+                imageId: 44,
+                url: "/api/personal-notes/images/44",
+              },
+            ],
+          },
+        ],
+      },
     })
-    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes", {
-      method: "POST",
-      body: JSON.stringify(noteRequest),
-    })
-
-    await expect(updatePersonalNote(3, noteRequest)).resolves.toEqual({
-      success: true,
-      data: noteResponse,
-    })
-    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
       method: "PUT",
-      body: JSON.stringify(noteRequest),
+      body: JSON.stringify({ title: "Gold thesis" }),
+    })
+  })
+
+  it("accepts title update responses without optional timestamps", async () => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      id: noteResponse.id,
+      title: "Updated title",
+      content: noteResponse.content,
+      contentSchemaVersion: noteResponse.contentSchemaVersion,
     })
 
+    const result = await updatePersonalNoteTitle(3, {
+      title: "Updated title",
+    })
+
+    expect(result).toMatchObject({
+      success: true,
+      data: { id: 3, title: "Updated title" },
+    })
+    if (result.success) {
+      expect(result.data).not.toHaveProperty("createdDate")
+      expect(result.data).not.toHaveProperty("lastModifiedDate")
+    }
+  })
+
+  it.each([
+    0,
+    -1,
+    1.5,
+    Number.MAX_SAFE_INTEGER + 1,
+    Number.NaN,
+    Number.POSITIVE_INFINITY,
+  ])("rejects an invalid note ID (%s) without sending a request", async (id) => {
+    await expect(
+      updatePersonalNoteTitle(id, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ["a missing nullable title", { ...noteResponse, title: undefined }],
+    ["a different note ID", { ...noteResponse, id: 4 }],
+  ])("rejects a successful response with %s", async (_reason, response) => {
+    vi.mocked(fetchAuthenticated).mockResolvedValue(response as never)
+
+    await expect(
+      updatePersonalNoteTitle(3, { title: "Gold thesis" })
+    ).resolves.toEqual({ success: false, error: "Note rename failed" })
+  })
+
+  it.each([null, "  \t  "])(
+    "sends an explicit nullable title when clearing with %s",
+    async (title) => {
+      vi.mocked(fetchAuthenticated).mockResolvedValue({
+        ...noteResponse,
+        title: null,
+      })
+
+      await expect(
+        updatePersonalNoteTitle(3, { title })
+      ).resolves.toMatchObject({ success: true, data: { title: null } })
+      expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+        method: "PUT",
+        body: JSON.stringify({ title: null }),
+      })
+    }
+  )
+
+  it("allows 255 characters after trimming and rejects longer titles", async () => {
+    const maxTitle = "x".repeat(255)
+    vi.mocked(fetchAuthenticated).mockResolvedValue({
+      ...noteResponse,
+      title: maxTitle,
+    })
+
+    await expect(
+      updatePersonalNoteTitle(3, { title: ` ${maxTitle} ` })
+    ).resolves.toMatchObject({ success: true, data: { title: maxTitle } })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+      method: "PUT",
+      body: JSON.stringify({ title: maxTitle }),
+    })
+
+    vi.mocked(fetchAuthenticated).mockClear()
+    await expect(
+      updatePersonalNoteTitle(3, { title: "x".repeat(256) })
+    ).resolves.toEqual({ success: false, error: "Title is too long" })
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+
+  it("keeps the existing delete action and localizes rename errors", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(undefined)
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: true,
@@ -120,29 +224,38 @@ describe("Personal Notes actions", () => {
     expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3", {
       method: "DELETE",
     })
-  })
-
-  it("rejects invalid content and returns action errors", async () => {
-    const invalid = await createPersonalNote({
-      ...noteRequest,
-      content: [],
-    })
-    expect(invalid).toEqual({
-      success: false,
-      error: testDictionary.personalNotes.invalidContent,
-    })
-    expect(fetchAuthenticated).not.toHaveBeenCalled()
 
     vi.mocked(fetchAuthenticated).mockRejectedValue(
       new Error("Notes backend down")
     )
-    await expect(updatePersonalNote(3, noteRequest)).resolves.toEqual({
+    await expect(
+      updatePersonalNoteTitle(3, { title: "Gold thesis" })
+    ).resolves.toEqual({
       success: false,
-      error: "Notes backend down",
+      error: "Note rename failed",
     })
+    expect(fetchAuthenticated).toHaveBeenCalledWith("/me/notes/3/title", {
+      method: "PUT",
+      body: JSON.stringify({ title: "Gold thesis" }),
+    })
+
     await expect(deletePersonalNote(3)).resolves.toEqual({
       success: false,
       error: "Notes backend down",
     })
   })
+
+  it.each([403, 409, 503])(
+    "does not expose upstream details for a %i rename failure",
+    async (status) => {
+      const error = Object.assign(new Error("untrusted upstream detail"), {
+        status,
+      })
+      vi.mocked(fetchAuthenticated).mockRejectedValue(error)
+
+      await expect(
+        updatePersonalNoteTitle(3, { title: "Gold thesis" })
+      ).resolves.toEqual({ success: false, error: "Note rename failed" })
+    }
+  )
 })

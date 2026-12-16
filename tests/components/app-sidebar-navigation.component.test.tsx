@@ -15,7 +15,11 @@ import { en } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { NavMain } from "@/components/app-sidebar"
 import { SidebarProvider } from "@/components/ui/sidebar"
-import type { NavSection } from "@/config/site"
+import {
+  createSiteConfig,
+  filterNavItemsByPermissions,
+  type NavSection,
+} from "@/config/site"
 
 const sections = [
   {
@@ -39,11 +43,14 @@ const sections = [
   },
 ] satisfies NavSection[]
 
-function navigationTree(defaultOpen = true) {
+function navigationTree(
+  defaultOpen = true,
+  navSections: NavSection[] = sections
+) {
   return (
     <LocalizationProvider locale="en" dictionary={en}>
       <SidebarProvider defaultOpen={defaultOpen}>
-        <NavMain sections={sections} />
+        <NavMain sections={navSections} />
       </SidebarProvider>
     </LocalizationProvider>
   )
@@ -90,5 +97,25 @@ describe("sidebar grouped navigation", () => {
     expect(
       screen.getByRole("menuitem", { name: "Contact requests" })
     ).toHaveAttribute("aria-current", "page")
+  })
+
+  it("shows Users in the sidebar to an actor with only user:view", async () => {
+    const user = userEvent.setup()
+    const readOnlySections = filterNavItemsByPermissions(
+      createSiteConfig(en).navMain,
+      ["user:view"]
+    )
+    render(navigationTree(true, readOnlySections))
+
+    await user.click(
+      screen.getByRole("button", { name: en.navigation.usersAndPermissions })
+    )
+
+    expect(
+      screen.getByRole("link", { name: en.navigation.users })
+    ).toHaveAttribute("href", "/en/users")
+    expect(
+      screen.queryByRole("link", { name: en.navigation.roles })
+    ).not.toBeInTheDocument()
   })
 })
