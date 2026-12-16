@@ -5,7 +5,7 @@ import {
   isClerkAPIResponseError,
   isReverificationCancelledError,
 } from "@clerk/nextjs/errors"
-import { KeyRound, X } from "lucide-react"
+import { Eye, EyeOff, KeyRound, X } from "lucide-react"
 import { useRef, useState, type ComponentProps, type FormEvent } from "react"
 import { toast } from "sonner"
 
@@ -28,27 +28,65 @@ import {
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field"
-import { Input } from "@/components/ui/input"
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group"
 import { Spinner } from "@/components/ui/spinner"
 
 type PasswordField = "currentPassword" | "newPassword" | "confirmPassword"
 type PasswordUpdateResult = "updated" | "not-authorized"
 
+type PasswordInputProps = Omit<
+  ComponentProps<typeof InputGroupInput>,
+  "type"
+> & {
+  visible: boolean
+  visibilityLabel: string
+  onToggleVisibility: () => void
+}
+
 // Keep the wrapped hint in the grid so typing never shifts the next field.
 function PasswordInput({
   placeholder,
+  disabled,
+  visible,
+  visibilityLabel,
+  onToggleVisibility,
   ...props
-}: ComponentProps<typeof Input>) {
+}: PasswordInputProps) {
   return (
-    <div className="grid min-w-0 grid-cols-1">
-      <Input
-        {...props}
-        placeholder={placeholder}
-        className="peer col-start-1 row-start-1 h-auto min-h-8 placeholder:text-transparent"
-      />
+    <div className="group/password-control grid min-w-0 grid-cols-1">
+      <InputGroup className="col-start-1 row-start-1 h-auto min-h-8">
+        <InputGroupInput
+          {...props}
+          disabled={disabled}
+          placeholder={placeholder}
+          className="h-auto min-h-8 placeholder:text-transparent"
+          type={visible ? "text" : "password"}
+        />
+        <InputGroupAddon align="inline-end" className="py-0">
+          <InputGroupButton
+            aria-label={visibilityLabel}
+            className="pointer-coarse:size-11"
+            disabled={disabled}
+            onClick={onToggleVisibility}
+            size="icon-sm"
+            type="button"
+          >
+            {visible ? (
+              <EyeOff aria-hidden="true" data-icon="inline-start" />
+            ) : (
+              <Eye aria-hidden="true" data-icon="inline-start" />
+            )}
+          </InputGroupButton>
+        </InputGroupAddon>
+      </InputGroup>
       <span
         aria-hidden="true"
-        className="pointer-events-none invisible col-start-1 row-start-1 self-center px-3 py-1 text-base leading-5 wrap-anywhere text-muted-foreground peer-placeholder-shown:visible md:text-sm"
+        className="pointer-events-none invisible col-start-1 row-start-1 mr-12 self-center px-3 py-1 text-base leading-5 wrap-anywhere text-muted-foreground group-has-[:placeholder-shown]/password-control:visible md:text-sm"
       >
         {placeholder}
       </span>
@@ -65,6 +103,9 @@ export function ChangePasswordDialog() {
   const [currentPassword, setCurrentPassword] = useState("")
   const [newPassword, setNewPassword] = useState("")
   const [confirmPassword, setConfirmPassword] = useState("")
+  const [currentPasswordVisible, setCurrentPasswordVisible] = useState(false)
+  const [newPasswordVisible, setNewPasswordVisible] = useState(false)
+  const [confirmPasswordVisible, setConfirmPasswordVisible] = useState(false)
   const [fieldErrors, setFieldErrors] = useState<
     Partial<Record<PasswordField, string>>
   >({})
@@ -140,6 +181,9 @@ export function ChangePasswordDialog() {
     setCurrentPassword("")
     setNewPassword("")
     setConfirmPassword("")
+    setCurrentPasswordVisible(false)
+    setNewPasswordVisible(false)
+    setConfirmPasswordVisible(false)
     setFieldErrors({})
     setFormError(null)
   }
@@ -323,11 +367,19 @@ export function ChangePasswordDialog() {
                 onChange={(event) =>
                   handleCurrentPasswordChange(event.currentTarget.value)
                 }
+                onToggleVisibility={() =>
+                  setCurrentPasswordVisible((visible) => !visible)
+                }
                 placeholder={t.currentPasswordPlaceholder}
                 required
                 spellCheck={false}
-                type="password"
                 value={currentPassword}
+                visibilityLabel={
+                  currentPasswordVisible
+                    ? t.hideCurrentPassword
+                    : t.showCurrentPassword
+                }
+                visible={currentPasswordVisible}
               />
               {fieldErrors.currentPassword ? (
                 <FieldError id="account-current-password-error">
@@ -359,11 +411,17 @@ export function ChangePasswordDialog() {
                 onChange={(event) =>
                   handleNewPasswordChange(event.currentTarget.value)
                 }
+                onToggleVisibility={() =>
+                  setNewPasswordVisible((visible) => !visible)
+                }
                 placeholder={t.newPasswordPlaceholder}
                 required
                 spellCheck={false}
-                type="password"
                 value={newPassword}
+                visibilityLabel={
+                  newPasswordVisible ? t.hideNewPassword : t.showNewPassword
+                }
+                visible={newPasswordVisible}
               />
               {fieldErrors.newPassword ? (
                 <FieldError id="account-new-password-error">
@@ -395,11 +453,19 @@ export function ChangePasswordDialog() {
                 onChange={(event) =>
                   handleConfirmPasswordChange(event.currentTarget.value)
                 }
+                onToggleVisibility={() =>
+                  setConfirmPasswordVisible((visible) => !visible)
+                }
                 placeholder={t.confirmNewPasswordPlaceholder}
                 required
                 spellCheck={false}
-                type="password"
                 value={confirmPassword}
+                visibilityLabel={
+                  confirmPasswordVisible
+                    ? t.hideConfirmPassword
+                    : t.showConfirmPassword
+                }
+                visible={confirmPasswordVisible}
               />
               {fieldErrors.confirmPassword ? (
                 <FieldError id="account-confirm-password-error">
