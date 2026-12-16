@@ -484,9 +484,9 @@ export function WorkspaceWatchlistEditor({
       >
         <DialogContent
           showCloseButton={false}
-          className="max-h-[min(92vh,56rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-[44rem]"
+          className="max-h-[calc(100svh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)_auto] gap-3 overflow-hidden p-0 sm:max-w-3xl"
         >
-          <DialogHeader>
+          <DialogHeader className="px-4 pt-4 sm:px-6">
             <DialogTitle>{dictionary.watchlist.title}</DialogTitle>
             <DialogDescription>
               {formatMessage(dictionary.watchlist.description, {
@@ -496,7 +496,7 @@ export function WorkspaceWatchlistEditor({
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex min-h-0 min-w-0 flex-col gap-4 overflow-y-auto">
+          <div className="flex min-h-0 min-w-0 flex-col gap-3 overflow-y-auto px-4 sm:px-6">
             {isMissingWorkspace ? (
               <Empty className="min-h-64 border">
                 <EmptyHeader>
@@ -626,6 +626,8 @@ export function WorkspaceWatchlistEditor({
                     canAdd={canCreateWatchlist && limit !== null}
                     canRemove={canDeleteWatchlist}
                     disabled={isPending}
+                    compact
+                    scrollAreaClassName="max-h-none min-h-32"
                   />
                 ) : null}
 
@@ -652,10 +654,15 @@ export function WorkspaceWatchlistEditor({
             ) : null}
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="m-0 flex-row flex-wrap items-center justify-between bg-transparent px-4 py-2 sm:justify-between sm:px-6">
             <DialogClose
               render={
-                <Button type="button" variant="ghost" disabled={isPending} />
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
+                  disabled={isPending}
+                />
               }
             >
               {canShowEditorBody
@@ -663,7 +670,12 @@ export function WorkspaceWatchlistEditor({
                 : dictionary.common.close}
             </DialogClose>
             {canShowEditorBody && canEdit ? (
-              <Button type="button" disabled={!canSave} onClick={handleSave}>
+              <Button
+                type="button"
+                className="h-auto min-h-11 max-w-full whitespace-normal sm:pointer-fine:min-h-8"
+                disabled={!canSave}
+                onClick={handleSave}
+              >
                 {isPending ? (
                   <>
                     <Spinner data-icon="inline-start" />

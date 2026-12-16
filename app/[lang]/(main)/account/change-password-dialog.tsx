@@ -77,9 +77,9 @@ function PasswordInput({
             type="button"
           >
             {visible ? (
-              <EyeOff aria-hidden="true" data-icon="inline-start" />
+              <EyeOff aria-hidden="true" />
             ) : (
-              <Eye aria-hidden="true" data-icon="inline-start" />
+              <Eye aria-hidden="true" />
             )}
           </InputGroupButton>
         </InputGroupAddon>
