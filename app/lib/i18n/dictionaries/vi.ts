@@ -353,6 +353,12 @@ export const vi = {
     changePasswordDialogDescription:
       "Bạn vẫn sẽ đăng nhập trong phiên này. Các phiên khác sẽ bị đăng xuất.",
     closePasswordDialog: "Đóng hộp thoại đổi mật khẩu",
+    showCurrentPassword: "Hiện mật khẩu hiện tại",
+    hideCurrentPassword: "Ẩn mật khẩu hiện tại",
+    showNewPassword: "Hiện mật khẩu mới",
+    hideNewPassword: "Ẩn mật khẩu mới",
+    showConfirmPassword: "Hiện mật khẩu xác nhận",
+    hideConfirmPassword: "Ẩn mật khẩu xác nhận",
     currentPassword: "Mật khẩu hiện tại",
     currentPasswordPlaceholder: "Nhập mật khẩu hiện tại",
     newPassword: "Mật khẩu mới",

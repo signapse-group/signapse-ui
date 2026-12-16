@@ -360,6 +360,12 @@ export const en: Dictionary = {
     changePasswordDialogDescription:
       "You'll stay signed in here. Your other sessions will be signed out.",
     closePasswordDialog: "Close password dialog",
+    showCurrentPassword: "Show current password",
+    hideCurrentPassword: "Hide current password",
+    showNewPassword: "Show new password",
+    hideNewPassword: "Hide new password",
+    showConfirmPassword: "Show password confirmation",
+    hideConfirmPassword: "Hide password confirmation",
     currentPassword: "Current password",
     currentPasswordPlaceholder: "Enter your current password",
     newPassword: "New password",
