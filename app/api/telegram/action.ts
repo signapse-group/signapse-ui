@@ -558,7 +558,7 @@ export async function updateTelegramFeatureSetting(
         body: JSON.stringify(parsed.data),
       }
     )
-    revalidateTelegramConfiguration()
+    if (parsed.data.timezone === undefined) revalidateTelegramConfiguration()
 
     const responseReadback =
       TelegramFeatureSettingReadbackSchema.safeParse(response)

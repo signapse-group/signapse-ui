@@ -1902,7 +1902,7 @@ describe("Economic calendar route permissions and persistence", () => {
     const initial = { ...economicCalendarSetting, timezone: "Asia/Bangkok" }
     const newYork = { ...initial, timezone: "America/New_York" }
     const utc = { ...initial, timezone: "UTC" }
-    const view = renderConfiguration(economicCalendarData([initial]))
+    renderConfiguration(economicCalendarData([initial]))
     const getTimezoneInput = () =>
       within(screen.getByTestId("economic-calendar-routing-card")).getByRole(
         "combobox",
@@ -1914,9 +1914,12 @@ describe("Economic calendar route permissions and persistence", () => {
         }
       ) as HTMLInputElement
 
-    vi.mocked(updateTelegramFeatureSetting).mockResolvedValueOnce({
-      success: true,
-      data: newYork,
+    let finishSave!: () => void
+    vi.mocked(updateTelegramFeatureSetting).mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => {
+        finishSave = resolve
+      })
+      return { success: true, data: newYork }
     })
     await user.click(getTimezoneInput())
     await user.clear(getTimezoneInput())
@@ -1933,15 +1936,18 @@ describe("Economic calendar route permissions and persistence", () => {
         timezone: "America/New_York",
       })
     )
-    expect(getTimezoneInput().value).toContain("Asia/Bangkok")
-
-    view.rerender(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <TelegramConfigurationPage data={economicCalendarData([newYork])} />
-      </LocalizationProvider>
-    )
-    expect(getTimezoneInput().value).toContain("America/New_York")
     const card = screen.getByTestId("economic-calendar-routing-card")
+    expect(getTimezoneInput()).toBeDisabled()
+    expect(within(card).getByRole("switch")).toHaveAttribute(
+      "aria-disabled",
+      "true"
+    )
+    for (const control of within(card).getAllByRole("combobox")) {
+      expect(control.matches(":disabled, [aria-disabled=true]")).toBe(true)
+    }
+    finishSave()
+    await waitFor(() => expect(getTimezoneInput()).toBeEnabled())
+    expect(getTimezoneInput().value).toContain("America/New_York")
     expect(card).toHaveTextContent(destination.displayLabel)
     expect(card).toHaveTextContent("English")
     expect(within(card).getByRole("switch")).toBeChecked()
@@ -1965,13 +1971,9 @@ describe("Economic calendar route permissions and persistence", () => {
         timezone: "UTC",
       })
     )
-    view.rerender(
-      <LocalizationProvider locale="vi" dictionary={viDictionary}>
-        <TelegramConfigurationPage data={economicCalendarData([utc])} />
-      </LocalizationProvider>
-    )
+    await waitFor(() => expect(getTimezoneInput()).toBeEnabled())
     expect(getTimezoneInput().value).toContain("UTC")
-    expect(routerRefresh).toHaveBeenCalledTimes(2)
+    expect(routerRefresh).not.toHaveBeenCalled()
   })
 
   it("keeps the saved timezone visible and reports an update permission error", async () => {

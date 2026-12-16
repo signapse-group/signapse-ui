@@ -2755,24 +2755,26 @@ function ChartSurface({
                             drawingToolActive={!!drawingState.activeTool}
                             drawingStatus={drawingStatus}
                             nextEventBadge={
-                              <MarketChartNextEventBadge
-                                selectedEvent={
-                                  calendarSelection?.source === "next"
-                                    ? calendarSelection.event
-                                    : null
-                                }
-                                onDismiss={handleCalendarDetailClose}
-                                nextEvent={nextEvent}
-                                calendarLoadError={futureCalendarLoadError}
-                                calendarLoadedAt={calendarLoadedAt}
-                                calendarLoading={calendarLoading}
-                                currentTimestamp={currentCalendarTimestamp}
-                                emptyStatus={nextEventStatus}
-                                onRetry={onCalendarRetry}
-                                onSelect={(event) =>
-                                  handleCalendarEventSelect(event, "next")
-                                }
-                              />
+                              calendarLayerEnabled && (
+                                <MarketChartNextEventBadge
+                                  selectedEvent={
+                                    calendarSelection?.source === "next"
+                                      ? calendarSelection.event
+                                      : null
+                                  }
+                                  onDismiss={handleCalendarDetailClose}
+                                  nextEvent={nextEvent}
+                                  calendarLoadError={futureCalendarLoadError}
+                                  calendarLoadedAt={calendarLoadedAt}
+                                  calendarLoading={calendarLoading}
+                                  currentTimestamp={currentCalendarTimestamp}
+                                  emptyStatus={nextEventStatus}
+                                  onRetry={onCalendarRetry}
+                                  onSelect={(event) =>
+                                    handleCalendarEventSelect(event, "next")
+                                  }
+                                />
+                              )
                             }
                             onCandlePaneLayoutChange={setCandlePaneLayout}
                             savedDrawings={

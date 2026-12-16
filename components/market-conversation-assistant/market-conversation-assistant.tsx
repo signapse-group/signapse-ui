@@ -2160,9 +2160,10 @@ export function MarketConversationAssistant({
         }
         aria-label={currentTitle}
         className={cn(
+          styles.chat,
           isFullMode && styles.fullModePopup,
           isMobile && styles.mobilePopup,
-          "max-h-[var(--available-height)] w-full gap-0 overflow-hidden rounded-2xl pb-0",
+          "max-h-[var(--available-height)] w-full gap-0 overflow-hidden rounded-2xl pt-1 pb-0 md:pt-1.5",
           isFullMode ? "h-full max-h-none w-full max-w-full" : "max-w-full"
         )}
       >
@@ -2386,7 +2387,7 @@ export function MarketConversationAssistant({
                     </Button>
                   </div>
                 </PopoverHeader>
-                <Separator className="mt-2.5 max-md:mt-1" />
+                <Separator className="mt-1 md:mt-1.5" />
                 <div className="relative min-h-0 flex-1 overflow-hidden">
                   {workspaceId == null ? (
                     <Empty className="h-full">
@@ -2647,7 +2648,7 @@ export function MarketConversationAssistant({
                         ref={composerRef}
                         value={draft}
                         rows={isMobile ? 1 : 2}
-                        className="max-md:max-h-[min(8rem,25dvh)] max-md:min-h-10"
+                        className="text-sm max-md:max-h-[min(8rem,25dvh)] max-md:min-h-10 md:min-h-12"
                         placeholder={labels.persistedComposerPlaceholder}
                         aria-label={labels.persistedComposerLabel}
                         aria-invalid={Boolean(composerError)}
@@ -3092,6 +3093,7 @@ function DemoMessage({
           ) : null}
           {isFailedAssistant && (isStoppedAssistant || showFailure) ? (
             <Marker
+              className="text-[0.75rem] leading-5"
               role={isStoppedAssistant ? "status" : "alert"}
               aria-live={isStoppedAssistant ? "polite" : undefined}
             >

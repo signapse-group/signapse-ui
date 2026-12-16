@@ -751,6 +751,7 @@ describe("Telegram scheduled asset analysis actions", () => {
   })
 
   it("saves only an Economic calendar timezone and reads back UTC resets", async () => {
+    vi.mocked(revalidatePath).mockClear()
     const savedSetting = {
       id: 41,
       featureKey: "ECONOMIC_CALENDAR_ALERT" as const,
@@ -812,6 +813,7 @@ describe("Telegram scheduled asset analysis actions", () => {
         }),
       }
     )
+    expect(revalidatePath).not.toHaveBeenCalled()
   })
 
   it("does not confirm a timezone write until the requested value is read back", async () => {
