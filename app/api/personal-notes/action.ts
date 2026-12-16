@@ -5,9 +5,10 @@ import type { ActionResult, Page, PageQuery } from "@/app/lib/definitions"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { mapPrivatePersonalNoteImageUrls } from "@/app/lib/personal-notes/create"
 import {
-  personalNoteResponseSchema,
   personalNoteTitleUpdateSchema,
+  personalNoteTitleUpdateResponseSchema,
   type PersonalNoteTitleUpdateRequest,
+  type PersonalNoteTitleUpdateResponse,
   type PersonalNoteResponse,
   type PersonalNoteSummaryResponse,
 } from "@/app/lib/personal-notes/definitions"
@@ -32,7 +33,7 @@ export async function getPersonalNote(
 export async function updatePersonalNoteTitle(
   id: number,
   request: PersonalNoteTitleUpdateRequest
-): Promise<ActionResult<PersonalNoteResponse>> {
+): Promise<ActionResult<PersonalNoteTitleUpdateResponse>> {
   const dictionary = await getServerDictionary()
   if (!Number.isSafeInteger(id) || id <= 0) {
     return { success: false, error: dictionary.personalNotes.renameError }
@@ -57,7 +58,7 @@ export async function updatePersonalNoteTitle(
         body: JSON.stringify(parsed.data),
       }
     )
-    const note = personalNoteResponseSchema.safeParse(value)
+    const note = personalNoteTitleUpdateResponseSchema.safeParse(value)
     if (!note.success || note.data.id !== id) {
       return { success: false, error: dictionary.personalNotes.renameError }
     }

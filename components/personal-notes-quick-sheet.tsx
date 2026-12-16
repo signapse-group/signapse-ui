@@ -226,6 +226,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
     typeof createPersonalNoteAutosave
   > | null>(null)
   const sheetContentRef = useRef<HTMLDivElement | null>(null)
+  const renameInputRef = useRef<HTMLInputElement | null>(null)
   const detailRequestRef = useRef(0)
   const editorKeyRef = useRef(0)
   const activeNoteRef = useRef<PersonalNoteResponse | null>(null)
@@ -862,6 +863,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
     })
     if (!request.success) {
       setRenameError(personalNotes.titleTooLong)
+      renameInputRef.current?.focus()
       return
     }
 
@@ -875,9 +877,16 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
         return
       }
 
-      reconcileSummary(result.data)
-      if (activeNoteRef.current?.id === result.data.id) {
-        activeNoteRef.current = result.data
+      const updatedNote: PersonalNoteResponse = {
+        ...target,
+        ...result.data,
+        createdDate: result.data.createdDate ?? target.createdDate,
+        lastModifiedDate:
+          result.data.lastModifiedDate ?? target.lastModifiedDate,
+      }
+      reconcileSummary(updatedNote)
+      if (activeNoteRef.current?.id === updatedNote.id) {
+        activeNoteRef.current = updatedNote
       }
       setRenameOpen(false)
       setRenameTarget(null)
@@ -1337,6 +1346,7 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
       >
         <DialogContent
           showCloseButton={!isRenamePending}
+          closeLabel={dictionary.common.close}
           finalFocus={() =>
             lastActionTriggerRef.current?.isConnected
               ? lastActionTriggerRef.current
@@ -1356,16 +1366,22 @@ function PersonalNotesQuickSheet({ apiBaseUrl }: { apiBaseUrl?: string }) {
                   {personalNotes.titleLabel}
                 </FieldLabel>
                 <Input
+                  ref={renameInputRef}
                   id="personal-note-title"
                   value={renameValue}
                   disabled={isRenamePending}
                   aria-invalid={Boolean(renameError)}
+                  aria-describedby={
+                    renameError ? "personal-note-title-error" : undefined
+                  }
                   onChange={(event) => {
                     setRenameValue(event.target.value)
                     setRenameError(null)
                   }}
                 />
-                <FieldError>{renameError}</FieldError>
+                <FieldError id="personal-note-title-error">
+                  {renameError}
+                </FieldError>
               </Field>
             </FieldGroup>
             <DialogFooter>
