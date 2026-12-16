@@ -3,6 +3,7 @@
 import {
   act,
   cleanup,
+  fireEvent,
   render,
   screen,
   waitFor,
@@ -1094,8 +1095,7 @@ it("rejects more than 255 characters after trimming and accepts the 255-characte
   const titleInput = within(dialog).getByRole("textbox", {
     name: en.personalNotes.titleLabel,
   })
-  await user.clear(titleInput)
-  await user.type(titleInput, "x".repeat(256))
+  fireEvent.change(titleInput, { target: { value: "x".repeat(256) } })
   await user.click(
     within(dialog).getByRole("button", { name: en.common.save })
   )
@@ -1113,8 +1113,7 @@ it("rejects more than 255 characters after trimming and accepts the 255-characte
   expect(dialog).toBeVisible()
   expect(updateTitle).not.toHaveBeenCalled()
 
-  await user.clear(titleInput)
-  await user.type(titleInput, `  ${title}  `)
+  fireEvent.change(titleInput, { target: { value: `  ${title}  ` } })
   await user.click(
     within(dialog).getByRole("button", { name: en.common.save })
   )
