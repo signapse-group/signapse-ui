@@ -11,6 +11,7 @@ import type {
   MarketChartAnnotationGroup,
   MarketChartEconomicCalendarEventGroup,
 } from "./market-chart-annotations"
+import { getMarketChartCalendarMarkerColor } from "./market-chart-theme"
 
 export const MARKET_CHART_ANNOTATION_OVERLAY = "signapseEventMarkers"
 const MARKER_FIGURE = "signapseEventMarkerBatch"
@@ -85,7 +86,7 @@ export function getMarketChartAnnotationMarkerPalette(
     NEUTRAL: color("--color-amber-500", "#f99c00"),
     MIXED: color("--color-orange-500", "#fe6e00"),
     UNKNOWN: color("--muted-foreground", isDark ? "#a3a3a3" : "#737373"),
-    CALENDAR: color("--color-sky-500", "#00a6f4"),
+    CALENDAR: getMarketChartCalendarMarkerColor(),
     SEPARATOR: isDark ? "#000000" : "#ffffff",
   }
 }

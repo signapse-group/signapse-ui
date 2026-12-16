@@ -31,6 +31,7 @@ import {
 } from "@/app/[lang]/(main)/market-charts/market-chart-candle-helpers"
 import {
   createChartStyles,
+  getMarketChartCalendarMarkerColor,
   formatMarketChartVolume,
   formatMarketChartPrice,
   getMarketChartCandleTimeFormatOptions,
@@ -525,6 +526,10 @@ describe("native market-chart last-price marker", () => {
         timeframe: "1m",
       })
 
+      expect(styles.crosshair.vertical.line.color).toBe(
+        getMarketChartCalendarMarkerColor()
+      )
+      expect(styles.crosshair.horizontal.line.color).toBe(palette.axis)
       for (const { text } of Object.values(styles.crosshair)) {
         expect(text).toMatchObject({
           ...styles.candle.priceMark.last.text,
