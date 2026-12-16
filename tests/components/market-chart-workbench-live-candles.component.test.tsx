@@ -3477,12 +3477,14 @@ describe("Market chart quote-driven candle flow", () => {
     fireEvent.click(calendarToggle)
     expect(
       screen.queryByTestId("market-chart-next-event-badge")
-    ).toBeInTheDocument()
-    fireEvent.click(nextBadge)
+    ).not.toBeInTheDocument()
+    fireEvent.click(calendarToggle)
+    fireEvent.click(
+      screen.getByRole("button", { name: /US Natural Gas Storage/ })
+    )
     expect(
       await screen.findByTestId("calendar-event-detail")
     ).toHaveTextContent("151:US Natural Gas Storage")
-    fireEvent.click(calendarToggle)
     expect(
       screen.getByTestId("market-chart-next-event-badge")
     ).toBeInTheDocument()
@@ -3986,7 +3988,7 @@ describe("Market chart quote-driven candle flow", () => {
     expect(eventSettings).toHaveFocus()
   })
 
-  it("filters Upcoming and Next together while calendar markers are hidden", async () => {
+  it("keeps Upcoming active while Next is hidden and restores the filtered badge", async () => {
     getCandles.mockResolvedValue({
       success: true,
       data: createCandleResponse(101, "1m"),
@@ -4020,10 +4022,19 @@ describe("Market chart quote-driven candle flow", () => {
     if (layer.getAttribute("aria-checked") === "true") fireEvent.click(layer)
     expect(layer).not.toBeChecked()
     expect(
+      screen.queryByTestId("market-chart-next-event-badge")
+    ).not.toBeInTheDocument()
+    expect(
       screen.getByTestId("market-chart-calendar-event-row")
     ).toHaveTextContent("High release")
     fireEvent.click(screen.getByRole("checkbox", { name: "Medium" }))
     fireEvent.click(screen.getByRole("checkbox", { name: "High" }))
+    await waitFor(() =>
+      expect(
+        screen.getByTestId("market-chart-calendar-event-row")
+      ).toHaveTextContent("Medium release")
+    )
+    fireEvent.click(layer)
     await waitFor(() =>
       expect(
         screen.getByTestId("market-chart-next-event-badge")

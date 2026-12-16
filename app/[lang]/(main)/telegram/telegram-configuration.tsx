@@ -1119,7 +1119,17 @@ function FeatureRouteControls({
   const readbackStatusTarget = useRef<HTMLDivElement | null>(null)
   const [localUnverifiedUpdate, setLocalUnverifiedUpdate] =
     useState<UnverifiedRouteUpdate | null>(null)
-  const timezoneValue = route.setting?.timezone ?? "UTC"
+  const [confirmedTimezone, setConfirmedTimezone] = useState<{
+    setting: typeof route.setting
+    workspaceId: typeof currentWorkspaceId
+    value: string
+  } | null>(null)
+  const timezoneValue =
+    confirmedTimezone &&
+    confirmedTimezone.workspaceId === currentWorkspaceId &&
+    confirmedTimezone.setting === route.setting
+      ? confirmedTimezone.value
+      : (route.setting?.timezone ?? "UTC")
   const [timezoneQueryState, setTimezoneQueryState] = useState<{
     timezone: string
     query: string | null
@@ -1553,7 +1563,15 @@ function FeatureRouteControls({
           }
         }
         toast.success(successMessage)
-        router.refresh()
+        if (overrides.timezone !== undefined) {
+          setConfirmedTimezone({
+            setting: route.setting,
+            workspaceId: currentWorkspaceId,
+            value: savedSetting.timezone,
+          })
+        } else {
+          router.refresh()
+        }
       } else {
         if (overrides.timezone !== undefined) {
           setTimezoneUpdateError(result.error)
@@ -1655,10 +1673,14 @@ function FeatureRouteControls({
     : timezoneDescriptionId
   const timezoneControl = isEconomicCalendarRoute ? (
     <Field
+      className="min-w-0 gap-1"
       data-invalid={Boolean(timezoneUpdateError)}
       data-disabled={!canUpdateRoute || isPending}
     >
-      <FieldLabel htmlFor={timezoneInputId}>
+      <FieldLabel
+        htmlFor={timezoneInputId}
+        className="text-xs font-medium text-muted-foreground"
+      >
         {t.routing.timezoneColumn}
       </FieldLabel>
       <Combobox
@@ -1711,7 +1733,7 @@ function FeatureRouteControls({
           </ComboboxList>
         </ComboboxContent>
       </Combobox>
-      <FieldDescription id={timezoneDescriptionId}>
+      <FieldDescription id={timezoneDescriptionId} className="sr-only">
         {formatMessage(t.routing.timezoneDescription, { route: route.label })}
       </FieldDescription>
       <FieldError id={timezoneErrorId}>{timezoneUpdateError}</FieldError>
