@@ -73,6 +73,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { AppSwitchBadge } from "@/components/app-switch-badge"
 import { Switch } from "@/components/ui/switch"
 import {
   Field,
@@ -1425,6 +1426,12 @@ function FeatureRouteControls({
   const missingDestinationDescription = canReadDestinations
     ? t.routing.enableDestinationRequired
     : t.routing.destinationReadRequired
+  const showEnableHint =
+    canUpdateRoute &&
+    route.setting?.enabled === false &&
+    savedDestination?.status === "ACTIVE" &&
+    savedDestination.id.toString() === selectedDestinationId &&
+    hasSelectedActiveDestination
   const switchDescription =
     (isEconomicCalendarRoute || isSignalEngineRoute) && !canUpdate
       ? t.routing.routeReadOnlyDescription
@@ -1432,7 +1439,9 @@ function FeatureRouteControls({
         ? t.routing.routeReadOnlyDescription
         : shouldExplainMissingDestination
           ? missingDestinationDescription
-          : null
+          : showEnableHint
+            ? t.routing.enableSavedDestination
+            : null
   const destinationItems = [
     ...(isPersistedRoute && savedDestination
       ? [
@@ -1938,20 +1947,12 @@ function FeatureRouteControls({
   )
   const switchControl = (
     <div className="flex flex-col items-center gap-1">
-      <div
-        className={cn(
-          "ms-auto inline-flex h-8 w-32 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-xs data-[disabled=true]:opacity-60"
-        )}
-        data-disabled={switchDisabled ? true : undefined}
+      <AppSwitchBadge
+        className="ms-auto"
+        active={Boolean(route.setting?.enabled)}
+        disabled={switchDisabled}
+        label={route.setting?.enabled ? t.common.enabled : t.common.paused}
       >
-        <span
-          className={cn(
-            "min-w-14 text-left text-xs font-medium",
-            route.setting?.enabled ? "text-foreground" : "text-muted-foreground"
-          )}
-        >
-          {route.setting?.enabled ? t.common.enabled : t.common.paused}
-        </span>
         <Switch
           ref={switchFocusTarget}
           checked={Boolean(route.setting?.enabled)}
@@ -1963,7 +1964,7 @@ function FeatureRouteControls({
           aria-describedby={switchDescription ? switchDescriptionId : undefined}
           aria-busy={isPending}
         />
-      </div>
+      </AppSwitchBadge>
       {switchDescription ? (
         <span
           id={switchDescriptionId}
