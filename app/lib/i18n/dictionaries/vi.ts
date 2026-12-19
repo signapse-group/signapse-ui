@@ -1,4 +1,19 @@
 export const vi = {
+  cookies: {
+    title: "Cài đặt cookie",
+    body: "Cookie thiết yếu giúp đăng nhập, bảo vệ truy cập và lưu lựa chọn của bạn. Bạn có thể cho phép ghi nhớ tùy chọn và đo hiệu suất.",
+    link: "Chính sách cookie",
+    essential: "Thiết yếu · Luôn bật",
+    prefs: "Ghi nhớ tùy chọn",
+    analytics: "Phân tích hành vi và hiệu suất",
+    accept: "Chấp nhận tất cả",
+    reject: "Từ chối tất cả",
+    custom: "Tùy chỉnh",
+    save: "Lưu lựa chọn",
+    close: "Đóng",
+    error:
+      "Không lưu được lựa chọn. Hãy kiểm tra cài đặt trình duyệt và thử lại.",
+  },
   locale: {
     selectorLabel: "Chọn ngôn ngữ",
     selectorShortLabel: "Ngôn ngữ",

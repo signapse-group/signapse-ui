@@ -1,5 +1,6 @@
 "use client"
 
+import { preferenceStore, usePreferences } from "@/lib/consent"
 import { CurrencyFlag } from "./currency-flag"
 import {
   ArrowDown,
@@ -195,7 +196,7 @@ function rememberReadingPosition(
   }
 
   try {
-    window.sessionStorage.setItem(
+    preferenceStore("sessionStorage")?.setItem(
       READING_POSITION_KEY,
       JSON.stringify({
         entryId,
@@ -210,11 +211,13 @@ function rememberReadingPosition(
 }
 
 function useRestoreReadingPosition(listPath: string) {
+  const allowed = usePreferences()
   useEffect(() => {
     let savedPosition: ReadingPosition | null = null
 
     try {
-      const storedPosition = window.sessionStorage.getItem(READING_POSITION_KEY)
+      const storedPosition =
+        preferenceStore("sessionStorage")?.getItem(READING_POSITION_KEY)
       const parsedPosition = storedPosition
         ? (JSON.parse(storedPosition) as Partial<ReadingPosition>)
         : null
@@ -229,7 +232,7 @@ function useRestoreReadingPosition(listPath: string) {
       ) {
         savedPosition = parsedPosition as ReadingPosition
       }
-      window.sessionStorage.removeItem(READING_POSITION_KEY)
+      preferenceStore("sessionStorage")?.removeItem(READING_POSITION_KEY)
     } catch {
       return
     }
@@ -256,7 +259,7 @@ function useRestoreReadingPosition(listPath: string) {
 
       focusTarget?.focus({ preventScroll: true })
     })
-  }, [listPath])
+  }, [listPath, allowed])
 }
 
 function formatCurrency(value: string | null | undefined, fallback: string) {

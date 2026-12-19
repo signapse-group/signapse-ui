@@ -29,7 +29,7 @@ vi.mock("next/navigation", () => ({
   usePathname: () => "/vi",
   useSearchParams: () => new URLSearchParams("review=onboarding"),
 }))
-vi.mock("next-themes", () => ({
+vi.mock("@/components/preference-theme", () => ({
   useTheme: () => ({ setTheme }),
 }))
 vi.mock("@/app/api/workspaces/action", () => ({
@@ -117,12 +117,18 @@ describe("WorkspaceOnboardingScreen", () => {
   it("can switch between light and dark before creating a workspace", async () => {
     const user = userEvent.setup()
     renderOnboarding("vi")
-    const toggle = screen.getByRole("button", { name: viDictionary.theme.toggle })
+    const toggle = screen.getByRole("button", {
+      name: viDictionary.theme.toggle,
+    })
 
     await user.click(toggle)
-    await user.click(await screen.findByRole("menuitem", { name: viDictionary.theme.light }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: viDictionary.theme.light })
+    )
     await user.click(toggle)
-    await user.click(await screen.findByRole("menuitem", { name: viDictionary.theme.dark }))
+    await user.click(
+      await screen.findByRole("menuitem", { name: viDictionary.theme.dark })
+    )
 
     expect(setTheme.mock.calls).toEqual([["light"], ["dark"]])
   })
@@ -131,8 +137,14 @@ describe("WorkspaceOnboardingScreen", () => {
     const user = userEvent.setup()
     renderOnboarding("vi")
 
-    await user.click(screen.getByRole("button", { name: viDictionary.locale.selectorLabel }))
-    await user.click(await screen.findByRole("menuitemradio", { name: viDictionary.locale.english }))
+    await user.click(
+      screen.getByRole("button", { name: viDictionary.locale.selectorLabel })
+    )
+    await user.click(
+      await screen.findByRole("menuitemradio", {
+        name: viDictionary.locale.english,
+      })
+    )
 
     expect(routerReplace).toHaveBeenCalledWith("/en?review=onboarding")
   })
@@ -141,7 +153,9 @@ describe("WorkspaceOnboardingScreen", () => {
     const user = userEvent.setup()
     renderOnboarding("vi")
     const t = viDictionary.workspace.onboarding
-    const name = screen.getByRole("textbox", { name: viDictionary.workspace.nameLabel })
+    const name = screen.getByRole("textbox", {
+      name: viDictionary.workspace.nameLabel,
+    })
     const assetsStep = screen.getByRole("button", { name: t.assetsStepLabel })
 
     await user.click(assetsStep)
@@ -159,8 +173,12 @@ describe("WorkspaceOnboardingScreen", () => {
     await user.click(screen.getByText(t.nameStepLabel))
     expect(assetsStep).toHaveAttribute("aria-current", "step")
     await user.click(screen.getByRole("button", { name: t.nameStepLabel }))
-    expect(screen.getByRole("textbox", { name: viDictionary.workspace.nameLabel })).toHaveValue("Research")
-    expect(screen.queryByRole("button", { name: "Select BTC" })).not.toBeInTheDocument()
+    expect(
+      screen.getByRole("textbox", { name: viDictionary.workspace.nameLabel })
+    ).toHaveValue("Research")
+    expect(
+      screen.queryByRole("button", { name: "Select BTC" })
+    ).not.toBeInTheDocument()
     await user.click(assetsStep)
     expect(screen.getByRole("button", { name: "Select BTC" })).toBe(selectAsset)
     expect(screen.getByLabelText("selected assets")).toHaveTextContent("BTC")
@@ -193,7 +211,9 @@ describe("WorkspaceOnboardingScreen", () => {
         screen.getByText(dictionary.workspace.onboarding.assetsStepLabel)
       ).toBeInTheDocument()
       expect(
-        screen.getByRole("button", { name: dictionary.workspace.onboarding.nameStepLabel })
+        screen.getByRole("button", {
+          name: dictionary.workspace.onboarding.nameStepLabel,
+        })
       ).toHaveAttribute("aria-current", "step")
     }
   )
@@ -218,7 +238,9 @@ describe("WorkspaceOnboardingScreen", () => {
       ).toHaveFocus()
     })
     expect(
-      screen.getByRole("button", { name: enDictionary.workspace.onboarding.assetsStepLabel })
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.assetsStepLabel,
+      })
     ).toHaveAttribute("aria-current", "step")
     expect(screen.queryByText("1")).not.toBeInTheDocument()
     await user.click(screen.getByRole("button", { name: "Select BTC" }))
@@ -261,7 +283,9 @@ describe("WorkspaceOnboardingScreen", () => {
       screen.getByRole("button", { name: enDictionary.locale.selectorLabel })
     ).toBeDisabled()
     expect(
-      screen.getByRole("button", { name: enDictionary.workspace.onboarding.nameStepLabel })
+      screen.getByRole("button", {
+        name: enDictionary.workspace.onboarding.nameStepLabel,
+      })
     ).toBeDisabled()
     expect(createInitialWorkspace).toHaveBeenCalledWith({
       name: "Research",

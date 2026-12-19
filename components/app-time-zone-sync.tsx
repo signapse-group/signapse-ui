@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreferences } from "@/lib/consent"
 import type { ReactNode } from "react"
 import { useEffect, useSyncExternalStore } from "react"
 import { useRouter } from "next/navigation"
@@ -18,13 +19,13 @@ export function AppTimeZoneSync({
   timeZone,
   timeZoneKnown,
   children,
-  fallback,
 }: {
   timeZone: string
   timeZoneKnown: boolean
   children: ReactNode
   fallback: ReactNode
 }) {
+  const allowed = usePreferences()
   const router = useRouter()
   const browserTimeZone = useSyncExternalStore(
     subscribe,
@@ -33,16 +34,26 @@ export function AppTimeZoneSync({
   )
 
   useEffect(() => {
+    if (!allowed) {
+      if (timeZoneKnown) router.refresh()
+      return
+    }
     if (!browserTimeZone) return
 
-    setBrowserTimeZoneCookie(browserTimeZone)
+    if (!setBrowserTimeZoneCookie(browserTimeZone)) return
 
     if (!timeZoneKnown || browserTimeZone !== timeZone) {
       router.refresh()
     }
-  }, [browserTimeZone, router, timeZone, timeZoneKnown])
+  }, [allowed, browserTimeZone, router, timeZone, timeZoneKnown])
 
-  if (!timeZoneKnown || browserTimeZone !== timeZone) return fallback
+  if (!timeZoneKnown || !allowed)
+    return (
+      <>
+        <small className="text-muted-foreground">{timeZone}</small>
+        {children}
+      </>
+    )
 
   return children
 }

@@ -1,5 +1,6 @@
 "use client"
 
+import { preferenceStore } from "@/lib/consent"
 import { useDrag } from "@use-gesture/react"
 import { domAnimation, LazyMotion, useReducedMotion } from "motion/react"
 import * as m from "motion/react-m"
@@ -34,7 +35,7 @@ function clampRatio(value: number) {
 
 export function getAssistantLauncherPosition(): LauncherPosition {
   try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
+    const stored = preferenceStore("localStorage")?.getItem(STORAGE_KEY)
     if (stored) {
       const position = JSON.parse(stored)
       if (Number.isFinite(position?.x) && Number.isFinite(position?.y)) {
@@ -42,7 +43,9 @@ export function getAssistantLauncherPosition(): LauncherPosition {
       }
     }
     if (
-      window.localStorage.getItem("signapse.assistant-launcher-side") === "left"
+      preferenceStore("localStorage")?.getItem(
+        "signapse.assistant-launcher-side"
+      ) === "left"
     ) {
       return { x: 0, y: 1 }
     }
@@ -54,7 +57,10 @@ export function getAssistantLauncherPosition(): LauncherPosition {
 
 export function storeAssistantLauncherPosition(position: LauncherPosition) {
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(position))
+    preferenceStore("localStorage")?.setItem(
+      STORAGE_KEY,
+      JSON.stringify(position)
+    )
   } catch {
     // Keep the selected position in memory when storage is unavailable.
   }

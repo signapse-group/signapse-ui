@@ -1,5 +1,6 @@
 "use client"
 
+import { preferenceStore, onPreferenceGrant } from "@/lib/consent"
 import {
   useCallback,
   useEffect,
@@ -166,7 +167,7 @@ function readStoredMarketChartCalendarVisibility(): boolean | null {
   }
 
   try {
-    const value = window.localStorage.getItem(
+    const value = preferenceStore("localStorage")?.getItem(
       MARKET_CHART_CALENDAR_VISIBILITY_STORAGE_KEY
     )
 
@@ -196,7 +197,7 @@ function getInitialMarketChartCalendarVisibility() {
 
 function writeStoredMarketChartCalendarVisibility(checked: boolean) {
   try {
-    window.localStorage.setItem(
+    preferenceStore("localStorage")?.setItem(
       MARKET_CHART_CALENDAR_VISIBILITY_STORAGE_KEY,
       String(checked)
     )
@@ -4528,6 +4529,17 @@ export function MarketChartWorkbench({
   >(() => readStoredMarketChartCalendarVisibility())
   const [calendarLayerEnabled, setCalendarLayerEnabled] = useState(
     getInitialMarketChartCalendarVisibility
+  )
+  useEffect(
+    () =>
+      onPreferenceGrant(() => {
+        const saved = readStoredMarketChartCalendarVisibility()
+        if (saved !== null) {
+          setCalendarLayerPreference(saved)
+          setCalendarLayerEnabled(saved)
+        }
+      }),
+    []
   )
   const [selectedCalendarImpacts, setSelectedCalendarImpacts] = useState<
     EconomicCalendarImpactLevel[]

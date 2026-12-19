@@ -15,7 +15,7 @@ vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: state.replace }),
   useSearchParams: () => new URLSearchParams("page=2&filter=active"),
 }))
-vi.mock("next-themes", () => ({
+vi.mock("@/components/preference-theme", () => ({
   useTheme: () => ({ theme: state.theme, setTheme: state.setTheme }),
 }))
 

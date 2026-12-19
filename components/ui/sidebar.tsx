@@ -18,9 +18,14 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { Skeleton } from "@/components/ui/skeleton"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
 import { PanelLeftIcon } from "lucide-react"
 
+import { preferencesAllowed, usePreferences } from "@/lib/consent"
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
 const SIDEBAR_WIDTH = "16rem"
@@ -89,7 +94,23 @@ function SidebarProvider({
   // This is the internal state of the sidebar.
   // We use openProp and setOpenProp for control from outside the component.
   const [_open, _setOpen] = React.useState<boolean | undefined>()
-  const open = openProp ?? _open ?? defaultOpen ?? viewportDefaultOpen
+  const allowed = usePreferences()
+  const saved = React.useSyncExternalStore(
+    subscribeToSidebarViewportDefault,
+    () =>
+      allowed
+        ? document.cookie
+            .split("; ")
+            .find((x) => x.startsWith(SIDEBAR_COOKIE_NAME + "="))
+            ?.split("=")[1]
+        : undefined,
+    () => undefined
+  )
+  const open =
+    openProp ??
+    _open ??
+    defaultOpen ??
+    (saved === undefined ? viewportDefaultOpen : saved === "true")
 
   const setOpen = React.useCallback(
     (value: boolean | ((value: boolean) => boolean)) => {
@@ -101,7 +122,8 @@ function SidebarProvider({
       }
 
       // This sets the cookie to keep the sidebar state.
-      document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
+      if (preferencesAllowed())
+        document.cookie = `${SIDEBAR_COOKIE_NAME}=${openState}; path=/; max-age=${SIDEBAR_COOKIE_MAX_AGE}`
     },
     [setOpenProp, open]
   )
@@ -529,7 +551,7 @@ function SidebarMenuButton({
 }: useRender.ComponentProps<"button"> &
   React.ComponentProps<"button"> & {
     isActive?: boolean
-  tooltip?: string | React.ComponentProps<typeof TooltipContent>
+    tooltip?: string | React.ComponentProps<typeof TooltipContent>
   } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const { isMobile, state } = useSidebar()
   const comp = useRender({

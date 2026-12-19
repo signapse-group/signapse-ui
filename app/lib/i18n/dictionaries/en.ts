@@ -1,6 +1,20 @@
 import type { Dictionary } from "../dictionary-types"
 
 export const en: Dictionary = {
+  cookies: {
+    title: "Cookie settings",
+    body: "Essential cookies support sign-in, protect access and store your choice. You can allow us to remember preferences and measure performance.",
+    link: "Cookie Policy",
+    essential: "Essential · Always on",
+    prefs: "Preferences",
+    analytics: "Behaviour analytics and performance",
+    accept: "Accept all",
+    reject: "Reject all",
+    custom: "Customise",
+    save: "Save choices",
+    close: "Close",
+    error: "Could not save. Check your browser settings and try again.",
+  },
   locale: {
     selectorLabel: "Choose language",
     selectorShortLabel: "Language",
