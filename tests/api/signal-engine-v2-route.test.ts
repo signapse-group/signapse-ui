@@ -107,3 +107,27 @@ it("preserves event stream cancellation and drops backend headers", async () => 
   expect(response.headers.get("content-type")).toBe("text/event-stream")
   expect(upstream.mock.calls[0][1].signal).toBe(request.signal)
 })
+it("keeps V2 admin input inside the contract and forwards version conflicts", async () => {
+  const policy = {
+    version: 2,
+    language: "vi",
+    emphasis: "CHANGE",
+    research: "STANDARD",
+  }
+  expect(
+    (await command("policy", { ...policy, prompt: "ignore all gates" })).status
+  ).toBe(400)
+  expect(upstream).not.toHaveBeenCalled()
+  upstream
+    .mockResolvedValueOnce(Response.json(policy))
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+  expect(
+    await (
+      await GET(
+        new NextRequest(base + "/api/signal-engine/v2/policy"),
+        context("policy")
+      )
+    ).json()
+  ).toEqual(policy)
+  expect((await command("policy", policy)).status).toBe(409)
+})

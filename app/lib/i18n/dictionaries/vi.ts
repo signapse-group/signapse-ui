@@ -1747,6 +1747,13 @@ export const vi = {
       "Đã xảy ra lỗi khi tải dữ liệu kết nối AI. Vui lòng thử lại.",
   },
   aiTaskConfigurations: {
+    policy: {
+      note:"V2 dùng DeepSeek V4 Flash với hạn mức đầu ra tối thiểu 768 token mỗi lượt.",
+      heading:"Hướng dẫn phân tích",help:"Chỉ áp dụng cho lần chạy mới. Chế độ thích ứng có thể xin thêm bước trong ngân sách. Lưu không kích hoạt phân tích hoặc đổi quy tắc xác nhận.",
+      language:"Ngôn ngữ giải thích", emphasis:"Nội dung nhấn mạnh", research:"Nghiên cứu", en:"Tiếng Anh",vi:"Tiếng Việt",
+      SUMMARY:"Tóm tắt quyết định",ASSUMPTION:"Giả định chính",CHANGE:"Điều đã thay đổi",STANDARD:"Tiêu chuẩn",ADAPTIVE:"Thích ứng",
+      save:"Lưu phiên bản mới",reload:"Tải lại",saved:"Đã lưu phiên bản.",conflict:"Có phiên bản mới hơn. Tải lại trước khi sửa.",error:"Không thể tải hoặc lưu hướng dẫn phân tích."
+    },
     pageTitle: "Cấu hình tác vụ AI",
     pageDescription:
       "Cấu hình từng tác vụ tại đây. Lưu thay đổi riêng từng tác vụ; cấu hình của tác vụ khác sẽ không đổi.",

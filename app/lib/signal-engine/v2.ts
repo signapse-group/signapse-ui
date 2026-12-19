@@ -2,6 +2,13 @@ import { z } from "zod"
 import { list, scope } from "@/app/lib/watch-alerts"
 
 export const signalV2 = process.env.NEXT_PUBLIC_SIGNAL_ENGINE_V2 === "1"
+export const reviewPolicy = z.strictObject({
+  version: z.int().positive(),
+  language: z.enum(["en", "vi"]),
+  emphasis: z.enum(["SUMMARY", "ASSUMPTION", "CHANGE"]),
+  research: z.enum(["STANDARD", "ADAPTIVE"]),
+})
+export type Policy = z.infer<typeof reviewPolicy>
 export const manualNote = scope.extend({
   scope: z.uuid(),
   requestId: z.uuid(),

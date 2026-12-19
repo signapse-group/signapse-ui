@@ -3,6 +3,7 @@ import { getBackendAuthHeaders } from "@/app/api/auth/action"
 import {
   signalV2,
   manualNote,
+  reviewPolicy,
   manualOutcome,
   sessionAction,
   signalScope,
@@ -54,11 +55,13 @@ async function forward(request: NextRequest, path: string, body?: unknown) {
   }
   const operation = path.split("/").at(-1)!
   const schema =
-    operation === "manual"
-      ? manualOutcome
-      : Object.hasOwn(operations, operation)
-        ? responseFor(operation as Action)
-        : signalSnapshot
+    operation === "policy"
+      ? reviewPolicy
+      : operation === "manual"
+        ? manualOutcome
+        : Object.hasOwn(operations, operation)
+          ? responseFor(operation as Action)
+          : signalSnapshot
   const result = schema.safeParse(await response.json().catch(() => null))
   return result.success
     ? Response.json(result.data, { headers: { "Cache-Control": "no-store" } })
@@ -67,6 +70,12 @@ async function forward(request: NextRequest, path: string, body?: unknown) {
 
 export async function GET(request: NextRequest, { params }: Context) {
   const { action } = await params
+  if (
+    signalV2 &&
+    action === "policy" &&
+    request.nextUrl.searchParams.size === 0
+  )
+    return forward(request, "policy")
   if (!signalV2 || !["snapshot", "events"].includes(action))
     return new Response(null, { status: 404 })
   const q = request.nextUrl.searchParams
@@ -92,6 +101,11 @@ export async function POST(request: NextRequest, { params }: Context) {
   )
     return new Response(null, { status: 403 })
   const { action } = await params
+  if (action === "policy") {
+    const input = reviewPolicy.safeParse(await request.json().catch(() => null))
+    if (!input.success) return new Response(null, { status: 400 })
+    return forward(request, "policy", input.data)
+  }
   if (action === "manual") {
     const input = manualNote.safeParse(await request.json().catch(() => null))
     if (!input.success) return new Response(null, { status: 400 })

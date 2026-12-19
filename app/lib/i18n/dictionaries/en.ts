@@ -1761,6 +1761,13 @@ export const en: Dictionary = {
       "Something went wrong while loading AI connection data. Please try again.",
   },
   aiTaskConfigurations: {
+    policy: {
+      note:"V2 uses DeepSeek V4 Flash with a minimum output budget of 768 tokens per turn.",
+      heading:"Analyst instructions",help:"Changes apply to new runs only. Adaptive research can request extra steps within budget. Saving does not start analysis or change confirmation rules.",
+      language:"Reason language", emphasis:"Emphasis", research:"Research", en:"English",vi:"Vietnamese",
+      SUMMARY:"Decision summary",ASSUMPTION:"Key assumption",CHANGE:"What changed",STANDARD:"Standard",ADAPTIVE:"Adaptive",
+      save:"Save new version",reload:"Reload",saved:"Version saved.",conflict:"A newer version exists. Reload before editing.",error:"Unable to load or save analyst instructions."
+    },
     pageTitle: "AI task configuration",
     pageDescription:
       "Configure each task directly below. Save changes per task; other task settings stay unchanged.",
