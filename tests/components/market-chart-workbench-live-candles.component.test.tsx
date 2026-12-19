@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 vi.mock("@/lib/consent", () => ({
-  usePreferences: () => true,
+  onPreferenceGrant: () => undefined,
   preferenceStore: (key: "localStorage" | "sessionStorage") => window[key],
 }))
 import {

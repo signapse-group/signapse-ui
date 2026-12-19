@@ -1,6 +1,6 @@
 "use client"
 
-import { preferenceStore, usePreferences } from "@/lib/consent"
+import { preferenceStore, onPreferenceGrant } from "@/lib/consent"
 import {
   useCallback,
   useEffect,
@@ -4530,15 +4530,17 @@ export function MarketChartWorkbench({
   const [calendarLayerEnabled, setCalendarLayerEnabled] = useState(
     getInitialMarketChartCalendarVisibility
   )
-  const rememberLayer = usePreferences()
-  useEffect(() => {
-    if (!rememberLayer) return
-    const saved = readStoredMarketChartCalendarVisibility()
-    if (saved !== null) {
-      setCalendarLayerPreference(saved)
-      setCalendarLayerEnabled(saved)
-    }
-  }, [rememberLayer])
+  useEffect(
+    () =>
+      onPreferenceGrant(() => {
+        const saved = readStoredMarketChartCalendarVisibility()
+        if (saved !== null) {
+          setCalendarLayerPreference(saved)
+          setCalendarLayerEnabled(saved)
+        }
+      }),
+    []
+  )
   const [selectedCalendarImpacts, setSelectedCalendarImpacts] = useState<
     EconomicCalendarImpactLevel[]
   >(() => ["HIGH"])

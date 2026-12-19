@@ -10,7 +10,9 @@ import { usePreferences, preferenceStore } from "@/lib/consent"
 const ThemeContext = createContext({
   theme: "system",
   resolvedTheme: "light",
-  setTheme: (_theme: string) => {},
+  setTheme: (theme: string) => {
+    void theme
+  },
 })
 export const useTheme = () => useContext(ThemeContext)
 export function PreferenceTheme({ children }: { children: ReactNode }) {

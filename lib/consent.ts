@@ -89,3 +89,12 @@ export function applyChoice(choice: Choice | null) {
     window.location.reload()
   }
 }
+
+export function onPreferenceGrant(restore: () => void) {
+  let previous = preferencesAllowed()
+  return subscribe(() => {
+    const allowed = preferencesAllowed()
+    if (!previous && allowed) restore()
+    previous = allowed
+  })
+}
