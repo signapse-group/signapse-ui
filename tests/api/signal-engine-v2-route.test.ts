@@ -90,6 +90,32 @@ it("rejects a fixture target and preserves upstream permission denial", async ()
   expect(denied.status).toBe(403)
   expect(await denied.text()).toBe("")
 })
+it("requires and forwards the preview generation on create and rebind", async () => {
+  const input = {
+    workspaceId: 34,
+    assetId: 91,
+    requestId: crypto.randomUUID(),
+    drawingId: btcTask.drawingId,
+    version: 1,
+    setRevision: 1,
+    deadline: "2026-12-21T00:00:00Z",
+    language: "vi",
+    destination: "a".repeat(64),
+    confirmed: true,
+  }
+  for (const op of ["create", "rebind"]) {
+    const body =
+      op === "create" ? input : { ...input, id: btcTask.id, control: 1 }
+    expect((await command(op, body)).status).toBe(400)
+    expect((await command(op, { ...body, sourceGeneration: 0 })).status).toBe(400)
+    upstream.mockResolvedValueOnce(new Response(null, { status: 409 }))
+    const pinned = { ...body, sourceGeneration: 7 }
+    expect((await command(op, pinned)).status).toBe(409)
+    expect(JSON.parse(upstream.mock.calls.at(-1)?.[1].body)).toEqual(pinned)
+  }
+  expect(upstream).toHaveBeenCalledTimes(2)
+})
+
 it("preserves event stream cancellation and drops backend headers", async () => {
   upstream.mockResolvedValueOnce(
     new Response("event: snapshot\n\n", {

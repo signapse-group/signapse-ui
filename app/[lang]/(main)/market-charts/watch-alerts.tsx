@@ -296,6 +296,7 @@ export function WatchAlerts({
     void run(async () => {
       const result = await alertCommand("preview", command)
       if (
+        (signalV2 && !result.sourceGeneration) ||
         result.drawingId !== selection.drawingId ||
         result.version !== selection.version ||
         result.setRevision !== selection.setRevision
@@ -316,6 +317,7 @@ export function WatchAlerts({
       const { requestId } = preview
       const command = {
         ...preview.command,
+        ...(signalV2 ? { sourceGeneration: preview.result.sourceGeneration } : {}),
         ...(signalV2 && sharedConsent ? { sharedOptIn: true } : {}),
       }
       if ("id" in command)

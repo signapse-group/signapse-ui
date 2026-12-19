@@ -83,6 +83,7 @@ const deliveryState = z.enum([
   "SUPERSEDED",
 ])
 export const task = z.object({
+  sourceGeneration: z.int().positive().optional(),
   deliveries: z
     .array(
       z.object({
@@ -171,6 +172,7 @@ const command = scope.extend({ requestId: key })
 const control = command.extend({ id: key, control: index })
 const source = z.strictObject({ drawingId: key, version: z.int().positive() })
 const binding = command.extend({
+  sourceGeneration: z.int().positive().optional(),
   ...source.shape,
   monitor: z
     .strictObject({

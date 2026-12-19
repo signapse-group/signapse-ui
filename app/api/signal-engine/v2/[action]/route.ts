@@ -118,6 +118,8 @@ export async function POST(request: NextRequest, { params }: Context) {
   const body = schema.safeParse(await request.json().catch(() => null))
   if (
     !body.success ||
+    ((action === "create" || action === "rebind") &&
+      (!("sourceGeneration" in body.data) || !body.data.sourceGeneration)) ||
     ("destination" in body.data && body.data.destination === "fixture-private")
   )
     return new Response(null, { status: 400 })
