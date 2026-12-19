@@ -145,12 +145,16 @@ export function SignalV2Panel({
       clearTimeout(expiry)
     }
   }, [result])
+  const state = result?.reviewState ?? ""
+  const waiting = ["PENDING", "READY", "CALLING", "DECIDED"].includes(state)
+  const failed = ["STALE", "UNKNOWN", "CANCELLED", "BLOCKED"].includes(state)
+  const again = Boolean(result?.reviewed || failed)
   async function analyze() {
     if (!ready || pending) return
     setPending(true)
     try {
       const response = await fetch(
-        url + (result?.reviewed ? "/ANALYZE_AGAIN" : "/INITIALIZE"),
+        url + (again ? "/ANALYZE_AGAIN" : "/INITIALIZE"),
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -208,14 +212,16 @@ export function SignalV2Panel({
         <Button
           size="sm"
           variant="outline"
-          disabled={!ready || pending || offline}
+          disabled={!ready || pending || offline || waiting}
           onClick={analyze}
         >
-          {pending ? t.sync : result?.reviewed ? t.again : t.initialize}
+          {pending ? t.sync : again ? t.again : t.initialize}
         </Button>
       </div>
       {error && <p role="alert">{error}</p>}
       {offline && <p role="status">{t.disconnected}</p>}
+      {waiting && <p role="status">{t.reviewBusy}</p>}
+      {failed && <p role="status">{t.reviewFailed}</p>}
       {result?.thesis && <p>{result.thesis}</p>}
       {result?.reason && result.reason !== result.thesis && (
         <p>{result.reason}</p>
@@ -256,6 +262,29 @@ export function SignalV2Panel({
         <details>
           <summary className="cursor-pointer">{t.evidence}</summary>
           {result.evidence.join(" · ")}
+          {result.cutoff && (
+            <p>
+              {t.captureTime} ·{" "}
+              {formatDateTime(result.cutoff, {
+                dateStyle: "short",
+                timeStyle: "medium",
+              })}
+            </p>
+          )}
+          {result.capturedLast && result.tradeTime && (
+            <p>
+              LAST · {result.capturedLast} USDT ·{" "}
+              {formatDateTime(result.tradeTime, {
+                dateStyle: "short",
+                timeStyle: "medium",
+              })}
+            </p>
+          )}
+          {!!result.assumptions?.length && (
+            <p>
+              {t.assumptionsUsed} · {result.assumptions.join(" · ")}
+            </p>
+          )}
         </details>
       ) : null}
       {snapshot && result?.reviewed && (

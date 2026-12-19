@@ -54,7 +54,12 @@ it.each(["vi", "en"] as const)(
                 reason: thesis,
                 scenarios: { BUY: "WAIT" },
                 until: new Date(Date.now() + 90000).toISOString(),
-                reviewed: "2026-12-19T11:00:00Z",
+                reviewed: version === 1 ? null : "2026-12-19T11:00:00Z",
+                reviewState: version === 1 ? "BLOCKED" : "COMMITTED",
+                cutoff: "2026-12-19T11:00:00Z",
+                tradeTime: "2026-12-19T10:59:59Z",
+                capturedLast: "47286.89000000",
+                assumptions: ["H1"],
                 gate: "VERIFIED_AT_REVIEW",
                 evidence: ["H1", "GATES"],
               },
@@ -76,10 +81,14 @@ it.each(["vi", "en"] as const)(
       "/api/signal-engine/v2/OPEN",
     ])
     await act(async () => fireEvent.click(screen.getByText(t.initialize)))
+    act(() => stream.publish(1, ""))
+    expect(screen.getByText(t.reviewFailed)).toBeTruthy()
+    await act(async () => fireEvent.click(screen.getByText(t.again)))
     act(() => {
       stream.publish(3, "Current")
       stream.publish(2, "Old")
     })
+    expect(screen.getByText(/47286.89000000 USDT/)).toBeTruthy()
     expect(screen.getByText("Current")).toBeTruthy()
     expect(screen.queryByText("Old")).toBeNull()
     await act(async () => fireEvent.click(screen.getByText(t.again)))
@@ -91,6 +100,7 @@ it.each(["vi", "en"] as const)(
       http.mock.calls.slice(2).map(([url]) => url.split("/").at(-1))
     ).toEqual([
       "INITIALIZE",
+      "ANALYZE_AGAIN",
       "ANALYZE_AGAIN",
       "snapshot?workspaceId=41&assetId=33",
       "LEAVE",

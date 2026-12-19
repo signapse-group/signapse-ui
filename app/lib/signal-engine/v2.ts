@@ -43,6 +43,14 @@ export const signalSnapshot = z.object({
         z.enum(["WAIT", "CONFIRMED"])
       ),
       evidence: z.array(z.string()),
+      reviewState: z.string().nullish(),
+      cutoff: z.iso.datetime({ offset: true }).nullish(),
+      tradeTime: z.iso.datetime({ offset: true }).nullish(),
+      capturedLast: z
+        .string()
+        .regex(/^\d+(?:\.\d+)?$/)
+        .nullish(),
+      assumptions: z.array(z.string()).optional(),
     })
     .nullish(),
   tasks: list.refine((items) =>
