@@ -1,14 +1,19 @@
 import { NextRequest } from "next/server"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { GET, POST } from "@/app/api/watch-alerts/[[...action]]/route"
+import WatchFixturePage from "@/app/[lang]/watch-fixture/page"
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   selectedRectangle,
   watchScope,
   watchTask,
+  btcTask,
 } from "../fixtures/watch-alerts"
 
 vi.mock("@/app/api/auth/action", () => ({ fetchAuthenticated: vi.fn() }))
+vi.mock("@/app/[lang]/watch-fixture/fixture-chart", () => ({
+  FixtureChart: () => null,
+}))
 const backend = vi.mocked(fetchAuthenticated)
 const origin = "http://127.0.0.1:58124"
 const body = {
@@ -33,10 +38,13 @@ function post(action: string, data: unknown, from = origin) {
     { params: Promise.resolve({ action: [action] }) }
   )
 }
-function read() {
+function read(assetId = "1") {
   return GET(
     new NextRequest(
-      origin + "/api/watch-alerts?workspaceId=1&assetId=1&owner=malicious"
+      origin +
+        "/api/watch-alerts?workspaceId=1&assetId=" +
+        assetId +
+        "&owner=malicious"
     ),
     { params: Promise.resolve({}) }
   )
@@ -49,6 +57,28 @@ beforeEach(() => {
   vi.stubEnv("WATCH_FIXTURE_TOKEN", "local-test-only")
 })
 afterEach(() => vi.unstubAllEnvs())
+it("loads only the requested fixture drawing set and never falls back to XAU on invalid asset input", async () => {
+  for (const assetId of ["3", "", ["1", "2"]]) {
+    await expect(
+      WatchFixturePage({ searchParams: Promise.resolve({ assetId }) })
+    ).rejects.toThrow()
+  }
+  expect(backend).not.toHaveBeenCalled()
+  for (const assetId of [1, 2]) {
+    backend.mockResolvedValueOnce({ revision: 1, drawings: [] })
+    const page = await WatchFixturePage({
+      searchParams: Promise.resolve(assetId === 1 ? {} : { assetId: "2" }),
+    })
+    expect(page.key).toBe(String(assetId))
+    expect(backend).toHaveBeenLastCalledWith(
+      `/watch-alerts/fixture-drawing?assetId=${assetId}`,
+      expect.objectContaining({
+        headers: { "X-Watch-Fixture": "local-test-only" },
+        redirect: "error",
+      })
+    )
+  }
+})
 it.each([
   ["NODE_ENV", "production"],
   ["WATCH_FIXTURE_TOKEN", ""],
@@ -84,6 +114,7 @@ it("rejects invalid drawing, destination, unsupported action, missing confirmati
     { ...body, owner: 2 },
     { ...body, destination: "private" },
     { ...body, lower: "1" },
+    { ...body, streamId: btcTask.streamId, priceBasis: "LAST" },
   ])
     expect((await post("preview", input)).status).toBe(400)
   expect((await post("create", body)).status).toBe(400)
@@ -108,4 +139,35 @@ it("forwards only a confirmed command, fails closed on malformed output and supp
   const response = await post("create", confirmed)
   expect(response.status).toBe(409)
   expect(await response.text()).toBe("")
+})
+it("keeps Binance LAST separate from XAU BID across list, command and drawing impacts", async () => {
+  expect((await read("3")).status).toBe(400)
+  expect((await read("1&assetId=2")).status).toBe(400)
+  expect(backend).not.toHaveBeenCalled()
+  backend.mockResolvedValueOnce([btcTask])
+  expect(await (await read("2")).json()).toEqual([btcTask])
+  expect(backend).toHaveBeenCalledWith(
+    "/watch-alerts?workspaceId=1&assetId=2",
+    expect.anything()
+  )
+  for (const invalid of [
+    watchTask,
+    { ...btcTask, priceBasis: "BID" },
+    { ...btcTask, streamId: watchTask.streamId },
+    { ...btcTask, symbol: "XAU/USD" },
+    { ...btcTask, streamId: undefined },
+  ]) {
+    backend.mockResolvedValueOnce([invalid])
+    expect((await read("2")).status).toBe(502)
+  }
+  backend.mockResolvedValueOnce(btcTask)
+  expect((await post("preview", body)).status).toBe(502)
+  backend.mockResolvedValueOnce({
+    tasks: [btcTask],
+    unlinked: 0,
+    canRetain: true,
+  })
+  expect(
+    (await post("drawing-impact", { ...watchScope, setRevision: 1 })).status
+  ).toBe(502)
 })

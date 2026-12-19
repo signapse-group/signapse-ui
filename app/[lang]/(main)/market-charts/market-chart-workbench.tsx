@@ -98,6 +98,7 @@ import {
   useHasPermission,
 } from "@/components/permission-provider"
 import { SIGNAL_ENGINE_USE_PERMISSION } from "@/app/lib/signal-engine/permissions"
+import { fixtureMarket } from "@/app/lib/watch-alerts"
 import { WatchAlerts, type WatchHandle } from "./watch-alerts"
 import {
   AlertDialog,
@@ -2514,8 +2515,9 @@ function ChartSurface({
   const watchEnabled =
     watchFixture &&
     canUseSignalEngine &&
-    workspaceId &&
+    workspaceId === 1 &&
     selectedAsset &&
+    fixtureMarket(selectedAsset.assetId)?.symbol === displaySymbol &&
     selection.timeframe === "1h"
   function watchTarget(all = false) {
     const snap = drawingQueue.getSnapshot()

@@ -7,6 +7,9 @@ export const selectedRectangle = {
   setRevision: 1,
 }
 export const watchTask: Task = {
+  streamId: "VantageMarkets-Live 13/XAUUSD/BID",
+  symbol: "XAU/USD",
+  priceBasis: "BID",
   ...selectedRectangle,
   id: "00000000-0000-4000-8000-000000000002",
   control: 1,
@@ -24,4 +27,12 @@ export const watchTask: Task = {
   delivery: null,
   occurred: null,
   attempts: 0,
+}
+export const btcTask: Task = {
+  ...watchTask,
+  streamId: "BINANCE_SPOT/BTCUSDT/LAST",
+  symbol: "BTC/USDT",
+  priceBasis: "LAST",
+  id: "00000000-0000-4000-8000-000000000003",
+  drawingId: "00000000-0000-4000-8000-000000000002",
 }

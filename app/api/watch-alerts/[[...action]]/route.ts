@@ -2,10 +2,13 @@ import { NextRequest, NextResponse } from "next/server"
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import {
   list,
+  fixtureMarket,
   operations,
   responseFor,
   scope,
   type Action,
+  type Impact,
+  type Task,
 } from "@/app/lib/watch-alerts"
 import { watchFixtureEnabled } from "../fixture"
 
@@ -34,6 +37,12 @@ async function handle(request: NextRequest, { params }: Context) {
       request.headers.get("content-type")?.split(";")[0] !== "application/json")
   )
     return fail(403)
+  if (
+    read &&
+    (query.getAll("assetId").length !== 1 ||
+      query.getAll("workspaceId").length !== 1)
+  )
+    return fail(400)
   const input = read
     ? scope.safeParse({
         workspaceId: Number(query.get("workspaceId")),
@@ -41,6 +50,8 @@ async function handle(request: NextRequest, { params }: Context) {
       })
     : operations[name].safeParse(await request.json().catch(() => null))
   if (!input.success) return fail(400)
+  const market = fixtureMarket(input.data.assetId)
+  if (!market || input.data.workspaceId !== 1) return fail(400)
   const path = read
     ? `/watch-alerts?workspaceId=${input.data.workspaceId}&assetId=${input.data.assetId}`
     : `/watch-alerts/${name}`
@@ -54,6 +65,16 @@ async function handle(request: NextRequest, { params }: Context) {
     })
     const result = (read ? list : responseFor(name)).safeParse(data)
     if (!result.success) return fail(502)
+    const tasks = responseTasks(result.data)
+    if (
+      tasks.some(
+        (item) =>
+          item.streamId !== market.streamId ||
+          item.priceBasis !== market.priceBasis ||
+          item.symbol !== market.symbol
+      )
+    )
+      return fail(502)
     return NextResponse.json(result.data, { headers })
   } catch (error) {
     const status =
@@ -65,5 +86,14 @@ async function handle(request: NextRequest, { params }: Context) {
         : 502
     )
   }
+}
+
+function responseTasks(
+  value: Task[] | Task | Impact | { revision: number }
+): Task[] {
+  if (Array.isArray(value)) return value
+  if ("tasks" in value) return value.tasks
+  if ("streamId" in value) return [value]
+  return []
 }
 export { handle as GET, handle as POST }

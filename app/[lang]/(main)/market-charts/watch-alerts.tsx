@@ -16,6 +16,7 @@ import {
   type Scope,
   type Target,
   type Impact,
+  fixtureMarket,
 } from "@/app/lib/watch-alerts"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -55,8 +56,12 @@ export function WatchAlerts({
   getSelection,
   reload,
 }: Props) {
-  const { locale, dictionary, formatDateTime } = useLocalization()
+  const { locale, dictionary, formatDateTime, formatMessage } =
+    useLocalization()
   const t = dictionary.marketCharts.watchAlerts
+  const market = fixtureMarket(scope.assetId)
+  const rule = (basis: Task["priceBasis"]) =>
+    formatMessage(t.rule, { basis: basis === "LAST" ? t.last : t.bid })
   const portal = useOverlayPortalContainer()
   const [open, setOpen] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
@@ -258,6 +263,9 @@ export function WatchAlerts({
         <p className="font-medium tabular-nums">
           {item.lower} – {item.upper} · {t[item.status]}
         </p>
+        <p className="text-xs wrap-anywhere text-muted-foreground">
+          {item.symbol} · {item.streamId}
+        </p>
         <p className="text-xs text-muted-foreground">
           {item.status !== "PREVIEW" && <span>#{item.id.slice(-8)} · </span>}
           {item.drawingId
@@ -302,6 +310,7 @@ export function WatchAlerts({
   }
   const actions = "flex flex-wrap gap-2"
   const card = "min-w-0 space-y-3 rounded-lg border p-3"
+  if (!market) return null
   return (
     <Dialog open={open} onOpenChange={show}>
       <DialogTrigger
@@ -409,7 +418,7 @@ export function WatchAlerts({
             </>
           ) : preview ? (
             <>
-              <p>{t.rule}</p>
+              <p>{rule(preview.result.priceBasis)}</p>
               {preview.previous && (
                 <>
                   <section className={card}>
@@ -430,7 +439,7 @@ export function WatchAlerts({
             </>
           ) : (
             <>
-              <p>{t.rule}</p>
+              <p>{rule(market.priceBasis)}</p>
               {selection ? (
                 <section className={card}>
                   <div className="grid grid-cols-2 gap-2">

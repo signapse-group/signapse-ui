@@ -6,12 +6,31 @@ const instant = z.iso.datetime({ offset: true })
 const price = z.string().regex(/^-?\d+(\.\d+)?$/)
 const language = z.enum(["en", "vi"])
 const route = z.literal("fixture-private")
+export const fixtureMarkets = {
+  1: {
+    symbol: "XAU/USD",
+    priceBasis: "BID",
+    streamId: "VantageMarkets-Live 13/XAUUSD/BID",
+  },
+  2: {
+    symbol: "BTC/USDT",
+    priceBasis: "LAST",
+    streamId: "BINANCE_SPOT/BTCUSDT/LAST",
+  },
+} as const
+export type FixtureAsset = keyof typeof fixtureMarkets
+export function fixtureMarket(assetId: number) {
+  return assetId === 1 || assetId === 2 ? fixtureMarkets[assetId] : null
+}
 export const scope = z.strictObject({
   workspaceId: z.int().positive(),
   assetId: z.int().positive(),
 })
 export type Scope = z.infer<typeof scope>
 export const task = z.object({
+  streamId: z.string().min(1),
+  symbol: z.enum(["XAU/USD", "BTC/USDT"]),
+  priceBasis: z.enum(["BID", "LAST"]),
   id: key,
   control: index,
   status: z.enum([

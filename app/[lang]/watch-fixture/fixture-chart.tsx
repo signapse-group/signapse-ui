@@ -2,6 +2,7 @@
 import dynamic from "next/dynamic"
 import { useRef, useState } from "react"
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { fixtureMarkets, type FixtureAsset } from "@/app/lib/watch-alerts"
 import type { MarketChartDrawingSetResponse } from "@/app/lib/market-charts/definitions"
 import type { MarketChartCanvasHandle } from "../(main)/market-charts/market-chart-canvas"
 import {
@@ -17,7 +18,6 @@ const Chart = dynamic(
     ),
   { ssr: false }
 )
-const scope = { workspaceId: 1, assetId: 1 }
 // Synthetic H1 context for the isolated chart only. The task reads the BE journal.
 function close(i: number) {
   return (
@@ -39,9 +39,13 @@ const candles = Array.from({ length: 168 }, (_, i) => ({
 }))
 export function FixtureChart({
   saved,
+  assetId,
 }: {
   saved: MarketChartDrawingSetResponse
+  assetId: FixtureAsset
 }) {
+  const scope = { workspaceId: 1, assetId }
+  const { symbol } = fixtureMarkets[assetId]
   const { dictionary } = useLocalization()
   const t = dictionary.marketCharts.watchAlerts
   const canvas = useRef<MarketChartCanvasHandle>(null)
@@ -52,7 +56,9 @@ export function FixtureChart({
   const target = { ...scope, setRevision: saved.revision }
   return (
     <main className="flex min-h-0 flex-1 flex-col gap-3 p-4">
-      <h1 className="text-lg font-semibold">XAU/USD · H1 · {t.title}</h1>
+      <h1 className="text-lg font-semibold">
+        {symbol} · H1 · {t.title}
+      </h1>
       <p>
         {t.note} {t.pick}
       </p>
@@ -73,7 +79,7 @@ export function FixtureChart({
         <WatchAlerts
           ref={alerts}
           scope={scope}
-          symbol="XAU/USD"
+          symbol={symbol}
           reload={async () => window.location.reload()}
           getSelection={() => {
             return !dirty && selected
@@ -113,7 +119,7 @@ export function FixtureChart({
           ref={canvas}
           {...scope}
           timeframe="1h"
-          symbol="XAUUSD"
+          symbol={symbol.replace("/", "")}
           dataVersion={1}
           candles={candles}
           liveQuote={null}
@@ -122,7 +128,7 @@ export function FixtureChart({
           annotationLayerEnabled={false}
           savedDrawings={saved.drawings}
           savedDrawingsVersion={1}
-          savedDrawingsContextKey="1:1:1h"
+          savedDrawingsContextKey={`1:${assetId}:1h`}
           onDrawingChange={() => setDirty(true)}
           onDrawingSelectionChange={(selection) => {
             if (selection) {

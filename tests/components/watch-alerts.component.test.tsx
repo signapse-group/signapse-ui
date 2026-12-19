@@ -14,6 +14,7 @@ import {
   selectedRectangle,
   watchScope,
   watchTask,
+  btcTask,
 } from "../fixtures/watch-alerts"
 
 const t = en.marketCharts.watchAlerts
@@ -21,7 +22,7 @@ afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
 })
-function setup(locale: "vi" | "en" = "en") {
+function setup(locale: "vi" | "en" = "en", assetId = 1) {
   const request = vi.fn<typeof fetch>()
   vi.stubGlobal("fetch", request)
   const ref = createRef<WatchHandle>()
@@ -32,10 +33,14 @@ function setup(locale: "vi" | "en" = "en") {
       dictionary={locale === "vi" ? vn : en}
     >
       <WatchAlerts
-        scope={watchScope}
-        symbol="XAU/USD"
+        scope={{ ...watchScope, assetId }}
+        symbol={assetId === 2 ? "BTC/USDT" : "XAU/USD"}
         ref={ref}
-        getSelection={() => selectedRectangle}
+        getSelection={() =>
+          assetId === 2
+            ? { ...selectedRectangle, drawingId: btcTask.drawingId! }
+            : selectedRectangle
+        }
         reload={reload}
       />
     </LocalizationProvider>
@@ -69,6 +74,7 @@ it("previews the exact saved version and activates only after explicit confirmat
   await screen.findByText(t.empty)
   await click(t.preview)
   await screen.findByText(/100 – 102 · Preview/)
+  expect(screen.getByText(/Bid enters the range/)).toBeTruthy()
   expect(request).toHaveBeenCalledTimes(2)
   await click(t.create)
   await screen.findByText(/100 – 102 · Active/)
@@ -95,6 +101,45 @@ it("previews the exact saved version and activates only after explicit confirmat
     "/api/watch-alerts?workspaceId=1&assetId=1",
   ])
 })
+it.each(["en", "vi"] as const)(
+  "previews Binance Spot LAST in %s without sending source overrides",
+  async (locale) => {
+    const { request, click } = setup(locale, 2)
+    const strings = (locale === "en" ? en : vn).marketCharts.watchAlerts
+    request
+      .mockResolvedValueOnce(Response.json([btcTask]))
+      .mockImplementationOnce(async (_, init) => {
+        const cmd = JSON.parse(String(init?.body))
+        return Response.json({
+          ...btcTask,
+          id: cmd.requestId,
+          status: "PREVIEW",
+          deadline: cmd.deadline,
+          language: locale,
+        })
+      })
+    await click(strings.title)
+    await screen.findByText(/BTC\/USDT · BINANCE_SPOT\/BTCUSDT\/LAST/)
+    await click(strings.preview)
+    await screen.findByText(strings.create)
+    expect(screen.getByText(new RegExp(strings.last))).toBeTruthy()
+    expect(screen.queryByText(/\bBid\b/i)).toBeNull()
+    expect(request.mock.calls[0][0]).toBe(
+      "/api/watch-alerts?workspaceId=1&assetId=2"
+    )
+    expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toEqual({
+      workspaceId: 1,
+      assetId: 2,
+      drawingId: btcTask.drawingId,
+      version: 1,
+      setRevision: 1,
+      requestId: expect.any(String),
+      language: locale,
+      destination: "fixture-private",
+      deadline: expect.any(String),
+    })
+  }
+)
 it("shows a separate UNKNOWN delivery in Vietnamese, requires manual confirmation and does not rearm", async () => {
   const { request, click } = setup("vi")
   const labels = vn.marketCharts.watchAlerts
