@@ -1,7 +1,10 @@
 import { notFound } from "next/navigation"
 import { watchFixtureEnabled } from "@/app/api/watch-alerts/fixture"
 import { fetchAuthenticated } from "@/app/api/auth/action"
-import { marketChartDrawingSetResponseSchema } from "@/app/lib/market-charts/definitions"
+import {
+  marketChartCandleItemResponseSchema,
+  marketChartDrawingSetResponseSchema,
+} from "@/app/lib/market-charts/definitions"
 import { FixtureChart } from "./fixture-chart"
 
 export default async function WatchFixturePage({
@@ -22,5 +25,20 @@ export default async function WatchFixturePage({
       }
     )
   )
-  return <FixtureChart key={assetId} assetId={assetId} saved={saved} />
+  const native =
+    assetId === 2 && process.env.SIGNAPSE_WATCH_BTC_NATIVE === "1"
+      ? marketChartCandleItemResponseSchema
+          .array()
+          .min(1)
+          .parse(
+            await fetchAuthenticated<unknown>("/watch-alerts/fixture-btc-h1", {
+              redirect: "error",
+              cache: "no-store",
+              headers: { "X-Watch-Fixture": process.env.WATCH_FIXTURE_TOKEN! },
+            })
+          )
+      : undefined
+  return (
+    <FixtureChart key={assetId} assetId={assetId} saved={saved} native={native} />
+  )
 }

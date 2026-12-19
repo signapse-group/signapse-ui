@@ -3,7 +3,10 @@ import dynamic from "next/dynamic"
 import { useRef, useState } from "react"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { fixtureMarkets, type FixtureAsset } from "@/app/lib/watch-alerts"
-import type { MarketChartDrawingSetResponse } from "@/app/lib/market-charts/definitions"
+import type {
+  MarketChartCandleItemResponse,
+  MarketChartDrawingSetResponse,
+} from "@/app/lib/market-charts/definitions"
 import type { MarketChartCanvasHandle } from "../(main)/market-charts/market-chart-canvas"
 import {
   WatchAlerts,
@@ -40,9 +43,11 @@ const candles = Array.from({ length: 168 }, (_, i) => ({
 export function FixtureChart({
   saved,
   assetId,
+  native,
 }: {
   saved: MarketChartDrawingSetResponse
   assetId: FixtureAsset
+  native?: MarketChartCandleItemResponse[]
 }) {
   const scope = { workspaceId: 1, assetId }
   const { symbol } = fixtureMarkets[assetId]
@@ -121,13 +126,13 @@ export function FixtureChart({
           timeframe="1h"
           symbol={symbol.replace("/", "")}
           dataVersion={1}
-          candles={candles}
+          candles={native ?? candles}
           liveQuote={null}
           liveQuoteIsLive={false}
           calendarLayerEnabled={false}
           annotationLayerEnabled={false}
           savedDrawings={saved.drawings}
-          savedDrawingsVersion={1}
+          savedDrawingsVersion={saved.revision}
           savedDrawingsContextKey={`1:${assetId}:1h`}
           onDrawingChange={() => setDirty(true)}
           onDrawingSelectionChange={(selection) => {

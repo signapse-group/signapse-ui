@@ -108,6 +108,25 @@ it("uses only allowed GET keys, strips unknown payload keys and never returns th
     })
   )
 })
+it("loads native H1 only for BTC and rejects an empty journal instead of drawing synthetic prices", async () => {
+  vi.stubEnv("SIGNAPSE_WATCH_BTC_NATIVE", "1")
+  const load = (assetId: string) =>
+    WatchFixturePage({ searchParams: Promise.resolve({ assetId }) })
+  const saved = { revision: 3, drawings: [] }
+  const bars = [
+    { time: "2026-12-19T07:00:00Z", open: 11, high: 14, low: 10, close: 13 },
+  ]
+  backend.mockResolvedValueOnce(saved)
+  expect((await load("1")).props.native).toBeUndefined()
+  backend.mockResolvedValueOnce(saved).mockResolvedValueOnce(bars)
+  expect((await load("2")).props.native).toEqual(bars)
+  expect(backend).toHaveBeenLastCalledWith(
+    "/watch-alerts/fixture-btc-h1",
+    expect.objectContaining({ cache: "no-store" })
+  )
+  backend.mockResolvedValueOnce(saved).mockResolvedValueOnce([])
+  await expect(load("2")).rejects.toThrow()
+})
 it("rejects invalid drawing, destination, unsupported action, missing confirmation and foreign origin before BE", async () => {
   for (const input of [
     { ...body, version: 0 },
