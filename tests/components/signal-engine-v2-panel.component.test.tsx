@@ -53,6 +53,8 @@ it.each(["vi", "en"] as const)(
           new MessageEvent("snapshot", {
             data: JSON.stringify({
               ...empty,
+              manualSend: generation === 3 && !pending,
+              target: { destination: "a".repeat(64), label: "Test", type: "PRIVATE" },
               assessment: {
                 scope: "4be2db51-b6cc-4957-b0cc-a9d71b300a45",
                 version,
@@ -118,6 +120,8 @@ it.each(["vi", "en"] as const)(
       stream.publish(2, "Old")
     })
     expect(screen.getByText(/47286.89000000 USDT/)).toBeTruthy()
+    const sendLabel = dictionary.marketCharts.signalEngine.send
+    expect(screen.queryByText(sendLabel)).toBeNull()
     expect(screen.getByText("Current")).toBeTruthy()
     expect(screen.getByText(t.previousOnly)).toBeTruthy()
     fireEvent.click(screen.getByText(t.evidence))
@@ -133,6 +137,7 @@ it.each(["vi", "en"] as const)(
       stream.publish(8, "Previous generation", 2)
     })
     expect(screen.getByText("New generation")).toBeTruthy()
+    expect(screen.getByText(sendLabel)).toBeTruthy()
     expect(screen.queryByText("Previous generation")).toBeNull()
     expect(screen.getByText(/SL 46800/)).toBeTruthy()
     expect(
@@ -140,6 +145,7 @@ it.each(["vi", "en"] as const)(
     ).toBeTruthy()
     act(() => stream.publish(3, "SUPPORTED", 3, true, true))
     expect(screen.getByText("SUPPORTED")).toBeTruthy()
+    expect(screen.queryByText(sendLabel)).toBeNull()
     expect(screen.getByText(t.previousOnly)).toBeTruthy()
     expect(screen.getByText(t.reviewBusy)).toBeTruthy()
     expect(screen.queryByText(t.availability.AVAILABLE, { exact: false })).toBeNull()

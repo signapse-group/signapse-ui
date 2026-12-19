@@ -433,7 +433,7 @@ export function SignalV2Panel({
           )}
         </details>
       ) : null}
-      {snapshot && result?.reviewed && (
+      {snapshot?.manualSend && result?.reviewed && (
         <ManualNote
           snapshot={snapshot}
           workspaceId={workspaceId}

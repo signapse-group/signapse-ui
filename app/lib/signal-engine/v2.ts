@@ -172,6 +172,7 @@ export const signalSnapshot = z.object({
   ),
   background: z.boolean(),
   autoSend: z.boolean(),
+  manualSend: z.boolean().optional(),
   target: z
     .object({
       destination: z.string().regex(/^[a-f0-9]{64}$/),
