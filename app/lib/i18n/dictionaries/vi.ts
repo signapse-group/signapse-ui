@@ -2324,6 +2324,7 @@ export const vi = {
       mute: "Tắt thông báo",
       unmute: "Bật lại thông báo",
       muted: "Đã tắt thông báo. Vẫn theo dõi.",
+      mutedOnly: "Đã tắt thông báo.",
       resend: "Gửi lại",
       duplicate: "Chưa rõ kết quả gửi. Gửi lại có thể làm trùng tin.",
       confirm: "Xác nhận",

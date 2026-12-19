@@ -524,7 +524,9 @@ export function WatchAlerts({
           </>
         )}
         {item.changed && <p>{t.changed}</p>}
-        {item.muted && <p>{t.muted}</p>}
+        {item.muted && (
+          <p>{item.status === "ACTIVE" && !item.gap ? t.muted : t.mutedOnly}</p>
+        )}
         {item.status !== "PREVIEW" && (
           <p>
             {item.verified ? `${t.verified} ${time(item.verified)}` : t.waiting}

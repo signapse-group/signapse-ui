@@ -2350,6 +2350,7 @@ export const en: Dictionary = {
       mute: "Mute",
       unmute: "Unmute",
       muted: "Notifications muted. Monitoring continues.",
+      mutedOnly: "Notifications muted.",
       resend: "Send again",
       duplicate:
         "Delivery is uncertain. Sending again may duplicate the message.",

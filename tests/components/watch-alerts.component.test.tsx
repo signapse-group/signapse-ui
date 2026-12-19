@@ -287,6 +287,13 @@ it("uses current controls across mute, pause, resume and explicit cancellation",
       await screen.findByText(t.cancelWarning)
       await click(t.confirm)
     }
+    if (action === "pause") {
+      await screen.findByText(t.mutedOnly)
+      expect(screen.queryByText(t.muted)).toBeNull()
+    }
+    if (action === "mute" || action === "resume") {
+      await screen.findByText(t.muted)
+    }
     const mutation = request.mock.calls[2 * i + 1]
     expect(mutation[0]).toBe("/api/watch-alerts/" + action)
     expect(JSON.parse(String(mutation[1]?.body))).toEqual({
