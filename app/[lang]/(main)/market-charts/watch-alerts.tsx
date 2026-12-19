@@ -9,6 +9,11 @@ import {
   type Ref,
 } from "react"
 import { Bell } from "lucide-react"
+import {
+  signalV2,
+  signalSnapshot,
+  type SignalSnapshot,
+} from "@/app/lib/signal-engine/v2"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   type Task,
@@ -35,6 +40,7 @@ import { useOverlayPortalContainer } from "@/components/ui/overlay-portal-contai
 import {
   alertCommand,
   readAlerts,
+  readSignal,
   deleteDrawings,
   readImpact,
   WatchError,
@@ -62,7 +68,14 @@ export function WatchAlerts({
   const { locale, dictionary, formatDateTime, formatMessage } =
     useLocalization()
   const t = dictionary.marketCharts.watchAlerts
-  const market = fixtureMarket(scope.assetId)
+  const market = fixtureMarket(signalV2 ? 2 : scope.assetId)
+  const btc = market?.priceBasis === "LAST"
+  const [target, setTarget] = useState<SignalSnapshot["target"]>(null)
+  const [sharedConsent, setSharedConsent] = useState(false)
+  function applySnapshot(data: SignalSnapshot) {
+    setTarget(data.background && data.autoSend ? data.target : null)
+    setTasks(data.tasks)
+  }
   const rule = (basis: Task["priceBasis"]) =>
     formatMessage(t.rule, { basis: basis === "LAST" ? t.last : t.bid })
   const portal = useOverlayPortalContainer()
@@ -123,6 +136,10 @@ export function WatchAlerts({
   }
   function refresh() {
     void run(async () => {
+      if (signalV2) {
+        applySnapshot(await readSignal(scope))
+        return
+      }
       const fresh = await readAlerts(scope)
       setTasks((old) =>
         fresh.map((next) => {
@@ -149,13 +166,17 @@ export function WatchAlerts({
     }
   }, [open])
   useEffect(() => {
-    if (!open || scope.assetId !== 2 || typeof EventSource === "undefined")
-      return
+    if (!open || !btc || typeof EventSource === "undefined") return
     const feed = new EventSource(
-      `/api/watch-alerts/events?workspaceId=${scope.workspaceId}&assetId=2`
+      `/api/${signalV2 ? "signal-engine/v2" : "watch-alerts"}/events?workspaceId=${scope.workspaceId}&assetId=${scope.assetId}`
     )
     feed.addEventListener("snapshot", (event) => {
       try {
+        if (signalV2) {
+          applySnapshot(signalSnapshot.parse(JSON.parse(event.data)))
+          setInterrupted(false)
+          return
+        }
         const data = snapshot.parse(JSON.parse(event.data))
         if (
           data.tasks.some(
@@ -178,7 +199,7 @@ export function WatchAlerts({
       refreshOnResume()
     }
     return () => feed.close()
-  }, [open, scope.workspaceId, scope.assetId, market])
+  }, [open, scope.workspaceId, scope.assetId, market, btc])
   function subscribe() {
     void run(async () => {
       const response = await fetch("/api/watch-alerts/primary", {
@@ -219,6 +240,11 @@ export function WatchAlerts({
   }
   function inspect(previous?: Task) {
     if (!selection) return
+    if (signalV2 && !target) {
+      setError(t.routeRequired)
+      return
+    }
+    setSharedConsent(false)
     const expires = new Date(Date.now() + Number(hours) * 3_600_000)
     if (!previous && !Number.isFinite(expires.getTime())) {
       setError(t.deadline)
@@ -227,13 +253,13 @@ export function WatchAlerts({
     const command = {
       ...scope,
       ...selection,
-      ...(monitor && !previous && scope.assetId === 2
+      ...(monitor && !previous && btc
         ? { monitor: { buffer, tolerance } }
         : {}),
       requestId: crypto.randomUUID(),
       deadline: previous?.deadline ?? expires.toISOString(),
       language: previous?.language ?? language,
-      destination: "fixture-private" as const,
+      destination: signalV2 ? target!.destination : "fixture-private",
       ...(previous ? { id: previous.id, control: previous.control } : {}),
     }
     void run(async () => {
@@ -251,7 +277,11 @@ export function WatchAlerts({
   function save() {
     if (!preview) return
     void run(async () => {
-      const { command, requestId } = preview
+      const { requestId } = preview
+      const command = {
+        ...preview.command,
+        ...(signalV2 && sharedConsent ? { sharedOptIn: true } : {}),
+      }
       if ("id" in command)
         await alertCommand("rebind", { ...command, requestId, confirmed: true })
       else
@@ -386,7 +416,12 @@ export function WatchAlerts({
           · {t.deadline} {time(item.deadline)}
         </p>
         <p>
-          {item.destination} · {item.language.toUpperCase()}
+          {signalV2
+            ? target?.destination === item.destination
+              ? target.label
+              : t.previousRoute
+            : item.destination}{" "}
+          · {item.language.toUpperCase()}
         </p>
         {item.analysis && (
           <>
@@ -454,7 +489,7 @@ export function WatchAlerts({
           <DialogTitle>
             {impact ? t.impact : t.title} · {symbol}
           </DialogTitle>
-          <DialogDescription>{t.note}</DialogDescription>
+          <DialogDescription>{signalV2 ? t.center : t.note}</DialogDescription>
         </DialogHeader>
         {busy && <p role="status">{t.sync}</p>}
         {error && <p role="alert">{error}</p>}
@@ -556,27 +591,53 @@ export function WatchAlerts({
                 </p>
               )}
               {details(preview.result)}
+              {signalV2 && target && target.type !== "PRIVATE" && (
+                <label className="flex items-start gap-2">
+                  <input
+                    type="checkbox"
+                    checked={sharedConsent}
+                    onChange={(e) => setSharedConsent(e.target.checked)}
+                  />
+                  {t.consent} · {target.type} · {target.label}
+                </label>
+              )}
               <div className={actions}>
                 <Button variant="outline" onClick={() => setPreview(null)}>
                   {t.back}
                 </Button>
-                <Button onClick={save}>
+                <Button
+                  onClick={save}
+                  disabled={
+                    signalV2 &&
+                    (!target ||
+                      target.destination !== preview.command.destination ||
+                      (target.type !== "PRIVATE" && !sharedConsent))
+                  }
+                >
                   {"id" in preview.command ? t.rebind : t.create}
                 </Button>
               </div>
             </>
           ) : (
             <>
-              {scope.assetId === 2 && (
+              {btc && (
                 <>
                   {interrupted && <p role="status">{t.disconnected}</p>}
-                  <section className={card}>
-                    <p className="font-medium">{t.shared}</p>
-                    {primary && reviewInfo(primary)}
-                    <Button variant="outline" onClick={subscribe}>
-                      {t.viewShared}
-                    </Button>
-                  </section>
+                  {signalV2 ? (
+                    <p>
+                      {target
+                        ? target.label + " · " + target.type
+                        : t.routeRequired}
+                    </p>
+                  ) : (
+                    <section className={card}>
+                      <p className="font-medium">{t.shared}</p>
+                      {primary && reviewInfo(primary)}
+                      <Button variant="outline" onClick={subscribe}>
+                        {t.viewShared}
+                      </Button>
+                    </section>
+                  )}
                   {selection && (
                     <label className="flex items-center gap-2">
                       <input
@@ -589,14 +650,10 @@ export function WatchAlerts({
                   )}
                 </>
               )}
-              <p>
-                {monitor && scope.assetId === 2
-                  ? t.monitorRule
-                  : rule(market.priceBasis)}
-              </p>
+              <p>{monitor && btc ? t.monitorRule : rule(market.priceBasis)}</p>
               {selection ? (
                 <section className={card}>
-                  {monitor && scope.assetId === 2 && (
+                  {monitor && btc && (
                     <div className="grid grid-cols-2 gap-2">
                       <label>
                         {t.buffer}

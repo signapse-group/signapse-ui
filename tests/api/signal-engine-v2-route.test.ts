@@ -1,0 +1,109 @@
+import { NextRequest } from "next/server"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { GET, POST } from "@/app/api/signal-engine/v2/[action]/route"
+import { btcTask } from "../fixtures/watch-alerts"
+
+vi.mock("@/app/api/auth/action", () => ({
+  getBackendAuthHeaders: async () => ({ Authorization: "Bearer test-session" }),
+}))
+vi.mock("@/app/lib/signal-engine/v2", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/app/lib/signal-engine/v2")>()),
+  signalV2: true,
+}))
+const upstream = vi.fn()
+const base = "http://localhost:3000"
+const context = (action: string) => ({ params: Promise.resolve({ action }) })
+const state = {
+  stream: "BINANCE_SPOT/BTCUSDT/LAST",
+  assessment: null,
+  tasks: [],
+  background: false,
+  autoSend: false,
+  target: null,
+}
+const session = {
+  workspaceId: 34,
+  assetId: 91,
+  viewer: crypto.randomUUID(),
+  requestId: crypto.randomUUID(),
+}
+beforeEach(() => {
+  vi.stubGlobal("fetch", upstream)
+  vi.stubEnv("API_BASE_URL", "http://localhost:8080")
+  upstream.mockReset().mockImplementation(async () => Response.json(state))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
+})
+function command(action: string, data: object, origin = base) {
+  return POST(
+    new NextRequest(base + "/api/signal-engine/v2/" + action, {
+      method: "POST",
+      headers: {
+        origin,
+        host: "localhost:3000",
+        "content-type": "application/json",
+      },
+      body: JSON.stringify(data),
+    }),
+    context(action)
+  )
+}
+it("reads a workspace snapshot with server authentication only", async () => {
+  const response = await GET(
+    new NextRequest(
+      base + "/api/signal-engine/v2/snapshot?workspaceId=34&assetId=91"
+    ),
+    context("snapshot")
+  )
+  expect(await response.json()).toEqual(state)
+  expect(upstream).toHaveBeenCalledExactlyOnceWith(
+    "http://localhost:8080/signal-engine/v2/snapshot?workspaceId=34&assetId=91",
+    expect.objectContaining({
+      method: "GET",
+      cache: "no-store",
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer test-session",
+      },
+    })
+  )
+})
+it("does not forward cross-origin, unrecognized or owner-injected commands", async () => {
+  expect((await command("OPEN", session, "https://other.example")).status).toBe(
+    403
+  )
+  expect((await command("OPEN", { ...session, owner: 1 })).status).toBe(400)
+  expect((await command("toString", session)).status).toBe(404)
+  expect(upstream).not.toHaveBeenCalled()
+  expect((await command("INITIALIZE", session)).status).toBe(200)
+  expect(upstream.mock.calls[0][0]).toContain("/sessions/INITIALIZE")
+})
+it("rejects a fixture target and preserves upstream permission denial", async () => {
+  upstream.mockResolvedValueOnce(Response.json({ ...state, tasks: [btcTask] }))
+  expect((await command("VISIBLE", session)).status).toBe(502)
+  upstream.mockResolvedValueOnce(
+    new Response("internal error", { status: 403 })
+  )
+  const denied = await command("ANALYZE_AGAIN", session)
+  expect(denied.status).toBe(403)
+  expect(await denied.text()).toBe("")
+})
+it("preserves event stream cancellation and drops backend headers", async () => {
+  upstream.mockResolvedValueOnce(
+    new Response("event: snapshot\n\n", {
+      headers: {
+        "content-type": "text/event-stream",
+        "set-cookie": "internal=true",
+      },
+    })
+  )
+  const request = new NextRequest(
+    base + "/api/signal-engine/v2/events?workspaceId=34&assetId=91"
+  )
+  const response = await GET(request, context("events"))
+  expect(response.headers.get("set-cookie")).toBeNull()
+  expect(response.headers.get("content-type")).toBe("text/event-stream")
+  expect(upstream.mock.calls[0][1].signal).toBe(request.signal)
+})

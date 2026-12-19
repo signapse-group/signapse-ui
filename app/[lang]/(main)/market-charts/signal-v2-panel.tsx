@@ -1,0 +1,443 @@
+"use client"
+
+import { useEffect, useRef, useState } from "react"
+import { useLocalization } from "@/app/lib/i18n/provider"
+import {
+  manualOutcome,
+  signalSnapshot,
+  type SignalSnapshot,
+} from "@/app/lib/signal-engine/v2"
+import { Textarea } from "@/components/ui/textarea"
+import { Button } from "@/components/ui/button"
+import { readSignal } from "./watch-alert-client"
+
+export function SignalV2Panel({
+  workspaceId,
+  assetId,
+}: {
+  workspaceId: number
+  assetId: number
+}) {
+  const { dictionary, formatDateTime } = useLocalization()
+  const t = dictionary.marketCharts.watchAlerts
+  const [snapshot, setSnapshot] = useState<SignalSnapshot | null>(null)
+  const [error, setError] = useState("")
+  const [pending, setPending] = useState(false)
+  const [offline, setOffline] = useState(false)
+  const [ready, setReady] = useState(false)
+  const [expired, setExpired] = useState(false)
+  const viewer = useRef("")
+  const url = "/api/signal-engine/v2"
+  useEffect(() => {
+    let disposed = false
+    let feed: EventSource | undefined
+    let heartbeat: ReturnType<typeof setInterval> | undefined
+    let serial = 0
+    let opened = false
+    const scope = { workspaceId, assetId }
+    const id = crypto.randomUUID()
+    viewer.current = id
+    async function presence(action: "OPEN" | "VISIBLE" | "LEAVE") {
+      const response = await fetch(url + "/" + action, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        keepalive: action === "LEAVE",
+        body: JSON.stringify({
+          ...scope,
+          viewer: id,
+          requestId: crypto.randomUUID(),
+        }),
+      })
+      if (!response.ok) throw new Error()
+    }
+    function clear() {
+      serial++
+      feed?.close()
+      clearInterval(heartbeat)
+      if (opened) void presence("LEAVE").catch(() => {})
+      opened = false
+    }
+    async function connect() {
+      clear()
+      setReady(false)
+      if (document.hidden) return
+      const current = serial
+      const valid = () => !disposed && serial === current
+      try {
+        const state = await readSignal(scope)
+        if (!valid()) return
+        setSnapshot(state)
+        await presence("OPEN")
+        if (!valid()) return
+        opened = true
+        setReady(true)
+        setError("")
+        heartbeat = setInterval(() => {
+          if (!document.hidden)
+            void presence("VISIBLE").catch(() => {
+              if (valid()) setOffline(true)
+            })
+        }, 30000)
+        feed = new EventSource(
+          `${url}/events?workspaceId=${workspaceId}&assetId=${assetId}`
+        )
+        feed.addEventListener("snapshot", (event) => {
+          if (!valid()) return
+          try {
+            const next = signalSnapshot.parse(JSON.parse(event.data))
+            setSnapshot((old) =>
+              (old?.assessment?.version ?? 0) > (next.assessment?.version ?? 0)
+                ? old
+                : next
+            )
+            setOffline(false)
+          } catch {
+            setOffline(true)
+          }
+        })
+        feed.onerror = () => {
+          if (!valid()) return
+          setOffline(true)
+          void readSignal(scope)
+            .then((next) => {
+              if (valid())
+                setSnapshot((old) =>
+                  (old?.assessment?.version ?? 0) >
+                  (next.assessment?.version ?? 0)
+                    ? old
+                    : next
+                )
+            })
+            .catch(() => {
+              if (valid()) {
+                setSnapshot(null)
+                setReady(false)
+              }
+            })
+        }
+      } catch {
+        if (valid()) {
+          setSnapshot(null)
+          setError(t.error)
+        }
+      }
+    }
+    void connect()
+    document.addEventListener("visibilitychange", connect)
+    window.addEventListener("online", connect)
+    window.addEventListener("pagehide", clear)
+    return () => {
+      disposed = true
+      clear()
+      document.removeEventListener("visibilitychange", connect)
+      window.removeEventListener("online", connect)
+      window.removeEventListener("pagehide", clear)
+    }
+  }, [assetId, workspaceId, t.error])
+  const result = snapshot?.assessment
+  useEffect(() => {
+    if (!result) return
+    const left = Date.parse(result.until) - Date.now()
+    const timer = setTimeout(() => setExpired(left <= 0), 0)
+    const expiry = setTimeout(() => setExpired(true), Math.max(0, left))
+    return () => {
+      clearTimeout(timer)
+      clearTimeout(expiry)
+    }
+  }, [result])
+  async function analyze() {
+    if (!ready || pending) return
+    setPending(true)
+    try {
+      const response = await fetch(
+        url + (result?.reviewed ? "/ANALYZE_AGAIN" : "/INITIALIZE"),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            workspaceId,
+            assetId,
+            viewer: viewer.current,
+            requestId: crypto.randomUUID(),
+          }),
+        }
+      )
+      if (!response.ok) {
+        setError(
+          response.status === 409
+            ? t.conflict
+            : response.status === 403
+              ? t.denied
+              : t.error
+        )
+        return
+      }
+      setError("")
+    } catch {
+      setError(t.error)
+    } finally {
+      setPending(false)
+    }
+  }
+  const guard = result?.gate
+  const gateLabel =
+    guard === "VERIFIED_AT_REVIEW"
+      ? t.reviewVerified
+      : guard?.includes("BUDGET")
+        ? t.budget
+        : guard?.includes("CALENDAR")
+          ? t.calendarMissing
+          : guard?.includes("NEWS_REVIEW") || guard?.includes("DELTA_REQUIRED")
+            ? t.newsMissing
+            : guard?.includes("WAIT_FULL_M5")
+              ? t.waitFullBar
+              : guard === "INVALIDATED"
+                ? t.INVALIDATED
+                : guard?.includes("RESTRICT") || guard?.includes("ACTUAL")
+                  ? t.blockedReview
+                  : guard === "UNVERIFIED"
+                    ? t.waiting
+                    : t.pendingSource
+  return (
+    <section
+      className="max-h-[42%] shrink-0 space-y-2 overflow-auto border-b bg-card p-3 text-sm wrap-anywhere"
+      aria-label={t.shared}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-medium">{t.shared} · BTC/USDT Spot LAST · H1</h2>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!ready || pending || offline}
+          onClick={analyze}
+        >
+          {pending ? t.sync : result?.reviewed ? t.again : t.initialize}
+        </Button>
+      </div>
+      {error && <p role="alert">{error}</p>}
+      {offline && <p role="status">{t.disconnected}</p>}
+      {result?.thesis && <p>{result.thesis}</p>}
+      {result?.reason && result.reason !== result.thesis && (
+        <p>{result.reason}</p>
+      )}
+      {result?.reviewed && (
+        <div className="flex flex-wrap gap-2">
+          {Object.keys(result.scenarios).length === 0
+            ? t.noScenario
+            : Object.entries(result.scenarios).map(([side, status]) => (
+                <span key={side} className="rounded-md border px-2 py-1">
+                  {side} · {status === "WAIT" ? t.awaiting : t.confirmedAt}
+                </span>
+              ))}
+          <span className="text-muted-foreground">
+            {t.reviewed} ·{" "}
+            {formatDateTime(result.reviewed, {
+              dateStyle: "short",
+              timeStyle: "medium",
+            })}{" "}
+            · v{result.version}
+          </span>
+        </div>
+      )}
+      {result && (
+        <p className="text-muted-foreground">
+          {expired
+            ? t.dormant
+            : t.deadline +
+              " " +
+              formatDateTime(result.until, {
+                dateStyle: "short",
+                timeStyle: "medium",
+              })}{" "}
+          · {gateLabel}
+        </p>
+      )}
+      {result?.evidence.length ? (
+        <details>
+          <summary className="cursor-pointer">{t.evidence}</summary>
+          {result.evidence.join(" · ")}
+        </details>
+      ) : null}
+      {snapshot && result?.reviewed && (
+        <ManualNote
+          snapshot={snapshot}
+          workspaceId={workspaceId}
+          assetId={assetId}
+          inactive={expired || offline || !ready}
+        />
+      )}
+    </section>
+  )
+}
+
+function ManualNote({
+  snapshot,
+  workspaceId,
+  assetId,
+  inactive,
+}: {
+  snapshot: SignalSnapshot
+  workspaceId: number
+  assetId: number
+  inactive: boolean
+}) {
+  const { locale, dictionary } = useLocalization()
+  const t = dictionary.marketCharts.watchAlerts
+  const label = dictionary.marketCharts.signalEngine
+  const latest = snapshot.assessment!
+  const route = snapshot.target
+  const [draft, setDraft] = useState<{
+    source: typeof latest
+    note: string
+    destination: string
+    requestId: string
+  } | null>(null)
+  const [history, setHistory] = useState(false)
+  const [consent, setConsent] = useState(false)
+  const [sending, setSending] = useState(false)
+  const [message, setMessage] = useState("")
+  function edit() {
+    if (!route) return
+    setDraft({
+      source: latest,
+      note: latest.reason ?? "",
+      destination: route.destination,
+      requestId: crypto.randomUUID(),
+    })
+    setHistory(false)
+    setConsent(false)
+    setMessage("")
+  }
+  const changed =
+    draft?.source.version !== latest.version ||
+    draft?.source.scope !== latest.scope
+  const historical =
+    changed ||
+    inactive ||
+    latest.gate.startsWith("BLOCKED") ||
+    latest.gate === "INVALIDATED"
+  async function submit() {
+    if (!draft || !route || sending) return
+    setSending(true)
+    try {
+      const response = await fetch("/api/signal-engine/v2/manual", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          workspaceId,
+          assetId,
+          scope: draft.source.scope,
+          version: draft.source.version,
+          requestId: draft.requestId,
+          destination: draft.destination,
+          note: draft.note,
+          language: locale,
+          historical,
+          confirmed: true,
+          sharedOptIn: consent,
+        }),
+      })
+      if (!response.ok && response.status < 500) {
+        setMessage(response.status === 409 ? t.conflict : t.denied)
+        return
+      }
+      const { status } = manualOutcome.parse(await response.json())
+      setMessage(status === "UNKNOWN" ? label.sendUnknown : t[status])
+      setDraft(null)
+    } catch {
+      setMessage(label.sendUnknown)
+      setDraft(null)
+    } finally {
+      setSending(false)
+    }
+  }
+  return (
+    <div className="space-y-2">
+      {message && <p role="status">{message}</p>}
+      {!route ? (
+        <p>{label.destinationUnavailable}</p>
+      ) : !draft ? (
+        <Button variant="outline" size="sm" onClick={edit}>
+          {label.send}
+        </Button>
+      ) : (
+        <>
+          <label>
+            {t.noteDraft} · v{draft.source.version} · {route.label}
+            <Textarea
+              maxLength={2000}
+              disabled={sending}
+              value={draft.note}
+              onChange={(e) => setDraft({ ...draft, note: e.target.value })}
+            />
+          </label>
+          {changed && (
+            <div className="grid gap-2 sm:grid-cols-2">
+              <p>
+                v{draft.source.version} · {draft.source.reason}
+              </p>
+              <p>
+                v{latest.version} · {latest.reason}
+              </p>
+            </div>
+          )}
+          {historical ? (
+            <label className="flex gap-2">
+              <input
+                type="checkbox"
+                checked={history}
+                onChange={(e) => setHistory(e.target.checked)}
+              />
+              {t.sendHistory}
+            </label>
+          ) : (
+            <p>{t.unconfirmed}</p>
+          )}
+          {route.type !== "PRIVATE" && (
+            <label className="flex gap-2">
+              <input
+                type="checkbox"
+                checked={consent}
+                onChange={(e) => setConsent(e.target.checked)}
+              />
+              {t.consent}
+            </label>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={sending}
+              onClick={() => setDraft(null)}
+            >
+              {t.back}
+            </Button>
+            {(changed || draft.destination !== route.destination) && (
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={sending}
+                onClick={edit}
+              >
+                {t.useLatest}
+              </Button>
+            )}
+            <Button
+              size="sm"
+              onClick={submit}
+              disabled={
+                sending ||
+                !draft.note.trim() ||
+                draft.destination !== route.destination ||
+                (historical && !history) ||
+                (route.type !== "PRIVATE" && !consent)
+              }
+            >
+              {label.send}
+            </Button>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

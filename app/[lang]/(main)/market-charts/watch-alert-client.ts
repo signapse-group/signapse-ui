@@ -7,6 +7,7 @@ import {
   impactResult,
   deleted,
 } from "@/app/lib/watch-alerts"
+import { signalSnapshot, signalV2 } from "@/app/lib/signal-engine/v2"
 
 export class WatchError extends Error {
   constructor(readonly status: number) {
@@ -16,7 +17,7 @@ export class WatchError extends Error {
 
 async function request(path: string, body?: object) {
   const response = await fetch(
-    "/api/watch-alerts" + path,
+    (signalV2 ? "/api/signal-engine/v2" : "/api/watch-alerts") + path,
     body
       ? {
           method: "POST",
@@ -30,9 +31,19 @@ async function request(path: string, body?: object) {
 }
 
 export async function readAlerts({ workspaceId, assetId }: Scope) {
+  if (signalV2) return (await readSignal({ workspaceId, assetId })).tasks
   return list.parse(
     await request(`?workspaceId=${workspaceId}&assetId=${assetId}`)
   )
+}
+
+export async function readSignal({ workspaceId, assetId }: Scope) {
+  const response = await fetch(
+    `/api/signal-engine/v2/snapshot?workspaceId=${workspaceId}&assetId=${assetId}`,
+    { cache: "no-store" }
+  )
+  if (!response.ok) throw new WatchError(response.status)
+  return signalSnapshot.parse(await response.json())
 }
 
 export async function alertCommand<

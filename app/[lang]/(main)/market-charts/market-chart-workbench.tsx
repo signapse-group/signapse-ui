@@ -287,6 +287,8 @@ import {
 } from "./market-chart-initial-load-observability"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
 import { SignalEnginePanel } from "./signal-engine-panel"
+import { SignalV2Panel } from "./signal-v2-panel"
+import { signalV2 } from "@/app/lib/signal-engine/v2"
 import {
   SignalEngineSendProvider,
   SignalEngineSendStatus,
@@ -2513,11 +2515,10 @@ function ChartSurface({
   }
 
   const watchEnabled =
-    watchFixture &&
     canUseSignalEngine &&
-    workspaceId === 1 &&
     selectedAsset &&
-    fixtureMarket(selectedAsset.assetId)?.symbol === displaySymbol &&
+    (signalV2 ? !!workspaceId && selectedAsset.assetSymbol === "BTC/USDT" :
+    watchFixture && workspaceId === 1 && fixtureMarket(selectedAsset.assetId)?.symbol === displaySymbol) &&
     selection.timeframe === "1h"
   function watchTarget(all = false) {
     const snap = drawingQueue.getSnapshot()
@@ -2687,6 +2688,9 @@ function ChartSurface({
           className="relative flex min-h-[20rem] min-w-0 flex-1 flex-col overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
         >
           {canUseSignalEngine && signalEngineEnabled && selectedAsset ? (
+            signalV2 ? workspaceId && selectedAsset.assetSymbol==="BTC/USDT" ?
+              <SignalV2Panel key={`${workspaceId}:${selectedAsset.assetId}`} workspaceId={workspaceId} assetId={selectedAsset.assetId}/> :
+              <p role="status" className="p-3 text-sm text-muted-foreground">{dictionary.marketCharts.watchAlerts.unsupported}</p> :
             <SignalEnginePanel
               key={`${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`}
               assetId={selectedAsset.assetId}

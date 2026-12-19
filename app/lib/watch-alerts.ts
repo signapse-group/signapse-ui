@@ -5,7 +5,10 @@ const index = z.int().nonnegative()
 const instant = z.iso.datetime({ offset: true })
 const price = z.string().regex(/^-?\d+(\.\d+)?$/)
 const language = z.enum(["en", "vi"])
-const route = z.literal("fixture-private")
+const route = z.union([
+  z.literal("fixture-private"),
+  z.string().regex(/^[a-f0-9]{64}$/),
+])
 export const fixtureMarkets = {
   1: {
     symbol: "XAU/USD",
@@ -69,7 +72,7 @@ export const task = z.object({
   upper: price,
   deadline: instant,
   language,
-  destination: z.enum(["fixture-private", "private-test"]),
+  destination: z.union([route, z.literal("private-test")]),
   delivery: z
     .enum([
       "PENDING",
@@ -116,6 +119,7 @@ const binding = command.extend({
   deadline: instant,
   language,
   destination: route,
+  sharedOptIn: z.boolean().optional(),
 })
 const existing = binding.extend({ id: key, control: index })
 const impact = scope.extend({ setRevision: index })

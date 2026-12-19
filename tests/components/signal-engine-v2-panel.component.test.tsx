@@ -1,0 +1,99 @@
+// @vitest-environment jsdom
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react"
+import { afterEach, expect, it, vi } from "vitest"
+import { SignalV2Panel } from "@/app/[lang]/(main)/market-charts/signal-v2-panel"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { vi as vn } from "@/app/lib/i18n/dictionaries/vi"
+import { LocalizationProvider } from "@/app/lib/i18n/provider"
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+it.each(["vi", "en"] as const)(
+  "uses explicit review and discards older SSE snapshots in %s",
+  async (locale) => {
+    const dictionary = locale === "vi" ? vn : en
+    const t = dictionary.marketCharts.watchAlerts
+    const empty = {
+      stream: "BINANCE_SPOT/BTCUSDT/LAST",
+      assessment: null,
+      tasks: [],
+      background: false,
+      autoSend: false,
+      target: null,
+    }
+    const http = vi
+      .fn<(url: string) => Promise<Response>>()
+      .mockImplementation(async () => Response.json(empty))
+    vi.stubGlobal("fetch", http)
+    const streams: Feed[] = []
+    class Feed extends EventTarget {
+      constructor() {
+        super()
+        streams.push(this)
+      }
+      close = vi.fn()
+      onerror = () => {}
+      publish(version: number, thesis: string) {
+        this.dispatchEvent(
+          new MessageEvent("snapshot", {
+            data: JSON.stringify({
+              ...empty,
+              assessment: {
+                scope: "4be2db51-b6cc-4957-b0cc-a9d71b300a45",
+                version,
+                thesis,
+                reason: thesis,
+                scenarios: { BUY: "WAIT" },
+                until: new Date(Date.now() + 90000).toISOString(),
+                reviewed: "2026-12-19T11:00:00Z",
+                gate: "VERIFIED_AT_REVIEW",
+                evidence: ["H1", "GATES"],
+              },
+            }),
+          })
+        )
+      }
+    }
+    vi.stubGlobal("EventSource", Feed)
+    const ui = render(
+      <LocalizationProvider dictionary={dictionary} locale={locale}>
+        <SignalV2Panel workspaceId={41} assetId={33} />
+      </LocalizationProvider>
+    )
+    await waitFor(() => expect(streams).toHaveLength(1))
+    const stream = streams[0]
+    expect(http.mock.calls.map(([url]) => url)).toEqual([
+      "/api/signal-engine/v2/snapshot?workspaceId=41&assetId=33",
+      "/api/signal-engine/v2/OPEN",
+    ])
+    await act(async () => fireEvent.click(screen.getByText(t.initialize)))
+    act(() => {
+      stream.publish(3, "Current")
+      stream.publish(2, "Old")
+    })
+    expect(screen.getByText("Current")).toBeTruthy()
+    expect(screen.queryByText("Old")).toBeNull()
+    await act(async () => fireEvent.click(screen.getByText(t.again)))
+    await act(async () => stream.onerror())
+    expect(screen.getByText(t.disconnected)).toBeTruthy()
+    ui.unmount()
+    expect(stream!.close).toHaveBeenCalledOnce()
+    expect(
+      http.mock.calls.slice(2).map(([url]) => url.split("/").at(-1))
+    ).toEqual([
+      "INITIALIZE",
+      "ANALYZE_AGAIN",
+      "snapshot?workspaceId=41&assetId=33",
+      "LEAVE",
+    ])
+  }
+)
