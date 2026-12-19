@@ -1,0 +1,111 @@
+import { NextRequest } from "next/server"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { GET, POST } from "@/app/api/watch-alerts/[[...action]]/route"
+import { fetchAuthenticated } from "@/app/api/auth/action"
+import {
+  selectedRectangle,
+  watchScope,
+  watchTask,
+} from "../fixtures/watch-alerts"
+
+vi.mock("@/app/api/auth/action", () => ({ fetchAuthenticated: vi.fn() }))
+const backend = vi.mocked(fetchAuthenticated)
+const origin = "http://127.0.0.1:58124"
+const body = {
+  ...watchScope,
+  ...selectedRectangle,
+  requestId: crypto.randomUUID(),
+  language: "en",
+  deadline: watchTask.deadline,
+  destination: watchTask.destination,
+}
+function post(action: string, data: unknown, from = origin) {
+  return POST(
+    new NextRequest(origin + "/api/watch-alerts/" + action, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        host: "127.0.0.1:58124",
+        origin: from,
+      },
+      body: JSON.stringify(data),
+    }),
+    { params: Promise.resolve({ action: [action] }) }
+  )
+}
+function read() {
+  return GET(
+    new NextRequest(
+      origin + "/api/watch-alerts?workspaceId=1&assetId=1&owner=malicious"
+    ),
+    { params: Promise.resolve({}) }
+  )
+}
+beforeEach(() => {
+  vi.stubEnv("SIGNAPSE_AUTH_MODE", "disabled")
+  vi.stubEnv("SIGNAPSE_E2E_MODE", "fixture")
+  vi.stubEnv("SIGNAPSE_WATCH_ALERTS_FIXTURE", "1")
+  vi.stubEnv("API_BASE_URL", "http://127.0.0.1:58123")
+  vi.stubEnv("WATCH_FIXTURE_TOKEN", "local-test-only")
+})
+afterEach(() => vi.unstubAllEnvs())
+it.each([
+  ["NODE_ENV", "production"],
+  ["WATCH_FIXTURE_TOKEN", ""],
+  ["API_BASE_URL", "http://localhost:8000"],
+  ["SIGNAPSE_WATCH_ALERTS_FIXTURE", "0"],
+  ["SIGNAPSE_E2E_MODE", ""],
+])(
+  "refuses requests outside isolated fixture when %s changes",
+  async (key, value) => {
+    vi.stubEnv(key, value)
+    expect((await read()).status).toBe(404)
+    expect((await post("preview", body)).status).toBe(404)
+    expect(backend).not.toHaveBeenCalled()
+  }
+)
+it("uses only allowed GET keys, strips unknown payload keys and never returns the fixture secret", async () => {
+  backend.mockResolvedValueOnce([{ ...watchTask, internal: "local-test-only" }])
+  const response = await read()
+  expect(response.headers.get("cache-control")).toBe("no-store")
+  expect(await response.json()).toEqual([watchTask])
+  expect(backend).toHaveBeenCalledWith(
+    "/watch-alerts?workspaceId=1&assetId=1",
+    expect.objectContaining({
+      method: "GET",
+      headers: { "X-Watch-Fixture": "local-test-only" },
+      redirect: "error",
+    })
+  )
+})
+it("rejects invalid drawing, destination, unsupported action, missing confirmation and foreign origin before BE", async () => {
+  for (const input of [
+    { ...body, version: 0 },
+    { ...body, owner: 2 },
+    { ...body, destination: "private" },
+    { ...body, lower: "1" },
+  ])
+    expect((await post("preview", input)).status).toBe(400)
+  expect((await post("create", body)).status).toBe(400)
+  expect((await post("create", body, "http://example.com")).status).toBe(403)
+  expect((await post("constructor", body)).status).toBe(404)
+  expect(backend).not.toHaveBeenCalled()
+})
+it("forwards only a confirmed command, fails closed on malformed output and suppresses conflict details", async () => {
+  backend.mockResolvedValueOnce(watchTask)
+  const confirmed = { ...body, confirmed: true }
+  expect(await (await post("create", confirmed)).json()).toEqual(watchTask)
+  expect(backend).toHaveBeenCalledWith(
+    "/watch-alerts/create",
+    expect.objectContaining({ method: "POST" })
+  )
+  expect(JSON.parse(String(backend.mock.calls[0][1]?.body))).toEqual(confirmed)
+  backend.mockResolvedValueOnce([{ ...watchTask, status: "PREVIEW" }])
+  expect((await read()).status).toBe(502)
+  backend.mockRejectedValueOnce(
+    Object.assign(new Error("private"), { status: 409 })
+  )
+  const response = await post("create", confirmed)
+  expect(response.status).toBe(409)
+  expect(await response.text()).toBe("")
+})

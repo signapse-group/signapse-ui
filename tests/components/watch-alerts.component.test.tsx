@@ -1,0 +1,235 @@
+// @vitest-environment jsdom
+import { createRef } from "react"
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, expect, it, vi } from "vitest"
+import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { vi as vn } from "@/app/lib/i18n/dictionaries/vi"
+import {
+  WatchAlerts,
+  type WatchHandle,
+} from "@/app/[lang]/(main)/market-charts/watch-alerts"
+import {
+  selectedRectangle,
+  watchScope,
+  watchTask,
+} from "../fixtures/watch-alerts"
+
+const t = en.marketCharts.watchAlerts
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+function setup(locale: "vi" | "en" = "en") {
+  const request = vi.fn<typeof fetch>()
+  vi.stubGlobal("fetch", request)
+  const ref = createRef<WatchHandle>()
+  const reload = vi.fn(async () => {})
+  render(
+    <LocalizationProvider
+      locale={locale}
+      dictionary={locale === "vi" ? vn : en}
+    >
+      <WatchAlerts
+        scope={watchScope}
+        symbol="XAU/USD"
+        ref={ref}
+        getSelection={() => selectedRectangle}
+        reload={reload}
+      />
+    </LocalizationProvider>
+  )
+  const user = userEvent.setup()
+  return {
+    request,
+    ref,
+    reload,
+    click: async (name: string) =>
+      user.click(await screen.findByRole("button", { name })),
+    user,
+  }
+}
+it("previews the exact saved version and activates only after explicit confirmation", async () => {
+  const { request, click } = setup()
+  request
+    .mockResolvedValueOnce(Response.json([]))
+    .mockImplementationOnce(async (_, init) => {
+      const cmd = JSON.parse(String(init?.body))
+      return Response.json({
+        ...watchTask,
+        id: cmd.requestId,
+        status: "PREVIEW",
+        deadline: cmd.deadline,
+      })
+    })
+    .mockResolvedValueOnce(Response.json(watchTask))
+    .mockResolvedValueOnce(Response.json([watchTask]))
+  await click(t.title)
+  await screen.findByText(t.empty)
+  await click(t.preview)
+  await screen.findByText(/100 – 102 · Preview/)
+  expect(request).toHaveBeenCalledTimes(2)
+  await click(t.create)
+  await screen.findByText(/100 – 102 · Active/)
+  const post = request.mock.calls.map(([url, options]) => ({
+    url,
+    body: options?.body ? JSON.parse(String(options.body)) : null,
+  }))
+  expect(post[1].body).toMatchObject({
+    ...watchScope,
+    ...selectedRectangle,
+    language: "en",
+    destination: "fixture-private",
+  })
+  expect(post[2].body).toEqual({
+    ...post[1].body,
+    confirmed: true,
+    requestId: expect.any(String),
+  })
+  expect(post[1].body.requestId).not.toBe(post[2].body.requestId)
+  expect(post.map((p) => p.url)).toEqual([
+    "/api/watch-alerts?workspaceId=1&assetId=1",
+    "/api/watch-alerts/preview",
+    "/api/watch-alerts/create",
+    "/api/watch-alerts?workspaceId=1&assetId=1",
+  ])
+})
+it("shows a separate UNKNOWN delivery in Vietnamese, requires manual confirmation and does not rearm", async () => {
+  const { request, click } = setup("vi")
+  const labels = vn.marketCharts.watchAlerts
+  const completed = {
+    ...watchTask,
+    status: "COMPLETED",
+    attempts: 1,
+    delivery: "UNKNOWN",
+    occurred: "2026-12-18T09:00:00.100Z",
+  }
+  request
+    .mockResolvedValueOnce(Response.json([completed]))
+    .mockResolvedValueOnce(Response.json({ ...completed, delivery: "PENDING" }))
+    .mockResolvedValueOnce(
+      Response.json([{ ...completed, delivery: "PENDING" }])
+    )
+  await click(labels.title)
+  await screen.findByText(/Đã hoàn tất/)
+  expect(screen.queryByText(labels.resume)).toBeNull()
+  await click(labels.resend)
+  await screen.findByText(labels.duplicate)
+  expect(request).toHaveBeenCalledTimes(1)
+  await click(labels.confirm)
+  await screen.findByText(/Gửi tin · Đang chờ/)
+  expect(request.mock.calls[1][0]).toBe("/api/watch-alerts/resend")
+})
+it("preserves draft hours, ignores stale reads and clears private details on permission loss", async () => {
+  const { request, click, user } = setup()
+  request
+    .mockResolvedValueOnce(
+      Response.json([{ ...watchTask, revision: 3, gap: "HISTORY_CHANGED" }])
+    )
+    .mockResolvedValueOnce(Response.json([watchTask]))
+    .mockResolvedValueOnce(new Response(null, { status: 403 }))
+  await click(t.title)
+  await screen.findByText(/HISTORY_CHANGED/)
+  const hours = screen.getByLabelText(t.hours)
+  await user.clear(hours)
+  await user.type(hours, "4")
+  await click(t.refresh)
+  await waitFor(() => expect(screen.queryByText(t.sync)).toBeNull())
+  expect(screen.getByDisplayValue("4")).toBeTruthy()
+  expect(screen.getByText(/HISTORY_CHANGED/)).toBeTruthy()
+  act(() => {
+    window.dispatchEvent(new Event("online"))
+  })
+  await screen.findByText(t.denied)
+  expect(screen.queryByText(/100 – 102/)).toBeNull()
+})
+it("requires a choice per linked task and rejects stale clear-all without removing overlays", async () => {
+  const { request, ref, reload, user, click } = setup()
+  request
+    .mockResolvedValueOnce(
+      Response.json({ tasks: [watchTask], canRetain: false, unlinked: 1 })
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 409 }))
+  act(() => ref.current!.remove({ ...watchScope, setRevision: 1 }))
+  await screen.findByText(t.retainDenied)
+  expect(screen.queryByRole("option", { name: t.retain })).toBeNull()
+  expect(
+    screen.getByRole("button", { name: t.remove }).hasAttribute("disabled")
+  ).toBe(true)
+  await user.selectOptions(screen.getByRole("combobox"), "PAUSE")
+  await click(t.remove)
+  await screen.findByText(t.conflict)
+  expect(reload).not.toHaveBeenCalled()
+  expect(JSON.parse(String(request.mock.calls[1][1]?.body))).toMatchObject({
+    ...watchScope,
+    setRevision: 1,
+    choices: [{ id: watchTask.id, control: 1, decision: "PAUSE" }],
+    unlinkedOnly: false,
+  })
+})
+
+it("uses current controls across mute, pause, resume and explicit cancellation", async () => {
+  const { request, click } = setup()
+  const actions = ["mute", "pause", "resume", "unmute", "cancel"] as const
+  let snapshot = watchTask
+  request.mockImplementation(async (url, options) => {
+    if (!options?.body) return Response.json([snapshot])
+    const action = String(url).split("/").at(-1)
+    snapshot = {
+      ...snapshot,
+      control: snapshot.control + 1,
+      revision: snapshot.revision + 1,
+      muted: action === "mute" || (action !== "unmute" && snapshot.muted),
+      status:
+        action === "pause"
+          ? "PAUSED"
+          : action === "cancel"
+            ? "CANCELLED"
+            : "ACTIVE",
+    }
+    return Response.json(snapshot)
+  })
+  await click(t.title)
+  for (const [i, action] of actions.entries()) {
+    await click(t[action])
+    if (action === "cancel") {
+      await screen.findByText(t.cancelWarning)
+      await click(t.confirm)
+    }
+    const mutation = request.mock.calls[2 * i + 1]
+    expect(mutation[0]).toBe("/api/watch-alerts/" + action)
+    expect(JSON.parse(String(mutation[1]?.body))).toEqual({
+      ...watchScope,
+      id: watchTask.id,
+      control: i + 1,
+      requestId: expect.any(String),
+    })
+  }
+  await screen.findByText(/100 – 102 · Cancelled/)
+  expect(screen.queryByText(t.resume)).toBeNull()
+})
+
+it("previews a changed range alongside the original and carries the deadline into rebind", async () => {
+  const { request, click } = setup()
+  const original = { ...watchTask, lower: "95", upper: "99", changed: true }
+  request
+    .mockResolvedValueOnce(Response.json([original]))
+    .mockResolvedValueOnce(Response.json({ ...watchTask, status: "PREVIEW" }))
+    .mockResolvedValueOnce(Response.json(watchTask))
+    .mockResolvedValueOnce(Response.json([watchTask]))
+  await click(t.title)
+  await click(t.change)
+  await screen.findByText(t.rebase)
+  expect(screen.getByText(/95 – 99 · Active/)).toBeTruthy()
+  expect(screen.getByText(/100 – 102 · Preview/)).toBeTruthy()
+  await click(t.rebind)
+  await screen.findByText(/100 – 102 · Active/)
+  expect(request.mock.calls[2][0]).toBe("/api/watch-alerts/rebind")
+  expect(JSON.parse(String(request.mock.calls[2][1]?.body))).toMatchObject({
+    ...selectedRectangle,
+    id: watchTask.id,
+    deadline: original.deadline,
+    confirmed: true,
+  })
+})

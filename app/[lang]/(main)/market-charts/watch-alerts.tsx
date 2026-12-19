@@ -1,0 +1,545 @@
+"use client"
+
+import {
+  useImperativeHandle,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+  type Ref,
+} from "react"
+import { Bell } from "lucide-react"
+import { useLocalization } from "@/app/lib/i18n/provider"
+import {
+  type Task,
+  type Command,
+  type Scope,
+  type Target,
+  type Impact,
+} from "@/app/lib/watch-alerts"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { useOverlayPortalContainer } from "@/components/ui/overlay-portal-container"
+import {
+  alertCommand,
+  readAlerts,
+  deleteDrawings,
+  readImpact,
+  WatchError,
+} from "./watch-alert-client"
+
+type Selection = { drawingId: string; version: number; setRevision: number }
+type Decision = Command<"drawing-delete">["choices"][number]["decision"]
+type Pending = { action: "cancel" | "resend"; task: Task }
+export type WatchHandle = { remove: (target: Target) => void }
+type Props = {
+  ref: Ref<WatchHandle>
+  scope: Scope
+  symbol: string
+  getSelection: () => Selection | null
+  reload: () => Promise<void>
+}
+
+export function WatchAlerts({
+  ref,
+  scope,
+  symbol,
+  getSelection,
+  reload,
+}: Props) {
+  const { locale, dictionary, formatDateTime } = useLocalization()
+  const t = dictionary.marketCharts.watchAlerts
+  const portal = useOverlayPortalContainer()
+  const [open, setOpen] = useState(false)
+  const [tasks, setTasks] = useState<Task[]>([])
+  const [selection, setSelection] = useState<Selection | null>(null)
+  const [hours, setHours] = useState("24")
+  const [language, setLanguage] = useState(locale)
+  const [preview, setPreview] = useState<{
+    command: Command<"preview">
+    result: Task
+    requestId: string
+    previous?: Task
+  } | null>(null)
+  const [pending, setPending] = useState<Pending | null>(null)
+  const [impact, setImpact] = useState<{
+    target: Target
+    result: Impact
+  } | null>(null)
+  const [choices, setChoices] = useState<Record<string, Decision>>({})
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState("")
+  const lock = useRef(false)
+  const retry = useRef<{ key: string; id: string } | null>(null)
+  function requestId(key: string) {
+    if (retry.current?.key !== key)
+      retry.current = { key, id: crypto.randomUUID() }
+    return retry.current.id
+  }
+  async function run(work: () => Promise<void>) {
+    if (lock.current) return
+    lock.current = true
+    setBusy(true)
+    setError("")
+    try {
+      await work()
+    } catch (e) {
+      const code = e instanceof WatchError ? e.status : 0
+      const denied = code === 401 || code === 403 || code === 404
+      if (denied || code === 409) {
+        setTasks([])
+        setSelection(null)
+        setPreview(null)
+        setPending(null)
+        setImpact(null)
+        retry.current = null
+      }
+      setError(denied ? t.denied : code === 409 ? t.conflict : t.error)
+    } finally {
+      lock.current = false
+      setBusy(false)
+    }
+  }
+  function refresh() {
+    void run(async () => {
+      const fresh = await readAlerts(scope)
+      setTasks((old) =>
+        fresh.map((next) => {
+          const prev = old.find((item) => item.id === next.id)
+          return prev &&
+            (prev.revision > next.revision || prev.control > next.control)
+            ? prev
+            : next
+        })
+      )
+    })
+  }
+  const refreshOnResume = useEffectEvent(refresh)
+  useEffect(() => {
+    if (!open) return
+    const reconnect = () => {
+      if (!document.hidden) refreshOnResume()
+    }
+    window.addEventListener("online", reconnect)
+    document.addEventListener("visibilitychange", reconnect)
+    return () => {
+      window.removeEventListener("online", reconnect)
+      document.removeEventListener("visibilitychange", reconnect)
+    }
+  }, [open])
+  useImperativeHandle(ref, () => ({
+    remove(target) {
+      setOpen(true)
+      setImpact(null)
+      setPreview(null)
+      setPending(null)
+      setChoices({})
+      setSelection(null)
+      void run(async () =>
+        setImpact({ target, result: await readImpact(target) })
+      )
+    },
+  }))
+  function show(value: boolean) {
+    if (lock.current) return
+    setOpen(value)
+    if (value) {
+      setPreview(null)
+      setSelection(getSelection())
+      setImpact(null)
+      setPending(null)
+      setTasks([])
+      refresh()
+    }
+  }
+  function inspect(previous?: Task) {
+    if (!selection) return
+    const expires = new Date(Date.now() + Number(hours) * 3_600_000)
+    if (!previous && !Number.isFinite(expires.getTime())) {
+      setError(t.deadline)
+      return
+    }
+    const command = {
+      ...scope,
+      ...selection,
+      requestId: crypto.randomUUID(),
+      deadline: previous?.deadline ?? expires.toISOString(),
+      language: previous?.language ?? language,
+      destination: "fixture-private" as const,
+      ...(previous ? { id: previous.id, control: previous.control } : {}),
+    }
+    void run(async () => {
+      const result = await alertCommand("preview", command)
+      if (
+        result.drawingId !== selection.drawingId ||
+        result.version !== selection.version ||
+        result.setRevision !== selection.setRevision
+      )
+        throw new WatchError(409)
+      setPreview({ command, result, requestId: crypto.randomUUID(), previous })
+    })
+  }
+  function save() {
+    if (!preview) return
+    void run(async () => {
+      const { command, requestId } = preview
+      if ("id" in command)
+        await alertCommand("rebind", { ...command, requestId, confirmed: true })
+      else
+        await alertCommand("create", { ...command, requestId, confirmed: true })
+      setPreview(null)
+      setTasks(await readAlerts(scope))
+    })
+  }
+  function control(
+    action: "pause" | "resume" | "mute" | "unmute" | "resend" | "cancel",
+    item: Task
+  ) {
+    void run(async () => {
+      const command = {
+        ...scope,
+        id: item.id,
+        control: item.control,
+        requestId: requestId([item.id, item.control, action].join(":")),
+      }
+      if (action === "resend")
+        await alertCommand(action, { ...command, confirmed: true })
+      else await alertCommand(action, command)
+      setPending(null)
+      setTasks(await readAlerts(scope))
+    })
+  }
+  function remove(unlinkedOnly: boolean) {
+    if (!impact) return
+    const data = {
+      ...impact.target,
+      unlinkedOnly,
+      choices: unlinkedOnly
+        ? []
+        : impact.result.tasks.map(({ id, control }) => ({
+            id,
+            control,
+            decision: choices[id],
+          })),
+    }
+    void run(async () => {
+      await deleteDrawings({
+        ...data,
+        requestId: requestId(JSON.stringify(data)),
+      })
+      setImpact(null)
+      await reload()
+      setOpen(false)
+    })
+  }
+  function time(instant: string) {
+    return formatDateTime(instant, {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+      fractionalSecondDigits: 3,
+      timeZoneName: "short",
+    })
+  }
+  function details(item: Task) {
+    return (
+      <div className="space-y-1 text-sm break-words">
+        <p className="font-medium tabular-nums">
+          {item.lower} – {item.upper} · {t[item.status]}
+        </p>
+        <p className="text-xs text-muted-foreground">
+          {item.status !== "PREVIEW" && <span>#{item.id.slice(-8)} · </span>}
+          {item.drawingId
+            ? `${t.source} ${item.drawingId.slice(-8)} v${item.version}`
+            : t.fixed}{" "}
+          · {t.deadline} {time(item.deadline)}
+        </p>
+        <p>
+          {item.destination} · {item.language.toUpperCase()}
+        </p>
+        {item.changed && <p>{t.changed}</p>}
+        {item.muted && <p>{t.muted}</p>}
+        {item.status !== "PREVIEW" && (
+          <p>
+            {item.verified ? `${t.verified} ${time(item.verified)}` : t.waiting}
+          </p>
+        )}
+        {item.gap && (
+          <p role="status">
+            {item.gap === "WARM_UP"
+              ? t.warm
+              : item.gap === "STALE"
+                ? t.stale
+                : item.gap === "RECOVERING"
+                  ? t.sync
+                  : t.gap}{" "}
+            · {item.gap}
+          </p>
+        )}
+        {item.occurred && (
+          <p>
+            {t.entered} {time(item.occurred)}
+          </p>
+        )}
+        {item.delivery && (
+          <p>
+            {t.delivery} · {t[item.delivery]} · {t.attempts} {item.attempts}
+          </p>
+        )}
+      </div>
+    )
+  }
+  const actions = "flex flex-wrap gap-2"
+  const card = "min-w-0 space-y-3 rounded-lg border p-3"
+  return (
+    <Dialog open={open} onOpenChange={show}>
+      <DialogTrigger
+        id={`watch-alerts-${scope.workspaceId}-${scope.assetId}`}
+        render={
+          <Button
+            type="button"
+            size="icon-sm"
+            variant="ghost"
+            title={t.title}
+            aria-label={t.title}
+          />
+        }
+      >
+        <Bell aria-hidden="true" />
+      </DialogTrigger>
+      <DialogContent
+        portalContainer={portal}
+        closeLabel={dictionary.common.close}
+        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
+      >
+        <DialogHeader>
+          <DialogTitle>
+            {impact ? t.impact : t.title} · {symbol}
+          </DialogTitle>
+          <DialogDescription>{t.note}</DialogDescription>
+        </DialogHeader>
+        {busy && <p role="status">{t.sync}</p>}
+        {error && <p role="alert">{error}</p>}
+        <fieldset disabled={busy} className="grid min-w-0 gap-3">
+          {impact ? (
+            <>
+              <p>
+                {"drawingId" in impact.target
+                  ? `${t.source} ${impact.target.drawingId.slice(-8)} v${impact.target.version}`
+                  : dictionary.marketCharts.drawings.clearAllDescription}
+              </p>
+              {!impact.result.canRetain && impact.result.tasks.length > 0 && (
+                <p>{t.retainDenied}</p>
+              )}
+              {impact.result.tasks.map((item) => (
+                <section key={item.id} className={card}>
+                  {details(item)}
+                  <label>
+                    {t.choose}
+                    <select
+                      className="w-full rounded-md border bg-background p-2"
+                      value={choices[item.id] ?? ""}
+                      onChange={(e) =>
+                        setChoices({
+                          ...choices,
+                          [item.id]: e.target.value as Decision,
+                        })
+                      }
+                    >
+                      <option value="" disabled>
+                        {t.choose}
+                      </option>
+                      {impact.result.canRetain && (
+                        <option value="RETAIN">{t.retain}</option>
+                      )}
+                      <option value="PAUSE">{t.pause}</option>
+                      <option value="CANCEL">{t.cancel}</option>
+                    </select>
+                  </label>
+                </section>
+              ))}
+              <div className={actions}>
+                {!("drawingId" in impact.target) &&
+                  impact.result.unlinked > 0 &&
+                  impact.result.tasks.length > 0 && (
+                    <Button
+                      className="h-auto whitespace-normal"
+                      variant="outline"
+                      onClick={() => remove(true)}
+                    >
+                      {t.unused}
+                    </Button>
+                  )}
+                <Button
+                  variant="destructive"
+                  onClick={() => remove(false)}
+                  disabled={impact.result.tasks.some(
+                    (item) => !choices[item.id]
+                  )}
+                >
+                  {t.remove}
+                </Button>
+              </div>
+            </>
+          ) : pending ? (
+            <>
+              <p role="alert">
+                {pending.action === "resend" ? t.duplicate : t.cancelWarning}
+              </p>
+              {details(pending.task)}
+              <div className={actions}>
+                <Button variant="outline" onClick={() => setPending(null)}>
+                  {t.back}
+                </Button>
+                <Button onClick={() => control(pending.action, pending.task)}>
+                  {t.confirm}
+                </Button>
+              </div>
+            </>
+          ) : preview ? (
+            <>
+              <p>{t.rule}</p>
+              {preview.previous && (
+                <>
+                  <section className={card}>
+                    {details(preview.previous)}
+                  </section>
+                  <p>{t.rebase}</p>
+                </>
+              )}
+              {details(preview.result)}
+              <div className={actions}>
+                <Button variant="outline" onClick={() => setPreview(null)}>
+                  {t.back}
+                </Button>
+                <Button onClick={save}>
+                  {"id" in preview.command ? t.rebind : t.create}
+                </Button>
+              </div>
+            </>
+          ) : (
+            <>
+              <p>{t.rule}</p>
+              {selection ? (
+                <section className={card}>
+                  <div className="grid grid-cols-2 gap-2">
+                    <label>
+                      {t.hours}
+                      <Input
+                        type="number"
+                        min={1}
+                        value={hours}
+                        onChange={(e) => setHours(e.target.value)}
+                      />
+                    </label>
+                    <label>
+                      {t.language}
+                      <select
+                        className="h-9 w-full rounded-md border bg-background px-2"
+                        value={language}
+                        onChange={(e) =>
+                          setLanguage(e.target.value === "vi" ? "vi" : "en")
+                        }
+                      >
+                        <option value="vi">
+                          {dictionary.locale.vietnameseName}
+                        </option>
+                        <option value="en">{dictionary.locale.english}</option>
+                      </select>
+                    </label>
+                  </div>
+                  <Button
+                    disabled={
+                      !Number.isSafeInteger(Number(hours)) || Number(hours) < 1
+                    }
+                    onClick={() => inspect()}
+                  >
+                    {t.preview}
+                  </Button>
+                </section>
+              ) : (
+                <p>{t.pick}</p>
+              )}
+              <div>
+                <Button variant="outline" onClick={refresh}>
+                  {t.refresh}
+                </Button>
+              </div>
+              {!busy && !error && !tasks.length && <p>{t.empty}</p>}
+              {tasks.map((item) => (
+                <section key={item.id} className={card}>
+                  {details(item)}
+                  {["ACTIVE", "PAUSED", "BLOCKED"].includes(item.status) && (
+                    <div className={actions}>
+                      {item.status !== "BLOCKED" && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() =>
+                            control(
+                              item.status === "PAUSED" ? "resume" : "pause",
+                              item
+                            )
+                          }
+                        >
+                          {item.status === "PAUSED" ? t.resume : t.pause}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          control(item.muted ? "unmute" : "mute", item)
+                        }
+                      >
+                        {item.muted ? t.unmute : t.mute}
+                      </Button>
+                      {selection && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          onClick={() => inspect(item)}
+                        >
+                          {t.change}
+                        </Button>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() =>
+                          setPending({ action: "cancel", task: item })
+                        }
+                      >
+                        {t.cancel}
+                      </Button>
+                    </div>
+                  )}
+                  {item.delivery === "UNKNOWN" && (
+                    <Button
+                      onClick={() =>
+                        setPending({ action: "resend", task: item })
+                      }
+                    >
+                      {t.resend}
+                    </Button>
+                  )}
+                </section>
+              ))}
+            </>
+          )}
+        </fieldset>
+      </DialogContent>
+    </Dialog>
+  )
+}

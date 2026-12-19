@@ -1,0 +1,121 @@
+import { z } from "zod"
+
+const key = z.uuid()
+const index = z.int().nonnegative()
+const instant = z.iso.datetime({ offset: true })
+const price = z.string().regex(/^-?\d+(\.\d+)?$/)
+const language = z.enum(["en", "vi"])
+const route = z.literal("fixture-private")
+export const scope = z.strictObject({
+  workspaceId: z.int().positive(),
+  assetId: z.int().positive(),
+})
+export type Scope = z.infer<typeof scope>
+export const task = z.object({
+  id: key,
+  control: index,
+  status: z.enum([
+    "PREVIEW",
+    "ACTIVE",
+    "BLOCKED",
+    "PAUSED",
+    "EXPIRED",
+    "CANCELLED",
+    "COMPLETED",
+    "INVALIDATED",
+  ]),
+  gap: z.string().nullable(),
+  verified: instant.nullable(),
+  muted: z.boolean(),
+  drawingId: key.nullable(),
+  version: index,
+  setRevision: index,
+  changed: z.boolean(),
+  lower: price,
+  upper: price,
+  deadline: instant,
+  language,
+  destination: route,
+  delivery: z
+    .enum([
+      "PENDING",
+      "RESERVED",
+      "SENDING",
+      "SENT",
+      "UNKNOWN",
+      "RETRY_WAIT",
+      "EXPIRED",
+      "CANCELLED",
+      "FAILED",
+      "SUPERSEDED",
+    ])
+    .nullable(),
+  occurred: instant.nullable(),
+  attempts: index,
+  revision: index,
+})
+export type Task = z.infer<typeof task>
+export const list = z
+  .array(task)
+  .refine(
+    (tasks) =>
+      tasks.every((t) => t.status !== "PREVIEW") &&
+      new Set(tasks.map((t) => t.id)).size === tasks.length
+  )
+const command = scope.extend({ requestId: key })
+const control = command.extend({ id: key, control: index })
+const source = z.strictObject({ drawingId: key, version: z.int().positive() })
+const binding = command.extend({
+  ...source.shape,
+  setRevision: index,
+  deadline: instant,
+  language,
+  destination: route,
+})
+const existing = binding.extend({ id: key, control: index })
+const impact = scope.extend({ setRevision: index })
+const target = z.union([impact, impact.extend(source.shape)])
+export type Target = z.infer<typeof target>
+const resolution = {
+  requestId: key,
+  unlinkedOnly: z.boolean(),
+  choices: z.array(
+    z.strictObject({
+      id: key,
+      control: index,
+      decision: z.enum(["RETAIN", "PAUSE", "CANCEL"]),
+    })
+  ),
+}
+export const operations = {
+  preview: z.union([binding, existing]),
+  create: binding.extend({ confirmed: z.literal(true) }),
+  pause: control,
+  resume: control,
+  mute: control,
+  unmute: control,
+  cancel: control,
+  resend: control.extend({ confirmed: z.literal(true) }),
+  rebind: existing.extend({ confirmed: z.literal(true) }),
+  "drawing-impact": target,
+  "drawing-delete": z.union([
+    impact.extend(resolution),
+    impact.extend({ ...source.shape, ...resolution }),
+  ]),
+}
+export type Action = keyof typeof operations
+export type Command<A extends Action> = z.infer<(typeof operations)[A]>
+export const impactResult = z.object({
+  tasks: z.array(task),
+  unlinked: index,
+  canRetain: z.boolean(),
+})
+export type Impact = z.infer<typeof impactResult>
+export const deleted = z.object({ revision: index })
+export function responseFor(action: Action) {
+  return action === "drawing-impact"
+    ? impactResult
+    : action === "drawing-delete"
+      ? deleted
+      : task
+}
