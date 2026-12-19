@@ -27,7 +27,22 @@ export const scope = z.strictObject({
   assetId: z.int().positive(),
 })
 export type Scope = z.infer<typeof scope>
+export const analysis = z.object({
+  stage: z.string().min(1),
+  gate: z.string().min(1),
+  level: price.nullable(),
+  atr: price.nullable(),
+  version: index,
+  digest: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .nullable(),
+  summary: z.string().nullable(),
+  entry: z.string().nullable(),
+})
+export type Analysis = z.infer<typeof analysis>
 export const task = z.object({
+  analysis: analysis.nullish(),
   streamId: z.string().min(1),
   symbol: z.enum(["XAU/USD", "BTC/USDT"]),
   priceBasis: z.enum(["BID", "LAST"]),
@@ -81,11 +96,22 @@ export const list = z
       tasks.every((t) => t.status !== "PREVIEW") &&
       new Set(tasks.map((t) => t.id)).size === tasks.length
   )
+export const snapshot = z.object({ tasks: list, primary: analysis.nullable() })
 const command = scope.extend({ requestId: key })
 const control = command.extend({ id: key, control: index })
 const source = z.strictObject({ drawingId: key, version: z.int().positive() })
 const binding = command.extend({
   ...source.shape,
+  monitor: z
+    .strictObject({
+      buffer: price,
+      tolerance: price,
+      digest: z
+        .string()
+        .regex(/^[a-f0-9]{64}$/)
+        .optional(),
+    })
+    .optional(),
   setRevision: index,
   deadline: instant,
   language,

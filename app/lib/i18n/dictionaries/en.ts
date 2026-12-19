@@ -2244,6 +2244,25 @@ export const en: Dictionary = {
   },
   marketCharts: {
     watchAlerts: {
+      monitor: "Watch for AI confirmation",
+      monitorRule:
+        "Breakout & Retest · Pin the upper edge of the H1 rectangle. Wait for an M15 breakout and a retest within 3 closed candles. Notify once after H1 review and confirmation.",
+      buffer: "Breakout buffer × ATR",
+      tolerance: "Retest tolerance × ATR",
+      gateBlocked:
+        "Mandatory news and calendar coverage is unverified. Confirmation is blocked.",
+      shared: "Shared analyst · M15",
+      monitorTask: "Watch task",
+      captured: "Captured level",
+      aiPending: "AI review in progress",
+      breakout: "Waiting for breakout",
+      retest: "Waiting for retest",
+      matched: "Retest observed",
+      reviewed: "Review saved",
+      context: "Waiting for market context",
+      disconnected: "Live updates interrupted. Reconnecting…",
+      confirmedAt: "Confirmation",
+      viewShared: "View shared analyst",
       title: "Price alerts",
       note: "Trial only. No messages leave this environment.",
       pick: "Select a saved H1 rectangle and wait for it to sync.",

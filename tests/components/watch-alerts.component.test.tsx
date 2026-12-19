@@ -278,3 +278,50 @@ it("previews a changed range alongside the original and carries the deadline int
     confirmed: true,
   })
 })
+it("pins the reviewed skill digest and never requests an automatic send on preview", async () => {
+  const { request, click, user } = setup("en", 2)
+  const digest = "b".repeat(64)
+  const analysis = {
+    stage: "PREVIEW",
+    gate: "G07_UNVERIFIED",
+    level: null,
+    atr: null,
+    summary: null,
+    version: 0,
+    digest,
+    entry: null,
+  }
+  request
+    .mockResolvedValueOnce(Response.json([]))
+    .mockImplementationOnce(async (_, init) => {
+      const command = JSON.parse(String(init?.body))
+      expect(command.monitor).toEqual({ buffer: "0.30", tolerance: "0.25" })
+      return Response.json({
+        ...btcTask,
+        id: command.requestId,
+        status: "PREVIEW",
+        analysis,
+      })
+    })
+    .mockResolvedValueOnce(
+      Response.json({
+        ...btcTask,
+        analysis: { ...analysis, stage: "BREAKOUT" },
+      })
+    )
+    .mockResolvedValueOnce(
+      Response.json([
+        { ...btcTask, analysis: { ...analysis, stage: "BREAKOUT" } },
+      ])
+    )
+  await click(t.title)
+  await user.click(await screen.findByRole("checkbox", { name: t.monitor }))
+  await click(t.preview)
+  expect(await screen.findByText(t.gateBlocked)).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(2)
+  await click(t.create)
+  expect(await screen.findByText(/Waiting for breakout/)).toBeVisible()
+  expect(
+    JSON.parse(String(request.mock.calls[2][1]?.body)).monitor.digest
+  ).toBe(digest)
+})

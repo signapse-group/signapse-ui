@@ -12,6 +12,9 @@ import { Bell } from "lucide-react"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import {
   type Task,
+  type Analysis,
+  analysis,
+  snapshot,
   type Command,
   type Scope,
   type Target,
@@ -66,6 +69,11 @@ export function WatchAlerts({
   const [open, setOpen] = useState(false)
   const [tasks, setTasks] = useState<Task[]>([])
   const [selection, setSelection] = useState<Selection | null>(null)
+  const [monitor, setMonitor] = useState(false)
+  const [buffer, setBuffer] = useState("0.30")
+  const [tolerance, setTolerance] = useState("0.25")
+  const [primary, setPrimary] = useState<Analysis | null>(null)
+  const [interrupted, setInterrupted] = useState(false)
   const [hours, setHours] = useState("24")
   const [language, setLanguage] = useState(locale)
   const [preview, setPreview] = useState<{
@@ -140,6 +148,48 @@ export function WatchAlerts({
       document.removeEventListener("visibilitychange", reconnect)
     }
   }, [open])
+  useEffect(() => {
+    if (!open || scope.assetId !== 2 || typeof EventSource === "undefined")
+      return
+    const feed = new EventSource(
+      `/api/watch-alerts/events?workspaceId=${scope.workspaceId}&assetId=2`
+    )
+    feed.addEventListener("snapshot", (event) => {
+      try {
+        const data = snapshot.parse(JSON.parse(event.data))
+        if (
+          data.tasks.some(
+            (task) =>
+              task.streamId !== market?.streamId ||
+              task.priceBasis !== market.priceBasis ||
+              task.symbol !== market.symbol
+          )
+        )
+          throw new Error()
+        setInterrupted(false)
+        setPrimary(data.primary)
+        setTasks(data.tasks)
+      } catch {
+        setInterrupted(true)
+      }
+    })
+    feed.onerror = () => {
+      setInterrupted(true)
+      refreshOnResume()
+    }
+    return () => feed.close()
+  }, [open, scope.workspaceId, scope.assetId, market])
+  function subscribe() {
+    void run(async () => {
+      const response = await fetch("/api/watch-alerts/primary", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(scope),
+      })
+      if (!response.ok) throw new WatchError(response.status)
+      setPrimary(analysis.parse(await response.json()))
+    })
+  }
   useImperativeHandle(ref, () => ({
     remove(target) {
       setOpen(true)
@@ -157,6 +207,8 @@ export function WatchAlerts({
     if (lock.current) return
     setOpen(value)
     if (value) {
+      setPrimary(null)
+      setInterrupted(false)
       setPreview(null)
       setSelection(getSelection())
       setImpact(null)
@@ -175,6 +227,9 @@ export function WatchAlerts({
     const command = {
       ...scope,
       ...selection,
+      ...(monitor && !previous && scope.assetId === 2
+        ? { monitor: { buffer, tolerance } }
+        : {}),
       requestId: crypto.randomUUID(),
       deadline: previous?.deadline ?? expires.toISOString(),
       language: previous?.language ?? language,
@@ -189,6 +244,7 @@ export function WatchAlerts({
         result.setRevision !== selection.setRevision
       )
         throw new WatchError(409)
+      if (command.monitor && !result.analysis?.digest) throw new WatchError(409)
       setPreview({ command, result, requestId: crypto.randomUUID(), previous })
     })
   }
@@ -199,7 +255,19 @@ export function WatchAlerts({
       if ("id" in command)
         await alertCommand("rebind", { ...command, requestId, confirmed: true })
       else
-        await alertCommand("create", { ...command, requestId, confirmed: true })
+        await alertCommand("create", {
+          ...command,
+          ...(command.monitor
+            ? {
+                monitor: {
+                  ...command.monitor,
+                  digest: preview.result.analysis?.digest ?? undefined,
+                },
+              }
+            : {}),
+          requestId,
+          confirmed: true,
+        })
       setPreview(null)
       setTasks(await readAlerts(scope))
     })
@@ -257,6 +325,45 @@ export function WatchAlerts({
       timeZoneName: "short",
     })
   }
+  function reviewInfo(value: Analysis) {
+    const stages: Record<string, string> = {
+      CONTEXT: t.context,
+      PREVIEW: t.preview,
+      BREAKOUT: t.breakout,
+      RETEST: t.retest,
+      RETEST_MET: t.matched,
+      READY: t.aiPending,
+      CALLING: t.aiPending,
+      DECIDED: t.aiPending,
+      COMMITTED: t.reviewed,
+      UNKNOWN: t.UNKNOWN,
+      STALE: t.stale,
+      BLOCKED: t.BLOCKED,
+      CANCELLED: t.CANCELLED,
+    }
+    return (
+      <div className="space-y-1 text-sm" role="status">
+        <p>
+          {stages[value.stage] ?? t.UNKNOWN}
+          {value.version > 0 ? ` · v${value.version}` : ""}
+        </p>
+        {value.level && (
+          <p>
+            {t.captured} {value.level} · ATR {value.atr}
+          </p>
+        )}
+        {value.gate === "G07_UNVERIFIED" ||
+        value.gate === "UNVERIFIED" ||
+        (value.gate === "BLOCKED" && value.digest) ? (
+          <p>{t.gateBlocked}</p>
+        ) : null}
+        {value.summary && value.summary !== "PILOT_OBSERVATION" && (
+          <p>{value.summary}</p>
+        )}
+        {value.entry && <p>{value.entry}</p>}
+      </div>
+    )
+  }
   function details(item: Task) {
     return (
       <div className="space-y-1 text-sm break-words">
@@ -276,6 +383,12 @@ export function WatchAlerts({
         <p>
           {item.destination} · {item.language.toUpperCase()}
         </p>
+        {item.analysis && (
+          <>
+            <p className="font-medium">{t.monitorTask} · Breakout & Retest</p>
+            {reviewInfo(item.analysis)}
+          </>
+        )}
         {item.changed && <p>{t.changed}</p>}
         {item.muted && <p>{t.muted}</p>}
         {item.status !== "PREVIEW" && (
@@ -297,7 +410,7 @@ export function WatchAlerts({
         )}
         {item.occurred && (
           <p>
-            {t.entered} {time(item.occurred)}
+            {item.analysis ? t.confirmedAt : t.entered} {time(item.occurred)}
           </p>
         )}
         {item.delivery && (
@@ -418,7 +531,11 @@ export function WatchAlerts({
             </>
           ) : preview ? (
             <>
-              <p>{rule(preview.result.priceBasis)}</p>
+              <p>
+                {preview.result.analysis
+                  ? t.monitorRule
+                  : rule(preview.result.priceBasis)}
+              </p>
               {preview.previous && (
                 <>
                   <section className={card}>
@@ -426,6 +543,12 @@ export function WatchAlerts({
                   </section>
                   <p>{t.rebase}</p>
                 </>
+              )}
+              {preview.command.monitor && (
+                <p className="text-sm tabular-nums">
+                  {t.buffer} {preview.command.monitor.buffer} · {t.tolerance}{" "}
+                  {preview.command.monitor.tolerance}
+                </p>
               )}
               {details(preview.result)}
               <div className={actions}>
@@ -439,9 +562,61 @@ export function WatchAlerts({
             </>
           ) : (
             <>
-              <p>{rule(market.priceBasis)}</p>
+              {scope.assetId === 2 && (
+                <>
+                  {interrupted && <p role="status">{t.disconnected}</p>}
+                  <section className={card}>
+                    <p className="font-medium">{t.shared}</p>
+                    {primary && reviewInfo(primary)}
+                    <Button variant="outline" onClick={subscribe}>
+                      {t.viewShared}
+                    </Button>
+                  </section>
+                  {selection && (
+                    <label className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={monitor}
+                        onChange={(e) => setMonitor(e.target.checked)}
+                      />
+                      {t.monitor}
+                    </label>
+                  )}
+                </>
+              )}
+              <p>
+                {monitor && scope.assetId === 2
+                  ? t.monitorRule
+                  : rule(market.priceBasis)}
+              </p>
               {selection ? (
                 <section className={card}>
+                  {monitor && scope.assetId === 2 && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <label>
+                        {t.buffer}
+                        <Input
+                          type="number"
+                          min={0.2}
+                          max={0.5}
+                          step={0.05}
+                          value={buffer}
+                          onChange={(e) => setBuffer(e.target.value)}
+                        />
+                      </label>
+                      <label>
+                        {t.tolerance}
+                        <Input
+                          type="number"
+                          min={0.05}
+                          max={0.5}
+                          step={0.05}
+                          value={tolerance}
+                          onChange={(e) => setTolerance(e.target.value)}
+                        />
+                      </label>
+                    </div>
+                  )}
                   <div className="grid grid-cols-2 gap-2">
                     <label>
                       {t.hours}
@@ -514,7 +689,7 @@ export function WatchAlerts({
                       >
                         {item.muted ? t.unmute : t.mute}
                       </Button>
-                      {selection && (
+                      {selection && !item.analysis && (
                         <Button
                           size="sm"
                           variant="outline"
