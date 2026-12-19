@@ -2243,6 +2243,8 @@ export const vi = {
       assumptionsUsed: "Nguồn của giả định",
       retestWindow: "Hạn retest sau breakout",
       increment: "Bước",
+      recentDelivery:"Lịch sử gửi gần đây",nextTry:"Thử lại lúc",manualRetry:"Gửi lại thủ công",
+      decisionReason:{MUTED:"Đã tắt thông báo lúc có sự kiện",TASK:"Tác vụ không còn đủ điều kiện",SETUP:"Thiết lập không còn đủ điều kiện",SOURCE:"Phạm vi dữ liệu nguồn đã đổi",PERMISSION:"Quyền gửi không còn hiệu lực",DESTINATION:"Đích gửi không khả dụng",REVISION:"Đã đổi phiên bản hoặc liên kết",GATES:"Kiểm tra hiện tại chưa đạt",CATCH_UP:"Đang chờ xử lý đủ giao dịch",TTL:"Đã quá hạn gửi",ABANDONED:"Worker dừng trước khi nhận phản hồi",NO_ACK:"Chưa nhận phản hồi. Kiểm tra Telegram trước khi gửi lại.",REJECTED_TEMPORARY:"Tạm thời bị từ chối",REJECTED_PERMANENT:"Yêu cầu gửi bị từ chối",REVIEW:"Đã ghi nhận retest. Chỉ gửi khi có xác nhận."},
       tradeSample: "Số giao dịch liên tiếp",
       noEntrySample: "Không có lần đi vào vùng trong mẫu này.",
       previewBars: "Số nến M15 đã đóng để xem lại",

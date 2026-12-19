@@ -529,6 +529,32 @@ export function WatchAlerts({
             {item.analysis ? t.confirmedAt : t.entered} {time(item.occurred)}
           </p>
         )}
+        {!!item.deliveries?.length && (
+          <details>
+            <summary className="cursor-pointer">{t.recentDelivery}</summary>
+            <ol className="divide-y">
+              {item.deliveries.map((record, i) => (
+                <li key={i} className="space-y-1 py-2">
+                  <p>
+                    {time(record.occurred)}
+                    {record.resend && " · " + t.manualRetry}
+                  </p>
+                  {record.status && (
+                    <p>
+                      {t[record.status]} · {t.attempts} {record.attempts}
+                    </p>
+                  )}
+                  {record.reason && <p>{t.decisionReason[record.reason]}</p>}
+                  {record.retryAt && (
+                    <p>
+                      {t.nextTry} · {time(record.retryAt)}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ol>
+          </details>
+        )}
         {item.delivery && (
           <p>
             {t.delivery} · {t[item.delivery]} · {t.attempts} {item.attempts}

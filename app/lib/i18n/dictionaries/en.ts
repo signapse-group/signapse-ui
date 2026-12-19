@@ -2266,6 +2266,8 @@ export const en: Dictionary = {
       assumptionsUsed: "Assumption sources",
       retestWindow: "Retest deadline after breakout",
       increment: "Step",
+      recentDelivery:"Recent delivery history",nextTry:"Next attempt",manualRetry:"Manual resend",
+      decisionReason:{MUTED:"Muted at the time of the event",TASK:"Task no longer eligible",SETUP:"Setup no longer eligible",SOURCE:"Source coverage changed",PERMISSION:"Authorization no longer valid",DESTINATION:"Destination unavailable",REVISION:"Revision or binding changed",GATES:"Current checks did not pass",CATCH_UP:"Waiting for price replay",TTL:"Delivery time limit reached",ABANDONED:"Worker stopped before acknowledgment",NO_ACK:"No acknowledgment. Check Telegram before resending.",REJECTED_TEMPORARY:"Temporary rejection",REJECTED_PERMANENT:"Delivery rejected",REVIEW:"Retest recorded. Only a confirmation can send a message."},
       tradeSample: "Consecutive trades",
       noEntrySample: "No entry into the range in this sample.",
       previewBars: "Closed M15 bars to replay",

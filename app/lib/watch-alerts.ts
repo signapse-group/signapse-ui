@@ -70,7 +70,50 @@ export const analysis = z.object({
     .nullish(),
 })
 export type Analysis = z.infer<typeof analysis>
+const deliveryState = z.enum([
+  "PENDING",
+  "RESERVED",
+  "SENDING",
+  "SENT",
+  "UNKNOWN",
+  "RETRY_WAIT",
+  "EXPIRED",
+  "CANCELLED",
+  "FAILED",
+  "SUPERSEDED",
+])
 export const task = z.object({
+  deliveries: z
+    .array(
+      z.object({
+        occurred: instant,
+        status: deliveryState.nullish(),
+        reason: z
+          .enum([
+            "MUTED",
+            "TASK",
+            "SETUP",
+            "SOURCE",
+            "PERMISSION",
+            "DESTINATION",
+            "REVISION",
+            "GATES",
+            "CATCH_UP",
+            "TTL",
+            "ABANDONED",
+            "NO_ACK",
+            "REJECTED_TEMPORARY",
+            "REJECTED_PERMANENT",
+            "REVIEW",
+          ])
+          .nullish(),
+        attempts: index,
+        retryAt: instant.nullish(),
+        resend: z.boolean(),
+      })
+    )
+    .max(12)
+    .optional(),
   analysis: analysis.nullish(),
   priceHistory: z
     .object({
@@ -110,20 +153,7 @@ export const task = z.object({
   deadline: instant,
   language,
   destination: z.union([route, z.literal("private-test")]),
-  delivery: z
-    .enum([
-      "PENDING",
-      "RESERVED",
-      "SENDING",
-      "SENT",
-      "UNKNOWN",
-      "RETRY_WAIT",
-      "EXPIRED",
-      "CANCELLED",
-      "FAILED",
-      "SUPERSEDED",
-    ])
-    .nullable(),
+  delivery: deliveryState.nullable(),
   occurred: instant.nullable(),
   attempts: index,
   revision: index,

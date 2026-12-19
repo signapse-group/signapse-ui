@@ -159,6 +159,15 @@ it("shows a separate UNKNOWN delivery in Vietnamese, requires manual confirmatio
     status: "COMPLETED",
     attempts: 1,
     delivery: "UNKNOWN",
+    deliveries: [
+      {
+        occurred: "2026-12-18T09:00:00.100Z",
+        status: "UNKNOWN",
+        reason: "NO_ACK",
+        attempts: 1,
+        resend: false,
+      },
+    ],
     occurred: "2026-12-18T09:00:00.100Z",
   }
   request
@@ -169,6 +178,8 @@ it("shows a separate UNKNOWN delivery in Vietnamese, requires manual confirmatio
     )
   await click(labels.title)
   await screen.findByText(/Đã hoàn tất/)
+  await userEvent.click(screen.getByText(labels.recentDelivery))
+  expect(screen.getByText(labels.decisionReason.NO_ACK)).toBeVisible()
   expect(screen.queryByText(labels.resume)).toBeNull()
   await click(labels.resend)
   await screen.findByText(labels.duplicate)
