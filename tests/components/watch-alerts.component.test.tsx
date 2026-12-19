@@ -283,6 +283,13 @@ it("pins the reviewed skill digest and never requests an automatic send on previ
   const digest = "b".repeat(64)
   const analysis = {
     stage: "PREVIEW",
+    closed: {
+      seed: "2026-12-18T05:30:00Z",
+      end: "2026-12-19T13:45:00Z",
+      close: "47228.32",
+      atr14: "146.3851255919967778362719502670726",
+      ema20: "47152.86819760679064858534675269503",
+    },
     gate: "G07_UNVERIFIED",
     level: null,
     atr: null,
@@ -321,6 +328,9 @@ it("pins the reviewed skill digest and never requests an automatic send on previ
   expect(request).toHaveBeenCalledTimes(2)
   await click(t.create)
   expect(await screen.findByText(/Waiting for breakout/)).toBeVisible()
+  await user.click(screen.getByText(/47228.32/))
+  expect(screen.getByText(/146.3851255919967778362719502670726/)).toBeVisible()
+  expect(screen.getByText(/47152.86819760679064858534675269503/)).toBeVisible()
   expect(
     JSON.parse(String(request.mock.calls[2][1]?.body)).monitor.digest
   ).toBe(digest)

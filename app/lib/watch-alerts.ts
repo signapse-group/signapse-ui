@@ -42,6 +42,15 @@ export const analysis = z.object({
     .nullable(),
   summary: z.string().nullable(),
   entry: z.string().nullable(),
+  closed: z
+    .object({
+      seed: z.iso.datetime({ offset: true }),
+      end: z.iso.datetime({ offset: true }),
+      close: price,
+      atr14: price.nullish(),
+      ema20: price.nullish(),
+    })
+    .nullish(),
 })
 export type Analysis = z.infer<typeof analysis>
 export const task = z.object({

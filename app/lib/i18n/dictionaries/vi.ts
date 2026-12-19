@@ -2228,6 +2228,8 @@ export const vi = {
       reviewFailed: "Chưa có nhận định mới. Kiểm tra dữ liệu và ngân sách trước khi thử lại.",
       captureTime: "Dữ liệu đến",
       assumptionsUsed: "Nguồn của giả định",
+      engineInputs: "Nến M15 đã đóng gần nhất mà hệ thống đã xét",
+      engineSeed: "Đầu chuỗi tính",
       reviewVerified:"Đã kiểm chứng ở lần đánh giá gần nhất",
       awaiting:"Chờ xác nhận",
       pendingSource:"Đang chờ đủ dữ liệu thị trường.",

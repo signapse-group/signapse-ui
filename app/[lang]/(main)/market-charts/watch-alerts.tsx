@@ -377,6 +377,19 @@ export function WatchAlerts({
           {stages[value.stage] ?? t.UNKNOWN}
           {value.version > 0 ? ` · v${value.version}` : ""}
         </p>
+        {value.closed && (
+          <details className="wrap-anywhere">
+            <summary className="cursor-pointer">
+              {t.engineInputs} · {value.closed.close}
+            </summary>
+            <p>{time(value.closed.end)}</p>
+            <p>
+              {t.engineSeed} · {time(value.closed.seed)}
+            </p>
+            {value.closed.atr14 && <p>ATR14 · {value.closed.atr14}</p>}
+            {value.closed.ema20 && <p>EMA20 · {value.closed.ema20}</p>}
+          </details>
+        )}
         {value.level && (
           <p>
             {t.captured} {value.level} · ATR {value.atr}

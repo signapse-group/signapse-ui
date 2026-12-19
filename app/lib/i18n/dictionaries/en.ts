@@ -2251,6 +2251,8 @@ export const en: Dictionary = {
       reviewFailed: "No new assessment. Check the data and budget before trying again.",
       captureTime: "Data cutoff",
       assumptionsUsed: "Assumption sources",
+      engineInputs: "Last M15 close evaluated by the engine",
+      engineSeed: "Series start",
       reviewVerified:"Evidence verified at the last review",
       awaiting:"Awaiting confirmation",
       pendingSource:"Waiting for the required market data.",
