@@ -3,7 +3,7 @@
 import * as React from "react"
 import { EllipsisIcon } from "lucide-react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
-import { useTheme } from "next-themes"
+import { useTheme } from "@/components/preference-theme"
 
 import { isAppLocale } from "@/app/lib/i18n/config"
 import { useLocalization } from "@/app/lib/i18n/provider"

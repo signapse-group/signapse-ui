@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ThemeProvider as NextThemesProvider } from "next-themes"
+import { PreferenceTheme } from "./preference-theme"
 import { AppLocale } from "@/app/lib/i18n/config"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
@@ -17,16 +17,10 @@ interface ProvidersProps {
 export function Providers({ locale, dictionary, children }: ProvidersProps) {
   return (
     <LocalizationProvider locale={locale} dictionary={dictionary}>
-      <NextThemesProvider
-        attribute="class"
-        defaultTheme="system"
-        enableSystem
-        disableTransitionOnChange
-        enableColorScheme
-      >
+      <PreferenceTheme>
         <TooltipProvider delay={0}>{children}</TooltipProvider>
         <Toaster richColors position="top-right" />
-      </NextThemesProvider>
+      </PreferenceTheme>
     </LocalizationProvider>
   )
 }

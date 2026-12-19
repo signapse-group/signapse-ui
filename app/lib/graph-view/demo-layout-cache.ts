@@ -1,3 +1,4 @@
+import { preferenceStore } from "@/lib/consent"
 import {
   GRAPH_VIEW_DEMO_FIXTURE_VERSION,
   GRAPH_VIEW_DEMO_LAYOUT_VERSION,
@@ -35,7 +36,7 @@ function getStorage(storage?: GraphViewDemoLayoutStorage) {
   }
 
   try {
-    return window.localStorage
+    return preferenceStore("localStorage")
   } catch {
     return null
   }

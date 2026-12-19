@@ -1,5 +1,6 @@
 "use client"
 
+import { usePreferences } from "@/lib/consent"
 import * as React from "react"
 import Markdown, { type Components } from "react-markdown"
 import remarkGfm from "remark-gfm"
@@ -393,6 +394,10 @@ export function MarketConversationAssistant({
   const [launcherPosition, setLauncherPosition] = React.useState(
     getAssistantLauncherPosition
   )
+  const rememberLauncher = usePreferences()
+  React.useEffect(() => {
+    if (rememberLauncher) setLauncherPosition(getAssistantLauncherPosition())
+  }, [rememberLauncher])
   const launcherOnLeft = launcherPosition.x < 0.5
   const sidebarWidth = isMobile
     ? "0px"

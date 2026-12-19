@@ -12,8 +12,7 @@ import { SUPPORTED_APP_LOCALES } from "@/app/lib/i18n/config"
 import { isP0FixtureModeEnabled } from "@/app/lib/dev-auth-mode"
 import { cn } from "@/lib/utils"
 import { Providers } from "@/components/providers"
-import { SpeedInsights } from "@vercel/speed-insights/next"
-import { Analytics } from "@vercel/analytics/next"
+import { CookieSettings } from "@/components/cookie-settings"
 
 const fontSans = Geist({
   subsets: ["latin", "latin-ext"],
@@ -79,8 +78,9 @@ export default async function RootLayout({
             {appProviders}
           </ClerkProvider>
         )}
-        {p0FixtureMode ? null : <SpeedInsights />}
-        {p0FixtureMode ? null : <Analytics />}
+        {p0FixtureMode ? null : (
+          <CookieSettings locale={lang} copy={dictionary.cookies} />
+        )}
       </body>
     </html>
   )

@@ -36,7 +36,9 @@ vi.mock("@/app/api/events/action", () => ({
 vi.mock("@/app/api/news-articles/action", () => ({
   getNewsArticleByIdForQuickDetail: vi.fn(),
 }))
-vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "light" }) }))
+vi.mock("@/components/preference-theme", () => ({
+  useTheme: () => ({ resolvedTheme: "light" }),
+}))
 vi.mock("sigma/rendering", () => ({ drawStraightEdgeLabel: vi.fn() }))
 vi.mock("sigma", () => ({
   default: function Renderer(

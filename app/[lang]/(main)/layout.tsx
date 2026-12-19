@@ -1,5 +1,5 @@
 import { auth, currentUser } from "@clerk/nextjs/server"
-import { cookies } from "next/headers"
+
 import type { ReactNode } from "react"
 
 import {
@@ -85,9 +85,9 @@ export default async function Layout({
     )
   }
 
-  const [user, cookieStore, profile, permissions] = await Promise.all([
+  const [user, profile, permissions] = await Promise.all([
     devAuthMode ? Promise.resolve(null) : currentUser(),
-    cookies(),
+
     entry.kind === "ready" ? Promise.resolve(entry.profile) : getCurrentMe(),
     entry.kind === "ready"
       ? Promise.resolve(entry.profile.permissions)
@@ -103,9 +103,6 @@ export default async function Layout({
         }
       : null
 
-  const sidebarState = cookieStore.get("sidebar_state")?.value
-  const defaultOpen =
-    sidebarState === undefined ? undefined : sidebarState === "true"
   const profileName = [profile?.lastName?.trim(), profile?.firstName?.trim()]
     .filter(Boolean)
     .join(" ")
@@ -194,7 +191,7 @@ export default async function Layout({
       signInHref={signInHref}
       copy={entryCopy}
     >
-      <SidebarProvider defaultOpen={defaultOpen}>
+      <SidebarProvider>
         <PermissionProvider permissions={permissions}>
           <LocalizedLink
             href="#main-content"

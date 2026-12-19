@@ -1,0 +1,99 @@
+.panel,
+.trigger {
+  background: var(--background);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  box-shadow: 0 8px 28px #0002;
+  font: inherit;
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+.panel {
+  position: fixed;
+  inset: auto 1rem 1rem auto;
+  width: min(33rem, calc(100vw - 2rem));
+  max-height: 75dvh;
+  overflow: auto;
+  padding: 1rem 1.25rem;
+  z-index: 100;
+  margin: 0;
+}
+.panel:modal {
+  inset: 0;
+  margin: auto;
+  max-height: 90dvh;
+}
+.panel::backdrop {
+  background: #0006;
+}
+.panel h2 {
+  font-size: 1.1rem;
+  font-weight: 600;
+}
+.panel p {
+  margin-block: 0.5rem;
+}
+.panel a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.panel label,
+.panel header,
+.actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.panel header {
+  justify-content: space-between;
+}
+.panel label,
+.panel button,
+.trigger {
+  min-height: 2.75rem;
+  cursor: pointer;
+}
+.actions {
+  flex-wrap: wrap;
+  margin-top: 0.75rem;
+}
+.actions button {
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.4rem 0.6rem;
+  flex: auto;
+  font-weight: 500;
+}
+.actions button:hover,
+.trigger:hover {
+  background: var(--muted);
+}
+.panel button:focus-visible,
+.trigger:focus-visible,
+.panel a:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.panel header button {
+  width: 2.75rem;
+  font-size: 1.5rem;
+}
+.trigger {
+  position: fixed;
+  bottom: 4.5rem;
+  left: 0.5rem;
+  z-index: 45;
+  padding: 0.5rem;
+  min-width: 2.75rem;
+  display: grid;
+  place-items: center;
+}
+@media (max-width: 32rem) {
+  .panel {
+    padding: 0.75rem;
+  }
+  .actions button:last-child {
+    width: 100%;
+  }
+}

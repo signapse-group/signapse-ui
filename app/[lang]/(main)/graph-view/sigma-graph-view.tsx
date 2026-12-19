@@ -20,7 +20,7 @@ import {
   Plus,
   X,
 } from "lucide-react"
-import { useTheme } from "next-themes"
+import { useTheme } from "@/components/preference-theme"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import Sigma from "sigma"
 import type { SigmaEventPayload } from "sigma/types"

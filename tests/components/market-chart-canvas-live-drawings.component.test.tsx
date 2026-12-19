@@ -128,7 +128,9 @@ vi.mock("klinecharts", () => ({
   registerLocale: vi.fn(),
   registerOverlay: vi.fn(),
 }))
-vi.mock("next-themes", () => ({ useTheme: () => ({ resolvedTheme: "dark" }) }))
+vi.mock("@/components/preference-theme", () => ({
+  useTheme: () => ({ resolvedTheme: "dark" }),
+}))
 
 import {
   MarketChartCanvas,

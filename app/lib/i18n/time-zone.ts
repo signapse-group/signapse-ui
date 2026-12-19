@@ -1,3 +1,4 @@
+import { preferencesAllowed } from "@/lib/consent"
 export const BROWSER_TIME_ZONE_COOKIE = "signapse-browser-time-zone"
 
 export function normalizeTimeZone(value: string | null | undefined) {
@@ -44,5 +45,13 @@ export function getBrowserTimeZone() {
 }
 
 export function setBrowserTimeZoneCookie(timeZone = getBrowserTimeZone()) {
-  document.cookie = `${BROWSER_TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=31536000; SameSite=Lax`
+  if (!preferencesAllowed()) return false
+  try {
+    document.cookie = `${BROWSER_TIME_ZONE_COOKIE}=${timeZone}; Path=/; Max-Age=31536000; SameSite=Lax; Secure`
+    return document.cookie
+      .split("; ")
+      .includes(BROWSER_TIME_ZONE_COOKIE + "=" + timeZone)
+  } catch {
+    return false
+  }
 }

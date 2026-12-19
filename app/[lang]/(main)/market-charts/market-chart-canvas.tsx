@@ -26,7 +26,7 @@ import {
   type OverlayFigure,
   type Point,
 } from "klinecharts"
-import { useTheme } from "next-themes"
+import { useTheme } from "@/components/preference-theme"
 
 import type { ActionResult } from "@/app/lib/definitions"
 import {
