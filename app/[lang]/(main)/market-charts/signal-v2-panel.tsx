@@ -35,13 +35,12 @@ export function SignalV2Panel({
     let serial = 0
     let opened = false
     const scope = { workspaceId, assetId }
-    const id = crypto.randomUUID()
-    viewer.current = id
-    async function presence(action: "OPEN" | "VISIBLE" | "LEAVE") {
+    async function presence(action: "OPEN" | "VISIBLE" | "LEAVE", id: string) {
       const response = await fetch(url + "/" + action, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         keepalive: action === "LEAVE",
+        headers: { "Content-Type": "application/json" },
+
         body: JSON.stringify({
           ...scope,
           viewer: id,
@@ -54,27 +53,32 @@ export function SignalV2Panel({
       serial++
       feed?.close()
       clearInterval(heartbeat)
-      if (opened) void presence("LEAVE").catch(() => {})
+      if (opened) void presence("LEAVE", viewer.current).catch(() => {})
       opened = false
     }
     async function connect() {
       clear()
       setReady(false)
       if (document.hidden) return
+      const id = crypto.randomUUID()
+      viewer.current = id
       const current = serial
       const valid = () => !disposed && serial === current
       try {
         const state = await readSignal(scope)
         if (!valid()) return
         setSnapshot(state)
-        await presence("OPEN")
-        if (!valid()) return
+        await presence("OPEN", id)
+        if (!valid()) {
+          void presence("LEAVE", id).catch(() => {})
+          return
+        }
         opened = true
         setReady(true)
         setError("")
         heartbeat = setInterval(() => {
           if (!document.hidden)
-            void presence("VISIBLE").catch(() => {
+            void presence("VISIBLE", id).catch(() => {
               if (valid()) setOffline(true)
             })
         }, 30000)
@@ -125,12 +129,17 @@ export function SignalV2Panel({
     void connect()
     document.addEventListener("visibilitychange", connect)
     window.addEventListener("online", connect)
+    function restore(event: PageTransitionEvent) {
+      if (event.persisted) void connect()
+    }
+    window.addEventListener("pageshow", restore)
     window.addEventListener("pagehide", clear)
     return () => {
       disposed = true
       clear()
       document.removeEventListener("visibilitychange", connect)
       window.removeEventListener("online", connect)
+      window.removeEventListener("pageshow", restore)
       window.removeEventListener("pagehide", clear)
     }
   }, [assetId, workspaceId, t.error])
@@ -351,6 +360,7 @@ function ManualNote({
     try {
       const response = await fetch("/api/signal-engine/v2/manual", {
         method: "POST",
+
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           workspaceId,

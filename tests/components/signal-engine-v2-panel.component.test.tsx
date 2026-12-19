@@ -107,3 +107,39 @@ it.each(["vi", "en"] as const)(
     ])
   }
 )
+
+it("releases exactly the late OPEN viewer after the panel is unmounted", async () => {
+  const empty = {
+    stream: "BINANCE_SPOT/BTCUSDT/LAST",
+    assessment: null,
+    tasks: [],
+    background: false,
+    autoSend: false,
+    target: null,
+  }
+  let resolveOpen!: (response: Response) => void
+  const delayed = new Promise<Response>((resolve) => {
+    resolveOpen = resolve
+  })
+  const http = vi.fn((url: string, init?: RequestInit) =>
+    url.endsWith("/OPEN") && init?.method === "POST"
+      ? delayed
+      : Promise.resolve(Response.json(empty))
+  )
+  vi.stubGlobal("fetch", http)
+  const view = render(
+    <LocalizationProvider dictionary={en} locale="en">
+      <SignalV2Panel workspaceId={41} assetId={33} />
+    </LocalizationProvider>
+  )
+  await waitFor(() => expect(http).toHaveBeenCalledTimes(2))
+  view.unmount()
+  await act(async () => resolveOpen(Response.json(empty)))
+  await waitFor(() => expect(http).toHaveBeenCalledTimes(3))
+  const [, open, leave] = http.mock.calls
+  expect(leave[0]).toMatch(/\/LEAVE$/)
+  expect(leave[1]?.keepalive).toBe(true)
+  expect(JSON.parse(String(leave[1]?.body)).viewer).toBe(
+    JSON.parse(String(open[1]?.body)).viewer
+  )
+})
