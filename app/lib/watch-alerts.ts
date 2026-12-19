@@ -42,6 +42,23 @@ export const analysis = z.object({
     .nullable(),
   summary: z.string().nullable(),
   entry: z.string().nullable(),
+  history: z
+    .object({
+      cutoff: z.iso.datetime({ offset: true }),
+      start: z.iso.datetime({ offset: true }),
+      bars: z.int().min(0).max(4),
+      outcome: z.enum([
+        "ACTIVE",
+        "UNKNOWN",
+        "COMPLETED",
+        "INVALIDATED",
+        "EXPIRED",
+        "CANCELLED",
+      ]),
+      level: price.nullish(),
+      atr: price.nullish(),
+    })
+    .nullish(),
   closed: z
     .object({
       seed: z.iso.datetime({ offset: true }),
@@ -118,6 +135,7 @@ const binding = command.extend({
     .strictObject({
       buffer: price,
       tolerance: price,
+      previewBars: z.int().min(2).max(4).optional(),
       digest: z
         .string()
         .regex(/^[a-f0-9]{64}$/)

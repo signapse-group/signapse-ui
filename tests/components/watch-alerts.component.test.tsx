@@ -307,7 +307,17 @@ it("pins the reviewed skill digest and never requests an automatic send on previ
         ...btcTask,
         id: command.requestId,
         status: "PREVIEW",
-        analysis,
+        analysis: {
+          ...analysis,
+          history: {
+            start: "2026-12-19T12:45:00Z",
+            cutoff: "2026-12-19T13:45:00Z",
+            bars: 4,
+            outcome: "COMPLETED",
+            level: "47010",
+            atr: "162.5595323294090073534194849050297",
+          },
+        },
       })
     })
     .mockResolvedValueOnce(
@@ -325,6 +335,8 @@ it("pins the reviewed skill digest and never requests an automatic send on previ
   await user.click(await screen.findByRole("checkbox", { name: t.monitor }))
   await click(t.preview)
   expect(await screen.findByText(t.gateBlocked)).toBeVisible()
+  expect(screen.getByText(t.simulated)).toBeVisible()
+  expect(screen.getByText(t.replayMatch)).toBeVisible()
   expect(request).toHaveBeenCalledTimes(2)
   await click(t.create)
   expect(await screen.findByText(/Waiting for breakout/)).toBeVisible()

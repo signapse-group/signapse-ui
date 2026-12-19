@@ -84,6 +84,7 @@ export function WatchAlerts({
   const [selection, setSelection] = useState<Selection | null>(null)
   const [monitor, setMonitor] = useState(false)
   const [buffer, setBuffer] = useState("0.30")
+  const [previewBars, setPreviewBars] = useState(4)
   const [tolerance, setTolerance] = useState("0.25")
   const [primary, setPrimary] = useState<Analysis | null>(null)
   const [interrupted, setInterrupted] = useState(false)
@@ -254,7 +255,13 @@ export function WatchAlerts({
       ...scope,
       ...selection,
       ...(monitor && !previous && btc
-        ? { monitor: { buffer, tolerance } }
+        ? {
+            monitor: {
+              buffer,
+              tolerance,
+              ...(signalV2 ? { previewBars } : {}),
+            },
+          }
         : {}),
       requestId: crypto.randomUUID(),
       deadline: previous?.deadline ?? expires.toISOString(),
@@ -377,6 +384,33 @@ export function WatchAlerts({
           {stages[value.stage] ?? t.UNKNOWN}
           {value.version > 0 ? ` · v${value.version}` : ""}
         </p>
+        {value.history && (
+          <div className="rounded border p-2 wrap-anywhere">
+            <p>{t.simulated}</p>
+            <p>
+              {time(value.history.start)} · {value.history.bars} × M15
+            </p>
+            <p>
+              {value.history.outcome === "COMPLETED"
+                ? t.replayMatch
+                : value.history.outcome === "ACTIVE"
+                  ? value.history.level
+                    ? t.retest
+                    : t.breakout
+                  : value.history.outcome === "UNKNOWN"
+                    ? t.pendingSource
+                    : t[value.history.outcome]}
+            </p>
+            {value.history.level && (
+              <p>
+                {t.captured} {value.history.level} · ATR {value.history.atr}
+              </p>
+            )}
+            <p>
+              {t.captureTime} · {time(value.history.cutoff)}
+            </p>
+          </div>
+        )}
         {value.closed && (
           <details className="wrap-anywhere">
             <summary className="cursor-pointer">
@@ -690,6 +724,24 @@ export function WatchAlerts({
                           onChange={(e) => setTolerance(e.target.value)}
                         />
                       </label>
+                      {signalV2 && (
+                        <label className="col-span-2">
+                          {t.previewBars}
+                          <select
+                            className="ml-2 rounded border bg-background p-1"
+                            value={previewBars}
+                            onChange={(e) =>
+                              setPreviewBars(Number(e.target.value))
+                            }
+                          >
+                            {[2, 3, 4].map((n) => (
+                              <option key={n} value={n}>
+                                {n}
+                              </option>
+                            ))}
+                          </select>
+                        </label>
+                      )}
                     </div>
                   )}
                   <div className="grid grid-cols-2 gap-2">
