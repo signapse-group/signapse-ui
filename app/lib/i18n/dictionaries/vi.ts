@@ -2228,6 +2228,8 @@ export const vi = {
       reviewFailed: "Chưa có nhận định mới. Kiểm tra dữ liệu và ngân sách trước khi thử lại.",
       captureTime: "Dữ liệu đến",
       assumptionsUsed: "Nguồn của giả định",
+      tradeSample: "Số giao dịch liên tiếp",
+      noEntrySample: "Không có lần đi vào vùng trong mẫu này.",
       previewBars: "Số nến M15 đã đóng để xem lại",
       simulated: "Mô phỏng lịch sử. Không gửi cảnh báo hay yêu cầu AI xác nhận.",
       replayMatch: "Đã đạt điều kiện retest",

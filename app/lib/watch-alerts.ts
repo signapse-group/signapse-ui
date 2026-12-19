@@ -72,6 +72,17 @@ export const analysis = z.object({
 export type Analysis = z.infer<typeof analysis>
 export const task = z.object({
   analysis: analysis.nullish(),
+  priceHistory: z
+    .object({
+      cutoff: z.iso.datetime({ offset: true }),
+      trades: z.int().min(0).max(500),
+      lastAt: z.iso.datetime({ offset: true }).nullish(),
+      last: price.nullish(),
+      enteredAt: z.iso.datetime({ offset: true }).nullish(),
+      tradeId: z.string().regex(/^\d+$/).nullish(),
+      price: price.nullish(),
+    })
+    .nullish(),
   streamId: z.string().min(1),
   symbol: z.enum(["XAU/USD", "BTC/USDT"]),
   priceBasis: z.enum(["BID", "LAST"]),

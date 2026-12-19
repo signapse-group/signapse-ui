@@ -638,6 +638,40 @@ export function WatchAlerts({
                 </p>
               )}
               {details(preview.result)}
+              {preview.result.priceHistory && (
+                <div
+                  className="space-y-1 rounded border p-2 text-sm wrap-anywhere"
+                  role="status"
+                >
+                  <p>{t.simulated}</p>
+                  {preview.result.priceHistory.trades === 0 ? (
+                    <p>{t.pendingSource}</p>
+                  ) : (
+                    <>
+                      <p>
+                        {t.tradeSample} · {preview.result.priceHistory.trades}
+                      </p>
+                      <p>
+                        LAST · {preview.result.priceHistory.last} ·{" "}
+                        {time(preview.result.priceHistory.lastAt!)}
+                      </p>
+                      {preview.result.priceHistory.enteredAt ? (
+                        <p>
+                          {t.entered}{" "}
+                          {time(preview.result.priceHistory.enteredAt)} ·{" "}
+                          {preview.result.priceHistory.price} · #
+                          {preview.result.priceHistory.tradeId}
+                        </p>
+                      ) : (
+                        <p>{t.noEntrySample}</p>
+                      )}
+                    </>
+                  )}
+                  <p>
+                    {t.captureTime} · {time(preview.result.priceHistory.cutoff)}
+                  </p>
+                </div>
+              )}
               {signalV2 && target && target.type !== "PRIVATE" && (
                 <label className="flex items-start gap-2">
                   <input

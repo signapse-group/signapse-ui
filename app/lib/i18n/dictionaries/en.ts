@@ -2251,6 +2251,8 @@ export const en: Dictionary = {
       reviewFailed: "No new assessment. Check the data and budget before trying again.",
       captureTime: "Data cutoff",
       assumptionsUsed: "Assumption sources",
+      tradeSample: "Consecutive trades",
+      noEntrySample: "No entry into the range in this sample.",
       previewBars: "Closed M15 bars to replay",
       simulated: "Historical preview only. No alert or AI confirmation.",
       replayMatch: "Retest conditions met",

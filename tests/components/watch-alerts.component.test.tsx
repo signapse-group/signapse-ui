@@ -116,6 +116,15 @@ it.each(["en", "vi"] as const)(
           status: "PREVIEW",
           deadline: cmd.deadline,
           language: locale,
+          priceHistory: {
+            cutoff: "2026-12-19T09:00:01Z",
+            trades: 3,
+            last: "99",
+            lastAt: "2026-12-19T09:00:00Z",
+            enteredAt: "2026-12-19T09:00:00Z",
+            price: "101.01",
+            tradeId: "7052595622",
+          },
         })
       })
     await click(strings.title)
@@ -123,6 +132,8 @@ it.each(["en", "vi"] as const)(
     await click(strings.preview)
     await screen.findByText(strings.create)
     expect(screen.getByText(new RegExp(strings.last))).toBeTruthy()
+    expect(screen.getByText(strings.simulated)).toBeVisible()
+    expect(screen.getByText(/101\.01 · #7052595622/)).toBeVisible()
     expect(screen.queryByText(/\bBid\b/i)).toBeNull()
     expect(request.mock.calls[0][0]).toBe(
       "/api/watch-alerts?workspaceId=1&assetId=2"
