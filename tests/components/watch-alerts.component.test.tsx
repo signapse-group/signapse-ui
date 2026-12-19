@@ -236,6 +236,29 @@ it("requires a choice per linked task and rejects stale clear-all without removi
   })
 })
 
+it("stops only the selected confirmed monitor and retains the stop time", async () => {
+  const { request, click } = setup()
+  const analysis = {
+    stage: "COMMITTED", gate: "VERIFIED_AT_REVIEW", level: null, atr: null,
+    version: 2, digest: null, summary: null, entry: "AVAILABLE",
+  }
+  const active = { ...watchTask, status: "COMPLETED", analysis }
+  const stopped = {
+    ...active, status: "CANCELLED", control: 2, gap: "USER_STOP",
+    analysis: { ...analysis, stage: "CANCELLED", gate: "USER_STOP", entry: "UNKNOWN", stoppedAt: "2026-12-19T09:00:15Z" },
+  }
+  request.mockResolvedValueOnce(Response.json([active]))
+    .mockResolvedValueOnce(Response.json(stopped))
+    .mockResolvedValueOnce(Response.json([stopped]))
+  await click(t.title)
+  await click(t.stopMonitoring)
+  await screen.findByText(t.stopMonitoringWarning)
+  await click(t.confirm)
+  await screen.findByText(t.monitoringStopped, { exact: false })
+  expect(screen.queryByText(t.stopMonitoring)).toBeNull()
+  expect(request.mock.calls[1][0]).toBe("/api/watch-alerts/cancel")
+})
+
 it("uses current controls across mute, pause, resume and explicit cancellation", async () => {
   const { request, click } = setup()
   const actions = ["mute", "pause", "resume", "unmute", "cancel"] as const

@@ -514,7 +514,10 @@ export function WatchAlerts({
             {item.verified ? `${t.verified} ${time(item.verified)}` : t.waiting}
           </p>
         )}
-        {item.gap && (
+        {item.analysis?.stoppedAt && (
+          <p role="status">{t.monitoringStopped} · {time(item.analysis.stoppedAt)}</p>
+        )}
+        {item.gap && item.gap !== "USER_STOP" && (
           <p role="status">
             {item.gap === "WARM_UP"
               ? t.warm
@@ -661,7 +664,11 @@ export function WatchAlerts({
           ) : pending ? (
             <>
               <p role="alert">
-                {pending.action === "resend" ? t.duplicate : t.cancelWarning}
+                {pending.action === "resend"
+                  ? t.duplicate
+                  : pending.task.status === "COMPLETED"
+                    ? t.stopMonitoringWarning
+                    : t.cancelWarning}
               </p>
               {details(pending.task)}
               <div className={actions}>
@@ -938,6 +945,17 @@ export function WatchAlerts({
               {tasks.map((item) => (
                 <section key={item.id} className={card}>
                   {details(item)}
+                  {item.status === "COMPLETED" &&
+                    item.analysis?.entry &&
+                    !["INVALIDATE", "EXPIRE", "COMPLETE", "BLOCK_CONFIRM"].includes(item.analysis.entry) && (
+                      <Button
+                        size="sm"
+                        variant="destructive"
+                        onClick={() => setPending({ action: "cancel", task: item })}
+                      >
+                        {t.stopMonitoring}
+                      </Button>
+                    )}
                   {["ACTIVE", "PAUSED", "BLOCKED"].includes(item.status) && (
                     <div className={actions}>
                       {item.status !== "BLOCKED" && (

@@ -42,6 +42,7 @@ export const analysis = z.object({
     .nullable(),
   summary: z.string().nullable(),
   entry: z.string().nullable(),
+  stoppedAt: z.iso.datetime({ offset: true }).nullish(),
   history: z
     .object({
       cutoff: z.iso.datetime({ offset: true }),
