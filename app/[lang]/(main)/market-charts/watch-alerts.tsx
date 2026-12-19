@@ -352,11 +352,16 @@ export function WatchAlerts({
             {t.captured} {value.level} · ATR {value.atr}
           </p>
         )}
-        {value.gate === "G07_UNVERIFIED" ||
-        value.gate === "UNVERIFIED" ||
-        (value.gate === "BLOCKED" && value.digest) ? (
-          <p>{t.gateBlocked}</p>
-        ) : null}
+        {value.gate === "G07_UNVERIFIED" && <p>{t.gateBlocked}</p>}
+        {["UNVERIFIED", "CHECK_AT_REVIEW"].includes(value.gate) &&
+          value.digest && <p>{t.checkAtReview}</p>}
+        {value.gate.startsWith("BLOCKED") && value.digest && (
+          <p>
+            {value.gate.includes("WAIT_FULL_M5")
+              ? t.waitFullBar
+              : t.blockedReview}
+          </p>
+        )}
         {value.summary && value.summary !== "PILOT_OBSERVATION" && (
           <p>{value.summary}</p>
         )}
@@ -408,7 +413,7 @@ export function WatchAlerts({
             · {item.gap}
           </p>
         )}
-        {item.occurred && (
+        {item.occurred && (!item.analysis || item.analysis.entry) && (
           <p>
             {item.analysis ? t.confirmedAt : t.entered} {time(item.occurred)}
           </p>

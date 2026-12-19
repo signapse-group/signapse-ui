@@ -69,7 +69,7 @@ export const task = z.object({
   upper: price,
   deadline: instant,
   language,
-  destination: route,
+  destination: z.enum(["fixture-private", "private-test"]),
   delivery: z
     .enum([
       "PENDING",

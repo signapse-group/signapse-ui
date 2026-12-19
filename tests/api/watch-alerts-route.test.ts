@@ -190,3 +190,20 @@ it("keeps Binance LAST separate from XAU BID across list, command and drawing im
     (await post("drawing-impact", { ...watchScope, setRevision: 1 })).status
   ).toBe(502)
 })
+it("reads approved pilot deliveries without allowing the browser to select the external route", async () => {
+  backend.mockResolvedValueOnce([{ ...btcTask, destination: "private-test" }])
+  const result = await read("2")
+  expect(result.status).toBe(200)
+  expect((await result.json())[0].destination).toBe("private-test")
+  expect(
+    (
+      await post("create", {
+        ...body,
+        assetId: 2,
+        destination: "private-test",
+        confirmed: true,
+      })
+    ).status
+  ).toBe(400)
+  expect(backend).toHaveBeenCalledTimes(1)
+})
