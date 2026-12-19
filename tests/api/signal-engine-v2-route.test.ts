@@ -80,6 +80,17 @@ it("does not forward cross-origin, unrecognized or owner-injected commands", asy
   expect((await command("INITIALIZE", session)).status).toBe(200)
   expect(upstream.mock.calls[0][0]).toContain("/sessions/INITIALIZE")
 })
+it("keeps private reward filters and alternative entry instructions out of shared reviews", async () => {
+  const other = { ...session, workspaceId: 35, viewer: crypto.randomUUID(), requestId: crypto.randomUUID() }
+  expect((await command("VISIBLE", { ...session, minRewardRisk: 2 })).status).toBe(400)
+  expect((await command("ANALYZE_AGAIN", {
+    ...other, findAlternativeEntry: true, minRewardRisk: 2,
+  })).status).toBe(400)
+  expect(upstream).not.toHaveBeenCalled()
+  expect((await command("VISIBLE", session)).status).toBe(200)
+  expect(JSON.parse(upstream.mock.calls[0][1].body)).toEqual(session)
+})
+
 it("rejects a fixture target and preserves upstream permission denial", async () => {
   upstream.mockResolvedValueOnce(Response.json({ ...state, tasks: [btcTask] }))
   expect((await command("VISIBLE", session)).status).toBe(502)
