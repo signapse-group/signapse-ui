@@ -18,6 +18,7 @@ export function CookieSettings({
     | "title"
     | "body"
     | "link"
+    | "record"
     | "essential"
     | "prefs"
     | "analytics"
@@ -61,10 +62,16 @@ export function CookieSettings({
       const key = JSON.stringify(c)
       if (!failed && last === key) return
       last = key
-      applyChoice(c)
-      receive(c, failed)
+      applyChoice(failed ? null : c)
+      receive(failed ? null : c, failed)
       // Never sample an earlier page load retroactively.
-      measure(Boolean(c?.analytics && c.time <= performance.timeOrigin))
+      measure((current) =>
+        Boolean(
+          !failed &&
+          c?.analytics &&
+          (current || c.time <= performance.timeOrigin)
+        )
+      )
     }
     function message(e: MessageEvent) {
       if (
@@ -104,7 +111,11 @@ export function CookieSettings({
       return
     }
     clearTimeout(pending.current)
-    pending.current = window.setTimeout(() => setError(true), 4000)
+    pending.current = window.setTimeout(() => {
+      applyChoice(null)
+      measure(false)
+      receive(null, true)
+    }, 4000)
     frame.current?.contentWindow?.postMessage(
       { type: "save", preferences, analytics },
       host
@@ -175,6 +186,7 @@ export function CookieSettings({
           </button>
         </header>
         {info}
+        <p className="break-words">{t.record}</p>
         <form
           key={choice?.time ?? 0}
           onSubmit={(e) => {

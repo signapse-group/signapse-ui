@@ -84,8 +84,13 @@ export function applyChoice(choice: Choice | null) {
     active = null
   }
   subscribers.forEach((f) => f())
-  if (wasMeasuring && !analyticsAllowed() && window.va) {
+  if (wasMeasuring && !analyticsAllowed() && (window.va || window.si)) {
     // Discard provider queues and observers. beforeSend sees the revoked state first.
+    // A queued vital may already have passed beforeSend before the withdrawal.
+    const policy = document.createElement("meta")
+    policy.httpEquiv = "Content-Security-Policy"
+    policy.content = "connect-src 'none'"
+    document.head.append(policy)
     window.location.reload()
   }
 }
