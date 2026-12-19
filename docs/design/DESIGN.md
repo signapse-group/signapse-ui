@@ -89,6 +89,11 @@ Light mode và dark mode phải là hai biến thể của cùng một direction
 - Dùng Button variant positive cho affirmative action khi hướng thiết kế đã duyệt yêu cầu treatment xanh; variant dùng token shared positive-action và positive-action-foreground. Không đổi màu Button qua className. Start trên Cronjobs là reference đã duyệt tại SIGN-28, được áp dụng cho Start trong SIGN-579.
 - Dùng Button variant negative cho thao tác Sell của Signal Engine theo ảnh SIGN-709 10320; variant dùng token negative-action và negative-action-foreground để giữ contrast ở light/dark. Đây là lựa chọn hướng giao dịch, không thay variant destructive cho thao tác xóa.
 
+### Switch
+
+- Switch giữ nguyên style shadcn, chỉ đổi nền khi bật sang xanh lá qua token switch-on ở cả hai theme. Giữ màu nút tròn, trạng thái tắt, kích thước và focus của preset.
+- Nhãn trạng thái trên các hàng Telegram và News Outlets dùng Đang bật / Đang tắt (Enabled / Disabled). Badge bao quanh công tắc dùng nền, viền và chữ xanh theo token badge-success khi bật, nền trung tính và chữ xám khi tắt. Màu xanh chỉ biểu thị giá trị bật, không xác nhận kết nối hay kết quả gửi.
+
 ### Semantic Tokens
 
 - Giữ neutral default của preset theo `tailwind.baseColor` trong [components.json](../../components.json) và các token tương ứng trong [globals.css](../../app/globals.css).

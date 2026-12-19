@@ -347,7 +347,13 @@ describe("Signal Engine routing", () => {
       </LocalizationProvider>
     )
     expect(destinationInput(row)).toHaveValue(label)
-    await user.click(within(row).getByRole("switch"))
+    const routeSwitch = within(row).getByRole("switch")
+    expect(routeSwitch).not.toBeChecked()
+    expect(routeSwitch).toHaveAccessibleDescription(
+      viDictionary.telegram.routing.enableSavedDestination
+    )
+    expect(row).toHaveTextContent("Đang tắt")
+    await user.click(routeSwitch)
     await waitFor(() => expect(routerRefresh).toHaveBeenCalledTimes(2))
     expect(updateTelegramFeatureSetting).toHaveBeenNthCalledWith(2, {
       featureKey: "SIGNAL_ENGINE",
@@ -362,6 +368,9 @@ describe("Signal Engine routing", () => {
       </LocalizationProvider>
     )
     expect(destinationInput(row)).toHaveValue(label)
+    expect(row).not.toHaveTextContent(
+      viDictionary.telegram.routing.enableSavedDestination
+    )
     expect(within(row).getByRole("switch")).toBeChecked()
   })
 

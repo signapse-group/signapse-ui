@@ -62,6 +62,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty"
 import { Spinner } from "@/components/ui/spinner"
+import { AppSwitchBadge } from "@/components/app-switch-badge"
 import { Switch } from "@/components/ui/switch"
 import {
   Table,
@@ -72,7 +73,6 @@ import {
 } from "@/components/ui/table"
 import { Tooltip, TooltipTrigger } from "@/components/ui/tooltip"
 import { TooltipContentInOverlay } from "@/components/ui/tooltip-content-in-overlay"
-import { cn } from "@/lib/utils"
 
 import { NewsOutletSearch } from "./news-outlet-search"
 import { NewsOutletDateTime } from "./news-outlet-date-time"
@@ -379,21 +379,12 @@ function ToggleNewsOutletActiveSwitch({
   }
 
   return (
-    <div
-      className="inline-flex h-8 w-32 items-center justify-between gap-2 rounded-lg border border-input bg-transparent px-2.5 text-sm shadow-xs transition-colors data-[disabled=true]:opacity-60 dark:bg-input/30"
-      data-disabled={isDisabled ? true : undefined}
+    <AppSwitchBadge
+      active={active}
+      disabled={isDisabled}
       aria-busy={isPending}
+      label={active ? dictionary.newsOutlets.enabled : dictionary.newsOutlets.paused}
     >
-      <span
-        className={cn(
-          "min-w-14 text-left text-xs font-medium",
-          active ? "text-foreground" : "text-muted-foreground"
-        )}
-      >
-        {active
-          ? dictionary.newsOutlets.enabled
-          : dictionary.newsOutlets.paused}
-      </span>
       <Switch
         checked={active}
         onCheckedChange={handleToggle}
@@ -405,7 +396,7 @@ function ToggleNewsOutletActiveSwitch({
           name,
         })}
       />
-    </div>
+    </AppSwitchBadge>
   )
 }
 

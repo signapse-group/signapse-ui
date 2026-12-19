@@ -1010,11 +1010,11 @@ export const en: Dictionary = {
     emptyDescription:
       "Add the first news outlet so the system can collect and process RSS content.",
     enabled: "Enabled",
-    paused: "Paused",
+    paused: "Disabled",
     activate: "Activate",
     pause: "Pause",
     activated: "News outlet activated.",
-    pausedToast: "News outlet paused.",
+    pausedToast: "News outlet disabled.",
     toggleAria: "{action} news outlet {name}",
     toggleError: "Could not update news outlet status",
     delete: "Delete news outlet",
@@ -2955,7 +2955,7 @@ export const en: Dictionary = {
       save: "Save",
       create: "Create",
       enabled: "Enabled",
-      paused: "Paused",
+      paused: "Disabled",
       currentWorkspace: "Current workspace",
       noData: "No data",
       readError: "Could not load this section's data.",
@@ -3155,7 +3155,9 @@ export const en: Dictionary = {
       destinationUpdateSuccess: "Route destination updated.",
       destinationSelectorAria: "Destination for {route}",
       destinationClearAria: "Remove the destination for {route}",
-      destinationClearSuccess: "Destination removed and routing paused.",
+      destinationClearSuccess: "Destination removed and routing disabled.",
+      enableSavedDestination:
+        "Destination saved. Turn on this switch to receive messages.",
       enableDestinationRequired:
         "Choose an active destination before enabling this route.",
       destinationReadRequired:
@@ -3164,7 +3166,7 @@ export const en: Dictionary = {
         "You can view this setting but cannot update this route.",
       statusUpdateError: "Could not update route status.",
       enabledSuccess: "Telegram routing enabled.",
-      disabledSuccess: "Telegram routing paused.",
+      disabledSuccess: "Telegram routing disabled.",
       switchAria: "Toggle route {route}",
       languageAria: "Choose an output language for {route}",
       timezoneAria: "Choose a timezone for {route}",
