@@ -11,6 +11,21 @@ import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
 import { readSignal } from "./watch-alert-client"
 
+function older(old: SignalSnapshot | null, next: SignalSnapshot) {
+  const a = old?.assessment,
+    b = next.assessment
+  if (!a) return false
+  if (!b) return true
+  if (a.generation !== b.generation)
+    return (a.generation ?? 0) > (b.generation ?? 0)
+  if (a.version !== b.version) return a.version > b.version
+  return Boolean(
+    a.entry?.lastObservation &&
+    b.entry?.lastObservation &&
+    Date.parse(a.entry.lastObservation) > Date.parse(b.entry.lastObservation)
+  )
+}
+
 export function SignalV2Panel({
   workspaceId,
   assetId,
@@ -89,11 +104,7 @@ export function SignalV2Panel({
           if (!valid()) return
           try {
             const next = signalSnapshot.parse(JSON.parse(event.data))
-            setSnapshot((old) =>
-              (old?.assessment?.version ?? 0) > (next.assessment?.version ?? 0)
-                ? old
-                : next
-            )
+            setSnapshot((old) => (older(old, next) ? old : next))
             setOffline(false)
           } catch {
             setOffline(true)
@@ -104,13 +115,7 @@ export function SignalV2Panel({
           setOffline(true)
           void readSignal(scope)
             .then((next) => {
-              if (valid())
-                setSnapshot((old) =>
-                  (old?.assessment?.version ?? 0) >
-                  (next.assessment?.version ?? 0)
-                    ? old
-                    : next
-                )
+              if (valid()) setSnapshot((old) => (older(old, next) ? old : next))
             })
             .catch(() => {
               if (valid()) {
@@ -144,6 +149,13 @@ export function SignalV2Panel({
     }
   }, [assetId, workspaceId, t.error])
   const result = snapshot?.assessment
+  const path = result?.progress
+  const entry = result?.entry
+  const date = (iso: string) =>
+    formatDateTime(iso, { dateStyle: "short", timeStyle: "medium" })
+  const terminal =
+    entry &&
+    ["INVALIDATE", "EXPIRE", "COMPLETE", "BLOCK_CONFIRM"].includes(entry.status)
   useEffect(() => {
     if (!result) return
     const left = Date.parse(result.until) - Date.now()
@@ -267,6 +279,61 @@ export function SignalV2Panel({
           · {gateLabel}
         </p>
       )}
+      {path && !entry && (
+        <div className="space-y-1 rounded-md border p-2">
+          <p>{t.systemPlan}</p>
+          <p>
+            {path.gap === "EXPIRED"
+              ? t.EXPIRED
+              : path.gap
+                ? t.pendingSource
+                : path.status === "COMPLETED"
+                  ? t.replayMatch
+                  : path.status === "INVALIDATED"
+                    ? t.INVALIDATED
+                    : path.status === "EXPIRED"
+                      ? t.EXPIRED
+                      : path.level
+                        ? t.retest
+                        : t.breakout}
+          </p>
+          {path.level && (
+            <p>
+              {t.captured} {path.level} · ATR14 {path.atr} · {path.bars}/3
+            </p>
+          )}
+          <p>
+            {date(path.activation)} – {date(path.deadline)}
+          </p>
+        </div>
+      )}
+      {entry && (
+        <div className="space-y-1 rounded-md border p-2">
+          <p className="font-medium" role="status">
+            {
+              t.availability[
+                !terminal && (offline || expired) ? "UNKNOWN" : entry.status
+              ]
+            }{" "}
+            · v{entry.revision}
+          </p>
+          <p>
+            BUY · {entry.lower} – {entry.upper} · SL {entry.stop} · TP{" "}
+            {entry.targets.join(" / ")}
+          </p>
+          <p>
+            {t.confirmedAt} · {date(entry.confirmed)}
+          </p>
+          <p>
+            {t.entryDeadline} · {date(entry.entryUntil)}
+          </p>
+          {entry.lastObservation && (
+            <p>
+              {t.lastChecked} · {date(entry.lastObservation)}
+            </p>
+          )}
+        </div>
+      )}
       {result?.evidence.length ? (
         <details>
           <summary className="cursor-pointer">{t.evidence}</summary>
@@ -353,7 +420,11 @@ function ManualNote({
     changed ||
     inactive ||
     latest.gate.startsWith("BLOCKED") ||
-    latest.gate === "INVALIDATED"
+    latest.gate === "INVALIDATED" ||
+    (!!latest.entry &&
+      ["UNKNOWN", "COMPLETE", "EXPIRE", "INVALIDATE", "BLOCK_CONFIRM"].includes(
+        latest.entry.status
+      ))
   async function submit() {
     if (!draft || !route || sending) return
     setSending(true)

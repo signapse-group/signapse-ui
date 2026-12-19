@@ -92,6 +92,44 @@ export const signalSnapshot = z.object({
         z.enum(["WAIT", "CONFIRMED"])
       ),
       evidence: z.array(z.string()),
+      generation: z.int().positive().optional(),
+      progress: z
+        .object({
+          status: z.string(),
+          activation: z.iso.datetime({ offset: true }),
+          deadline: z.iso.datetime({ offset: true }),
+          level: z.string().nullish(),
+          atr: z.string().nullish(),
+          bars: z.int().nonnegative(),
+          gap: z.string().nullish(),
+        })
+        .nullish(),
+      entry: z
+        .object({
+          status: z.enum([
+            "PENDING",
+            "AVAILABLE",
+            "OUT_OF_RANGE",
+            "REVIEW_REQUIRED",
+            "REQUEST_REVIEW",
+            "UNKNOWN",
+            "ENTRY_EXPIRED",
+            "COMPLETE",
+            "EXPIRE",
+            "INVALIDATE",
+            "BLOCK_CONFIRM",
+          ]),
+          confirmed: z.iso.datetime({ offset: true }),
+          entryUntil: z.iso.datetime({ offset: true }),
+          until: z.iso.datetime({ offset: true }),
+          revision: z.int().positive(),
+          lower: z.string(),
+          upper: z.string(),
+          stop: z.string(),
+          targets: z.array(z.string()).min(1),
+          lastObservation: z.iso.datetime({ offset: true }).nullish(),
+        })
+        .nullish(),
       reviewState: z.string().nullish(),
       cutoff: z.iso.datetime({ offset: true }).nullish(),
       tradeTime: z.iso.datetime({ offset: true }).nullish(),

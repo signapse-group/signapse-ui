@@ -42,7 +42,12 @@ it.each(["vi", "en"] as const)(
       }
       close = vi.fn()
       onerror = () => {}
-      publish(version: number, thesis: string) {
+      publish(
+        version: number,
+        thesis: string,
+        generation = 2,
+        available = false
+      ) {
         this.dispatchEvent(
           new MessageEvent("snapshot", {
             data: JSON.stringify({
@@ -52,6 +57,21 @@ it.each(["vi", "en"] as const)(
                 version,
                 thesis,
                 reason: thesis,
+                generation,
+                entry: available
+                  ? {
+                      status: "AVAILABLE",
+                      confirmed: new Date().toISOString(),
+                      entryUntil: new Date(Date.now() + 3600000).toISOString(),
+                      until: new Date(Date.now() + 14400000).toISOString(),
+                      revision: 1,
+                      lower: "46990",
+                      upper: "47010",
+                      stop: "46800",
+                      targets: ["47500"],
+                      lastObservation: new Date().toISOString(),
+                    }
+                  : null,
                 scenarios: { BUY: "WAIT" },
                 until: new Date(Date.now() + 90000).toISOString(),
                 reviewed: version === 1 ? null : "2026-12-19T11:00:00Z",
@@ -92,7 +112,20 @@ it.each(["vi", "en"] as const)(
     expect(screen.getByText("Current")).toBeTruthy()
     expect(screen.queryByText("Old")).toBeNull()
     await act(async () => fireEvent.click(screen.getByText(t.again)))
+    act(() => {
+      stream.publish(2, "New generation", 3, true)
+      stream.publish(8, "Previous generation", 2)
+    })
+    expect(screen.getByText("New generation")).toBeTruthy()
+    expect(screen.queryByText("Previous generation")).toBeNull()
+    expect(screen.getByText(/SL 46800/)).toBeTruthy()
+    expect(
+      screen.getByText(t.availability.AVAILABLE, { exact: false })
+    ).toBeTruthy()
     await act(async () => stream.onerror())
+    expect(
+      screen.queryByText(t.availability.AVAILABLE, { exact: false })
+    ).toBeNull()
     expect(screen.getByText(t.disconnected)).toBeTruthy()
     ui.unmount()
     expect(stream!.close).toHaveBeenCalledOnce()
