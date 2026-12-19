@@ -31,7 +31,7 @@ it.each(["vi", "en"] as const)(
       target: null,
     }
     const http = vi
-      .fn<(url: string) => Promise<Response>>()
+      .fn<(url: string, init?: RequestInit) => Promise<Response>>()
       .mockImplementation(async () => Response.json(empty))
     vi.stubGlobal("fetch", http)
     const streams: Feed[] = []
@@ -152,11 +152,33 @@ it.each(["vi", "en"] as const)(
     expect(screen.getByText(t.availability.UNKNOWN, { exact: false })).toBeTruthy()
     act(() => stream.publish(4, "Reviewed", 3, true))
     expect(screen.getByText(t.availability.AVAILABLE, { exact: false })).toBeTruthy()
+    fireEvent.click(screen.getByText(sendLabel))
+    fireEvent.change(screen.getByRole("textbox"), { target: { value: "Private draft" } })
+    act(() => stream.publish(5, "Revised", 3, true))
+    expect(screen.getByDisplayValue("Private draft")).toBeTruthy()
+    expect(screen.getByText("v4 · Reviewed")).toBeTruthy()
+    expect(screen.getByText("v5 · Revised")).toBeTruthy()
+    const submit = screen.getByRole("button", { name: sendLabel }) as HTMLButtonElement
+    expect(submit.disabled).toBe(true)
+    fireEvent.click(screen.getByRole("checkbox", { name: t.sendHistory }))
+    expect(submit.disabled).toBe(false)
+    http.mockResolvedValueOnce(Response.json({ status: "SENT" }))
+    await act(async () => fireEvent.click(submit))
+    const manual = http.mock.calls.filter(([url]) => url.endsWith("/manual"))
+    expect(manual).toHaveLength(1)
+    expect(JSON.parse(String(manual[0][1]?.body))).toMatchObject({
+      version: 4,
+      note: "Private draft",
+      historical: true,
+      confirmed: true,
+      language: locale,
+    })
+    expect(screen.getByText("Revised")).toBeTruthy()
     http.mockResolvedValueOnce(new Response(null, { status: 403 }))
     await act(async () => stream.onerror())
-    act(() => stream.publish(5, "Buffered after denial", 3, true))
+    act(() => stream.publish(6, "Buffered after denial", 3, true))
     expect(screen.queryByText("Buffered after denial")).toBeNull()
-    expect(screen.queryByText("Reviewed")).toBeNull()
+    expect(screen.queryByText("Revised")).toBeNull()
     expect(
       screen.queryByText(t.availability.AVAILABLE, { exact: false })
     ).toBeNull()
@@ -170,6 +192,7 @@ it.each(["vi", "en"] as const)(
       "ANALYZE_AGAIN",
       "EVIDENCE",
       "ANALYZE_AGAIN",
+      "manual",
       "snapshot?workspaceId=41&assetId=33",
       "LEAVE",
     ])
