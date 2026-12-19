@@ -46,7 +46,8 @@ it.each(["vi", "en"] as const)(
         version: number,
         thesis: string,
         generation = 2,
-        available = false
+        available = false,
+        pending = false
       ) {
         this.dispatchEvent(
           new MessageEvent("snapshot", {
@@ -83,7 +84,7 @@ it.each(["vi", "en"] as const)(
                 scenarios: { BUY: "WAIT" },
                 until: new Date(Date.now() + 90000).toISOString(),
                 reviewed: version === 1 ? null : "2026-12-19T11:00:00Z",
-                reviewState: version === 1 ? "BLOCKED" : "COMMITTED",
+                reviewState: pending ? "PENDING" : version === 1 ? "BLOCKED" : "COMMITTED",
                 cutoff: "2026-12-19T11:00:00Z",
                 tradeTime: "2026-12-19T10:59:59Z",
                 capturedLast: "47286.89000000",
@@ -137,6 +138,14 @@ it.each(["vi", "en"] as const)(
     expect(
       screen.getByText(t.availability.AVAILABLE, { exact: false })
     ).toBeTruthy()
+    act(() => stream.publish(3, "SUPPORTED", 3, true, true))
+    expect(screen.getByText("SUPPORTED")).toBeTruthy()
+    expect(screen.getByText(t.previousOnly)).toBeTruthy()
+    expect(screen.getByText(t.reviewBusy)).toBeTruthy()
+    expect(screen.queryByText(t.availability.AVAILABLE, { exact: false })).toBeNull()
+    expect(screen.getByText(t.availability.UNKNOWN, { exact: false })).toBeTruthy()
+    act(() => stream.publish(4, "Reviewed", 3, true))
+    expect(screen.getByText(t.availability.AVAILABLE, { exact: false })).toBeTruthy()
     await act(async () => stream.onerror())
     expect(
       screen.queryByText(t.availability.AVAILABLE, { exact: false })

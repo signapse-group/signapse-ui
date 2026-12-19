@@ -187,6 +187,12 @@ export function SignalV2Panel({
   const state = result?.reviewState ?? ""
   const waiting = ["PENDING", "READY", "CALLING", "DECIDED"].includes(state)
   const failed = ["STALE", "UNKNOWN", "CANCELLED", "BLOCKED"].includes(state)
+  const unverified =
+    waiting ||
+    failed ||
+    result?.interruption?.reviewedSince === false ||
+    result?.gate.startsWith("BLOCKED") ||
+    result?.gate === "INVALIDATED"
   const again = Boolean(result?.reviewed || failed)
   async function analyze() {
     if (!ready || pending) return
@@ -274,6 +280,9 @@ export function SignalV2Panel({
           </p>
         </div>
       )}
+      {(waiting || failed) && result?.reviewed && !result.interruption && (
+        <p>{t.previousOnly}</p>
+      )}
       {result?.thesis && <p>{result.thesis}</p>}
       {result?.reason && result.reason !== result.thesis && (
         <p>{result.reason}</p>
@@ -343,7 +352,7 @@ export function SignalV2Panel({
           <p className="font-medium" role="status">
             {
               t.availability[
-                !terminal && (offline || expired || entryStale)
+                !terminal && (unverified || offline || expired || entryStale)
                   ? "UNKNOWN"
                   : entry.status
               ]
@@ -434,7 +443,7 @@ export function SignalV2Panel({
             expired ||
             offline ||
             !ready ||
-            result.interruption?.reviewedSince === false
+            Boolean(unverified)
           }
         />
       )}
