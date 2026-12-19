@@ -97,3 +97,7 @@
     width: 100%;
   }
 }
+
+.panel:has(~ dialog[open]) {
+  visibility: hidden;
+}
