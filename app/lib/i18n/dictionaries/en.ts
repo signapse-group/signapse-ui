@@ -2257,6 +2257,9 @@ export const en: Dictionary = {
       systemPlan:"BUY · Breakout and retest of the prior 20 M15 highs",
       entryDeadline:"Entry until",lastChecked:"Last observation",
       availability:{PENDING:"Waiting for a trade",AVAILABLE:"Entry available",OUT_OF_RANGE:"Outside entry range",REVIEW_REQUIRED:"Review required",REQUEST_REVIEW:"Review requested",UNKNOWN:"Entry unverified",ENTRY_EXPIRED:"Entry expired",COMPLETE:"Final target reached",EXPIRE:"Setup expired",INVALIDATE:"Setup invalidated",BLOCK_CONFIRM:"Confirmation blocked"},
+      backgroundRequired: "Background monitoring permission is required to create tasks.",
+      autoRequired: "Auto-send permission is required to create tasks.",
+      telegramSettings: "Telegram settings",
       reviewBusy: "Analysis pending",
       reviewFailed: "No new assessment. Check the data and budget before trying again.",
       captureTime: "Data cutoff",
@@ -3012,6 +3015,19 @@ export const en: Dictionary = {
       },
     },
     signalEnginePreview: {
+      v2Help:"Illustrative messages only. Each task uses its own selected language and destination. Changing the route does not move existing tasks.",
+      v2Samples: {
+        en:[
+          {header:"NOTIFY · Price alert",text:"BTC/USDT M15 · Observed LAST 101.01 entering the range at 09:00 UTC."},
+          {header:"MONITOR · Confirmation",text:"BTC/USDT M15 · BUY confirmed after retest and H1 review at 09:15 UTC. Entry pending [100, 102] until 10:15 UTC. SL 98, TP 106."},
+          {header:"Manual note · Edited manually",text:"BTC/USDT Spot M15 · Awaiting confirmation. V2 · 09:10 UTC. Waiting for a closed candle."}
+        ],
+        vi:[
+          {header:"NOTIFY · Cảnh báo giá",text:"BTC/USDT M15 · Đã quan sát LAST 101,01 vào vùng lúc 09:00 UTC."},
+          {header:"MONITOR · Xác nhận",text:"BTC/USDT M15 · Xác nhận BUY sau retest và kiểm tra H1 lúc 09:15 UTC. Chờ vào vùng [100, 102] đến 10:15 UTC. SL 98, TP 106."},
+          {header:"Ghi chú · Đã sửa tay",text:"BTC/USDT Spot M15 · Chưa xác nhận. V2 · 09:10 UTC. Đang chờ nến đóng."}
+        ]
+      },
       button: "Preview messages",
       title: "Message previews",
       description: "Two Buy/Sell examples in the language shown.",

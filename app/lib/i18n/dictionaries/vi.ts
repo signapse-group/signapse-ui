@@ -2234,6 +2234,9 @@ export const vi = {
       systemPlan:"BUY · Vượt và kiểm tra lại đỉnh 20 nến M15 trước",
       entryDeadline:"Hạn vào vùng",lastChecked:"Quan sát gần nhất",
       availability:{PENDING:"Đang chờ giao dịch",AVAILABLE:"Giá đang trong vùng vào",OUT_OF_RANGE:"Ngoài vùng vào",REVIEW_REQUIRED:"Cần đánh giá lại",REQUEST_REVIEW:"Đã yêu cầu đánh giá lại",UNKNOWN:"Chưa xác minh vùng vào",ENTRY_EXPIRED:"Đã hết hạn vào vùng",COMPLETE:"Đã chạm mục tiêu cuối",EXPIRE:"Thiết lập hết hạn",INVALIDATE:"Thiết lập mất hiệu lực",BLOCK_CONFIRM:"Đã chặn xác nhận"},
+      backgroundRequired:"Cần quyền theo dõi nền để tạo tác vụ.",
+      autoRequired:"Cần quyền tự gửi để tạo tác vụ.",
+      telegramSettings:"Cài đặt Telegram",
       reviewBusy: "Đang chờ kết quả phân tích",
       reviewFailed: "Chưa có nhận định mới. Kiểm tra dữ liệu và ngân sách trước khi thử lại.",
       captureTime: "Dữ liệu đến",
@@ -2983,6 +2986,19 @@ export const vi = {
       },
     },
     signalEnginePreview: {
+      v2Help: 'Tin nhắn minh họa. Mỗi tác vụ có ngôn ngữ và đích riêng. Đổi đích tại đây không chuyển các tác vụ đã tạo.',
+      v2Samples: {
+        en:[
+          {header:"NOTIFY · Price alert",text:"BTC/USDT M15 · Observed LAST 101.01 entering the range at 09:00 UTC."},
+          {header:"MONITOR · Confirmation",text:"BTC/USDT M15 · BUY confirmed after retest and H1 review at 09:15 UTC. Entry pending [100, 102] until 10:15 UTC. SL 98, TP 106."},
+          {header:"Manual note · Edited manually",text:"BTC/USDT Spot M15 · Awaiting confirmation. V2 · 09:10 UTC. Waiting for a closed candle."}
+        ],
+        vi:[
+          {header:"NOTIFY · Cảnh báo giá",text:"BTC/USDT M15 · Đã quan sát LAST 101,01 vào vùng lúc 09:00 UTC."},
+          {header:"MONITOR · Xác nhận",text:"BTC/USDT M15 · Xác nhận BUY sau retest và kiểm tra H1 lúc 09:15 UTC. Chờ vào vùng [100, 102] đến 10:15 UTC. SL 98, TP 106."},
+          {header:"Ghi chú · Đã sửa tay",text:"BTC/USDT Spot M15 · Chưa xác nhận. V2 · 09:10 UTC. Đang chờ nến đóng."}
+        ]
+      },
       button: "Xem trước tin nhắn",
       title: "Mẫu tin nhắn",
       description: "Hai mẫu Buy/Sell bằng ngôn ngữ hiển thị.",

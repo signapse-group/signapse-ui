@@ -1,5 +1,6 @@
 "use client"
 
+import { signalV2 } from "@/app/lib/signal-engine/v2"
 import type { Ref } from "react"
 import { Eye, X } from "lucide-react"
 
@@ -65,7 +66,11 @@ export function TelegramSignalEnginePreview({
           <DialogTitle>{copy.title}</DialogTitle>
           <DialogDescription>
             {destinationLabel} · {languageLabel}
-            <span className="sr-only">. {copy.description}</span>
+            {signalV2 ? (
+              <span className="block pt-1">{copy.v2Help}</span>
+            ) : (
+              <span className="sr-only">. {copy.description}</span>
+            )}
           </DialogDescription>
         </DialogHeader>
         <DialogClose
@@ -81,7 +86,20 @@ export function TelegramSignalEnginePreview({
         >
           <X aria-hidden="true" />
         </DialogClose>
-        {samples ? (
+        {signalV2 && previewLocale ? (
+          <div className="grid gap-3" lang={previewLocale}>
+            {copy.v2Samples[previewLocale].map((sample) => (
+              <Card key={sample.header} size="sm" className="gap-2">
+                <CardHeader>
+                  <CardTitle>{sample.header}</CardTitle>
+                </CardHeader>
+                <CardContent className="text-sm wrap-anywhere">
+                  {sample.text}
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        ) : samples ? (
           <div className="grid gap-3" lang={previewLocale}>
             <SignalEngineMessageSample sample={samples.buy} direction="buy" />
             <SignalEngineMessageSample sample={samples.sell} direction="sell" />

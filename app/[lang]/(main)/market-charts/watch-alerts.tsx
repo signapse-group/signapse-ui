@@ -8,6 +8,7 @@ import {
   useState,
   type Ref,
 } from "react"
+import { LocalizedLink } from "@/components/localized-link"
 import { Bell } from "lucide-react"
 import {
   signalV2,
@@ -72,9 +73,14 @@ export function WatchAlerts({
   const market = fixtureMarket(signalV2 ? 2 : scope.assetId)
   const btc = market?.priceBasis === "LAST"
   const [target, setTarget] = useState<SignalSnapshot["target"]>(null)
+  const [grants, setGrants] = useState<{
+    background: boolean
+    autoSend: boolean
+  }>()
   const [sharedConsent, setSharedConsent] = useState(false)
   const [form, setForm] = useState<SignalSnapshot["monitorForm"]>()
   function applySnapshot(data: SignalSnapshot) {
+    setGrants({ background: data.background, autoSend: data.autoSend })
     setForm(data.monitorForm)
     setTarget(data.background && data.autoSend ? data.target : null)
     setTasks(data.tasks)
@@ -136,6 +142,11 @@ export function WatchAlerts({
       const denied = code === 401 || code === 403 || code === 404
       if (denied || code === 409) {
         setTasks([])
+        if (denied) {
+          setGrants(undefined)
+          setTarget(null)
+          setSharedConsent(false)
+        }
         setSelection(null)
         setPreview(null)
         setPending(null)
@@ -725,11 +736,25 @@ export function WatchAlerts({
                 <>
                   {interrupted && <p role="status">{t.disconnected}</p>}
                   {signalV2 ? (
-                    <p>
-                      {target
-                        ? target.label + " · " + target.type
-                        : t.routeRequired}
-                    </p>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span role="status">
+                        {!grants
+                          ? t.pendingSource
+                          : !grants.background
+                            ? t.backgroundRequired
+                            : !grants.autoSend
+                              ? t.autoRequired
+                              : target
+                                ? target.label + " · " + target.type
+                                : t.routeRequired}
+                      </span>
+                      <LocalizedLink
+                        href="/telegram"
+                        className="underline underline-offset-4"
+                      >
+                        {t.telegramSettings}
+                      </LocalizedLink>
+                    </div>
                   ) : (
                     <section className={card}>
                       <p className="font-medium">{t.shared}</p>
@@ -863,6 +888,7 @@ export function WatchAlerts({
                   </div>
                   <Button
                     disabled={
+                      (signalV2 && (!target || interrupted)) ||
                       invalidParams ||
                       !Number.isSafeInteger(Number(hours)) ||
                       Number(hours) < 1
