@@ -243,6 +243,19 @@ export function SignalV2Panel({
       {offline && <p role="status">{t.disconnected}</p>}
       {waiting && <p role="status">{t.reviewBusy}</p>}
       {failed && <p role="status">{t.reviewFailed}</p>}
+      {result?.interruption && (
+        <div role="status" className="space-y-1 text-muted-foreground">
+          <p>
+            {t.interruptedPeriod} · {date(result.interruption.inactiveSince)} –{" "}
+            {date(result.interruption.reopened)}
+          </p>
+          <p>
+            {result.interruption.reviewedSince
+              ? t.reviewedAfter
+              : t.previousOnly}
+          </p>
+        </div>
+      )}
       {result?.thesis && <p>{result.thesis}</p>}
       {result?.reason && result.reason !== result.thesis && (
         <p>{result.reason}</p>
@@ -335,7 +348,35 @@ export function SignalV2Panel({
         </div>
       )}
       {result?.evidence.length ? (
-        <details>
+        <details
+          onToggle={(event) => {
+            if (
+              !event.currentTarget.open ||
+              !ready ||
+              offline ||
+              document.hidden
+            )
+              return
+            const id = viewer.current
+            void fetch(url + "/EVIDENCE", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                workspaceId,
+                assetId,
+                viewer: id,
+                requestId: crypto.randomUUID(),
+              }),
+            })
+              .then((response) => {
+                if (!response.ok && id === viewer.current)
+                  setError(response.status === 403 ? t.denied : t.error)
+              })
+              .catch(() => {
+                if (id === viewer.current) setOffline(true)
+              })
+          }}
+        >
           <summary className="cursor-pointer">{t.evidence}</summary>
           {result.evidence.join(" · ")}
           {result.cutoff && (
@@ -368,7 +409,12 @@ export function SignalV2Panel({
           snapshot={snapshot}
           workspaceId={workspaceId}
           assetId={assetId}
-          inactive={expired || offline || !ready}
+          inactive={
+            expired ||
+            offline ||
+            !ready ||
+            result.interruption?.reviewedSince === false
+          }
         />
       )}
     </section>

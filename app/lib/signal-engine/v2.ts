@@ -30,6 +30,7 @@ export const signalScope = scope.extend({
 export const sessionAction = z.enum([
   "OPEN",
   "VISIBLE",
+  "EVIDENCE",
   "LEAVE",
   "INITIALIZE",
   "ANALYZE_AGAIN",
@@ -93,6 +94,13 @@ export const signalSnapshot = z.object({
       ),
       evidence: z.array(z.string()),
       generation: z.int().positive().optional(),
+      interruption: z
+        .object({
+          inactiveSince: z.iso.datetime({ offset: true }),
+          reopened: z.iso.datetime({ offset: true }),
+          reviewedSince: z.boolean(),
+        })
+        .nullish(),
       progress: z
         .object({
           status: z.string(),

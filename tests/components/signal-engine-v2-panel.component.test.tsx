@@ -58,6 +58,14 @@ it.each(["vi", "en"] as const)(
                 thesis,
                 reason: thesis,
                 generation,
+                interruption:
+                  generation === 2
+                    ? {
+                        inactiveSince: "2026-12-19T08:00:00Z",
+                        reopened: "2026-12-19T10:00:00Z",
+                        reviewedSince: false,
+                      }
+                    : null,
                 entry: available
                   ? {
                       status: "AVAILABLE",
@@ -110,6 +118,13 @@ it.each(["vi", "en"] as const)(
     })
     expect(screen.getByText(/47286.89000000 USDT/)).toBeTruthy()
     expect(screen.getByText("Current")).toBeTruthy()
+    expect(screen.getByText(t.previousOnly)).toBeTruthy()
+    fireEvent.click(screen.getByText(t.evidence))
+    await waitFor(() =>
+      expect(http.mock.calls.some(([url]) => url.endsWith("/EVIDENCE"))).toBe(
+        true
+      )
+    )
     expect(screen.queryByText("Old")).toBeNull()
     await act(async () => fireEvent.click(screen.getByText(t.again)))
     act(() => {
@@ -134,6 +149,7 @@ it.each(["vi", "en"] as const)(
     ).toEqual([
       "INITIALIZE",
       "ANALYZE_AGAIN",
+      "EVIDENCE",
       "ANALYZE_AGAIN",
       "snapshot?workspaceId=41&assetId=33",
       "LEAVE",
