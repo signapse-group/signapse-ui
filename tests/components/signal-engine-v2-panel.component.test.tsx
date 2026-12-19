@@ -152,7 +152,11 @@ it.each(["vi", "en"] as const)(
     expect(screen.getByText(t.availability.UNKNOWN, { exact: false })).toBeTruthy()
     act(() => stream.publish(4, "Reviewed", 3, true))
     expect(screen.getByText(t.availability.AVAILABLE, { exact: false })).toBeTruthy()
+    http.mockResolvedValueOnce(new Response(null, { status: 403 }))
     await act(async () => stream.onerror())
+    act(() => stream.publish(5, "Buffered after denial", 3, true))
+    expect(screen.queryByText("Buffered after denial")).toBeNull()
+    expect(screen.queryByText("Reviewed")).toBeNull()
     expect(
       screen.queryByText(t.availability.AVAILABLE, { exact: false })
     ).toBeNull()

@@ -79,11 +79,24 @@ export function WatchAlerts({
   }>()
   const [sharedConsent, setSharedConsent] = useState(false)
   const [form, setForm] = useState<SignalSnapshot["monitorForm"]>()
+  const [deniedAccess, setDeniedAccess] = useState(false)
+  function updateTasks(fresh: Task[]) {
+    setTasks((old) => {
+      const prior = new Map(old.map((item) => [item.id, item]))
+      return fresh.map((next) => {
+        const prev = prior.get(next.id)
+        if (!prev) return next
+        return prev.control > next.control || prev.revision > next.revision
+          ? prev
+          : next
+      })
+    })
+  }
   function applySnapshot(data: SignalSnapshot) {
     setGrants({ background: data.background, autoSend: data.autoSend })
     setForm(data.monitorForm)
     setTarget(data.background && data.autoSend ? data.target : null)
-    setTasks(data.tasks)
+    updateTasks(data.tasks)
   }
   const rule = (basis: Task["priceBasis"]) =>
     formatMessage(t.rule, { basis: basis === "LAST" ? t.last : t.bid })
@@ -143,6 +156,7 @@ export function WatchAlerts({
       if (denied || code === 409) {
         setTasks([])
         if (denied) {
+          setDeniedAccess(true)
           setGrants(undefined)
           setTarget(null)
           setSharedConsent(false)
@@ -162,22 +176,18 @@ export function WatchAlerts({
   function refresh() {
     void run(async () => {
       if (signalV2) {
-        applySnapshot(await readSignal(scope))
+        const authorized = await readSignal(scope)
+        setDeniedAccess(false)
+        applySnapshot(authorized)
         return
       }
       const fresh = await readAlerts(scope)
-      setTasks((old) =>
-        fresh.map((next) => {
-          const prev = old.find((item) => item.id === next.id)
-          return prev &&
-            (prev.revision > next.revision || prev.control > next.control)
-            ? prev
-            : next
-        })
-      )
+      setDeniedAccess(false)
+      updateTasks(fresh)
     })
   }
   const refreshOnResume = useEffectEvent(refresh)
+  const streamedSnapshot = useEffectEvent(applySnapshot)
   useEffect(() => {
     if (!open) return
     const reconnect = () => {
@@ -191,14 +201,16 @@ export function WatchAlerts({
     }
   }, [open])
   useEffect(() => {
-    if (!open || !btc || typeof EventSource === "undefined") return
+    if (!open || deniedAccess || !btc || typeof EventSource === "undefined") return
+    let closed = false
     const feed = new EventSource(
       `/api/${signalV2 ? "signal-engine/v2" : "watch-alerts"}/events?workspaceId=${scope.workspaceId}&assetId=${scope.assetId}`
     )
     feed.addEventListener("snapshot", (event) => {
+      if (closed) return
       try {
         if (signalV2) {
-          applySnapshot(signalSnapshot.parse(JSON.parse(event.data)))
+          streamedSnapshot(signalSnapshot.parse(JSON.parse(event.data)))
           setInterrupted(false)
           return
         }
@@ -214,17 +226,21 @@ export function WatchAlerts({
           throw new Error()
         setInterrupted(false)
         setPrimary(data.primary)
-        setTasks(data.tasks)
+        updateTasks(data.tasks)
       } catch {
         setInterrupted(true)
       }
     })
     feed.onerror = () => {
+      if (closed) return
       setInterrupted(true)
       refreshOnResume()
     }
-    return () => feed.close()
-  }, [open, scope.workspaceId, scope.assetId, market, btc])
+    return () => {
+      closed = true
+      feed.close()
+    }
+  }, [open, deniedAccess, scope.workspaceId, scope.assetId, market, btc])
   function subscribe() {
     void run(async () => {
       const response = await fetch("/api/watch-alerts/primary", {
@@ -337,7 +353,7 @@ export function WatchAlerts({
           confirmed: true,
         })
       setPreview(null)
-      setTasks(await readAlerts(scope))
+      updateTasks(await readAlerts(scope))
     })
   }
   function control(
@@ -355,7 +371,7 @@ export function WatchAlerts({
         await alertCommand(action, { ...command, confirmed: true })
       else await alertCommand(action, command)
       setPending(null)
-      setTasks(await readAlerts(scope))
+      updateTasks(await readAlerts(scope))
     })
   }
   function remove(unlinkedOnly: boolean) {

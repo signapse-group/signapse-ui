@@ -9,7 +9,7 @@ import {
 } from "@/app/lib/signal-engine/v2"
 import { Textarea } from "@/components/ui/textarea"
 import { Button } from "@/components/ui/button"
-import { readSignal } from "./watch-alert-client"
+import { readSignal, WatchError } from "./watch-alert-client"
 
 function older(old: SignalSnapshot | null, next: SignalSnapshot) {
   const a = old?.assessment,
@@ -63,11 +63,12 @@ export function SignalV2Panel({
           requestId: crypto.randomUUID(),
         }),
       })
-      if (!response.ok) throw new Error()
+      if (!response.ok) throw new WatchError(response.status)
     }
     function clear() {
       serial++
       feed?.close()
+      feed = undefined
       clearInterval(heartbeat)
       if (opened) void presence("LEAVE", viewer.current).catch(() => {})
       opened = false
@@ -94,8 +95,15 @@ export function SignalV2Panel({
         setError("")
         heartbeat = setInterval(() => {
           if (!document.hidden)
-            void presence("VISIBLE", id).catch(() => {
-              if (valid()) setOffline(true)
+            void presence("VISIBLE", id).catch((error) => {
+              if (!valid()) return
+              setOffline(true)
+              if (error instanceof WatchError && [401, 403, 404].includes(error.status)) {
+                clear()
+                setReady(false)
+                setSnapshot(null)
+                setError(t.error)
+              }
             })
         }, 30000)
         feed = new EventSource(
@@ -118,11 +126,11 @@ export function SignalV2Panel({
             .then((next) => {
               if (valid()) setSnapshot((old) => (older(old, next) ? old : next))
             })
-            .catch(() => {
-              if (valid()) {
-                setSnapshot(null)
-                setReady(false)
-              }
+            .catch((error) => {
+              if (!valid()) return
+              if (error instanceof WatchError && [401, 403, 404].includes(error.status)) clear()
+              setSnapshot(null)
+              setReady(false)
             })
         }
       } catch {
