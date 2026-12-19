@@ -30,3 +30,39 @@ it("accepts pinned parameter order and enforces step, bounds and the locked M15 
     }).success
   ).toBe(false)
 })
+
+it("never presents an expired or stale Entry as available", async () => {
+  const { signalSnapshot } = await import("@/app/lib/signal-engine/v2")
+  const now = Date.now()
+  const at = (ms: number) => new Date(now + ms).toISOString()
+  const parse = (age: number, end: number) =>
+    signalSnapshot.parse({
+      stream: "BINANCE_SPOT/BTCUSDT/LAST",
+      tasks: [],
+      background: false,
+      autoSend: false,
+      assessment: {
+        scope: crypto.randomUUID(),
+        version: 2,
+        gate: "VERIFIED_AT_REVIEW",
+        until: at(90000),
+        scenarios: {},
+        evidence: [],
+        entry: {
+          status: "AVAILABLE",
+          revision: 1,
+          confirmed: at(-30000),
+          entryUntil: at(end),
+          until: at(90000),
+          lastObservation: at(-age),
+          lower: "1",
+          upper: "2",
+          stop: "0.9",
+          targets: ["3"],
+        },
+      },
+    }).assessment?.entry?.status
+  expect(parse(15000, 45000)).toBe("UNKNOWN")
+  expect(parse(1000, -2000)).toBe("UNKNOWN")
+  expect(parse(1000, 45000)).toBe("AVAILABLE")
+})

@@ -41,6 +41,7 @@ export function SignalV2Panel({
   const [offline, setOffline] = useState(false)
   const [ready, setReady] = useState(false)
   const [expired, setExpired] = useState(false)
+  const [staleEntry, setStaleEntry] = useState<number>()
   const viewer = useRef("")
   const url = "/api/signal-engine/v2"
   useEffect(() => {
@@ -151,6 +152,23 @@ export function SignalV2Panel({
   const result = snapshot?.assessment
   const path = result?.progress
   const entry = result?.entry
+  const through =
+    entry?.status === "AVAILABLE"
+      ? Math.min(
+          Date.parse(entry.until),
+          Date.parse(entry.entryUntil),
+          entry.lastObservation ? Date.parse(entry.lastObservation) + 10000 : 0
+        )
+      : null
+  const entryStale = through !== null && through === staleEntry
+  useEffect(() => {
+    if (through === null) return
+    const timer = setTimeout(
+      () => setStaleEntry(through),
+      Math.max(0, through - Date.now())
+    )
+    return () => clearTimeout(timer)
+  }, [through])
   const date = (iso: string) =>
     formatDateTime(iso, { dateStyle: "short", timeStyle: "medium" })
   const terminal =
@@ -325,7 +343,9 @@ export function SignalV2Panel({
           <p className="font-medium" role="status">
             {
               t.availability[
-                !terminal && (offline || expired) ? "UNKNOWN" : entry.status
+                !terminal && (offline || expired || entryStale)
+                  ? "UNKNOWN"
+                  : entry.status
               ]
             }{" "}
             · v{entry.revision}
@@ -410,6 +430,7 @@ export function SignalV2Panel({
           workspaceId={workspaceId}
           assetId={assetId}
           inactive={
+            entryStale ||
             expired ||
             offline ||
             !ready ||
@@ -574,6 +595,7 @@ function ManualNote({
                 variant="outline"
                 disabled={sending}
                 onClick={edit}
+                className="h-auto max-w-full wrap-anywhere whitespace-normal"
               >
                 {t.useLatest}
               </Button>

@@ -137,6 +137,19 @@ export const signalSnapshot = z.object({
           targets: z.array(z.string()).min(1),
           lastObservation: z.iso.datetime({ offset: true }).nullish(),
         })
+        .transform((entry) => {
+          if (entry.status !== "AVAILABLE") return entry
+          const now = Date.now()
+          const last = entry.lastObservation
+            ? Date.parse(entry.lastObservation)
+            : 0
+          return last > now ||
+            last + 10000 <= now ||
+            Date.parse(entry.entryUntil) <= now ||
+            Date.parse(entry.until) <= now
+            ? { ...entry, status: "UNKNOWN" as const }
+            : entry
+        })
         .nullish(),
       reviewState: z.string().nullish(),
       cutoff: z.iso.datetime({ offset: true }).nullish(),
