@@ -27,7 +27,49 @@ export const sessionAction = z.enum([
   "INITIALIZE",
   "ANALYZE_AGAIN",
 ])
+export const monitorForm = z
+  .object({
+    digest: z.string().regex(/^[a-f0-9]{64}$/),
+    fields: z
+      .array(
+        z.object({
+          name: z.enum(["buffer", "tolerance", "bars"]),
+          unit: z.string(),
+          min: z.number().positive(),
+          max: z.number().positive(),
+          step: z.number().positive(),
+          fixed: z.number().nullish(),
+        })
+      )
+      .length(3),
+  })
+  .refine(
+    ({ fields }) =>
+      new Set(fields.map((f) => f.name)).size === 3 &&
+      fields.every(
+        (f) =>
+          f.min <= f.max &&
+          (f.name === "bars"
+            ? Number.isInteger(f.fixed) &&
+              f.fixed! >= f.min &&
+              f.fixed! <= f.max
+            : f.fixed == null && f.unit === "ATR")
+      )
+  )
+export function validParameter(
+  value: string,
+  field: z.infer<typeof monitorForm>["fields"][number]
+) {
+  const n = Number(value)
+  return (
+    /^0[.]\d{1,2}$/.test(value) &&
+    n >= field.min &&
+    n <= field.max &&
+    Math.abs(n / field.step - Math.round(n / field.step)) < 1e-8
+  )
+}
 export const signalSnapshot = z.object({
+  monitorForm: monitorForm.optional(),
   stream: z.literal("BINANCE_SPOT/BTCUSDT/LAST"),
   assessment: z
     .object({

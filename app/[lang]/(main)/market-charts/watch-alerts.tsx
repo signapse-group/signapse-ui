@@ -12,6 +12,7 @@ import { Bell } from "lucide-react"
 import {
   signalV2,
   signalSnapshot,
+  validParameter,
   type SignalSnapshot,
 } from "@/app/lib/signal-engine/v2"
 import { useLocalization } from "@/app/lib/i18n/provider"
@@ -72,7 +73,9 @@ export function WatchAlerts({
   const btc = market?.priceBasis === "LAST"
   const [target, setTarget] = useState<SignalSnapshot["target"]>(null)
   const [sharedConsent, setSharedConsent] = useState(false)
+  const [form, setForm] = useState<SignalSnapshot["monitorForm"]>()
   function applySnapshot(data: SignalSnapshot) {
+    setForm(data.monitorForm)
     setTarget(data.background && data.autoSend ? data.target : null)
     setTasks(data.tasks)
   }
@@ -86,6 +89,16 @@ export function WatchAlerts({
   const [buffer, setBuffer] = useState("0.30")
   const [previewBars, setPreviewBars] = useState(4)
   const [tolerance, setTolerance] = useState("0.25")
+  const invalidParams =
+    signalV2 &&
+    btc &&
+    monitor &&
+    (!form ||
+      form.fields.some(
+        (field) =>
+          field.name !== "bars" &&
+          !validParameter(field.name === "buffer" ? buffer : tolerance, field)
+      ))
   const [primary, setPrimary] = useState<Analysis | null>(null)
   const [interrupted, setInterrupted] = useState(false)
   const [hours, setHours] = useState("24")
@@ -277,7 +290,12 @@ export function WatchAlerts({
         result.setRevision !== selection.setRevision
       )
         throw new WatchError(409)
-      if (command.monitor && !result.analysis?.digest) throw new WatchError(409)
+      if (
+        command.monitor &&
+        (!result.analysis?.digest ||
+          (signalV2 && result.analysis.digest !== form?.digest))
+      )
+        throw new WatchError(409)
       setPreview({ command, result, requestId: crypto.randomUUID(), previous })
     })
   }
@@ -690,7 +708,9 @@ export function WatchAlerts({
                   onClick={save}
                   disabled={
                     signalV2 &&
-                    (!target ||
+                    ((!!preview.command.monitor &&
+                      form?.digest !== preview.result.analysis?.digest) ||
+                      !target ||
                       target.destination !== preview.command.destination ||
                       (target.type !== "PRIVATE" && !sharedConsent))
                   }
@@ -736,28 +756,65 @@ export function WatchAlerts({
                 <section className={card}>
                   {monitor && btc && (
                     <div className="grid grid-cols-2 gap-2">
-                      <label>
-                        {t.buffer}
-                        <Input
-                          type="number"
-                          min={0.2}
-                          max={0.5}
-                          step={0.05}
-                          value={buffer}
-                          onChange={(e) => setBuffer(e.target.value)}
-                        />
-                      </label>
-                      <label>
-                        {t.tolerance}
-                        <Input
-                          type="number"
-                          min={0.05}
-                          max={0.5}
-                          step={0.05}
-                          value={tolerance}
-                          onChange={(e) => setTolerance(e.target.value)}
-                        />
-                      </label>
+                      {signalV2 ? (
+                        (form?.fields.map((field) => {
+                          if (field.name === "bars")
+                            return (
+                              <p className="col-span-2" key={field.name}>
+                                {t.retestWindow} · {field.fixed} × M15
+                              </p>
+                            )
+                          const value =
+                            field.name === "buffer" ? buffer : tolerance
+                          return (
+                            <label key={field.name}>
+                              {t[field.name]}
+                              <Input
+                                type="number"
+                                min={field.min}
+                                max={field.max}
+                                step={field.step}
+                                value={value}
+                                aria-invalid={!validParameter(value, field)}
+                                onChange={(e) =>
+                                  (field.name === "buffer"
+                                    ? setBuffer
+                                    : setTolerance)(e.target.value)
+                                }
+                              />
+                              <span className="text-xs">
+                                {field.min}–{field.max} {field.unit} ·{" "}
+                                {t.increment} {field.step}
+                              </span>
+                            </label>
+                          )
+                        }) ?? <p>{t.pendingSource}</p>)
+                      ) : (
+                        <>
+                          <label>
+                            {t.buffer}
+                            <Input
+                              type="number"
+                              min={0.2}
+                              max={0.5}
+                              step={0.05}
+                              value={buffer}
+                              onChange={(e) => setBuffer(e.target.value)}
+                            />
+                          </label>
+                          <label>
+                            {t.tolerance}
+                            <Input
+                              type="number"
+                              min={0.05}
+                              max={0.5}
+                              step={0.05}
+                              value={tolerance}
+                              onChange={(e) => setTolerance(e.target.value)}
+                            />
+                          </label>
+                        </>
+                      )}
                       {signalV2 && (
                         <label className="col-span-2">
                           {t.previewBars}
@@ -806,7 +863,9 @@ export function WatchAlerts({
                   </div>
                   <Button
                     disabled={
-                      !Number.isSafeInteger(Number(hours)) || Number(hours) < 1
+                      invalidParams ||
+                      !Number.isSafeInteger(Number(hours)) ||
+                      Number(hours) < 1
                     }
                     onClick={() => inspect()}
                   >
