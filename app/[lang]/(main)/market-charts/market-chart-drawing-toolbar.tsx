@@ -127,6 +127,8 @@ function getDrawingStateToggleValues(
 }
 
 interface MarketChartDrawingToolbarProps {
+  watchAlerts?: React.ReactNode
+  onReviewClear?: () => void
   disabled: boolean
   clearRevision: number | null
   clearAllDisabled?: boolean
@@ -145,6 +147,8 @@ interface MarketChartDrawingToolbarProps {
 }
 
 export function MarketChartDrawingToolbar({
+  watchAlerts,
+  onReviewClear,
   disabled,
   clearRevision,
   clearAllDisabled = false,
@@ -328,6 +332,7 @@ export function MarketChartDrawingToolbar({
       </ToggleGroup>
 
       <Separator />
+      {watchAlerts}
       <Button
         type="button"
         variant="ghost"
@@ -355,6 +360,7 @@ export function MarketChartDrawingToolbar({
           disabled={disabled || clearAllDisabled}
           aria-label={labels.clearAll}
           onClick={() => {
+            if (onReviewClear) return onReviewClear()
             clearRevisionRef.current = clearRevision
             setClearFeedback(null)
             setClearAllOpen(true)

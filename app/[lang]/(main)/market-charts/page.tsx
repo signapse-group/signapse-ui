@@ -1,6 +1,7 @@
 import { Suspense } from "react"
 
 import { getWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
+import { watchFixtureEnabled } from "@/app/api/watch-alerts/fixture"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import {
   canAccessMarketChartWorkbench,
@@ -75,6 +76,7 @@ async function MarketChartsContent() {
 
   return (
     <MarketChartWorkbenchClient
+      watchFixture={watchFixtureEnabled()}
       watchlistAssets={watchlistAssets}
       watchlistError={watchlistError}
       workspaceId={workspaceId}

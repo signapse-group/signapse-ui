@@ -99,6 +99,8 @@ import {
   useHasPermission,
 } from "@/components/permission-provider"
 import { SIGNAL_ENGINE_USE_PERMISSION } from "@/app/lib/signal-engine/permissions"
+import { fixtureMarket } from "@/app/lib/watch-alerts"
+import { WatchAlerts, type WatchHandle } from "./watch-alerts"
 import {
   AlertDialog,
   AlertDialogAction,
@@ -286,6 +288,8 @@ import {
 } from "./market-chart-initial-load-observability"
 import { MarketChartSurfaceSkeleton } from "./market-chart-skeleton"
 import { SignalEnginePanel } from "./signal-engine-panel"
+import { SignalV2Panel } from "./signal-v2-panel"
+import { signalV2 } from "@/app/lib/signal-engine/v2"
 import {
   SignalEngineSendProvider,
   SignalEngineSendStatus,
@@ -359,6 +363,7 @@ const MARKET_CHART_ANNOTATION_LEGEND_DIRECTIONS = [
 ] as const satisfies readonly MarketChartAnnotationDirection[]
 
 export interface MarketChartWorkbenchProps {
+  watchFixture?: boolean
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
   workspaceId?: number | null
@@ -1601,6 +1606,7 @@ function ChartSurface({
   watchlistAssets,
   watchlistError,
   workspaceId,
+  watchFixture,
   hasWatchlistAssets,
   onAnnotationClose,
   onAnnotationLayerChange,
@@ -1656,6 +1662,7 @@ function ChartSurface({
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
   workspaceId?: number | null
+  watchFixture?: boolean
   hasWatchlistAssets: boolean
   onAnnotationClose: () => void
   onAnnotationLayerChange: (checked: boolean) => void
@@ -1695,6 +1702,7 @@ function ChartSurface({
   const previousCalendarAssetIdRef = useRef(selectedAsset?.assetId ?? null)
   const [candlePaneLayout, setCandlePaneLayout] = useState<CandlePaneLayout>()
   const chartCanvasRef = useRef<MarketChartCanvasHandle | null>(null)
+  const watchRef = useRef<WatchHandle>(null)
   const sourceTabIdRef = useRef<string | null>(null)
   const drawingContext = useMemo(
     () => ({
@@ -2507,7 +2515,49 @@ function ChartSurface({
     }
   }
 
+  const watchEnabled =
+    canUseSignalEngine &&
+    selectedAsset &&
+    (signalV2 ? !!workspaceId && selectedAsset.assetSymbol === "BTC/USDT" :
+    watchFixture && workspaceId === 1 && fixtureMarket(selectedAsset.assetId)?.symbol === displaySymbol) &&
+    selection.timeframe === "1h"
+  function watchTarget(all = false) {
+    const snap = drawingQueue.getSnapshot()
+    if (
+      !watchEnabled ||
+      !workspaceId ||
+      !selectedAsset ||
+      snap.contextKey !== drawingContextKey ||
+      snap.revision === null ||
+      snap.loadState !== "ready" ||
+      snap.hasUnsavedChanges ||
+      snap.conflict ||
+      snap.isSaving
+    )
+      return null
+    const target = {
+      workspaceId,
+      assetId: selectedAsset.assetId,
+      setRevision: snap.revision,
+    }
+    if (all) return target
+    const selected = chartCanvasRef.current?.getDrawingContextSnapshot(
+      snap.drawings
+    )?.selectedDrawingReference
+    if (!selected) return null
+    return {
+      ...target,
+      drawingId: selected.drawingId,
+      version: selected.version,
+    }
+  }
+  function reviewDelete(all: boolean) {
+    const target = watchTarget(all)
+    if (target && watchRef.current) watchRef.current.remove(target)
+    else toast.error(dictionary.marketCharts.drawings.deleteUnavailable)
+  }
   function handleDeleteSelectedDrawing() {
+    if (watchEnabled) return reviewDelete(false)
     if (!chartCanvasRef.current?.deleteSelectedDrawing()) {
       toast.error(dictionary.marketCharts.drawings.deleteUnavailable)
     }
@@ -2639,6 +2689,9 @@ function ChartSurface({
           className="relative flex min-h-[20rem] min-w-0 flex-1 flex-col overflow-hidden bg-card data-[fullscreen=true]:min-h-0"
         >
           {canUseSignalEngine && signalEngineEnabled && selectedAsset ? (
+            signalV2 ? workspaceId && selectedAsset.assetSymbol==="BTC/USDT" ?
+              <SignalV2Panel key={`${workspaceId}:${selectedAsset.assetId}`} workspaceId={workspaceId} assetId={selectedAsset.assetId}/> :
+              <p role="status" className="p-3 text-sm text-muted-foreground">{dictionary.marketCharts.watchAlerts.unsupported}</p> :
             <SignalEnginePanel
               key={`${workspaceId}:${selectedAsset.assetId}:${selection.timeframe}`}
               assetId={selectedAsset.assetId}
@@ -2692,6 +2745,46 @@ function ChartSurface({
                   <div className="flex h-full min-h-0 min-w-0">
                     {phase === "success" && data && hasCandles ? (
                       <MarketChartDrawingToolbar
+                        onReviewClear={
+                          watchEnabled ? () => reviewDelete(true) : undefined
+                        }
+                        watchAlerts={
+                          watchEnabled && workspaceId && selectedAsset ? (
+                            <WatchAlerts
+                              key={drawingContextKey}
+                              ref={watchRef}
+                              symbol={displaySymbol}
+                              scope={{
+                                workspaceId,
+                                assetId: selectedAsset.assetId,
+                              }}
+                              getSelection={() => {
+                                const target = watchTarget()
+                                if (
+                                  !target ||
+                                  !("drawingId" in target) ||
+                                  !("version" in target)
+                                )
+                                  return null
+                                const saved = drawingSnapshot.drawings.find(
+                                  (d) =>
+                                    d.id === target.drawingId &&
+                                    d.version === target.version
+                                )
+                                return saved?.data.tool === "rectangle"
+                                  ? {
+                                      drawingId: saved.id,
+                                      version: saved.version,
+                                      setRevision: target.setRevision,
+                                    }
+                                  : null
+                              }}
+                              reload={async () => {
+                                await drawingQueue.load({ hydrate: true })
+                              }}
+                            />
+                          ) : null
+                        }
                         disabled={
                           isBusy ||
                           !drawingContextKey ||
@@ -4462,6 +4555,7 @@ function MarketChartAnnotationControls({
 }
 
 export function MarketChartWorkbench({
+  watchFixture,
   watchlistAssets,
   watchlistError,
   workspaceId,
@@ -6103,6 +6197,7 @@ export function MarketChartWorkbench({
         watchlistAssets={watchlistAssets}
         watchlistError={watchlistError}
         workspaceId={workspaceId}
+        watchFixture={watchFixture}
         hasWatchlistAssets={hasWatchlistAssets}
         onAnnotationClose={handleAnnotationClose}
         onAnnotationEventOpen={handleAnnotationEventOpen}
