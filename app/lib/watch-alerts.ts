@@ -154,7 +154,7 @@ export const task = z.object({
   upper: price,
   deadline: instant,
   language,
-  destination: z.union([route, z.literal("private-test")]),
+  destination: z.union([route, z.literal("private-test"), z.literal("LOCAL")]),
   delivery: deliveryState.nullable(),
   occurred: instant.nullable(),
   attempts: index,

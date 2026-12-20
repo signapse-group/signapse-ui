@@ -9,6 +9,7 @@ import {
   reads,
   writes,
   goal,
+  type Center,
   type Settings,
   type Revision,
   type Draft,
@@ -25,8 +26,9 @@ export function SignalBuilder({
   target: SignalSnapshot["target"]
   form: SignalSnapshot["monitorForm"]
 }) {
-  const { dictionary, locale } = useLocalization()
+  const { dictionary, locale, formatDateTime } = useLocalization()
   const t = dictionary.marketCharts.signalBuilder
+  const [center, setCenter] = useState<Center>()
   const [revisions, setRevisions] = useState<Revision[]>([])
   const [drafts, setDrafts] = useState<Draft[]>([])
   const [set, setSet] = useState<Candidates>()
@@ -105,13 +107,31 @@ export function SignalBuilder({
     }
   }
   async function load() {
-    const [r, d, c] = await Promise.all(
-      ["revisions", "drafts", "candidates"].map((a) => request(a))
+    const [r, d, c, info] = await Promise.all(
+      ["revisions", "drafts", "candidates", "center"].map((a) => request(a))
     )
+    setCenter(reads.center.parse(info))
     setRevisions(reads.revisions.parse(r))
     setDrafts(reads.drafts.parse(d))
     setSet(reads.candidates.parse(c))
     show(undefined)
+  }
+  function adjust(id: string, change: string, direction?: string) {
+    return run(async () =>
+      setCenter(
+        reads.center.parse(
+          await request("subscriptions", {
+            scope: id,
+            change,
+            direction,
+            until:
+              change === "CONTINUOUS"
+                ? new Date(Date.now() + 14400000).toISOString()
+                : undefined,
+          })
+        )
+      )
+    )
   }
   function open(d?: Draft) {
     select(d)
@@ -167,6 +187,95 @@ export function SignalBuilder({
         <Button type="button" variant="outline" onClick={() => run(load)}>
           {t.reload}
         </Button>
+        {center?.analysts.map((a) => (
+          <section key={a.scope} className="grid gap-2 rounded-md border p-3">
+            <strong>
+              {a.primary ? "★ " : ""}
+              {a.strategy
+                ? revisions.find((r) => r.id === a.strategy)?.definition.name
+                : t.shared}{" "}
+              · {a.scope.slice(-6)}
+            </strong>
+            <p>
+              {a.gate} · {a.reviews}/{a.task ? 8 : 12} · 24h
+            </p>
+            {a.summary && <p className="break-words">{a.summary}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                aria-pressed={a.primary}
+                onClick={() => adjust(a.scope, "PRIMARY")}
+              >
+                {t.primary}
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => adjust(a.scope, a.pinned ? "UNPIN" : "PIN")}
+              >
+                {a.pinned ? t.unpin : t.pin}
+              </Button>
+            </div>
+            <label>
+              {t.filter}
+              <select
+                value={a.direction}
+                onChange={(e) => adjust(a.scope, "FILTER", e.target.value)}
+              >
+                <option>ALL</option>
+                <option>BUY</option>
+                <option>SELL</option>
+              </select>
+            </label>
+            {!a.task && (
+              <>
+                {a.continuousUntil && (
+                  <time>
+                    {formatDateTime(a.continuousUntil, {
+                      dateStyle: "short",
+                      timeStyle: "short",
+                    })}
+                  </time>
+                )}
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() =>
+                    adjust(a.scope, a.continuousUntil ? "STOP" : "CONTINUOUS")
+                  }
+                >
+                  {a.continuousUntil ? t.stop : t.continuous}
+                </Button>
+              </>
+            )}
+          </section>
+        ))}
+        {center?.tasks.map((row) => (
+          <details key={row.task}>
+            <summary>
+              {t.history} · {row.task.slice(-6)} · {row.cycle}/{row.limit} ·{" "}
+              {row.reason}
+            </summary>
+            <p>
+              {t.end} ·{" "}
+              {formatDateTime(row.deadline, {
+                dateStyle: "short",
+                timeStyle: "short",
+              })}
+            </p>
+            {row.history.map((event, i) => (
+              <p key={i}>
+                {event.cycle} ·{" "}
+                {formatDateTime(event.at, {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}{" "}
+                · {event.event} {event.result} {event.delivery}
+              </p>
+            ))}
+          </details>
+        ))}
         {set && (
           <>
             <details>
@@ -199,7 +308,7 @@ export function SignalBuilder({
                     <option key={g}>{g}</option>
                   ))}
                 </select>
-                {intent === "MONITOR" && (
+                {intent !== "NOTIFY" && (
                   <div className="flex gap-2">
                     <label>
                       Min ATR
@@ -382,7 +491,8 @@ export function SignalBuilder({
               <option>PINNED</option>
               <option>FOLLOW</option>
             </select>
-            {method?.definition.goal === "MONITOR" &&
+            {method &&
+              method.definition.goal !== "NOTIFY" &&
               form?.fields.map((f) => (
                 <label key={f.name}>
                   {f.name} · {f.unit}
@@ -460,7 +570,9 @@ export function SignalBuilder({
                     update({
                       destination: e.target.checked ? target.destination : null,
                       sharedOptIn:
-                        e.target.checked && target.type !== "PRIVATE",
+                        e.target.checked &&
+                        target.type !== "PRIVATE" &&
+                        window.confirm(t.confirmGroup),
                     })
                   }
                 />{" "}

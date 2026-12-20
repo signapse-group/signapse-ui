@@ -2251,6 +2251,15 @@ export const en: Dictionary = {
   },
   marketCharts: {
     signalBuilder: {
+      primary: "Set primary",
+      shared: "Shared analyst",
+      pin: "Pin",
+      unpin: "Unpin",
+      filter: "Filter results",
+      continuous: "Monitor continuously for 4 hours",
+      stop: "Stop continuous monitoring",
+      history: "Cycle history",
+      confirmGroup: "Allow private content to be sent to this shared destination?",
       title: "Private strategies",
       reload: "Load drafts and H1 drawings",
       name: "Method name",

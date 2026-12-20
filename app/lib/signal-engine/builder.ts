@@ -70,7 +70,45 @@ const result = z.object({
     .object({ last: z.string().nullish(), trades: version })
     .nullish(),
 })
+const direction = z.enum(["ALL", "BUY", "SELL"])
+const center = z.object({
+  analysts: z.array(
+    z.object({
+      scope: id,
+      task: id.nullish(),
+      strategy: id.nullish(),
+      primary: z.boolean(),
+      pinned: z.boolean(),
+      direction,
+      continuousUntil: z.iso.datetime({ offset: true }).nullish(),
+      reviews: version,
+      gate: z.string(),
+      summary: z.string().nullish(),
+    })
+  ),
+  tasks: z.array(
+    z.object({
+      task: id,
+      cycle: version,
+      limit: version,
+      reason: z.string(),
+      lastVerified: z.string().nullish(),
+      deadline: z.string(),
+      history: z.array(
+        z.object({
+          cycle: version,
+          event: z.string(),
+          at: z.string(),
+          delivery: z.string().nullish(),
+          result: z.string().nullish(),
+        })
+      ),
+    })
+  ),
+})
+export type Center = z.infer<typeof center>
 export const reads = {
+  center,
   revisions: z.array(revision),
   drafts: z.array(draft),
   candidates: z.object({
@@ -90,6 +128,22 @@ export const reads = {
   }),
 }
 export const writes = {
+  subscriptions: [
+    scope.extend({
+      scope: id,
+      change: z.enum([
+        "PRIMARY",
+        "PIN",
+        "UNPIN",
+        "FILTER",
+        "CONTINUOUS",
+        "STOP",
+      ]),
+      direction: direction.optional(),
+      until: z.iso.datetime().optional(),
+    }),
+    center,
+  ],
   revisions: [
     scope.extend({ requestId: id, parent: id.nullable(), definition }),
     revision,

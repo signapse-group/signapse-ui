@@ -2228,6 +2228,15 @@ export const vi = {
   },
   marketCharts: {
     signalBuilder: {
+      primary: "Chọn làm chính",
+      shared: "Phân tích chung",
+      pin: "Ghim",
+      unpin: "Bỏ ghim",
+      filter: "Lọc kết quả",
+      continuous: "Theo dõi liên tục 4 giờ",
+      stop: "Dừng theo dõi liên tục",
+      history: "Lịch sử chu kỳ",
+      confirmGroup: "Cho phép gửi nội dung riêng tới đích dùng chung này?",
       title: "Chiến lược riêng",
       reload: "Tải nháp và hình H1",
       name: "Tên phương pháp",
