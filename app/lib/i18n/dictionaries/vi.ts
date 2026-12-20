@@ -2228,6 +2228,15 @@ export const vi = {
   },
   marketCharts: {
     signalBuilder: {
+      notice: "Thông báo một lần mỗi sự kiện trong chu kỳ",
+      CONFIRM: "Xác nhận thiết lập",
+      AVAILABLE: "Entry khả dụng",
+      COMPLETE: "Kết thúc giám sát",
+      EXPIRE: "Hết hạn",
+      INVALIDATE: "Mất hiệu lực",
+      parent: "Phiên bản gốc",
+      newMethod: "Tạo phương pháp mới",
+      reentries: "Số lần tự mở lại Entry sau xác nhận",
       primary: "Chọn làm chính",
       shared: "Phân tích chung",
       pin: "Ghim",

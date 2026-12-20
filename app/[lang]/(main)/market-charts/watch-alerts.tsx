@@ -80,6 +80,7 @@ export function WatchAlerts({
   }>()
   const [sharedConsent, setSharedConsent] = useState(false)
   const [form, setForm] = useState<SignalSnapshot["monitorForm"]>()
+  const streamEpoch = useRef(0)
   const [deniedAccess, setDeniedAccess] = useState(false)
   function updateTasks(fresh: Task[]) {
     setTasks((old) => {
@@ -157,6 +158,7 @@ export function WatchAlerts({
       if (denied || code === 409) {
         setTasks([])
         if (denied) {
+          streamEpoch.current++
           setDeniedAccess(true)
           setGrants(undefined)
           setTarget(null)
@@ -203,12 +205,13 @@ export function WatchAlerts({
   }, [open])
   useEffect(() => {
     if (!open || deniedAccess || !btc || typeof EventSource === "undefined") return
+    const epoch = streamEpoch.current
     let closed = false
     const feed = new EventSource(
       `/api/${signalV2 ? "signal-engine/v2" : "watch-alerts"}/events?workspaceId=${scope.workspaceId}&assetId=${scope.assetId}`
     )
     feed.addEventListener("snapshot", (event) => {
-      if (closed) return
+      if (closed || epoch !== streamEpoch.current) return
       try {
         if (signalV2) {
           streamedSnapshot(signalSnapshot.parse(JSON.parse(event.data)))
@@ -233,7 +236,7 @@ export function WatchAlerts({
       }
     })
     feed.onerror = () => {
-      if (closed) return
+      if (closed || epoch !== streamEpoch.current) return
       setInterrupted(true)
       refreshOnResume()
     }

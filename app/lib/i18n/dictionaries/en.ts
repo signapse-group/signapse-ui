@@ -2251,6 +2251,15 @@ export const en: Dictionary = {
   },
   marketCharts: {
     signalBuilder: {
+      notice: "Notify once per selected event in each cycle",
+      CONFIRM: "Setup confirmed",
+      AVAILABLE: "Entry available",
+      COMPLETE: "Monitoring completed",
+      EXPIRE: "Expired",
+      INVALIDATE: "Invalidated",
+      parent: "Parent revision",
+      newMethod: "Start a new method",
+      reentries: "Automatic entry returns after confirmation",
       primary: "Set primary",
       shared: "Shared analyst",
       pin: "Pin",

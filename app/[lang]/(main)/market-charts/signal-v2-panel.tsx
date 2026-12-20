@@ -85,20 +85,23 @@ export function SignalV2Panel({
         const state = await readSignal(scope)
         if (!valid()) return
         setSnapshot(state)
-        await presence("OPEN", id)
+        if (!state.primary?.task) await presence("OPEN", id)
         if (!valid()) {
           void presence("LEAVE", id).catch(() => {})
           return
         }
-        opened = true
+        opened = !state.primary?.task
         setReady(true)
         setError("")
         heartbeat = setInterval(() => {
-          if (!document.hidden)
+          if (opened && !document.hidden)
             void presence("VISIBLE", id).catch((error) => {
               if (!valid()) return
               setOffline(true)
-              if (error instanceof WatchError && [401, 403, 404].includes(error.status)) {
+              if (
+                error instanceof WatchError &&
+                [401, 403, 404].includes(error.status)
+              ) {
                 clear()
                 setReady(false)
                 setSnapshot(null)
@@ -113,6 +116,10 @@ export function SignalV2Panel({
           if (!valid()) return
           try {
             const next = signalSnapshot.parse(JSON.parse(event.data))
+            if (Boolean(next.primary?.task) === opened) {
+              void connect()
+              return
+            }
             setSnapshot((old) => (older(old, next) ? old : next))
             setOffline(false)
           } catch {
@@ -128,7 +135,11 @@ export function SignalV2Panel({
             })
             .catch((error) => {
               if (!valid()) return
-              if (error instanceof WatchError && [401, 403, 404].includes(error.status)) clear()
+              if (
+                error instanceof WatchError &&
+                [401, 403, 404].includes(error.status)
+              )
+                clear()
               setSnapshot(null)
               setReady(false)
             })
@@ -157,7 +168,9 @@ export function SignalV2Panel({
       window.removeEventListener("pagehide", clear)
     }
   }, [assetId, workspaceId, t.error])
-  const result = snapshot?.assessment
+  const primary = snapshot?.primary
+  const selected = snapshot?.tasks.find((task) => task.id === primary?.task)
+  const result = primary?.task ? null : snapshot?.assessment
   const path = result?.progress
   const entry = result?.entry
   const through =
@@ -255,6 +268,35 @@ export function SignalV2Panel({
                   : guard === "UNVERIFIED"
                     ? t.waiting
                     : t.pendingSource
+  if (primary?.task || primary?.visible === false) {
+    return (
+      <section className="max-h-[42%] shrink-0 space-y-2 overflow-auto border-b bg-card p-3 text-sm wrap-anywhere">
+        <h2 className="font-medium">
+          {primary.name ?? t.shared} · BTC/USDT Spot LAST · M15 / H1
+        </h2>
+        {offline && <p role="status">{t.disconnected}</p>}
+        <p>
+          {primary.direction} · {selected?.gap ?? selected?.status ?? t.waiting}
+        </p>
+        {selected && (
+          <p>
+            {selected.lower} – {selected.upper} · {date(selected.deadline)}
+          </p>
+        )}
+        {primary.visible && selected?.analysis && (
+          <>
+            <p>
+              {selected.analysis.stage} · {selected.analysis.gate}
+            </p>
+            <p>{selected.analysis.summary}</p>
+            {selected.analysis.entry && (
+              <p>{offline ? t.previousOnly : selected.analysis.entry}</p>
+            )}
+          </>
+        )}
+      </section>
+    )
+  }
   return (
     <section
       className="max-h-[42%] shrink-0 space-y-2 overflow-auto border-b bg-card p-3 text-sm wrap-anywhere"
@@ -447,11 +489,7 @@ export function SignalV2Panel({
           workspaceId={workspaceId}
           assetId={assetId}
           inactive={
-            entryStale ||
-            expired ||
-            offline ||
-            !ready ||
-            Boolean(unverified)
+            entryStale || expired || offline || !ready || Boolean(unverified)
           }
         />
       )}

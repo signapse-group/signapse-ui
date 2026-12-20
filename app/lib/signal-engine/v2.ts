@@ -77,6 +77,15 @@ export function validParameter(
   )
 }
 export const signalSnapshot = z.object({
+  primary: z
+    .object({
+      scope: z.uuid(),
+      task: z.uuid().nullish(),
+      name: z.string().nullish(),
+      direction: z.enum(["ALL", "BUY", "SELL"]),
+      visible: z.boolean(),
+    })
+    .nullish(),
   monitorForm: monitorForm.optional(),
   stream: z.literal("BINANCE_SPOT/BTCUSDT/LAST"),
   assessment: z
@@ -167,7 +176,8 @@ export const signalSnapshot = z.object({
         item.symbol === "BTC/USDT" &&
         item.priceBasis === "LAST" &&
         item.streamId === "BINANCE_SPOT/BTCUSDT/LAST" &&
-        /^[a-f0-9]{64}$/.test(item.destination)
+        (/^[a-f0-9]{64}$/.test(item.destination) ||
+          (item.destination === "LOCAL" && item.analysis != null))
     )
   ),
   background: z.boolean(),

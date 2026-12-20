@@ -6,6 +6,7 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import type { Scope } from "@/app/lib/watch-alerts"
 import type { SignalSnapshot } from "@/app/lib/signal-engine/v2"
 import {
+  notice,
   reads,
   writes,
   goal,
@@ -34,6 +35,7 @@ export function SignalBuilder({
   const [set, setSet] = useState<Candidates>()
   const [current, select] = useState<Draft>()
   const [name, setName] = useState("")
+  const [parent, setParent] = useState("")
   const [kind, setKind] = useState("STRATEGY")
   const [intent, setIntent] = useState("MONITOR")
   const [skills, setSkills] = useState<string[]>([])
@@ -112,7 +114,13 @@ export function SignalBuilder({
     )
     setCenter(reads.center.parse(info))
     setRevisions(reads.revisions.parse(r))
-    setDrafts(reads.drafts.parse(d))
+    const fresh = reads.drafts.parse(d)
+    setDrafts(fresh)
+    if (current && clean) {
+      const latest = fresh.find((row) => row.id === current.id)
+      if (latest && latest.version === current.version && !latest.task)
+        select(latest)
+    }
     setSet(reads.candidates.parse(c))
     show(undefined)
   }
@@ -182,13 +190,16 @@ export function SignalBuilder({
       <summary className="cursor-pointer font-medium">{t.title}</summary>
       <fieldset
         disabled={busy}
-        className="mt-3 grid min-w-0 gap-3 [&_select]:w-full [&_select]:rounded-md [&_select]:border [&_select]:bg-background [&_select]:p-2"
+        className="mt-3 grid w-full min-w-0 grid-cols-1 gap-3 wrap-anywhere [&_button]:h-auto [&_button]:py-2 [&_button]:whitespace-normal [&_select]:w-full [&_select]:min-w-0 [&_select]:rounded-md [&_select]:border [&_select]:bg-background [&_select]:p-2 [&>*]:min-w-0"
       >
         <Button type="button" variant="outline" onClick={() => run(load)}>
           {t.reload}
         </Button>
         {center?.analysts.map((a) => (
-          <section key={a.scope} className="grid gap-2 rounded-md border p-3">
+          <section
+            key={a.scope}
+            className="grid grid-cols-1 gap-2 rounded-md border p-3"
+          >
             <strong>
               {a.primary ? "★ " : ""}
               {a.strategy
@@ -280,7 +291,7 @@ export function SignalBuilder({
           <>
             <details>
               <summary>{t.publish}</summary>
-              <div className="grid gap-2 py-2">
+              <div className="grid grid-cols-1 gap-2 py-2">
                 <label>
                   {t.name}
                   <Input
@@ -291,7 +302,10 @@ export function SignalBuilder({
                 <select
                   aria-label={t.title}
                   value={kind}
-                  onChange={(e) => setKind(e.target.value)}
+                  onChange={(e) => {
+                    setKind(e.target.value)
+                    setParent("")
+                  }}
                 >
                   <option>STRATEGY</option>
                   <option>SKILL</option>
@@ -308,6 +322,22 @@ export function SignalBuilder({
                     <option key={g}>{g}</option>
                   ))}
                 </select>
+                <label>
+                  {t.parent}
+                  <select
+                    value={parent}
+                    onChange={(e) => setParent(e.target.value)}
+                  >
+                    <option value="">{t.newMethod}</option>
+                    {options
+                      .filter((r) => r.definition.kind === kind)
+                      .map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {format(r)}
+                        </option>
+                      ))}
+                  </select>
+                </label>
                 {intent !== "NOTIFY" && (
                   <div className="flex gap-2">
                     <label>
@@ -357,11 +387,7 @@ export function SignalBuilder({
                       const r = writes.revisions[1].parse(
                         await request("revisions", {
                           requestId: crypto.randomUUID(),
-                          parent:
-                            method?.definition.name === name &&
-                            kind === "STRATEGY"
-                              ? method.id
-                              : null,
+                          parent: parent || null,
                           definition: {
                             kind,
                             name,
@@ -374,7 +400,13 @@ export function SignalBuilder({
                         })
                       )
                       await load()
-                      if (kind === "STRATEGY") update({ strategy: r.id })
+                      setParent(r.id)
+                      if (kind === "STRATEGY")
+                        update({
+                          strategy: r.id,
+                          notices: null,
+                          reentries: null,
+                        })
                     })
                   }
                 >
@@ -424,7 +456,13 @@ export function SignalBuilder({
               {t.select}
               <select
                 value={data.strategy}
-                onChange={(e) => update({ strategy: e.target.value })}
+                onChange={(e) =>
+                  update({
+                    strategy: e.target.value,
+                    notices: null,
+                    reentries: null,
+                  })
+                }
               >
                 <option value="">—</option>
                 {options
@@ -491,6 +529,20 @@ export function SignalBuilder({
               <option>PINNED</option>
               <option>FOLLOW</option>
             </select>
+            {method?.definition.goal === "MONITOR" && (
+              <label>
+                {t.reentries}
+                <Input
+                  type="number"
+                  min={0}
+                  max={2}
+                  value={data.reentries ?? 2}
+                  onChange={(event) =>
+                    update({ reentries: Number(event.target.value) })
+                  }
+                />
+              </label>
+            )}
             {method &&
               method.definition.goal !== "NOTIFY" &&
               form?.fields.map((f) => (
@@ -569,6 +621,7 @@ export function SignalBuilder({
                   onChange={(e) =>
                     update({
                       destination: e.target.checked ? target.destination : null,
+                      notices: null,
                       sharedOptIn:
                         e.target.checked &&
                         target.type !== "PRIVATE" &&
@@ -579,9 +632,39 @@ export function SignalBuilder({
                 {t.send} {target.type} · {target.label}
               </label>
             )}
+            {data.destination && method?.definition.goal === "MONITOR" && (
+              <fieldset className="grid grid-cols-1 gap-2">
+                <legend>{t.notice}</legend>
+                {notice.options.map((event) => {
+                  const selected: NonNullable<Settings["notices"]> =
+                    data.notices ?? ["CONFIRM"]
+                  return (
+                    <label key={event}>
+                      <input
+                        type="checkbox"
+                        checked={selected.includes(event)}
+                        onChange={(e) =>
+                          update({
+                            notices: e.target.checked
+                              ? [...selected, event]
+                              : selected.filter((n) => n !== event),
+                          })
+                        }
+                      />{" "}
+                      {t[event]}
+                    </label>
+                  )
+                })}
+              </fieldset>
+            )}
             <Button
               type="button"
-              disabled={!method || !data.drawing || !!clean}
+              disabled={
+                !method ||
+                !data.drawing ||
+                !!clean ||
+                data.notices?.length === 0
+              }
               onClick={() => run(save)}
             >
               {t.save}
@@ -595,7 +678,7 @@ export function SignalBuilder({
               {t.preview}
             </Button>
             {preview && (
-              <div className="grid gap-2 rounded-md border p-3">
+              <div className="grid grid-cols-1 gap-2 rounded-md border p-3">
                 <p>
                   BTC/USDT · LAST · M15 / H1 · {data.mode} v
                   {data.drawingVersion}

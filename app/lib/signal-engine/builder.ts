@@ -21,7 +21,15 @@ const revision = z.object({
   digest: z.string(),
   revoked: z.boolean().nullish(),
 })
+export const notice = z.enum([
+  "CONFIRM",
+  "AVAILABLE",
+  "COMPLETE",
+  "EXPIRE",
+  "INVALIDATE",
+])
 const data = z.object({
+  notices: z.array(notice).min(1).nullish(),
   strategy: id,
   drawing: id,
   drawingVersion: version,
@@ -39,6 +47,7 @@ const data = z.object({
     .nullable(),
   language: z.enum(["en", "vi"]),
   sharedOptIn: z.boolean(),
+  reentries: z.int().min(0).max(2).nullish(),
 })
 const draft = z.object({
   id,
