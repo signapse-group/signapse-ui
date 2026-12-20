@@ -6,7 +6,7 @@ export const en: Dictionary = {
     body: "Essential cookies support sign-in, protect access and store your choice. You can allow us to remember preferences and measure performance.",
     link: "Cookie Policy",
     record:
-      "On DEV, __Host-signapse-dev-consent on dev.signapse.cloud stores your choice for both sites for 180 days. If enabled, measurement starts on the next page load.",
+      "Signapse remembers your choice for both sites in this browser for 180 days. If enabled, measurement starts on the next page load.",
     essential: "Essential · Always on",
     prefs: "Preferences",
     analytics: "Behaviour analytics and performance",
