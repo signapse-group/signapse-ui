@@ -9,6 +9,7 @@ import {
   type Ref,
 } from "react"
 import { LocalizedLink } from "@/components/localized-link"
+import { SignalBuilder } from "./signal-builder"
 import { Bell } from "lucide-react"
 import {
   signalV2,
@@ -616,6 +617,9 @@ export function WatchAlerts({
           </DialogTitle>
           <DialogDescription>{signalV2 ? t.center : t.note}</DialogDescription>
         </DialogHeader>
+        {signalV2 && btc && !impact && !deniedAccess && (
+          <SignalBuilder key={`${scope.workspaceId}-${scope.assetId}`} scope={scope} target={target} form={form} />
+        )}
         {busy && <p role="status">{t.sync}</p>}
         {error && <p role="alert">{error}</p>}
         <fieldset disabled={busy} className="grid min-w-0 gap-3">
