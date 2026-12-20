@@ -8,8 +8,6 @@ import {
   useState,
   type FormEvent,
 } from "react"
-import { signalV2 } from "@/app/lib/signal-engine/v2"
-import { SignalReviewPolicy } from "./signal-review-policy"
 import { LocalizedLink as Link } from "@/components/localized-link"
 
 import {
@@ -199,9 +197,7 @@ export function AiTaskConfigurationsList({
               </h2>
               {group.note ? (
                 <p className="text-sm text-muted-foreground">
-                  {signalV2 && group.key === "signalEngine"
-                    ? t.policy.note
-                    : t.groupNotes[group.note]}
+                  {t.groupNotes[group.note]}
                 </p>
               ) : null}
             </div>
@@ -226,9 +222,6 @@ export function AiTaskConfigurationsList({
                 )
               })}
             </div>
-            {signalV2 && group.key === "signalEngine" && (
-              <SignalReviewPolicy canUpdate={canUpdate} />
-            )}
           </section>
         ))}
       </AppListTable>
@@ -583,11 +576,7 @@ function AiTaskConfigurationRow({
         <p className="text-sm text-muted-foreground">
           {savedConfiguration.configured ? t.configured : t.notConfigured}
         </p>
-        {canReadPrompts &&
-        !(
-          signalV2 && initialConfiguration.task === "SIGNAL_ENGINE_ASSESSMENT"
-        ) &&
-        promptTypes.length > 0 ? (
+        {canReadPrompts && promptTypes.length > 0 ? (
           <div className="flex flex-wrap gap-2" aria-label={t.prompts}>
             {promptTypes.map((promptType) => (
               <Link
