@@ -248,7 +248,7 @@ export default async function Layout({
             <div
               id="main-content"
               tabIndex={-1}
-              className="flex min-h-0 flex-1 flex-col gap-4 p-5 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring"
+              className="flex min-h-0 flex-1 flex-col gap-4 px-5 pt-5 pb-6 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-ring md:pb-8"
             >
               <SystemPromptDraftProvider>
                 <AiProviderConfigDraftProvider>
