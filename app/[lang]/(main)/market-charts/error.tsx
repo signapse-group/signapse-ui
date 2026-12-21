@@ -27,7 +27,7 @@ export default function Error({
   }, [error])
 
   return (
-    <div className="-m-5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
+    <div className="-mx-5 -mt-5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden bg-card">
       <Empty className="min-h-0 flex-1 rounded-none border-0 bg-transparent">
         <EmptyHeader>
           <EmptyMedia
