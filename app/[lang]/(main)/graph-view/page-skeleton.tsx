@@ -1,12 +1,16 @@
+"use client"
+
+import { useLocalization } from "@/app/lib/i18n/provider"
 import { Skeleton } from "@/components/ui/skeleton"
+import { GraphViewState } from "./graph-view-state"
 
 export function SigmaGraphViewSkeleton() {
+  const { dictionary } = useLocalization()
   return (
-    <div
-      data-full-canvas=""
-      className="relative -mx-5 -mt-5 min-h-[24rem] w-[calc(100%+2.5rem)] flex-1 overflow-hidden bg-card min-[1440px]:m-0 min-[1440px]:min-h-[36rem] min-[1440px]:w-full min-[1440px]:rounded-xl min-[1440px]:border min-[1440px]:shadow-sm"
-    >
-      <Skeleton className="absolute inset-6 rounded-xl" />
-    </div>
+    <GraphViewState
+      loading
+      title={dictionary.common.loading}
+      header={<Skeleton className="h-8 w-32 motion-reduce:animate-none" />}
+    />
   )
 }

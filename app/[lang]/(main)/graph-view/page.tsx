@@ -1,6 +1,7 @@
 import { isP0FixtureModeEnabled } from "@/app/lib/dev-auth-mode"
 import type { ReactNode } from "react"
 import { Suspense } from "react"
+import { GRAPH_CANVAS_CLASS } from "./graph-canvas"
 import { SigmaGraphViewSkeleton } from "./page-skeleton"
 
 import { getGraphView } from "@/app/api/graph-view/action"
@@ -266,7 +267,7 @@ function GraphState({
   action?: ReactNode
 }) {
   return (
-    <section data-full-canvas="" className="flex min-h-[36rem] flex-1 flex-col">
+    <section data-full-canvas="" className={GRAPH_CANVAS_CLASS}>
       <h1 className="sr-only">{title}</h1>
       <Empty className="flex-1">
         <EmptyHeader>

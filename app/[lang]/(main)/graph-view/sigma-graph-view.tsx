@@ -1,5 +1,6 @@
 "use client"
 
+import { GRAPH_CANVAS_CLASS, GraphCanvasHeading } from "./graph-canvas"
 import { createD3Layout } from "./d3-layout"
 import { pickGraphEdges, type PickNode } from "./edge-picking"
 import {
@@ -1558,7 +1559,7 @@ export function SigmaGraphView({
   return (
     <section
       data-full-canvas=""
-      className="relative -mx-5 -mt-5 min-h-[24rem] w-[calc(100%+2.5rem)] flex-1 overflow-hidden bg-card min-[1440px]:m-0 min-[1440px]:min-h-[36rem] min-[1440px]:w-full min-[1440px]:rounded-xl min-[1440px]:border min-[1440px]:shadow-sm"
+      className={GRAPH_CANVAS_CLASS}
       data-engine="sigma"
       data-fixture-version={
         liveGraphView ? undefined : GRAPH_VIEW_DEMO_FIXTURE_VERSION
@@ -1570,7 +1571,7 @@ export function SigmaGraphView({
       <div
         aria-hidden={statusIsBlocking || isFilterEmpty}
         className={cn(
-          "absolute inset-0 size-full min-h-[24rem] max-w-full min-[1440px]:min-h-[36rem]",
+          "absolute inset-0 size-full",
           (statusIsBlocking || isFilterEmpty) && "invisible"
         )}
         data-engine-canvas="sigma"
@@ -1599,12 +1600,9 @@ export function SigmaGraphView({
         data-graph-label-obstacle
         className="pointer-events-none absolute inset-x-4 top-3 z-10 flex flex-wrap items-start justify-between gap-3 min-[1440px]:top-4"
       >
-        <div className="pointer-events-auto flex flex-wrap items-center gap-3">
-          <h1 className="sr-only text-xl font-semibold tracking-tight min-[1440px]:not-sr-only">
-            {dictionary.graphView.title}
-          </h1>
+        <GraphCanvasHeading title={dictionary.graphView.title}>
           {timeRangeControl}
-        </div>
+        </GraphCanvasHeading>
         <div
           className="pointer-events-auto grid grid-cols-2 gap-2 min-[1440px]:flex"
           data-testid="graph-demo-node-legend"
@@ -1721,7 +1719,7 @@ export function SigmaGraphView({
       {!isFilterEmpty ? (
         <div
           data-graph-label-obstacle
-          className="pointer-events-none absolute inset-x-4 bottom-20 z-10 flex flex-col gap-3 min-[1440px]:right-52 min-[1440px]:bottom-4 min-[1440px]:flex-row min-[1440px]:items-end min-[1440px]:justify-between"
+          className="pointer-events-none absolute inset-x-4 bottom-20 z-10 flex flex-col gap-3 min-[1440px]:flex-row min-[1440px]:items-end min-[1440px]:justify-between"
         >
           <Badge variant="outline">
             <span data-testid="graph-demo-node-count">
@@ -1737,11 +1735,11 @@ export function SigmaGraphView({
             </span>
           </Badge>
           <div
-            className="grid w-fit grid-cols-2 gap-2 min-[1440px]:flex"
+            className="ml-auto flex max-w-full flex-wrap justify-end gap-2"
             data-testid="graph-demo-edge-legend"
           >
             {GRAPH_DEMO_EDGE_KIND_ORDER.map((kind) => (
-              <Badge key={kind} variant="outline">
+              <Badge key={kind} variant="outline" className="bg-card/90">
                 <span
                   aria-hidden="true"
                   className="size-1.5 shrink-0 rounded-full"
