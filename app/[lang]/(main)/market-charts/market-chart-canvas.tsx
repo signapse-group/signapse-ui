@@ -1136,12 +1136,66 @@ function createDrawingSelection({
   }
 }
 
+function fitIndicatorPanes(chart: Chart) {
+  const panes = new Set(chart.getIndicators().map(({ paneId }) => paneId))
+  panes.delete(CANDLE_PANE_ID)
+  const height = chart.getSize()?.height
+  if (!height) return
+
+  // KLineChart gives the candle pane only the space left by fixed panes.
+  const axis = chart.getSize("x_axis_pane")?.height || 24
+  const available =
+    height - axis - panes.size * chart.getStyles().separator.size
+  const candleMin = Math.ceil(available * 0.45)
+  const limit = Math.max(
+    1,
+    Math.floor((available - candleMin) / Math.max(1, panes.size))
+  )
+  // Keep labels off the plots when panels shrink below their usual minimum.
+  const showRule = panes.size && limit < 64 ? "follow_cross" : "always"
+  if (chart.getStyles().indicator.tooltip.showRule !== showRule) {
+    chart.setStyles({ indicator: { tooltip: { showRule } } })
+  }
+  if (!panes.size) return
+  chart.setPaneOptions({
+    id: CANDLE_PANE_ID,
+    minHeight: Math.max(1, candleMin),
+  })
+  for (const id of panes) {
+    const volume = id === VOLUME_PANE_ID
+    chart.setPaneOptions({
+      id,
+      height: Math.min(volume ? 92 : 96, limit),
+      minHeight: Math.min(64, limit),
+      dragEnabled: !volume,
+    })
+  }
+}
+
+function ichimokuOffset(chart: Chart) {
+  return Math.min(
+    chart.getBarSpace().bar * ICHIMOKU_DISPLACEMENT,
+    Math.floor((chart.getSize()?.width ?? 0) * 0.3)
+  )
+}
+
+function resizeChart(chart: Chart) {
+  chart.resize()
+  fitIndicatorPanes(chart)
+  if (chart.getIndicators({ name: "ICHIMOKU" }).length > 0) {
+    const offset = ichimokuOffset(chart)
+    if (chart.getOffsetRightDistance() > offset)
+      chart.setOffsetRightDistance(offset)
+  }
+}
+
 function syncChartIndicators(
   chart: Chart,
   activeIndicators: MarketChartIndicatorName[]
 ) {
   const enabledIndicators = new Set(activeIndicators)
   const hadIchimoku = chart.getIndicators({ name: "ICHIMOKU" }).length > 0
+  let panesChanged = false
 
   for (const indicator of MARKET_CHART_INDICATORS) {
     const existingIndicators = chart.getIndicators({ name: indicator })
@@ -1150,44 +1204,27 @@ function syncChartIndicators(
     if (enabled && existingIndicators.length === 0) {
       const isMainPaneIndicator =
         MARKET_CHART_MAIN_PANE_INDICATORS.has(indicator)
-      const paneOptions =
-        indicator === "VOL"
-          ? {
-              dragEnabled: false,
-              height: 92,
-              id: VOLUME_PANE_ID,
-              minHeight: 64,
-            }
-          : isMainPaneIndicator
-            ? { id: CANDLE_PANE_ID }
-            : {
-                height: 96,
-                id: `market-chart-indicator-${indicator.toLowerCase()}`,
-                minHeight: 64,
-              }
-
-      const indicatorId = chart.createIndicator(
-        { name: indicator, paneId: paneOptions.id },
-        isMainPaneIndicator
-      )
-
-      if (indicatorId && !isMainPaneIndicator) {
-        chart.setPaneOptions(paneOptions)
-      }
+      const paneId = isMainPaneIndicator
+        ? CANDLE_PANE_ID
+        : indicator === "VOL"
+          ? VOLUME_PANE_ID
+          : `market-chart-indicator-${indicator.toLowerCase()}`
+      chart.createIndicator({ name: indicator, paneId }, isMainPaneIndicator)
+      if (!isMainPaneIndicator) panesChanged = true
       continue
     }
 
     if (!enabled && existingIndicators.length > 0) {
       chart.removeIndicator({ name: indicator })
+      if (!MARKET_CHART_MAIN_PANE_INDICATORS.has(indicator)) panesChanged = true
     }
   }
 
+  if (panesChanged) fitIndicatorPanes(chart)
   const hasIchimoku = chart.getIndicators({ name: "ICHIMOKU" }).length > 0
   if (hasIchimoku !== hadIchimoku) {
     chart.setOffsetRightDistance(
-      hasIchimoku
-        ? chart.getBarSpace().bar * ICHIMOKU_DISPLACEMENT
-        : DEFAULT_MARKET_CHART_RIGHT_OFFSET
+      hasIchimoku ? ichimokuOffset(chart) : DEFAULT_MARKET_CHART_RIGHT_OFFSET
     )
   }
 }
@@ -2431,7 +2468,7 @@ export const MarketChartCanvas = forwardRef<
     replaceDrawing,
     syncSavedDrawings,
     resize() {
-      chartRef.current?.resize()
+      if (chartRef.current) resizeChart(chartRef.current)
     },
     setDrawingMagnet: setDrawingGroupMagnet,
     setDrawingsLocked: setDrawingGroupLock,
@@ -2711,7 +2748,7 @@ export const MarketChartCanvas = forwardRef<
     }
 
     chart.subscribeAction("onCrosshairChange", handleCrosshairChange)
-    // Candle updates also emit onVisibleRangeChange, even without movement.
+    // Only scroll and zoom indicate viewport interaction.
     chart.subscribeAction("onScroll", handleViewportInteraction)
     chart.subscribeAction("onZoom", handleViewportInteraction)
     chartRoot?.addEventListener("mousemove", handleChartMouseMove)
@@ -2798,7 +2835,7 @@ export const MarketChartCanvas = forwardRef<
     scheduleMarkerPositionUpdate()
     let legendSize = getMarketChartLegendSize()
     const resizeObserver = new ResizeObserver(() => {
-      chart.resize()
+      resizeChart(chart)
       const nextLegendSize = getMarketChartLegendSize()
       if (nextLegendSize !== legendSize) {
         chart.setStyles({

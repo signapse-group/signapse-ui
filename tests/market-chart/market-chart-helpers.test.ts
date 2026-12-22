@@ -514,7 +514,7 @@ describe("native market-chart last-price marker", () => {
   })
 
   it.each(["light", "dark"] as const)(
-    "matches crosshair and live price typography in %s mode",
+    "matches pane separators, axes and price typography in %s mode",
     (mode) => {
       const palette = getMarketChartThemePalette(mode)
       const styles = createChartStyles(palette, {
@@ -525,6 +525,7 @@ describe("native market-chart last-price marker", () => {
         timeframe: "1m",
       })
 
+      expect(styles.separator).toEqual(styles.xAxis.axisLine)
       for (const { text } of Object.values(styles.crosshair)) {
         expect(text).toMatchObject({
           ...styles.candle.priceMark.last.text,
