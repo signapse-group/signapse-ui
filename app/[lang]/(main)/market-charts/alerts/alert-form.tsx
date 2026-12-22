@@ -31,7 +31,8 @@ export type FormState = "ready" | "conflict" | "pending" | "error" | "duplicate"
 type Props = {
   lang: AppLocale
   draft: AlertDraft
-  price: number
+  price?: number
+  precision?: number
   now: number
   usage: Usage
   preview?: Preview
@@ -66,6 +67,7 @@ export function AlertForm({
   lang,
   draft: d,
   price,
+  precision,
   now,
   usage,
   preview,
@@ -153,10 +155,12 @@ export function AlertForm({
                 <p className="text-muted-foreground">{d.source}</p>
               </div>
               <span className="text-sm text-(color:--badge-success-fg)">
-                {formatNumber(price, lang, {
-                  minimumFractionDigits: 2,
-                  maximumFractionDigits: 2,
-                })}
+                {price === undefined
+                  ? t("missing")
+                  : formatNumber(price, lang, {
+                      minimumFractionDigits: precision ?? 2,
+                      maximumFractionDigits: precision ?? 8,
+                    })}
               </span>
             </div>
           )}

@@ -8,7 +8,7 @@ import {
 } from "@/app/lib/market-charts/permissions"
 import {
   getCurrentPermissions,
-  getCurrentWorkspaceId,
+  getCurrentWorkspaceSummary,
 } from "@/app/lib/permissions-server"
 import { WorkspaceWatchlistAssetListItemResponse } from "@/app/lib/watchlists/definitions"
 import { AccessDenied } from "@/components/access-denied"
@@ -33,10 +33,10 @@ export default function MarketChartsPage() {
 }
 
 async function MarketChartsContent() {
-  const [permissions, dictionary, workspaceId] = await Promise.all([
+  const [permissions, dictionary, workspace] = await Promise.all([
     getCurrentPermissions(),
     getServerDictionary(),
-    getCurrentWorkspaceId(),
+    getCurrentWorkspaceSummary(),
   ])
 
   if (!canAccessMarketChartWorkbench(permissions)) {
@@ -77,7 +77,8 @@ async function MarketChartsContent() {
     <MarketChartWorkbenchClient
       watchlistAssets={watchlistAssets}
       watchlistError={watchlistError}
-      workspaceId={workspaceId}
+      workspaceId={workspace?.id ?? null}
+      workspaceName={workspace?.name}
     />
   )
 }
