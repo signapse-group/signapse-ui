@@ -18,6 +18,12 @@ try {
 
 const nextConfig = {
   env: {
+    // The dashboard on dev is also a production-mode Next.js build.
+    SIGNAPSE_ALERT_REVIEW:
+      process.env.VERCEL_ENV === "production" &&
+      process.env.VERCEL_GIT_COMMIT_REF === "dev"
+        ? "enabled"
+        : "disabled",
     // Bundle only the public origin needed for direct browser Notes creation.
     NEXT_PUBLIC_API_ORIGIN: personalNotesApiOrigin,
     SIGNAPSE_BUILD_REVISION:

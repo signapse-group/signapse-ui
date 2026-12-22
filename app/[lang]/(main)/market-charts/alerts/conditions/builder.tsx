@@ -1,0 +1,405 @@
+import { Check, Plus, X } from "lucide-react"
+import { useLayoutEffect, useRef } from "react"
+import { Button } from "@/components/ui/button"
+import { cn } from "@/lib/utils"
+import { AlertSelect } from "../alert-select"
+import { copy } from "./copy"
+import { ConditionFields } from "./fields"
+import type { ConditionProps } from "./preview"
+import {
+  type Rule,
+  type Group,
+  type Leaf,
+  type PickTarget,
+  type Result,
+  leaf,
+  isAdvanced,
+  leaves,
+  compact,
+  updateLeaf,
+  signature,
+  fields,
+  fieldError,
+  conditionType,
+} from "./model"
+
+type Props = ConditionProps & {
+  onChange: (rule: Rule) => void
+  onPick?: (target: PickTarget) => void
+  advancedEnabled?: boolean
+}
+
+function useConditionFocus(value: Rule) {
+  const section = useRef<HTMLElement>(null)
+  const focusAfterEdit = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    if (!focusAfterEdit.current) return
+    const row = Array.from(
+      section.current?.querySelectorAll<HTMLElement>("[data-condition-id]") ??
+        []
+    ).find((node) => node.dataset.conditionId === focusAfterEdit.current)
+    row
+      ?.querySelector<HTMLElement>('[role="combobox"]')
+      ?.focus({ preventScroll: true })
+    row?.scrollIntoView?.({ block: "center" })
+    focusAfterEdit.current = null
+  }, [value])
+  return {
+    section,
+    requestFocus: (id: string | null) => {
+      focusAfterEdit.current = id
+    },
+  }
+}
+export function Conditions({
+  value,
+  preview,
+  lang,
+  asset,
+  onChange,
+  onPick,
+  advancedEnabled,
+}: Props) {
+  const t = copy[lang],
+    items = leaves(value),
+    advanced = isAdvanced(value)
+  const full = items.length >= 5
+  const { section, requestFocus } = useConditionFocus(value)
+  const currency = asset.split("/")[1] || "USD"
+  const blocked =
+    preview?.issue === "contradictory" ||
+    (preview?.issue === "always" && !value.event)
+  const label = (item: Leaf) => "C" + (items.indexOf(item) + 1)
+  function changeGroup(group: Group | null, next: Group["children"]) {
+    if (!group) return
+    onChange(
+      compact({
+        ...value,
+        children: next.length
+          ? value.children.map((child) =>
+              child.id === group.id ? { ...group, children: next } : child
+            )
+          : value.children.filter((x) => x.id !== group.id),
+      })
+    )
+  }
+  function remove(item: Leaf, group: Group | null) {
+    requestFocus(
+      (items[items.indexOf(item) + 1] ?? items[items.indexOf(item) - 1])?.id
+    )
+    if (group)
+      changeGroup(
+        group,
+        group.children.filter((x) => x !== item)
+      )
+    else if (item === value.event)
+      onChange(compact({ ...value, event: undefined }))
+    else
+      onChange(
+        compact({
+          ...value,
+          children: value.children.filter((x) => x !== item),
+        })
+      )
+  }
+  function add(group: Group | null, nested = false) {
+    if (full) return
+    const item = leaf({ id: crypto.randomUUID() })
+    requestFocus(item.id)
+    if (group) changeGroup(group, [...group.children, item])
+    else
+      onChange({
+        ...value,
+        children: [
+          ...value.children,
+          nested
+            ? {
+                logic: "OR",
+                not: false,
+                id: crypto.randomUUID(),
+                children: [item],
+              }
+            : item,
+        ],
+      })
+  }
+  function negate(pressed: boolean, name: string, toggle: () => void) {
+    return (
+      <Button
+        type="button"
+        size="sm"
+        variant={pressed ? "outline" : "ghost"}
+        className="gap-1 px-1.5 text-[11px]"
+        aria-label={t.negate + " " + name}
+        aria-pressed={pressed}
+        onClick={toggle}
+      >
+        {pressed && <Check className="size-3" />}NOT
+      </Button>
+    )
+  }
+  function removeButton(name: string, onClick: () => void) {
+    return (
+      <Button
+        type="button"
+        size="icon-sm"
+        variant="ghost"
+        aria-label={t.remove + " " + name}
+        onClick={onClick}
+      >
+        <X />
+      </Button>
+    )
+  }
+  function row(item: Leaf, group: Group | null) {
+    const index = items.indexOf(item)
+    const event = item === value.event
+    const result = preview?.rows[item.id]
+    const skipped = preview?.status === "skipped" && result?.skippedDetail
+    const duplicate =
+      fields(item.operator).every((f) => !fieldError(item, f)) &&
+      (group ?? value).children.some(
+        (other) =>
+          !("children" in other) &&
+          items.indexOf(other) < index &&
+          signature(other) === signature(item)
+      )
+    const change = (next: Leaf) => onChange(updateLeaf(value, next))
+    return (
+      <div
+        key={item.id}
+        data-condition-id={item.id}
+        className={cn(
+          "grid gap-1.5",
+          advanced ? "px-2.5 py-2" : "rounded-xl border bg-muted/50 p-3",
+          blocked && !event && "bg-destructive/10",
+          duplicate && "bg-[var(--badge-warning-bg)]/50"
+        )}
+      >
+        {advanced && (
+          <div className="flex items-center gap-1 text-xs">
+            <span
+              className={cn(
+                "mr-auto font-medium",
+                [
+                  "text-[var(--badge-warning-fg)]",
+                  "text-[var(--badge-info-fg)]",
+                  "text-chart-4",
+                  "text-[var(--badge-success-fg)]",
+                  "text-chart-5",
+                ][index]
+              )}
+            >
+              {label(item)}
+            </span>
+            {!event &&
+              negate(item.not, label(item), () =>
+                change({ ...item, not: !item.not })
+              )}
+            {items.length > 1 &&
+              removeButton(label(item), () => remove(item, group))}
+          </div>
+        )}
+        <ConditionFields
+          item={item}
+          lang={lang}
+          currency={currency}
+          simple={!advanced}
+          allowEvent={
+            event ||
+            (!group &&
+              !value.event &&
+              !item.not &&
+              !(value.not && items.length === 1))
+          }
+          onChange={change}
+          onPick={onPick}
+        />
+        {advanced && result && (
+          <p className="text-xs text-muted-foreground">
+            <span
+              className={
+                result.result === null
+                  ? "text-[var(--badge-info-fg)]"
+                  : result.result
+                    ? "text-[var(--badge-success-fg)]"
+                    : undefined
+              }
+            >
+              {skipped
+                ? t.unavailable
+                : result.result === null
+                  ? t.waiting
+                  : result.result
+                    ? "✓ " + t.yes
+                    : event
+                      ? t.event
+                      : "○ " + t.no}
+            </span>{" "}
+            · {skipped || result.detail}
+          </p>
+        )}
+        {duplicate && (
+          <p role="status" className="text-xs text-[var(--badge-warning-fg)]">
+            {t.duplicate}
+          </p>
+        )}
+      </div>
+    )
+  }
+  function groupView(group: Group | null) {
+    const current = group ?? value
+    const name = group
+      ? t.group + " " + group.children.map(label).join(", ")
+      : t.group
+    const result = preview?.groups[group?.id ?? "root"]
+    const resultText = (x: Result) =>
+      x === null ? t.unknown : x ? t.true : t.false
+    function change(patch: Partial<Pick<Group, "logic" | "not">>) {
+      onChange(
+        group
+          ? {
+              ...value,
+              children: value.children.map((x) =>
+                x === group ? { ...group, ...patch } : x
+              ),
+            }
+          : { ...value, ...patch }
+      )
+    }
+    return (
+      <div
+        className={cn(
+          "divide-y rounded-xl border bg-muted/25",
+          group && "mx-2 my-1.5"
+        )}
+      >
+        <div className="flex flex-wrap items-center gap-1.5 bg-muted/30 px-2.5 py-1.5">
+          <AlertSelect
+            className="w-[68px] gap-1 px-2 text-[13px]"
+            label={t.logic + " " + name}
+            value={current.logic}
+            options={["AND", "OR"].map((value) => ({ value, label: value }))}
+            onChange={(logic) => change({ logic: logic as Group["logic"] })}
+          />
+          {negate(current.not, name, () => change({ not: !current.not }))}
+          <span
+            className={cn(
+              "ml-auto text-xs",
+              result?.after === null
+                ? "text-[var(--badge-info-fg)]"
+                : result?.after
+                  ? "text-[var(--badge-success-fg)]"
+                  : "text-muted-foreground"
+            )}
+          >
+            {result &&
+              (current.not ? resultText(result.before) + " → " : "") +
+                resultText(result.after)}
+          </span>
+          {group &&
+            group.children.length < items.length &&
+            removeButton(name, () => {
+              requestFocus(
+                items.find((item) => !group.children.includes(item))?.id ?? null
+              )
+              changeGroup(group, [])
+            })}
+        </div>
+        {current.children.map((x) =>
+          "children" in x ? <div key={x.id}>{groupView(x)}</div> : row(x, group)
+        )}
+        {advancedEnabled && (
+          <div className="flex flex-wrap items-center gap-1 px-2 py-1">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              aria-label={t.add + (group ? " · " + name : "")}
+              disabled={full}
+              onClick={() => add(group)}
+            >
+              <Plus />
+              {t.condition}
+            </Button>
+            {!group && (
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                disabled={full}
+                onClick={() => add(null, true)}
+              >
+                <Plus />
+                {t.group}
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
+    )
+  }
+  return (
+    <section
+      ref={section}
+      aria-label={t.conditions}
+      className="grid min-w-0 gap-2 text-[13px] [overflow-wrap:anywhere]"
+    >
+      <div className="flex items-center justify-between">
+        <h3 className="font-semibold">{t.conditions}</h3>
+        {advanced && (
+          <span className="text-xs text-muted-foreground">
+            {items.length} / 5
+          </span>
+        )}
+      </div>
+      {preview?.issue && (
+        <p
+          role="alert"
+          className={cn(
+            "text-xs",
+            blocked ? "text-destructive" : "text-[var(--badge-warning-fg)]"
+          )}
+        >
+          {preview.issue === "contradictory"
+            ? t.contradictory
+            : t.always + " " + (blocked ? t.blocked : t.allows)}
+        </p>
+      )}
+      {advanced ? (
+        <>
+          {value.event && (
+            <>
+              <div className="rounded-xl border bg-muted/25">
+                {row(value.event, null)}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                <strong className="mr-2 text-foreground">AND</strong>
+                {conditionType(value.event.operator) === "candle"
+                  ? t.checkClose(value.event.interval)
+                  : t.checkTick}
+              </p>
+            </>
+          )}
+          {groupView(null)}
+        </>
+      ) : (
+        <>
+          {row(items[0], null)}
+          {advancedEnabled && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="justify-self-start px-1.5"
+              onClick={() => add(null)}
+            >
+              <Plus />
+              {t.add}
+            </Button>
+          )}
+        </>
+      )}
+    </section>
+  )
+}

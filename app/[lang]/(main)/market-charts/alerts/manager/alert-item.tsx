@@ -1,0 +1,236 @@
+import { useEffect, useRef } from "react"
+import {
+  ArrowDownRight,
+  ArrowUpRight,
+  ChartCandlestick,
+  Clock,
+  Group,
+  Pause,
+  Pencil,
+  Play,
+  RectangleHorizontal,
+  Trash2,
+} from "lucide-react"
+import { Button } from "@/components/ui/button"
+import type { AppLocale } from "@/app/lib/i18n/config"
+import { formatDateTime } from "@/app/lib/i18n/format"
+import { formatMessage } from "@/app/lib/i18n/messages"
+import { cn } from "@/lib/utils"
+import {
+  conditionType,
+  conditionName,
+  conditionSummary,
+  leaves,
+} from "../conditions/model"
+import type { AlertRow, ManagerAction } from "./model"
+import { managerCopy } from "./copy"
+import { MovementDetails } from "./movement"
+
+export function AlertItem({
+  row,
+  lang,
+  selected,
+  onFocus,
+  onAction,
+}: {
+  row: AlertRow
+  lang: AppLocale
+  selected: boolean
+  onFocus: (row: AlertRow) => void
+  onAction: (action: ManagerAction, row: AlertRow) => void
+}) {
+  const item = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (selected || row.completedWhileEditing)
+      item.current?.scrollIntoView?.({ block: "nearest" })
+  }, [selected, row.completedWhileEditing])
+  const t = managerCopy[lang]
+  const items = leaves(row.rule)
+  const kind = items.length > 1 ? "advanced" : conditionType(items[0].operator)
+  const Icon =
+    kind === "zone"
+      ? RectangleHorizontal
+      : kind === "candle"
+        ? ChartCandlestick
+        : kind === "level"
+          ? ["lt", "lte", "reachAbove", "crossBelow"].includes(
+              items[0].operator
+            )
+            ? ArrowDownRight
+            : ArrowUpRight
+          : Group
+  const active = row.status === "active"
+  const expired = row.status === "expired"
+  const completed = row.status === "completed"
+  const changed = completed && row.completedWhileEditing
+  const action = active ? "pause" : completed ? "reactivate" : "resume"
+  const loadingData =
+    active &&
+    kind === "movement" &&
+    (!row.movement || row.movement.matched === null)
+  const name = row.name || conditionName(row.rule, row.asset, lang)
+  const status = active && row.cooldownUntil ? t.cooldown : t[row.status]
+  const summary = conditionSummary(row.rule, lang)
+  const timing =
+    row.frequency === "every" && row.cooldown !== "off"
+      ? formatMessage(t.duration, { value: row.cooldown })
+      : null
+  return (
+    <li
+      ref={item}
+      className={cn(
+        "relative border-b px-4 py-4 text-xs wrap-anywhere md:px-4.5 md:py-4.5",
+        selected
+          ? "bg-(--badge-info-fg)/10 shadow-[inset_3px_0_var(--badge-info-fg)]"
+          : "hover:bg-muted/40"
+      )}
+    >
+      <button
+        type="button"
+        aria-pressed={selected}
+        aria-label={name}
+        onClick={() => onFocus(row)}
+        className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <span
+          className={cn(
+            "grid size-8 place-items-center rounded-lg",
+            kind === "level"
+              ? "bg-(--badge-warning-fg)/10 text-(color:--badge-warning-fg)"
+              : kind === "zone"
+                ? "bg-(--badge-info-fg)/10 text-(color:--badge-info-fg)"
+                : "bg-(--badge-emerging-fg)/10 text-(color:--badge-emerging-fg)",
+            selected && "ring-1"
+          )}
+        >
+          <Icon className="size-4" />
+        </span>
+        <div className="min-w-24 flex-1">
+          <h3 className="text-sm font-semibold">{name}</h3>
+          <p className="mt-1 text-xs/4.5 text-muted-foreground">
+            {row.asset} · {t[kind]}
+          </p>
+        </div>
+        <div className="relative ml-auto flex gap-2">
+          {expired ? (
+            <>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => onAction("renew", row)}
+              >
+                {t.renew}
+              </Button>
+              <Button
+                aria-label={t.delete + " " + name}
+                size="icon"
+                variant="ghost"
+                onClick={() => onAction("delete", row)}
+              >
+                <Trash2 />
+              </Button>
+            </>
+          ) : (
+            <>
+              {!changed && (
+                <Button
+                  size="icon"
+                  variant="outline"
+                  aria-label={t[action] + " " + name}
+                  title={t[action]}
+                  onClick={() => onAction(action, row)}
+                >
+                  {active ? (
+                    <Pause
+                      strokeWidth={1.5}
+                      className="text-(color:--badge-warning-fg)"
+                    />
+                  ) : (
+                    <Play className="text-(color:--badge-success-fg)" />
+                  )}
+                </Button>
+              )}
+              <Button
+                size="icon"
+                variant="outline"
+                title={t.edit}
+                aria-label={t.edit + " " + name}
+                onClick={() => onAction("edit", row)}
+              >
+                <Pencil className="text-(color:--badge-info-fg)" />
+              </Button>
+            </>
+          )}
+        </div>
+      </div>
+      <p className={cn("mt-2.5 text-[13px]/5", selected && "font-medium")}>
+        {summary}
+      </p>
+      {selected && kind === "movement" && (
+        <MovementDetails row={row} lang={lang} />
+      )}
+      <p className="mt-1 text-xs/4.5 text-muted-foreground">
+        <span className={cn(active && "text-(color:--badge-success-fg)")}>
+          <span className="mr-1 inline-block size-1.5 rounded-full bg-current align-middle" />
+          {status}
+        </span>{" "}
+        ·{" "}
+        {[t[row.frequency], timing, row.telegram ? "Telegram" : null]
+          .filter(Boolean)
+          .join(" · ")}
+      </p>
+      {loadingData && (!selected || !row.movement) && (
+        <p className="mt-1 text-(color:--badge-info-fg)">
+          {t.missing} ·{" "}
+          {formatMessage(t.reason, { interval: items[0].interval })}
+        </p>
+      )}
+      {row.cooldownUntil && (active || row.status === "paused") && (
+        <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-info-fg)">
+          <Clock className="size-3" />
+          {t.until} {row.cooldownUntil}
+        </p>
+      )}
+      {expired && row.expiresAt && (
+        <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-warning-fg)">
+          <Clock className="size-3" />
+          {t.expired}{" "}
+          {formatDateTime(row.expiresAt, lang, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            hour: "2-digit",
+            minute: "2-digit",
+            hour12: false,
+            timeZone: row.timeZone ?? "UTC",
+            timeZoneName: "shortOffset",
+          })}
+        </p>
+      )}
+      {changed && (
+        <div className="relative mt-2.5 rounded-lg bg-(--badge-success-fg)/10 p-3">
+          <p role="status" className="text-[13px]/5">
+            {t.saved}
+          </p>
+          <div className="mt-2 flex flex-wrap justify-between gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => onAction("reactivate", row)}
+            >
+              {t.reactivate}
+            </Button>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => onAction("dismiss", row)}
+            >
+              {t.dismiss}
+            </Button>
+          </div>
+        </div>
+      )}
+    </li>
+  )
+}
