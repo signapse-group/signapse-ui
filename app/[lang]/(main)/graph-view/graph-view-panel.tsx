@@ -1,7 +1,7 @@
 "use client"
 
 import { useRouter } from "next/navigation"
-import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useEffect, useRef, useState } from "react"
 import { CalendarDays } from "lucide-react"
 
 import { getGraphViewForWorkspace } from "@/app/api/graph-view/action"
@@ -16,13 +16,6 @@ import type { BackendWorkspaceSummary } from "@/app/lib/users/definitions"
 import { AccessDenied } from "@/components/access-denied"
 import { Button } from "@/components/ui/button"
 import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty"
-import {
   Select,
   SelectContent,
   SelectGroup,
@@ -31,6 +24,7 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
+import { GraphViewState } from "./graph-view-state"
 import { GraphViewStateActions } from "./graph-view-state-actions"
 import {
   GRAPH_VIEW_NODE_KIND_ORDER,
@@ -177,10 +171,9 @@ export function GraphViewPanel({
   if (loadState === "loading") {
     return (
       <GraphViewState
+        loading
         title={formatMessage(copy.loadingTimeRange, { days })}
-        description=""
         header={timeRangeControl}
-        role="status"
       />
     )
   }
@@ -283,7 +276,7 @@ function SelectTimeRange({
       <SelectTrigger
         aria-label={copy.timeRange}
         aria-busy={busy}
-        className="h-11 min-h-11 min-w-36 md:h-9 md:min-h-9"
+        className="w-32 bg-card"
       >
         <SelectValue>{selectedLabel}</SelectValue>
       </SelectTrigger>
@@ -301,57 +294,6 @@ function SelectTimeRange({
         </SelectGroup>
       </SelectContent>
     </Select>
-  )
-}
-
-function GraphViewState({
-  title,
-  description,
-  icon,
-  header,
-  action,
-  role,
-}: {
-  title: string
-  description: string
-  icon?: ReactNode
-  header?: ReactNode
-  action?: ReactNode
-  role?: "status" | "alert"
-}) {
-  const { dictionary } = useLocalization()
-
-  return (
-    <section
-      data-full-canvas=""
-      className="relative -mx-5 flex min-h-[36rem] w-[calc(100%+2.5rem)] flex-1 flex-col min-[1440px]:mx-0 min-[1440px]:w-full"
-    >
-      <h1 className="sr-only">{dictionary.graphView.title}</h1>
-      {header ? (
-        <div className="absolute top-3 left-4 z-10">{header}</div>
-      ) : null}
-      <div className="flex flex-1 items-center justify-center px-4">
-        <Empty className="min-h-[11.25rem] w-full max-w-sm flex-none gap-3 rounded-2xl border border-solid border-border/80 bg-background/85 p-6 shadow-sm backdrop-blur">
-          {icon ? (
-            <EmptyMedia variant="default" className="text-muted-foreground">
-              {icon}
-            </EmptyMedia>
-          ) : null}
-          <EmptyHeader
-            role={role}
-            aria-live={role === "status" ? "polite" : undefined}
-          >
-            <EmptyTitle className="text-lg font-semibold sm:text-xl">
-              {title}
-            </EmptyTitle>
-            {description ? (
-              <EmptyDescription>{description}</EmptyDescription>
-            ) : null}
-          </EmptyHeader>
-          {action}
-        </Empty>
-      </div>
-    </section>
   )
 }
 

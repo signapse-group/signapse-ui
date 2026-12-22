@@ -66,6 +66,7 @@ vi.mock("@/app/[lang]/(main)/graph-view/graph-view-state-actions", () => ({
 }))
 
 import { GraphViewPanel } from "@/app/[lang]/(main)/graph-view/graph-view-panel"
+import { SigmaGraphViewSkeleton } from "@/app/[lang]/(main)/graph-view/page-skeleton"
 import type { GraphViewResponse } from "@/app/lib/graph-view/definitions"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
@@ -151,6 +152,17 @@ describe("GraphViewPanel time range", () => {
   })
 
   afterEach(cleanup)
+
+  it("announces initial loading inside the full graph canvas", () => {
+    render(
+      <LocalizationProvider locale="en" dictionary={en}>
+        <SigmaGraphViewSkeleton />
+      </LocalizationProvider>
+    )
+    const status = screen.getByRole("status")
+    expect(status).toHaveTextContent(en.common.loading)
+    expect(status.closest("[data-full-canvas]")).toBeInTheDocument()
+  })
 
   it("starts at seven days and keeps the selector on an empty Graph without watchlist access", () => {
     renderPanel()
@@ -260,7 +272,20 @@ describe("GraphViewPanel time range", () => {
     renderPanel()
 
     await chooseWithMouse(user, "Last 14 days")
+    const range = screen.getByRole("combobox", { name: "Time range" })
+    expect(range).toHaveAttribute("aria-busy", "true")
+    expect(range).toHaveTextContent("Last 14 days")
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading graph for the last 14 days"
+    )
+    expect(
+      screen.queryByText("No events in the last 7 days")
+    ).not.toBeInTheDocument()
     await chooseWithMouse(user, "Last 30 days")
+    expect(screen.getByRole("combobox", { name: "Time range" })).toBe(range)
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Loading graph for the last 30 days"
+    )
 
     await act(async () => {
       resolve.get(30)?.({
