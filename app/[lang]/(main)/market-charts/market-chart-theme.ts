@@ -168,6 +168,7 @@ export interface CreateChartStylesResult {
     tooltip: { legend: { family: string }; title: { family: string } }
     lastValueMark: { text: { family: string } }
   }
+  separator: { color: string; size: number }
   xAxis: {
     axisLine: { color: string; size: number }
     tickText: { color: string; family: string; size: number }
@@ -423,6 +424,7 @@ export function createChartStyles(
         text: { family: fontFamily },
       },
     },
+    separator: { color: palette.grid, size: 1 },
     xAxis: {
       axisLine: { color: palette.grid, size: 1 },
       tickText,

@@ -5,6 +5,8 @@ import {
   type KLineData,
 } from "klinecharts"
 
+import { getMarketChartThemePalette } from "./market-chart-theme"
+
 export const ICHIMOKU_DISPLACEMENT = 26
 
 const ICHIMOKU_PARAMS = [9, 26, 52, ICHIMOKU_DISPLACEMENT] as const
@@ -169,6 +171,13 @@ function drawIchimoku({
   const from = Math.max(1, Math.floor(visibleRange.realFrom) - 1)
   const to = Math.min(result.length - 1, Math.ceil(visibleRange.realTo) + 1)
   const candleStyles = chart.getStyles().candle.bar
+  // A per-candle callback cannot provide both directions of the cloud.
+  const { up, down } =
+    typeof candleStyles === "function"
+      ? getMarketChartThemePalette(
+          ctx.canvas.closest(".dark") ? "dark" : "light"
+        )
+      : { up: candleStyles.upColor, down: candleStyles.downColor }
 
   ctx.beginPath()
   ctx.rect(0, 0, bounding.width, bounding.height)
@@ -213,10 +222,7 @@ function drawIchimoku({
         }
       })
       ctx.closePath()
-      ctx.fillStyle =
-        polygon.tone === "bullish"
-          ? candleStyles.upColor
-          : candleStyles.downColor
+      ctx.fillStyle = polygon.tone === "bullish" ? up : down
       ctx.fill()
     }
   }

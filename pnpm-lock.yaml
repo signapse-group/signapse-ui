@@ -171,8 +171,8 @@ importers:
         specifier: ^1.5.0
         version: 1.5.0(react-dom@19.2.8(react@19.2.8))(react@19.2.8)
       klinecharts:
-        specifier: 10.0.0
-        version: 10.0.0
+        specifier: 10.1.1
+        version: 10.1.1
       lodash:
         specifier: ^4.18.1
         version: 4.18.1
@@ -5064,8 +5064,8 @@ packages:
     resolution: {integrity: sha512-o+NO+8WrRiQEE4/7nwRJhN1HWpVmJm511pBHUxPLtp0BUISzlBplORYSmTclCnJvQq2tKu/sgl3xVpkc7ZWuQQ==}
     engines: {node: '>=6'}
 
-  klinecharts@10.0.0:
-    resolution: {integrity: sha512-njopc5Wwff83l9R750Yrj+EcmQUe7JUwN4xgmmwhUPX30jd7ZLabBQT5s2+yTaAk98MMqglCE6vqrSnek/ppbg==}
+  klinecharts@10.1.1:
+    resolution: {integrity: sha512-M0vlViOKTFaXfvKW1oOT+ZCt3LbVtIgmgJN6m+c7Fqf3vQdMD4lDtbxjZwAIrbAsU12C134ssBQyjwVx66jZ0g==}
 
   language-subtag-registry@0.3.23:
     resolution: {integrity: sha512-0K65Lea881pHotoGEa5gDlMxt3pctLi2RplBb7Ezh4rRdLEOtgi7n4EwK9lamnUCkKBqaeKRVebTq6BAxSkpXQ==}
@@ -12373,7 +12373,7 @@ snapshots:
 
   kleur@4.1.5: {}
 
-  klinecharts@10.0.0: {}
+  klinecharts@10.1.1: {}
 
   language-subtag-registry@0.3.23: {}
 

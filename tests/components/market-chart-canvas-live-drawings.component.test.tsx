@@ -58,6 +58,8 @@ const chartFixture = vi.hoisted(() => {
     ),
     getVisibleRange,
     getStyles: vi.fn(() => ({
+      separator: { size: 1 },
+      indicator: { tooltip: { showRule: "always" } },
       yAxis: {
         tickText: { family: "Geist, sans-serif", size: 10, weight: "normal" },
       },
@@ -327,6 +329,62 @@ describe("MarketChartCanvas saved drawing sync", () => {
       })
     }
   )
+
+  it("reserves candle space when six indicator panes share a short chart", () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    render(renderCanvas(ref, [], 0, vi.fn(), vi.fn()))
+    const panes: { name: string; paneId: string }[] = []
+    const heights = new Map<string, number>()
+    let height = 449
+    const chart = chartFixture.chart
+    const original = { ...chart }
+    try {
+      Object.assign(chart, {
+        resize: () => {
+          height = 1200
+        },
+        getSize: (id?: string) => ({
+          height: id === "x_axis_pane" ? 24 : height,
+        }),
+        getIndicators: ({ name }: { name?: string } = {}) =>
+          panes.filter((pane) => !name || pane.name === name),
+        createIndicator: (pane: (typeof panes)[number]) => panes.push(pane),
+        setPaneOptions: ({
+          id,
+          height,
+          minHeight,
+        }: {
+          id: string
+          height?: number
+          minHeight: number
+        }) => {
+          if (height) heights.set(id, Math.max(height, minHeight))
+        },
+      })
+      act(() => {
+        ref.current!.setIndicators([
+          "MA",
+          "MACD",
+          "RSI",
+          "KDJ",
+          "ATR",
+          "DMI",
+          "VOL",
+        ])
+      })
+      expect(heights.size).toBe(6)
+      const available = height - 24 - 6
+      const used = [...heights.values()].reduce((sum, value) => sum + value, 0)
+      expect(available - used).toBeGreaterThanOrEqual(available * 0.45)
+      act(() => ref.current!.resize())
+      expect(heights.get("market-chart-volume")).toBe(92)
+      expect(heights.get("market-chart-indicator-rsi")).toBe(96)
+    } finally {
+      delete chart.createIndicator
+      Object.assign(chart, original)
+    }
+  })
 
   it("discards an Arrow Marker draft with coincident anchors without saving", async () => {
     vi.stubGlobal("ResizeObserver", TestResizeObserver)

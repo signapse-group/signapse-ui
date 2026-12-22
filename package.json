@@ -71,7 +71,7 @@
     "graphology": "^0.26.0",
     "html2canvas-pro": "^2.3.9",
     "input-otp": "^1.5.0",
-    "klinecharts": "10.0.0",
+    "klinecharts": "10.1.1",
     "lodash": "^4.18.1",
     "lowlight": "^3.3.0",
     "lucide-react": "^1.31.0",
