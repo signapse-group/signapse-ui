@@ -1,0 +1,194 @@
+import { useId } from "react"
+import { Crosshair } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
+import type { AppLocale } from "@/app/lib/i18n/config"
+import { AlertSelect } from "../alert-select"
+import { copy } from "./copy"
+import {
+  type Leaf,
+  type Operator,
+  type PickTarget,
+  type Kind,
+  conditionType,
+  isEvent,
+  operators,
+  fields,
+  intervals,
+  fieldError,
+} from "./model"
+
+type Props = {
+  item: Leaf
+  lang: AppLocale
+  currency: string
+  allowEvent: boolean
+  simple: boolean
+  onChange: (next: Leaf) => void
+  onPick?: (target: PickTarget) => void
+}
+export function ConditionFields({
+  item,
+  lang,
+  currency,
+  allowEvent,
+  simple,
+  onChange,
+  onPick,
+}: Props) {
+  const id = useId()
+  const t = copy[lang],
+    op = item.operator,
+    kind = conditionType(op),
+    inputs = fields(op)
+  const changeOperator = (operator: Operator) =>
+    onChange({ ...item, operator, not: !isEvent(operator) && item.not })
+  const hint =
+    op === "touch"
+      ? t.touchHint
+      : op === "crossAbove"
+        ? t.aboveHint
+        : op === "crossBelow"
+          ? t.belowHint
+          : kind === "movement"
+            ? t.movementHint
+            : kind === "zone"
+              ? t.zoneHint
+              : kind === "candle"
+                ? t.candleHint
+                : t.latest
+  const intervalLabel = kind === "movement" ? t.period : t.tf
+  const pick = inputs[0]
+  return (
+    <div className="@container grid gap-2">
+      <div className="grid min-w-0 gap-1.5 @min-[314px]:grid-cols-[42%_minmax(0,1fr)]">
+        <AlertSelect
+          label={t.type}
+          value={kind}
+          className="text-[13px]"
+          options={(Object.keys(operators) as Kind[]).map((value) => ({
+            value,
+            label: t[value],
+          }))}
+          onChange={(key) => {
+            const operator = operators[key as Kind].find(
+              (x) => allowEvent || !isEvent(x)
+            )
+            if (operator) changeOperator(operator)
+          }}
+        />
+        <AlertSelect
+          label={t.operator}
+          value={op}
+          className="text-[13px]"
+          options={operators[kind].map((value) => ({
+            value,
+            label: t[value],
+            disabled: !allowEvent && isEvent(value),
+          }))}
+          onChange={(next) => changeOperator(next as Operator)}
+        />
+      </div>
+      <div className="flex min-w-0 flex-wrap items-end gap-1.5 text-[13px] font-medium">
+        {inputs.map((field) => {
+          const error = fieldError(item, field)
+          const fieldId = id + field
+          return (
+            <div key={field} className="grid min-w-20 flex-1 gap-1.5">
+              <label htmlFor={fieldId}>
+                {t[field]}
+                {field === "price" ? " (" + currency + ")" : ""}
+              </label>
+              <Input
+                id={fieldId}
+                aria-invalid={!!error}
+                aria-describedby={error ? fieldId + "-error" : undefined}
+                type="text"
+                autoComplete="off"
+                inputMode="decimal"
+                placeholder={lang === "vi" ? "0,00" : "0.00"}
+                className="px-2 text-[13px] font-normal md:text-[13px]"
+                value={
+                  lang === "vi" ? item[field].replace(".", ",") : item[field]
+                }
+                onChange={(e) =>
+                  onChange({
+                    ...item,
+                    [field]:
+                      lang === "vi"
+                        ? e.target.value.replace(",", ".")
+                        : e.target.value,
+                  })
+                }
+              />
+            </div>
+          )
+        })}
+        {kind === "movement" && (
+          <div className="grid w-20 gap-1.5">
+            {t.unit}
+            <AlertSelect
+              label={t.unit}
+              value={item.unit}
+              options={[
+                { value: "%", label: "%" },
+                { value: "price", label: currency },
+              ]}
+              onChange={(unit) =>
+                onChange({ ...item, unit: unit as Leaf["unit"] })
+              }
+            />
+          </div>
+        )}
+        {(kind === "movement" || kind === "candle") && (
+          <div className="grid w-20 gap-1.5">
+            {intervalLabel}
+            <AlertSelect
+              label={intervalLabel}
+              value={item.interval}
+              options={intervals.map((value) => ({ value, label: value }))}
+              onChange={(interval) =>
+                onChange({ ...item, interval: interval as Leaf["interval"] })
+              }
+            />
+          </div>
+        )}
+        {op === "closes" && (
+          <span className="mb-1.5 text-xs font-normal text-muted-foreground">
+            {t.confirmed}
+          </span>
+        )}
+        {onPick && pick && pick !== "change" && (
+          <Button
+            type="button"
+            variant="outline"
+            size="icon"
+            aria-label={t.pick}
+            title={t.pick}
+            onClick={() => onPick({ id: item.id, field: pick })}
+          >
+            <Crosshair />
+          </Button>
+        )}
+      </div>
+      {inputs.map((field) => {
+        const error = fieldError(item, field)
+        return (
+          error && (
+            <p
+              key={field}
+              role="alert"
+              className="text-xs text-destructive"
+              id={id + field + "-error"}
+            >
+              {t[field]} · {t[error]}
+            </p>
+          )
+        )
+      })}
+      {simple && op !== "closes" && (
+        <p className="text-xs text-muted-foreground">{hint}</p>
+      )}
+    </div>
+  )
+}

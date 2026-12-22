@@ -895,6 +895,7 @@ function MarketChartTopToolbar({
   annotationLayerEnabled,
   calendarPanelOpen,
   calendarPanelId,
+  alertToggle,
   mobileCalendarButtonRef,
   calendarLayerEnabled,
   selectedCalendarImpacts,
@@ -927,6 +928,7 @@ function MarketChartTopToolbar({
   activeIndicators: MarketChartIndicatorName[]
   annotationLayerEnabled: boolean
   calendarPanelOpen: boolean
+  alertToggle?: React.ReactNode
   calendarPanelId: string
   mobileCalendarButtonRef: RefObject<HTMLButtonElement | null>
   calendarLayerEnabled: boolean
@@ -1005,7 +1007,10 @@ function MarketChartTopToolbar({
     <div data-testid="market-chart-toolbar" className="border-b bg-card p-2">
       <div className="flex flex-wrap items-center gap-1">
         <Field
-          className="min-w-0 flex-none basis-[calc(100%-11rem)] gap-1 min-[768px]:w-72 min-[768px]:basis-auto min-[1440px]:w-80"
+          className={cn(
+            "min-w-0 flex-none basis-[calc(100%-11rem)] gap-1 min-[768px]:w-72 min-[768px]:basis-auto min-[1440px]:w-80",
+            alertToggle && "max-md:basis-[calc(100%-14rem)]"
+          )}
           data-invalid={!!errors.assetId}
         >
           <FieldLabel htmlFor="market-chart-asset" className="sr-only">
@@ -1138,6 +1143,7 @@ function MarketChartTopToolbar({
           >
             <CalendarDays aria-hidden="true" />
           </Button>
+          {alertToggle && <div className="md:hidden">{alertToggle}</div>}
 
           <Separator
             orientation="vertical"
@@ -1560,7 +1566,17 @@ function MarketChartTopToolbar({
   )
 }
 
+export interface ChartAlertSlot {
+  toggle: React.ReactNode
+  panel: React.ReactNode
+  overlay?: React.ReactNode
+  calendarOpen: boolean
+  onCalendarChange: (open: boolean) => void
+  onClearFocus: () => void
+}
+
 function ChartSurface({
+  alerts,
   annotationLayerEnabled,
   annotationLoadError,
   annotationLoading,
@@ -1616,6 +1632,7 @@ function ChartSurface({
   onRetry,
   onTimeframeChange,
 }: {
+  alerts?: ChartAlertSlot
   annotationLayerEnabled: boolean
   annotationLoadError: string | null
   annotationLoading: boolean
@@ -1685,7 +1702,9 @@ function ChartSurface({
   )
   const canUseSignalEngine = useHasPermission(SIGNAL_ENGINE_USE_PERMISSION)
   const [signalEngineEnabled, setSignalEngineEnabled] = useState(false)
-  const [calendarPanelOpen, setCalendarPanelOpen] = useState(false)
+  const [localCalendarOpen, setLocalCalendarOpen] = useState(false)
+  const calendarPanelOpen = alerts?.calendarOpen ?? localCalendarOpen
+  const setCalendarPanelOpen = alerts?.onCalendarChange ?? setLocalCalendarOpen
   const [calendarSelection, setCalendarSelection] = useState<{
     event: MarketChartEconomicCalendarEventResponse
     source: "list" | "marker" | "next"
@@ -2244,7 +2263,7 @@ function ChartSurface({
       ? mobileCalendarButtonRef.current
       : desktopCalendarButtonRef.current
     returnTarget?.focus()
-  }, [isMobile])
+  }, [isMobile, setCalendarPanelOpen])
 
   const handleCalendarPanelToggle = useCallback(() => {
     if (calendarPanelOpen) {
@@ -2252,7 +2271,7 @@ function ChartSurface({
     } else {
       setCalendarPanelOpen(true)
     }
-  }, [calendarPanelOpen, handleCalendarPanelClose])
+  }, [calendarPanelOpen, handleCalendarPanelClose, setCalendarPanelOpen])
 
   useEffect(() => {
     if (previousCalendarAssetIdRef.current === selectedAsset?.assetId) return
@@ -2570,6 +2589,7 @@ function ChartSurface({
         <MarketChartTopToolbar
           activeIndicators={availableActiveIndicators}
           annotationLayerEnabled={annotationLayerEnabled}
+          alertToggle={alerts?.toggle}
           calendarPanelOpen={calendarPanelOpen}
           calendarPanelId="market-chart-calendar-panel"
           mobileCalendarButtonRef={mobileCalendarButtonRef}
@@ -2672,8 +2692,10 @@ function ChartSurface({
           <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-y-auto md:flex-row md:overflow-hidden">
             {/* Canvas: always mounted when there's a selected asset */}
             <div
+              onPointerDown={alerts?.onClearFocus}
               className={cn(
                 "relative min-h-[18rem] min-w-0 flex-1 md:min-h-0",
+                alerts?.panel && "max-md:min-h-0",
                 calendarPanelOpen &&
                   isMobile &&
                   "max-md:flex-none max-md:basis-[min(42vh,24rem)]"
@@ -3012,8 +3034,10 @@ function ChartSurface({
                   ) : null}
                 </div>
               ) : null}
+              {alerts?.overlay}
             </div>
 
+            {!calendarPanelOpen && alerts?.panel}
             <MarketChartCalendarPane>
               {calendarPanelOpen && (
                 <MarketChartCalendarPanel
@@ -3052,6 +3076,7 @@ function ChartSurface({
                 >
                   <CalendarDays aria-hidden="true" />
                 </Button>
+                {alerts?.toggle}
               </div>
             </aside>
           </div>
@@ -3234,7 +3259,7 @@ function ChartSurface({
   )
 }
 
-function ChartSurfaceWithSignalSend(props: Parameters<typeof ChartSurface>[0]) {
+export function ChartSurfaceWithSignalSend(props: Parameters<typeof ChartSurface>[0]) {
   return (
     <SignalEngineSendProvider>
       <ChartSurface {...props} />

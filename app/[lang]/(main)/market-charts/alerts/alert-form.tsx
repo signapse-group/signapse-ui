@@ -1,0 +1,368 @@
+"use client"
+import { ArrowLeft, Bell, Trash2, X } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Input } from "@/components/ui/input"
+import { LocalizedLink } from "@/components/localized-link"
+import type { AppLocale } from "@/app/lib/i18n/config"
+import { formatNumber } from "@/app/lib/i18n/format"
+import { AlertSelect } from "./alert-select"
+import {
+  Conditions,
+  ConditionPreview,
+  validRule,
+  conditionName,
+  isAdvanced,
+  type PickTarget,
+  type Preview,
+} from "./conditions"
+import { AlertUsage, type AlertRow } from "./manager"
+import type { Usage } from "./manager/model"
+import { alertCopy } from "./copy"
+import { Expiration, expiryAt, type Expiry } from "./expiry"
+
+export interface AlertDraft extends AlertRow {
+  mode: "edit" | "create"
+  version?: number
+  automatic: boolean
+  expiry: Expiry
+}
+export type FormState = "ready" | "conflict" | "pending" | "error" | "duplicate"
+type Props = {
+  lang: AppLocale
+  draft: AlertDraft
+  price: number
+  now: number
+  usage: Usage
+  preview?: Preview
+  state: FormState
+  route: { enabled: boolean; destination: string | null; href?: string }
+  advancedEnabled: boolean
+  onChange: (draft: AlertDraft) => void
+  onPick: (target: PickTarget) => void
+  onCancel: () => void
+  onDelete: () => void
+  onReload: () => void
+  onExisting: () => void
+  onCreate: (draft: AlertDraft) => void
+  onSave: (draft: AlertDraft) => void
+}
+export function canSubmit(
+  d: AlertDraft,
+  state: FormState,
+  now: number,
+  preview?: Preview
+) {
+  return (
+    validRule(d.rule, preview) &&
+    !!d.name.trim() &&
+    expiryAt(d.expiry, now) !== null &&
+    state !== "conflict" &&
+    state !== "pending"
+  )
+}
+
+export function AlertForm({
+  lang,
+  draft: d,
+  price,
+  now,
+  usage,
+  preview,
+  state,
+  route,
+  advancedEnabled,
+  onChange,
+  onPick,
+  onCancel,
+  onDelete,
+  onReload,
+  onExisting,
+  onCreate,
+  onSave,
+}: Props) {
+  const t = alertCopy(lang)
+  const edit = d.mode === "edit",
+    every = d.frequency === "every",
+    advanced = isAdvanced(d.rule)
+  const blocked = !canSubmit(d, state, now, preview)
+  function update(patch: Partial<AlertDraft>) {
+    const next = { ...d, ...patch }
+    if (next.automatic) next.name = conditionName(next.rule, next.asset, lang)
+    onChange(next)
+  }
+  const conditionProps = { lang, value: d.rule, preview, asset: d.asset }
+  return (
+    <form
+      className="flex min-h-0 flex-1 flex-col text-xs"
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (!blocked) (edit ? onSave : onCreate)(d)
+      }}
+    >
+      <header className="flex min-h-13 shrink-0 items-center gap-2 border-b px-4">
+        {edit ? (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("back")}
+            onClick={onCancel}
+          >
+            <ArrowLeft />
+          </Button>
+        ) : (
+          <Bell className="size-4" />
+        )}
+        <h2 className="mr-auto text-sm font-semibold">
+          {t(edit ? "edit" : "create")}
+        </h2>
+        {edit && (
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label={t("delete")}
+            onClick={onDelete}
+          >
+            <Trash2 />
+          </Button>
+        )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label={t("close")}
+          onClick={onCancel}
+        >
+          <X />
+        </Button>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {advanced && (
+          <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
+            <ConditionPreview
+              {...conditionProps}
+              source={d.source}
+              currentPrice={price}
+            />
+          </div>
+        )}
+        <div className="space-y-3 px-4 py-3 text-[13px]">
+          {!advanced && (
+            <div className="flex justify-between gap-2">
+              <div>
+                <strong className="text-sm">{d.asset}</strong>
+                <p className="text-muted-foreground">{d.source}</p>
+              </div>
+              <span className="text-sm text-(color:--badge-success-fg)">
+                {formatNumber(price, lang, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
+              </span>
+            </div>
+          )}
+          <div>
+            <div className="mb-1 flex items-center justify-between">
+              <label htmlFor="alert-name" className="font-medium">
+                {t("name")}
+              </label>
+              {d.automatic ? (
+                <span className="rounded bg-(--badge-info-bg) px-1.5 text-(color:--badge-info-fg)">
+                  {t("auto")}
+                </span>
+              ) : (
+                <Button
+                  size="xs"
+                  variant="link"
+                  onClick={() => update({ automatic: true })}
+                >
+                  {t("reset")}
+                </Button>
+              )}
+            </div>
+            <Input
+              id="alert-name"
+              className="md:text-xs"
+              value={d.name}
+              placeholder={conditionName(d.rule, d.asset, lang)}
+              aria-invalid={!d.name.trim()}
+              onChange={(e) =>
+                update({ name: e.target.value, automatic: false })
+              }
+            />
+            {!d.name.trim() && (
+              <p role="alert" className="text-destructive">
+                {t("required")}
+              </p>
+            )}
+          </div>
+          <Conditions
+            {...conditionProps}
+            onChange={(rule) => update({ rule })}
+            onPick={onPick}
+            advancedEnabled={advancedEnabled}
+          />
+          <fieldset className="space-y-2">
+            <legend className="mb-1.5 font-medium">{t("frequency")}</legend>
+            <div className="grid grid-cols-2 rounded-lg border bg-background p-0.5">
+              {(["once", "every"] as const).map((f) => (
+                <Button
+                  key={f}
+                  size="sm"
+                  variant={d.frequency === f ? "secondary" : "ghost"}
+                  className="h-auto min-h-7 text-xs whitespace-normal"
+                  aria-pressed={d.frequency === f}
+                  onClick={() => update({ frequency: f })}
+                >
+                  {t(f)}
+                </Button>
+              ))}
+            </div>
+            {every && !edit && !d.rule.event && (
+              <p className="text-muted-foreground">{t("schedule")}</p>
+            )}
+          </fieldset>
+          <div
+            className={
+              every && d.expiry.preset !== "custom"
+                ? "grid grid-cols-2 gap-2"
+                : "space-y-2"
+            }
+          >
+            {every && (
+              <div className="space-y-1.5">
+                <div className="font-medium">{t("cooldown")}</div>
+                <AlertSelect
+                  label={t("cooldown")}
+                  value={d.cooldown}
+                  options={["off", "1m", "5m", "15m", "1h"].map((value) => ({
+                    value,
+                    label: value === "off" ? t("off") : value,
+                  }))}
+                  onChange={(v) =>
+                    update({ cooldown: v as AlertRow["cooldown"] })
+                  }
+                />
+              </div>
+            )}
+            <Expiration
+              lang={lang}
+              value={d.expiry}
+              now={now}
+              onChange={(expiry) => update({ expiry })}
+            />
+          </div>
+          {edit && (every || d.cooldownUntil) && (
+            <p className="rounded border-l-2 bg-(--badge-info-bg) p-2 text-(color:--badge-info-fg)">
+              {d.cooldownUntil
+                ? [
+                    t("until"),
+                    d.cooldownUntil,
+                    d.status === "paused" ? t("paused") : "",
+                  ].join(" ")
+                : t("resetTimer")}
+            </p>
+          )}
+          {d.expiry.preset === "never" && (
+            <p className="text-muted-foreground">{t("forever")}</p>
+          )}
+          <section className="space-y-2 border-t pt-4">
+            <h3 className="font-medium">{t("channels")}</h3>
+            <div className="flex flex-wrap gap-4">
+              <label className="flex min-h-6 items-center gap-2">
+                <Checkbox checked disabled />
+                {t("app")}
+              </label>
+              <label className="flex min-h-6 items-center gap-2">
+                <Checkbox
+                  checked={d.telegram}
+                  disabled={!route.destination}
+                  onCheckedChange={(telegram) => update({ telegram })}
+                />
+                Telegram
+              </label>
+            </div>
+            <div className="flex flex-wrap justify-between gap-1 rounded bg-muted p-2">
+              <span>{t("destination")}</span>
+              {route.destination ? (
+                <span>
+                  {route.destination}
+                  {!route.enabled && " · " + t("routeOff")}
+                </span>
+              ) : (
+                <LocalizedLink
+                  href={route.href ?? "/telegram"}
+                  target="_blank"
+                  className="underline"
+                >
+                  {t("configure")}
+                </LocalizedLink>
+              )}
+            </div>
+            {edit && (
+              <p className="text-muted-foreground">
+                {t(d.telegram ? "retry" : "noTelegram")}
+              </p>
+            )}
+          </section>
+        </div>
+      </div>
+      <footer className="max-h-[45%] shrink-0 overflow-y-auto border-t bg-card pb-[env(safe-area-inset-bottom)]">
+        <div className="px-4 py-2 empty:hidden">
+          {!edit && (
+            <AlertUsage
+              usage={usage}
+              lang={lang}
+              onManage={() => {
+                if (!blocked) onCreate(d)
+              }}
+              disabled={blocked}
+            />
+          )}
+          {state === "error" && (
+            <p role="alert" className="text-destructive">
+              {t("error")}
+            </p>
+          )}
+          {(state === "conflict" || state === "duplicate") && (
+            <div
+              role="alert"
+              className="space-y-2 rounded-lg border bg-(--badge-warning-bg)/40 p-3 text-(color:--badge-warning-fg)"
+            >
+              <strong>{t(state)}</strong>
+              {state === "conflict" && <p>{t("discard")}</p>}
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={state === "conflict" ? onReload : onExisting}
+                >
+                  {t(state === "conflict" ? "reload" : "existing")}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+        <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-card px-4 py-2">
+          <Button variant="ghost" onClick={onCancel}>
+            {t("cancel")}
+          </Button>
+          <Button
+            type="submit"
+            disabled={blocked}
+            className="h-auto min-h-8 whitespace-normal"
+          >
+            {t(
+              state === "pending"
+                ? "pending"
+                : edit
+                  ? "save"
+                  : state === "duplicate"
+                    ? "continue"
+                    : "create"
+            )}
+          </Button>
+        </div>
+      </footer>
+    </form>
+  )
+}
