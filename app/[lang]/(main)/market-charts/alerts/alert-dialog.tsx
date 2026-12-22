@@ -28,6 +28,7 @@ export type DialogRequest = {
 }
 export function AlertDialog({
   request,
+  priceAvailable = true,
   usage,
   rows,
   lang,
@@ -35,6 +36,7 @@ export function AlertDialog({
   onClose,
   onConfirm,
 }: {
+  priceAvailable?: boolean
   request: DialogRequest
   usage: Usage
   rows: AlertRow[]
@@ -168,7 +170,9 @@ export function AlertDialog({
             <Button onClick={() => onConfirm()}>{t("manage")}</Button>
           )}
           {kind === "pick" && (
-            <Button onClick={() => onConfirm()}>{t("usePrice")}</Button>
+            <Button disabled={!priceAvailable} onClick={() => onConfirm()}>
+              {t("usePrice")}
+            </Button>
           )}
         </div>
       </DialogContent>

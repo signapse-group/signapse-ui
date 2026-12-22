@@ -31,6 +31,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react"
+import dynamic from "next/dynamic"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { toast } from "sonner"
 
@@ -358,7 +359,15 @@ const MARKET_CHART_ANNOTATION_LEGEND_DIRECTIONS = [
   "MIXED",
 ] as const satisfies readonly MarketChartAnnotationDirection[]
 
+const DevAlertSession =
+  process.env.SIGNAPSE_ALERT_REVIEW === "enabled"
+    ? dynamic(() => import("./alerts/review").then((m) => m.ReviewSession), {
+        ssr: false,
+      })
+    : null
+
 export interface MarketChartWorkbenchProps {
+  workspaceName?: string
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
   workspaceId?: number | null
@@ -3259,7 +3268,9 @@ function ChartSurface({
   )
 }
 
-export function ChartSurfaceWithSignalSend(props: Parameters<typeof ChartSurface>[0]) {
+export function ChartSurfaceWithSignalSend(
+  props: Parameters<typeof ChartSurface>[0]
+) {
   return (
     <SignalEngineSendProvider>
       <ChartSurface {...props} />
@@ -4487,6 +4498,7 @@ function MarketChartAnnotationControls({
 }
 
 export function MarketChartWorkbench({
+  workspaceName,
   watchlistAssets,
   watchlistError,
   workspaceId,
@@ -4498,6 +4510,9 @@ export function MarketChartWorkbench({
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
+  const [alertScenario] = useState(
+    () => searchParams.get("alertReview") || "closed"
+  )
   const [selection, setSelection] = useState<MarketChartSelectionState>(() =>
     createDefaultSelection(watchlistAssets)
   )
@@ -6076,6 +6091,74 @@ export function MarketChartWorkbench({
     void loadCandles(asset, selection.timeframe)
   }
 
+  const renderSurface = (alerts?: ChartAlertSlot) => (
+    <ChartSurfaceWithSignalSend
+      alerts={alerts}
+      annotationLayerEnabled={annotationLayerEnabled}
+      annotationLoadError={annotationLoadError}
+      annotationLoading={annotationLoading}
+      annotationGroups={annotationGroups}
+      calendarEventGroups={calendarEventGroups}
+      calendarEvents={calendarEvents}
+      nextCalendarEvents={futureCalendarEvents.filter((event) =>
+        isEconomicCalendarImpactSelected(event.impact, selectedCalendarImpacts)
+      )}
+      calendarMarkerEvents={visibleCalendarEvents}
+      calendarLayerEnabled={calendarLayerEnabled}
+      selectedCalendarImpacts={selectedCalendarImpacts}
+      calendarHistoryLoadError={calendarHistoryLoadError}
+      calendarHistoryLoading={calendarHistoryLoading}
+      hasCurrentRange={hasCurrentRange}
+      futureCalendarLoadError={futureCalendarLoadError}
+      calendarLoadedAt={futureCalendarLoadedAt}
+      calendarLoading={futureCalendarLoading}
+      currentCalendarTimestamp={currentCalendarTimestamp}
+      warmAnnotationGroups={warmAnnotationGroups}
+      dataVersion={dataVersion}
+      data={chartData}
+      error={loadError}
+      errors={errors}
+      freshness={freshness}
+      liveCandle={liveCandle}
+      liveQuote={liveQuote}
+      liveQuoteIsLive={liveStatusTone === "live"}
+      isBusy={isBusy}
+      liveStatusLabel={liveStatusLabel}
+      liveStatusTone={liveStatusTone}
+      phase={phase}
+      selection={selection}
+      selectedAsset={selectedAsset}
+      quickDetailEntity={quickDetailEntity}
+      selectedAnnotationGroup={selectedAnnotationGroup}
+      timeframeLabels={timeframeLabels}
+      watchlistAssets={watchlistAssets}
+      watchlistError={watchlistError}
+      workspaceId={workspaceId}
+      hasWatchlistAssets={hasWatchlistAssets}
+      onAnnotationClose={handleAnnotationClose}
+      onAnnotationEventOpen={handleAnnotationEventOpen}
+      onAnnotationLayerChange={handleAnnotationLayerChange}
+      onAnnotationSelect={handleAnnotationSelect}
+      onAnnotationRetry={handleAnnotationRetry}
+      onQuickDetailClose={() => setQuickDetailEntity(null)}
+      onCalendarLayerChange={handleCalendarLayerChange}
+      onCalendarImpactChange={handleCalendarImpactChange}
+      onCalendarHistoryRetry={handleCalendarHistoryRetry}
+      onCalendarRetry={() => {
+        if (selectedAsset) {
+          void loadFutureCalendarEvents(
+            selectedAsset.assetId,
+            selectedCalendarImpactsRef.current
+          )
+        }
+      }}
+      onAssetChange={handleAssetChange}
+      onLoadedDataChange={handleLoadedDataChange}
+      onLoadOlderCandles={handleLoadOlderCandles}
+      onRetry={handleRefresh}
+      onTimeframeChange={handleTimeframeChange}
+    />
+  )
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col" aria-busy={isBusy}>
       {errors.form ? (
@@ -6084,74 +6167,32 @@ export function MarketChartWorkbench({
         </div>
       ) : null}
 
-      <ChartSurfaceWithSignalSend
-        annotationLayerEnabled={annotationLayerEnabled}
-        annotationLoadError={annotationLoadError}
-        annotationLoading={annotationLoading}
-        annotationGroups={annotationGroups}
-        calendarEventGroups={calendarEventGroups}
-        calendarEvents={calendarEvents}
-        nextCalendarEvents={futureCalendarEvents.filter((event) =>
-          isEconomicCalendarImpactSelected(
-            event.impact,
-            selectedCalendarImpacts
-          )
-        )}
-        calendarMarkerEvents={visibleCalendarEvents}
-        calendarLayerEnabled={calendarLayerEnabled}
-        selectedCalendarImpacts={selectedCalendarImpacts}
-        calendarHistoryLoadError={calendarHistoryLoadError}
-        calendarHistoryLoading={calendarHistoryLoading}
-        hasCurrentRange={hasCurrentRange}
-        futureCalendarLoadError={futureCalendarLoadError}
-        calendarLoadedAt={futureCalendarLoadedAt}
-        calendarLoading={futureCalendarLoading}
-        currentCalendarTimestamp={currentCalendarTimestamp}
-        warmAnnotationGroups={warmAnnotationGroups}
-        dataVersion={dataVersion}
-        data={chartData}
-        error={loadError}
-        errors={errors}
-        freshness={freshness}
-        liveCandle={liveCandle}
-        liveQuote={liveQuote}
-        liveQuoteIsLive={liveStatusTone === "live"}
-        isBusy={isBusy}
-        liveStatusLabel={liveStatusLabel}
-        liveStatusTone={liveStatusTone}
-        phase={phase}
-        selection={selection}
-        selectedAsset={selectedAsset}
-        quickDetailEntity={quickDetailEntity}
-        selectedAnnotationGroup={selectedAnnotationGroup}
-        timeframeLabels={timeframeLabels}
-        watchlistAssets={watchlistAssets}
-        watchlistError={watchlistError}
-        workspaceId={workspaceId}
-        hasWatchlistAssets={hasWatchlistAssets}
-        onAnnotationClose={handleAnnotationClose}
-        onAnnotationEventOpen={handleAnnotationEventOpen}
-        onAnnotationLayerChange={handleAnnotationLayerChange}
-        onAnnotationSelect={handleAnnotationSelect}
-        onAnnotationRetry={handleAnnotationRetry}
-        onQuickDetailClose={() => setQuickDetailEntity(null)}
-        onCalendarLayerChange={handleCalendarLayerChange}
-        onCalendarImpactChange={handleCalendarImpactChange}
-        onCalendarHistoryRetry={handleCalendarHistoryRetry}
-        onCalendarRetry={() => {
-          if (selectedAsset) {
-            void loadFutureCalendarEvents(
-              selectedAsset.assetId,
-              selectedCalendarImpactsRef.current
-            )
-          }
-        }}
-        onAssetChange={handleAssetChange}
-        onLoadedDataChange={handleLoadedDataChange}
-        onLoadOlderCandles={handleLoadOlderCandles}
-        onRetry={handleRefresh}
-        onTimeframeChange={handleTimeframeChange}
-      />
+      {DevAlertSession ? (
+        <DevAlertSession
+          visited={false}
+          scenario={alertScenario}
+          chart={{
+            symbol: selectedAsset?.assetSymbol,
+            workspace: workspaceName,
+            source: currentChartData?.provider ?? undefined,
+            price:
+              liveQuote?.price ??
+              liveCandle?.close ??
+              currentChartData?.candles.at(-1)?.close,
+            precision: currentChartData?.asset.pricePrecision ?? undefined,
+            render: renderSurface,
+            focusAsset: (symbol) => {
+              const asset = watchlistAssets.find(
+                (a) => a.assetSymbol === symbol
+              )
+              if (asset && asset.assetId !== selectedAsset?.assetId)
+                handleAssetChange(String(asset.assetId))
+            },
+          }}
+        />
+      ) : (
+        renderSurface()
+      )}
 
       <div
         className={cn(

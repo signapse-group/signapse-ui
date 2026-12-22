@@ -43,6 +43,7 @@ import {
   AlertPriceBand,
   priceMarks,
 } from "./chart-alerts"
+import type { ChartAlertSlot } from "../market-chart-workbench"
 import { ReviewChart } from "./review-chart"
 
 const formStates =
@@ -124,12 +125,22 @@ export function AlertReview({ scenario }: { scenario: string }) {
   )
 }
 
-function ReviewSession({
+export function ReviewSession({
+  chart,
   scenario: s,
   visited,
 }: {
   scenario: string
   visited: boolean
+  chart?: {
+    symbol?: string
+    workspace?: string
+    source?: string
+    price?: number
+    precision?: number
+    render: (slot: ChartAlertSlot) => React.ReactNode
+    focusAsset: (symbol: string) => void
+  }
 }) {
   const { locale: lang } = useLocalization(),
     t = alertCopy(lang)
@@ -161,11 +172,17 @@ function ReviewSession({
   const [rows, setRows] = useState(initial.rows)
   const usage = {
     ...initial.usage,
+    workspace: chart?.workspace ?? initial.usage.workspace,
     active: rows.filter((x) => x.status === "active").length,
   }
   const { workspace } = usage
-  const [symbol, setSymbol] = useState(initial.chartAsset)
-  const [filter, setFilter] = useState(initial.filter)
+  const [sampleSymbol, setSymbol] = useState(initial.chartAsset)
+  const symbol = chart?.symbol ?? sampleSymbol
+  const [filter, setFilter] = useState(() =>
+    chart && s === "closed"
+      ? { ...initial.filter, asset: "all" }
+      : initial.filter
+  )
   const [selected, setSelected] = useState(initial.selectedId)
   const [state, setState] = useState(initial.state)
   const history = useMemo(
@@ -177,7 +194,7 @@ function ReviewSession({
   )
   const [historyState, setHistoryState] = useState(history.state)
   const [overview, setOverview] = useState(
-    s.startsWith("missed") || s === "overview-toast"
+    !chart && (s.startsWith("missed") || s === "overview-toast")
   )
   const [calendar, setCalendar] = useState(false)
   const [view, setView] = useState<PanelView | null>(
@@ -202,16 +219,20 @@ function ReviewSession({
             ? "duplicate"
             : "ready"
   )
+  const chartPrice = chart?.price?.toFixed(chart.precision ?? 4)
   function createDraft(scenario: string): AlertDraft {
-    const rule =
-      scenario === "invalid"
+    const live = chart && scenario === "create"
+    const asset = live ? symbol : sampleSymbol
+    const rule = live
+      ? levelRule(chartPrice ?? "", "touch")
+      : scenario === "invalid"
         ? levelRule("-1")
         : scenario === "quota"
           ? levelRule("98023", "touch")
           : scenario === "duplicate"
             ? levelRule("97000", "crossAbove")
-            : scenario === "create" && symbol !== "BTC/USDT"
-              ? levelRule(String(prices[symbol] ?? 100), "touch")
+            : scenario === "create" && asset !== "BTC/USDT"
+              ? levelRule(String(prices[asset] ?? 100), "touch")
               : fixtureRule(scenario)
     const custom = scenario.startsWith("event-")
     return {
@@ -220,9 +241,13 @@ function ReviewSession({
         ? scenario === "event-time"
           ? "BTC breakout"
           : "BTC momentum at close"
-        : conditionName(rule, symbol, lang),
-      asset: symbol,
-      source: symbol.includes("/") ? "Binance Spot" : "NYSE Arca",
+        : conditionName(rule, asset, lang),
+      asset,
+      source: live
+        ? (chart.source ?? t("missing"))
+        : asset.includes("/")
+          ? "Binance Spot"
+          : "NYSE Arca",
       rule,
       status: "active",
       frequency: ["cooldown", "event-time"].includes(scenario)
@@ -251,6 +276,12 @@ function ReviewSession({
       }
     return createDraft(preset)
   })
+  const draftPrice =
+    draft && chart && draft.asset === chart.symbol
+      ? chart.price
+      : draft
+        ? prices[draft.asset]
+        : undefined
   const duplicate =
     draft && draft.mode === "create" && leaves(draft.rule).length === 1
       ? rows.find(
@@ -331,7 +362,8 @@ function ReviewSession({
       return
     }
     setSelected(row?.id ?? null)
-    if (row) setSymbol(row.asset)
+    if (row && chart) chart.focusAsset(row.asset)
+    else if (row) setSymbol(row.asset)
   }
   function action(kind: ManagerAction, row: AlertRow) {
     if (kind === "edit") {
@@ -436,12 +468,12 @@ function ReviewSession({
       change(restored)
       focus(restored)
     }
-    if (kind === "watchFull") setOverview(true)
-    if (kind === "pick" && draft && pick) {
+    if (kind === "watchFull" && !chart) setOverview(true)
+    if (kind === "pick" && draft && pick && draftPrice !== undefined) {
       const rule = setPickedPrice(
         draft.rule,
         pick,
-        String(prices[draft.asset] ?? 100)
+        chart?.symbol === draft.asset ? (chartPrice ?? "") : String(draftPrice)
       )
       setDraft({
         ...draft,
@@ -512,7 +544,7 @@ function ReviewSession({
       view={view}
       count={filterRows(rows, filter).length}
       hasDraft={!!draft}
-      disabled={state !== "ready"}
+      disabled={state !== "ready" || (!!chart && !chart.symbol && !draft)}
       onClose={close}
       onChange={(tab) => {
         if (tab === "history") setTarget(undefined)
@@ -524,6 +556,11 @@ function ReviewSession({
         setView("form")
       }}
     >
+      {chart && (
+        <p className="shrink-0 border-b px-4 py-1 text-xs text-muted-foreground">
+          {t("sample")}
+        </p>
+      )}
       {view === "alerts" && (
         <AlertManager
           lang={lang}
@@ -564,7 +601,10 @@ function ReviewSession({
           lang={lang}
           draft={draft}
           state={formState}
-          price={prices[draft.asset] ?? 100}
+          price={draftPrice}
+          precision={
+            chart?.symbol === draft.asset ? chart?.precision : undefined
+          }
           now={now}
           usage={usage}
           advancedEnabled
@@ -611,6 +651,7 @@ function ReviewSession({
         <AlertDialog
           lang={lang}
           request={dialog}
+          priceAvailable={draftPrice !== undefined}
           usage={usage}
           rows={rows}
           now={now}
@@ -686,6 +727,39 @@ function ReviewSession({
       })}
     </div>
   )
+  const slot: ChartAlertSlot = {
+    panel,
+    overlay: chart ? undefined : overlay,
+    calendarOpen: calendar,
+    onCalendarChange: (open) => {
+      setCalendar(open)
+      if (open) setView(null)
+    },
+    onClearFocus: () => setSelected(null),
+    toggle: (
+      <Button
+        variant={view ? "secondary" : "ghost"}
+        size="icon-sm"
+        aria-expanded={!!view}
+        aria-controls="chart-alerts"
+        aria-label={t("title")}
+        onClick={() => {
+          setCalendar(false)
+          if (view) close()
+          else setView(draft ? "form" : "alerts")
+        }}
+      >
+        <Bell />
+      </Button>
+    ),
+  }
+  if (chart)
+    return (
+      <>
+        {notifications}
+        {chart.render(slot)}
+      </>
+    )
   return (
     <>
       {notifications}
@@ -701,32 +775,7 @@ function ReviewSession({
             setFilter({ ...filter, asset })
             setSelected(null)
           }}
-          alerts={{
-            panel,
-            overlay,
-            calendarOpen: calendar,
-            onCalendarChange: (open) => {
-              setCalendar(open)
-              if (open) setView(null)
-            },
-            onClearFocus: () => setSelected(null),
-            toggle: (
-              <Button
-                variant={view ? "secondary" : "ghost"}
-                size="icon-sm"
-                aria-expanded={!!view}
-                aria-controls="chart-alerts"
-                aria-label={t("title")}
-                onClick={() => {
-                  setCalendar(false)
-                  if (view) close()
-                  else setView(draft ? "form" : "alerts")
-                }}
-              >
-                <Bell />
-              </Button>
-            ),
-          }}
+          alerts={slot}
         />
       )}
     </>

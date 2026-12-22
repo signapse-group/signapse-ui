@@ -4,7 +4,11 @@ This is a development-only review of [SIGN-919](https://signapse-group.atlassian
 
 ## Shared dev review
 
-Sign in at [dev Manager](https://dev-dashboard.signapse.cloud/en/alert-review?state=manager) with Market Charts and Watchlist read access. Use the same states as below. The dev deployment uses normal authentication. Only its isolated review surface uses sample data. Preview and main builds exclude the fixtures.
+Open [Market Charts](https://dev-dashboard.signapse.cloud/en/market-charts) and select the bell beside Calendar. The live workbench keeps its normal market data, workspace, asset, timeframe and drawings. Alert records, limits and delivery events stay in memory. Create from the list uses the selected symbol and chart price. The review does not add fixture assets to the real watchlist or draw fixed sample levels over live prices.
+
+Use `?alertReview=advanced`, `?alertReview=draft-toast` or `?alertReview=history-retries` on a fresh Market Charts page to open a scenario. The preset may use a different sample asset from the chart. Reloading resets changes. For fixed chart overlays and the Telegram settings preview, use the separate review route below.
+
+Sign in at [dev Manager](https://dev-dashboard.signapse.cloud/en/alert-review?state=manager) with Market Charts and Watchlist read access. Use the same states as below. The dev deployment uses normal authentication. Alert data is local on both surfaces. Preview and main builds exclude the fixtures.
 
 ## Local review
 

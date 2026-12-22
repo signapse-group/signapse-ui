@@ -9,7 +9,10 @@ import {
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, describe, it, expect, vi } from "vitest"
-import { AlertReview } from "@/app/[lang]/(main)/market-charts/alerts/review"
+import {
+  AlertReview,
+  ReviewSession,
+} from "@/app/[lang]/(main)/market-charts/alerts/review"
 import {
   expiryAt,
   localInput,
@@ -44,6 +47,48 @@ function open(scenario: string) {
 const button = (name: string) => screen.getByRole("button", { name })
 const field = () => screen.getByLabelText("Alert name")
 describe("Alert Foundation navigation", () => {
+  it("opens sample alerts on the chart without replacing the selected asset or draft", async () => {
+    const user = userEvent.setup()
+    const focusAsset = vi.fn()
+    function session(symbol: string, price: number) {
+      return (
+        <ReviewSession
+          scenario="closed"
+          visited={false}
+          chart={{
+            symbol,
+            price,
+            precision: 2,
+            source: "Spot",
+            workspace: "Desk QA",
+            focusAsset,
+            render: (slot) => (
+              <>
+                {slot.toggle}
+                {slot.panel}
+                {slot.overlay}
+              </>
+            ),
+          }}
+        />
+      )
+    }
+    const { rerender } = render(session("SOL/USDT", 153.121234))
+    await user.click(button("Price alerts"))
+    expect(screen.getByText(/Desk QA/)).toBeVisible()
+    expect(
+      screen.getAllByRole("button", { name: "Breakout confirmation" })
+    ).toHaveLength(1)
+    await user.click(button("Create alert"))
+    expect(screen.getByLabelText(/Target price/)).toHaveValue("153.12")
+    expect(screen.getByText("Spot")).toBeVisible()
+    rerender(session("ETH/USDT", 3200))
+    expect(screen.getByLabelText(/Target price/)).toHaveValue("153.12")
+    await user.click(button("Cancel"))
+    await user.click(button("Create alert"))
+    expect(screen.getByLabelText(/Target price/)).toHaveValue("3200.00")
+    expect(focusAsset).not.toHaveBeenCalled()
+  })
   it("blocks invalid quota submissions on both paths and allows a paused save", async () => {
     const user = open("manager")
     await user.click(button("Create alert"))

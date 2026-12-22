@@ -1,6 +1,10 @@
 import type { AppLocale } from "@/app/lib/i18n/config"
 
 const labels = {
+  sample: [
+    "Sample alerts · Changes stay in this tab",
+    "Cảnh báo mẫu · Thay đổi chỉ lưu trong tab này",
+  ],
   now: ["Now", "Hiện tại"],
   title: ["Price alerts", "Cảnh báo giá"],
   alerts: ["Alerts", "Cảnh báo"],
