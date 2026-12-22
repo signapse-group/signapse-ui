@@ -24,7 +24,10 @@ const WATCHLIST_CHART_ASSET_SEARCH = {
 
 export default function MarketChartsPage() {
   return (
-    <div className="-mx-5 -mt-5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+    <div
+      data-full-canvas=""
+      className="-mx-5 -mt-5 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
+    >
       <Suspense fallback={<MarketChartSurfaceSkeleton />}>
         <MarketChartsContent />
       </Suspense>

@@ -322,12 +322,15 @@ function GraphViewState({
   const { dictionary } = useLocalization()
 
   return (
-    <section className="relative -mx-5 h-[calc(100svh-6.5rem)] min-h-[36rem] w-[calc(100%+2.5rem)] min-[1440px]:mx-0 min-[1440px]:w-full">
+    <section
+      data-full-canvas=""
+      className="relative -mx-5 flex min-h-[36rem] w-[calc(100%+2.5rem)] flex-1 flex-col min-[1440px]:mx-0 min-[1440px]:w-full"
+    >
       <h1 className="sr-only">{dictionary.graphView.title}</h1>
       {header ? (
         <div className="absolute top-3 left-4 z-10">{header}</div>
       ) : null}
-      <div className="flex h-full items-center justify-center px-4">
+      <div className="flex flex-1 items-center justify-center px-4">
         <Empty className="min-h-[11.25rem] w-full max-w-sm flex-none gap-3 rounded-2xl border border-solid border-border/80 bg-background/85 p-6 shadow-sm backdrop-blur">
           {icon ? (
             <EmptyMedia variant="default" className="text-muted-foreground">

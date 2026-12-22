@@ -27,7 +27,10 @@ export default function Error({
   }, [error])
 
   return (
-    <Empty className="min-h-[420px] rounded-[28px] border border-dashed border-destructive/20 bg-destructive/5">
+    <Empty
+      data-full-canvas=""
+      className="min-h-[420px] rounded-[28px] border border-dashed border-destructive/20 bg-destructive/5"
+    >
       <EmptyHeader>
         <EmptyMedia
           variant="icon"
