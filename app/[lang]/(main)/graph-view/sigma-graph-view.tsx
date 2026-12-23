@@ -1,6 +1,11 @@
 "use client"
 
-import { GRAPH_CANVAS_CLASS, GraphCanvasHeading } from "./graph-canvas"
+import { GraphLoadingIndicator } from "./graph-view-state"
+import {
+  GRAPH_CANVAS_CLASS,
+  GRAPH_FILTER_CLASS,
+  GraphCanvasHeading,
+} from "./graph-canvas"
 import { createD3Layout } from "./d3-layout"
 import { pickGraphEdges, type PickNode } from "./edge-picking"
 import {
@@ -13,7 +18,7 @@ import { GraphNodeInspectorMetadata } from "./graph-node-inspector-metadata"
 import {
   ArrowDown,
   ExternalLink,
-  Eye,
+  Info,
   EyeOff,
   ListFilter,
   LocateFixed,
@@ -50,6 +55,7 @@ import {
   getGraphViewNodeEntityId,
   type GraphViewEdge,
   type GraphViewNode,
+  type GraphViewEdgeKind,
   type GraphViewNodeKind,
   type GraphViewResponse,
 } from "@/app/lib/graph-view/definitions"
@@ -58,7 +64,24 @@ import type { EventResponse } from "@/app/lib/events/definitions"
 import type { NewsArticleResponse } from "@/app/lib/news-articles/definitions"
 import { Button, buttonVariants } from "@/components/ui/button"
 import { ButtonGroup } from "@/components/ui/button-group"
-import { Badge } from "@/components/ui/badge"
+import {
+  Sheet,
+  SheetClose,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet"
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "@/components/ui/tooltip"
+import {
+  Popover,
+  PopoverTrigger,
+  PopoverContent,
+} from "@/components/ui/popover"
 import {
   Empty,
   EmptyDescription,
@@ -75,8 +98,9 @@ import {
 } from "../local-entity-quick-detail-drawer"
 import {
   filterGraphViewByNodeKind,
+  GRAPH_VIEW_EDGE_KIND_ORDER,
   GRAPH_VIEW_NODE_KIND_ORDER,
-  toggleGraphViewNodeKind,
+  toggleGraphViewKind,
 } from "./graph-view-node-filter"
 import {
   getGraphViewEdgeVisuals,
@@ -109,16 +133,11 @@ type GraphDemoEdgeVisual = {
   size: number
 }
 
+// Sigma camera ratios are the inverse of the displayed zoom (45%–220%).
 const GRAPH_DEMO_ZOOM_RANGE = [1 / 2.2, 1 / 0.45] as const
 const GRAPH_DEMO_ZOOM_FACTOR = 1.18
-const GRAPH_DEMO_EDGE_KIND_ORDER = [
-  "event-asset",
-  "news-article-event",
-  "narrative-event",
-  "narrative-asset",
-] as const
 const GRAPH_VIEW_INSPECTOR_CLASS_NAME =
-  "pointer-events-auto absolute inset-x-4 bottom-4 z-20 flex max-h-[min(60%,calc(100%_-_16rem))] flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover/95 text-popover-foreground shadow-xl backdrop-blur-md min-[1440px]:inset-x-auto min-[1440px]:top-16 min-[1440px]:right-4 min-[1440px]:bottom-auto min-[1440px]:max-h-[calc(100%-5rem)] min-[1440px]:w-[22rem]"
+  "pointer-events-auto absolute inset-x-3 bottom-20 z-20 flex max-h-[min(44%,calc(100%_-_9rem))] flex-col overflow-hidden rounded-2xl border border-border/80 bg-popover text-popover-foreground shadow-xl @min-[960px]/graph:inset-x-auto @min-[960px]/graph:top-16 @min-[960px]/graph:right-4 @min-[960px]/graph:bottom-auto @min-[960px]/graph:max-h-[calc(100%-9rem)] @min-[960px]/graph:w-[21rem]"
 
 function createGraphDemoPalette(mode: GraphDemoThemeMode): GraphDemoPalette {
   if (mode === "dark") {
@@ -169,14 +188,18 @@ function edgeOpacity(color: string, opacity: number) {
 
 function fitSigmaGraph(
   sigma: Sigma<GraphViewDemoNodeAttributes, GraphViewDemoEdgeAttributes>,
-  hasInspector: boolean
+  container: HTMLElement
 ) {
   sigma.refresh()
   const { width, height } = sigma.getDimensions()
-  const covered =
-    hasInspector && window.matchMedia("(min-width: 1440px)").matches
-      ? Math.min(400, width * 0.4)
-      : 0
+  const inspector = container.parentElement
+    ?.querySelector<HTMLElement>("[data-graph-inspector]")
+    ?.getBoundingClientRect()
+  const wide = width >= 960
+  const top = 68
+  const bottom = (!wide && inspector ? inspector.height + 24 : 0) + 68
+  const left = width < 600 ? 48 : 72
+  const right = wide && inspector ? inspector.width + 36 : 32
   const bounds = {
     minX: Infinity,
     minY: Infinity,
@@ -202,25 +225,20 @@ function fitSigmaGraph(
   const ratio =
     camera.getState().ratio *
     Math.max(
-      Math.abs(last.x - first.x) / Math.max(width - covered - 96, 100),
-      Math.abs(last.y - first.y) / Math.max(height - 96, 100)
+      Math.abs(last.x - first.x) / Math.max(width - left - right, 100),
+      Math.abs(last.y - first.y) / Math.max(height - top - bottom, 100)
     )
   // Keep the calibrated graph units; fitting must obey the same zoom limits.
   camera.setState({
     ...center,
-    ratio: Math.min(
-      Math.max(ratio, GRAPH_DEMO_ZOOM_RANGE[0]),
-      GRAPH_DEMO_ZOOM_RANGE[1]
-    ),
+    ratio: Math.min(Math.max(ratio, 0.82), GRAPH_DEMO_ZOOM_RANGE[1]),
     angle: 0,
   })
-  if (covered) {
-    const center = sigma.viewportToFramedGraph({
-      x: width / 2 + covered / 2,
-      y: height / 2,
-    })
-    sigma.getCamera().setState({ x: center.x, y: center.y })
-  }
+  const offset = sigma.viewportToFramedGraph({
+    x: (width + right - left) / 2,
+    y: (height + bottom - top) / 2,
+  })
+  camera.setState({ x: offset.x, y: offset.y })
 }
 
 function getMotionDuration(duration: number) {
@@ -362,6 +380,7 @@ function DemoControlButton({
       aria-label={ariaLabel}
       data-testid={testId}
       size="icon-sm"
+      className="size-8 bg-card md:size-7 dark:bg-card dark:hover:bg-muted"
       type="button"
       variant="outline"
       onClick={onClick}
@@ -580,15 +599,94 @@ function GraphEdgeInspector({
   )
 }
 
+function GraphFilterRow<T extends GraphViewNodeKind | GraphViewEdgeKind>({
+  type,
+  label,
+  kinds,
+  enabled,
+  items,
+  visuals,
+  onToggle,
+}: {
+  type: "node" | "edge"
+  label: string
+  kinds: readonly T[]
+  enabled: ReadonlySet<T>
+  items: readonly { kind: T }[]
+  visuals: Record<T, { label: string; color: string }>
+  onToggle: (kind: T) => void
+}) {
+  const { dictionary, formatNumber } = useLocalization()
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      data-testid={`graph-demo-${type}-legend`}
+      className="flex flex-col gap-1"
+    >
+      <span className="mb-1 text-xs font-medium text-muted-foreground">
+        {type === "node"
+          ? dictionary.graphView.demo.nodeGroup
+          : dictionary.graphView.demo.edgeGroup}
+      </span>
+      {kinds.map((kind) => {
+        const active = enabled.has(kind)
+        const visual = visuals[kind]
+        return (
+          <Button
+            key={kind}
+            type="button"
+            variant="outline"
+            size="sm"
+            aria-pressed={active}
+            data-state={active ? "on" : "off"}
+            data-testid={`graph-demo-${type}-filter-${kind}`}
+            className={cn(
+              "gap-1.5 bg-card focus-visible:ring-inset dark:bg-card dark:hover:bg-muted",
+              "h-11 w-full justify-start px-3 text-sm md:h-9",
+              !active && "border-dashed text-muted-foreground"
+            )}
+            onClick={() => onToggle(kind)}
+          >
+            <span
+              aria-hidden="true"
+              className={cn(
+                "shrink-0 rounded-full",
+                type === "node" ? "size-1.5" : "h-0.5 w-3"
+              )}
+              style={{
+                backgroundColor: active ? visual.color : "currentColor",
+              }}
+            />
+            {kind === "news-article"
+              ? dictionary.graphView.demo.newsArticleFilter
+              : visual.label}
+            <span className="ml-auto text-muted-foreground tabular-nums">
+              {formatNumber(items.filter((item) => item.kind === kind).length)}
+            </span>
+            {!active && (
+              <EyeOff aria-hidden="true" className="size-3.5 shrink-0" />
+            )}
+          </Button>
+        )
+      })}
+    </div>
+  )
+}
+
 export function SigmaGraphView({
   initialEdgeCount = 400,
   graphView: liveGraphView,
   timeRangeControl,
   enabledNodeKinds: providedEnabledNodeKinds,
   onToggleNodeKind,
+  enabledEdgeKinds: providedEnabledEdgeKinds,
+  onToggleEdgeKind,
 }: {
   initialEdgeCount?: GraphViewDemoEdgeCount
   graphView?: GraphViewResponse
+  enabledEdgeKinds?: ReadonlySet<GraphViewEdgeKind>
+  onToggleEdgeKind?: (kind: GraphViewEdgeKind) => void
   enabledNodeKinds?: ReadonlySet<GraphViewNodeKind>
   onToggleNodeKind?: (kind: GraphViewNodeKind) => void
   timeRangeControl?: ReactNode
@@ -601,6 +699,11 @@ export function SigmaGraphView({
     ReadonlySet<GraphViewNodeKind>
   >(() => new Set(GRAPH_VIEW_NODE_KIND_ORDER))
   const enabledNodeKinds = providedEnabledNodeKinds ?? localEnabledNodeKinds
+  const [localEnabledEdgeKinds, setLocalEnabledEdgeKinds] = useState<
+    ReadonlySet<GraphViewEdgeKind>
+  >(() => new Set(GRAPH_VIEW_EDGE_KIND_ORDER))
+  const enabledEdgeKinds = providedEnabledEdgeKinds ?? localEnabledEdgeKinds
+  const [preparing, setPreparing] = useState(true)
   const [layoutStatus, setLayoutStatus] =
     useState<GraphDemoLayoutStatus>("seed")
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
@@ -655,9 +758,18 @@ export function SigmaGraphView({
     () => liveGraphView ?? createGraphViewDemoFixture(edgeCount, locale),
     [liveGraphView, edgeCount, locale]
   )
-  const graphView = useMemo(
+  const nodeFilteredGraph = useMemo(
     () => filterGraphViewByNodeKind(sourceGraphView, enabledNodeKinds),
     [sourceGraphView, enabledNodeKinds]
+  )
+  const graphView = useMemo(
+    () => ({
+      nodes: nodeFilteredGraph.nodes,
+      edges: nodeFilteredGraph.edges.filter((edge) =>
+        enabledEdgeKinds.has(edge.kind)
+      ),
+    }),
+    [nodeFilteredGraph, enabledEdgeKinds]
   )
   const nodeVisuals = useMemo(
     () => getGraphViewNodeVisuals(dictionary),
@@ -1025,6 +1137,7 @@ export function SigmaGraphView({
       renderedLabelsRef.current = labels
     }
 
+    // A remount can save seed positions before the worker has settled.
     let initialFitPending = !savedView?.settled
     const finishLayout = () => {
       if (!graph || isDisposed) return
@@ -1038,17 +1151,11 @@ export function SigmaGraphView({
           getGraphPositions(graph)
         )
       if (initialFitPending && sigma) {
-        sigma.refresh()
-        const box = sigma.getBBox()
-        const center = sigma.graphToViewport({
-          x: (box.x[0] + box.x[1]) / 2,
-          y: (box.y[0] + box.y[1]) / 2,
-        })
-        const framed = sigma.viewportToFramedGraph(center)
-        sigma.getCamera().setState({ x: framed.x, y: framed.y })
+        fitSigmaGraph(sigma, container)
         initialFitPending = false
       }
       updateBenchmarkAnchor()
+      setPreparing(false)
       setLayoutStatus("ready")
     }
 
@@ -1382,7 +1489,10 @@ export function SigmaGraphView({
       sigma.on("upStage", endDrag)
       sigma.on("leaveStage", clearHover)
       for (const name of ["wheelNode", "wheelEdge", "wheelStage"] as const)
-        sigma.on(name, clearHover)
+        sigma.on(name, () => {
+          initialFitPending = false
+          clearHover()
+        })
       const cancelGesture = () => {
         endDrag()
         gestureMoved = true
@@ -1411,17 +1521,30 @@ export function SigmaGraphView({
       container.addEventListener("pointercancel", cancelGesture)
       window.addEventListener("blur", cancelGesture)
 
+      let previousSize = sigma.getDimensions()
       const resizeObserver = new ResizeObserver(() => {
         if (!isDisposed && sigma) {
           sigma.resize()
+          const size = sigma.getDimensions()
+          if (
+            size.width !== previousSize.width ||
+            size.height !== previousSize.height
+          ) {
+            previousSize = size
+            fitSigmaGraph(sigma, container)
+          }
         }
       })
       resizeObserver.observe(container)
 
+      if (!savedView) fitSigmaGraph(sigma, container)
       if (savedView?.settled || cachedPositions) {
         sigma.setCustomBBox(sigma.getCustomBBox() ?? sigma.getBBox())
         window.queueMicrotask(() => {
-          if (!isDisposed) setLayoutStatus("ready")
+          if (!isDisposed) {
+            setPreparing(false)
+            setLayoutStatus("ready")
+          }
         })
       } else {
         layout.start()
@@ -1492,9 +1615,12 @@ export function SigmaGraphView({
       onToggleNodeKind(kind)
       return
     }
-    setLocalEnabledNodeKinds((current) =>
-      toggleGraphViewNodeKind(current, kind)
-    )
+    setLocalEnabledNodeKinds((current) => toggleGraphViewKind(current, kind))
+  }
+
+  const handleEdgeKindToggle = (kind: GraphViewEdgeKind) => {
+    if (onToggleEdgeKind) return onToggleEdgeKind(kind)
+    setLocalEnabledEdgeKinds((current) => toggleGraphViewKind(current, kind))
   }
 
   const handleZoom = (direction: "in" | "out") => {
@@ -1517,6 +1643,7 @@ export function SigmaGraphView({
       GRAPH_DEMO_ZOOM_RANGE[1]
     )
 
+    if (nextRatio === currentRatio) return
     void camera
       .animate(
         { ratio: nextRatio },
@@ -1533,10 +1660,7 @@ export function SigmaGraphView({
       return
     }
 
-    fitSigmaGraph(
-      sigma,
-      !!(selectedNodeIdRef.current || selectedEdgeIdRef.current)
-    )
+    if (containerRef.current) fitSigmaGraph(sigma, containerRef.current)
   }
 
   const handleOpenQuickDetail = (
@@ -1548,10 +1672,40 @@ export function SigmaGraphView({
     setQuickDetailEntity(entity)
   }
 
+  const copy = dictionary.graphView.demo
+  const hint = liveGraphView ? copy.liveInteractionHint : copy.interactionHint
+  const hiddenCount =
+    GRAPH_VIEW_NODE_KIND_ORDER.length +
+    GRAPH_VIEW_EDGE_KIND_ORDER.length -
+    enabledNodeKinds.size -
+    enabledEdgeKinds.size
+  const filterRows = (
+    <>
+      <GraphFilterRow
+        type="node"
+        label={dictionary.graphView.demo.nodeKindFilters}
+        kinds={GRAPH_VIEW_NODE_KIND_ORDER}
+        enabled={enabledNodeKinds}
+        items={sourceGraphView.nodes}
+        visuals={nodeVisuals}
+        onToggle={handleNodeKindToggle}
+      />
+      <GraphFilterRow
+        type="edge"
+        label={dictionary.graphView.demo.edgeKindFilters}
+        kinds={GRAPH_VIEW_EDGE_KIND_ORDER}
+        enabled={enabledEdgeKinds}
+        items={nodeFilteredGraph.edges}
+        visuals={edgeVisuals}
+        onToggle={handleEdgeKindToggle}
+      />
+    </>
+  )
   const statusIsBlocking = layoutStatus === "unsupported" || renderError
   const isFilterEmpty =
     sourceGraphView.nodes.length > 0 && graphView.nodes.length === 0
 
+  const loadingLayout = preparing && !statusIsBlocking && !isFilterEmpty
   const clearSelection = () => {
     selectTargetRef.current?.(null, null)
   }
@@ -1569,16 +1723,21 @@ export function SigmaGraphView({
       data-testid="graph-view"
     >
       <div
-        aria-hidden={statusIsBlocking || isFilterEmpty}
+        aria-hidden={statusIsBlocking || isFilterEmpty || loadingLayout}
         className={cn(
           "absolute inset-0 size-full",
-          (statusIsBlocking || isFilterEmpty) && "invisible"
+          (statusIsBlocking || isFilterEmpty || loadingLayout) && "invisible"
         )}
         data-engine-canvas="sigma"
         data-testid="graph-demo-canvas"
         ref={containerRef}
       />
 
+      {loadingLayout && (
+        <GraphLoadingIndicator
+          message={dictionary.graphView.demo.loadingGraph}
+        />
+      )}
       {statusIsBlocking ? (
         <div className="absolute inset-6 flex items-center justify-center rounded-xl border border-dashed border-border/70 bg-muted/20 p-6 text-center">
           <div className="max-w-md" role="status" aria-live="polite">
@@ -1598,60 +1757,90 @@ export function SigmaGraphView({
 
       <div
         data-graph-label-obstacle
-        className="pointer-events-none absolute inset-x-4 top-3 z-10 flex flex-wrap items-start justify-between gap-3 min-[1440px]:top-4"
+        className="pointer-events-none absolute inset-x-4 top-3 z-10 min-[1440px]:top-4"
       >
-        <GraphCanvasHeading title={dictionary.graphView.title}>
-          {timeRangeControl}
-        </GraphCanvasHeading>
-        <div
-          className="pointer-events-auto grid grid-cols-2 gap-2 min-[1440px]:flex"
-          data-testid="graph-demo-node-legend"
-          role="group"
-          aria-label={dictionary.graphView.demo.nodeKindFilters}
+        <GraphCanvasHeading
+          title={dictionary.graphView.title}
+          reserveFilter={loadingLayout}
         >
-          {GRAPH_VIEW_NODE_KIND_ORDER.map((kind) => {
-            const enabled = enabledNodeKinds.has(kind)
-            const VisibilityIcon = enabled ? Eye : EyeOff
-            const label =
-              kind === "news-article"
-                ? dictionary.graphView.demo.newsArticleFilter
-                : nodeVisuals[kind].label
-            return (
-              <Button
-                key={kind}
-                type="button"
-                variant="outline"
-                size="sm"
-                aria-pressed={enabled}
-                data-state={enabled ? "on" : "off"}
-                data-testid={`graph-demo-node-filter-${kind}`}
-                className={cn(
-                  "h-11 min-h-11 w-full min-w-0 justify-start gap-2 rounded-full px-3 text-left min-[768px]:h-9 min-[768px]:min-h-9 min-[1440px]:h-8 min-[1440px]:min-h-8 min-[1440px]:w-auto",
-                  !enabled && "text-muted-foreground"
-                )}
-                onClick={() => handleNodeKindToggle(kind)}
-              >
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: nodeVisuals[kind].color }}
-                />
-                <span className="truncate">{label}</span>
-                <span className="text-muted-foreground tabular-nums">
-                  {formatNumber(
-                    sourceGraphView.nodes.filter((node) => node.kind === kind)
-                      .length
+          {timeRangeControl}
+          {!loadingLayout && (
+            <>
+              <Popover>
+                <PopoverTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      type="button"
+                      data-testid="graph-filter-trigger"
+                      aria-label={copy.filters}
+                      className={cn(
+                        GRAPH_FILTER_CLASS,
+                        "hidden @min-[880px]/graph:inline-flex"
+                      )}
+                    />
+                  }
+                >
+                  <ListFilter aria-hidden="true" />
+                  {copy.filterButton}
+                  {hiddenCount > 0 && (
+                    <span className="rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
+                      {hiddenCount}
+                    </span>
                   )}
-                </span>
-                <VisibilityIcon
-                  aria-hidden="true"
-                  className="size-4 shrink-0"
-                  data-icon="inline-end"
-                />
-              </Button>
-            )
-          })}
-        </div>
+                </PopoverTrigger>
+                <PopoverContent
+                  aria-label={copy.filters}
+                  align="end"
+                  sideOffset={8}
+                  className="max-h-[min(32rem,var(--available-height))] w-72 gap-4 overflow-y-auto p-3"
+                >
+                  {filterRows}
+                </PopoverContent>
+              </Popover>
+              <Sheet>
+                <SheetTrigger
+                  render={
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="icon"
+                      className={cn(
+                        GRAPH_FILTER_CLASS,
+                        "relative @max-[480px]/graph:w-8 @min-[880px]/graph:hidden"
+                      )}
+                      aria-label={copy.filters}
+                    />
+                  }
+                >
+                  <ListFilter aria-hidden="true" />
+                  {hiddenCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-primary text-[10px] text-primary-foreground">
+                      {hiddenCount}
+                    </span>
+                  )}
+                  <span className="@max-[480px]/graph:hidden">
+                    {copy.filterButton}
+                  </span>
+                </SheetTrigger>
+                <SheetContent
+                  side="bottom"
+                  className="max-h-[85dvh] gap-3 rounded-t-2xl pb-[max(1rem,env(safe-area-inset-bottom))]"
+                >
+                  <SheetHeader className="border-b">
+                    <SheetTitle>{copy.filters}</SheetTitle>
+                  </SheetHeader>
+                  <div className="flex min-h-0 flex-col gap-4 overflow-y-auto px-4">
+                    {filterRows}
+                  </div>
+                  <SheetClose render={<Button className="mx-4 h-10" />}>
+                    {copy.done}
+                  </SheetClose>
+                </SheetContent>
+              </Sheet>
+            </>
+          )}
+        </GraphCanvasHeading>
       </div>
       {isFilterEmpty ? (
         <div className="pointer-events-none absolute inset-x-4 top-1/2 z-10 -translate-y-1/2">
@@ -1675,19 +1864,19 @@ export function SigmaGraphView({
           </Empty>
         </div>
       ) : null}
-      {!isFilterEmpty ? (
+      {!isFilterEmpty && !loadingLayout && !statusIsBlocking ? (
         <>
           <div
             data-graph-label-obstacle
-            className="pointer-events-auto absolute top-44 left-4 z-10 min-[768px]:top-24 min-[1440px]:top-16"
+            className="pointer-events-auto absolute bottom-32 left-4 z-10 md:bottom-16"
           >
             <ButtonGroup orientation="vertical">
               <DemoControlButton
-                aria-label={dictionary.graphView.controls.zoomOut}
-                testId="graph-demo-zoom-out"
-                onClick={() => handleZoom("out")}
+                aria-label={dictionary.graphView.controls.zoomIn}
+                testId="graph-demo-zoom-in"
+                onClick={() => handleZoom("in")}
               >
-                <Minus aria-hidden="true" data-icon="inline-start" />
+                <Plus aria-hidden="true" data-icon="inline-start" />
               </DemoControlButton>
               <DemoControlButton
                 aria-label={dictionary.graphView.controls.recenter}
@@ -1697,31 +1886,18 @@ export function SigmaGraphView({
                 <LocateFixed aria-hidden="true" data-icon="inline-start" />
               </DemoControlButton>
               <DemoControlButton
-                aria-label={dictionary.graphView.controls.zoomIn}
-                testId="graph-demo-zoom-in"
-                onClick={() => handleZoom("in")}
+                aria-label={dictionary.graphView.controls.zoomOut}
+                testId="graph-demo-zoom-out"
+                onClick={() => handleZoom("out")}
               >
-                <Plus aria-hidden="true" data-icon="inline-start" />
+                <Minus aria-hidden="true" data-icon="inline-start" />
               </DemoControlButton>
             </ButtonGroup>
           </div>
-          <p
-            data-testid="graph-view-interaction-hint"
+          <div
             data-graph-label-obstacle
-            className="pointer-events-none absolute top-44 right-4 left-18 z-10 text-xs leading-5 text-muted-foreground min-[768px]:top-24 min-[1440px]:top-16"
+            className="absolute bottom-4 left-16 z-10 flex items-center gap-1 rounded-lg border bg-card px-2 text-xs font-medium tabular-nums md:left-4"
           >
-            {liveGraphView
-              ? dictionary.graphView.demo.liveInteractionHint
-              : dictionary.graphView.demo.interactionHint}
-          </p>
-        </>
-      ) : null}
-      {!isFilterEmpty ? (
-        <div
-          data-graph-label-obstacle
-          className="pointer-events-none absolute inset-x-4 bottom-20 z-10 flex flex-col gap-3 min-[1440px]:flex-row min-[1440px]:items-end min-[1440px]:justify-between"
-        >
-          <Badge variant="outline">
             <span data-testid="graph-demo-node-count">
               {formatMessage(dictionary.graphView.demo.nodeCount, {
                 count: formatNumber(graphView.nodes.length),
@@ -1733,26 +1909,29 @@ export function SigmaGraphView({
                 count: formatNumber(graphView.edges.length),
               })}
             </span>
-          </Badge>
-          <div
-            className="ml-auto flex max-w-full flex-wrap justify-end gap-2"
-            data-testid="graph-demo-edge-legend"
-          >
-            {GRAPH_DEMO_EDGE_KIND_ORDER.map((kind) => (
-              <Badge key={kind} variant="outline" className="bg-card/90">
-                <span
-                  aria-hidden="true"
-                  className="size-1.5 shrink-0 rounded-full"
-                  style={{ backgroundColor: edgeVisuals[kind].color }}
-                />
-                {edgeVisuals[kind].label}{" "}
-                {formatNumber(
-                  graphView.edges.filter((edge) => edge.kind === kind).length
-                )}
-              </Badge>
-            ))}
+
+            <Tooltip>
+              <TooltipTrigger
+                aria-label={copy.help}
+                className="hidden size-7 items-center justify-center rounded-md text-muted-foreground hover:text-foreground pointer-fine:flex"
+              >
+                <Info className="size-3.5" />
+              </TooltipTrigger>
+              <TooltipContent align="start">{hint}</TooltipContent>
+            </Tooltip>
+            <Popover>
+              <PopoverTrigger
+                aria-label={copy.help}
+                className="flex size-8 items-center justify-center rounded-md text-muted-foreground pointer-fine:hidden"
+              >
+                <Info className="size-4" />
+              </PopoverTrigger>
+              <PopoverContent side="top" align="start" className="text-sm">
+                {hint}
+              </PopoverContent>
+            </Popover>
           </div>
-        </div>
+        </>
       ) : null}
       <span
         aria-live="polite"

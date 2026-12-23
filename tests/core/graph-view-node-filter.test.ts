@@ -8,7 +8,7 @@ import type {
 import {
   filterGraphViewByNodeKind,
   GRAPH_VIEW_NODE_KIND_ORDER,
-  toggleGraphViewNodeKind,
+  toggleGraphViewKind,
 } from "@/app/[lang]/(main)/graph-view/graph-view-node-filter"
 
 const metadata = {
@@ -67,7 +67,7 @@ const graphView: GraphViewResponse = {
 describe("Graph View node filters", () => {
   it("filters node kinds independently and keeps only source edges with visible endpoints", () => {
     let enabled = new Set(GRAPH_VIEW_NODE_KIND_ORDER)
-    enabled = toggleGraphViewNodeKind(enabled, "narrative")
+    enabled = toggleGraphViewKind(enabled, "narrative")
 
     const filtered = filterGraphViewByNodeKind(graphView, enabled)
 
@@ -87,18 +87,18 @@ describe("Graph View node filters", () => {
   })
 
   it("restores the source nodes and edges when a hidden kind is re-enabled", () => {
-    const hiddenNarrative = toggleGraphViewNodeKind(
+    const hiddenNarrative = toggleGraphViewKind(
       new Set(GRAPH_VIEW_NODE_KIND_ORDER),
       "narrative"
     )
-    const restored = toggleGraphViewNodeKind(hiddenNarrative, "narrative")
+    const restored = toggleGraphViewKind(hiddenNarrative, "narrative")
 
     expect(filterGraphViewByNodeKind(graphView, restored)).toEqual(graphView)
   })
 
   it("supports all types off and restores a type without refetching source data", () => {
     const allOff = GRAPH_VIEW_NODE_KIND_ORDER.reduce(
-      (enabled, kind) => toggleGraphViewNodeKind(enabled, kind),
+      (enabled, kind) => toggleGraphViewKind(enabled, kind),
       new Set(GRAPH_VIEW_NODE_KIND_ORDER)
     )
 
@@ -109,7 +109,7 @@ describe("Graph View node filters", () => {
     expect(
       filterGraphViewByNodeKind(
         graphView,
-        toggleGraphViewNodeKind(allOff, "asset")
+        toggleGraphViewKind(allOff, "asset")
       ).nodes.map((item) => item.id)
     ).toEqual(["asset:1", "asset:standalone"])
   })

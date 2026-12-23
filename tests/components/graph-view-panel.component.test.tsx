@@ -141,6 +141,7 @@ async function chooseWithMouse(
 
 describe("GraphViewPanel time range", () => {
   beforeEach(() => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null)
     mocks.getGraphViewForWorkspace.mockReset()
     mocks.refresh.mockReset()
     if (!window.PointerEvent) {
@@ -151,7 +152,10 @@ describe("GraphViewPanel time range", () => {
     }
   })
 
-  afterEach(cleanup)
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
 
   it("announces initial loading inside the full graph canvas", () => {
     render(
@@ -160,8 +164,11 @@ describe("GraphViewPanel time range", () => {
       </LocalizationProvider>
     )
     const status = screen.getByRole("status")
-    expect(status).toHaveTextContent(en.common.loading)
-    expect(status.closest("[data-full-canvas]")).toBeInTheDocument()
+    expect(status).toHaveTextContent("Loading graph…")
+    const canvas = status.closest("[data-full-canvas]")
+    expect(canvas).toBeInTheDocument()
+    expect(canvas?.querySelector('[data-slot="skeleton"]')).toBeNull()
+    expect(status.querySelector("canvas")).toBeInTheDocument()
   })
 
   it("starts at seven days and keeps the selector on an empty Graph without watchlist access", () => {
@@ -274,18 +281,18 @@ describe("GraphViewPanel time range", () => {
     await chooseWithMouse(user, "Last 14 days")
     const range = screen.getByRole("combobox", { name: "Time range" })
     expect(range).toHaveAttribute("aria-busy", "true")
+    expect(
+      screen.getByRole("status").querySelector("canvas")
+    ).toBeInTheDocument()
+    expect(document.querySelector('[data-slot="skeleton"]')).toBeNull()
     expect(range).toHaveTextContent("Last 14 days")
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Loading graph for the last 14 days"
-    )
+    expect(screen.getByRole("status")).toHaveTextContent("Loading graph…")
     expect(
       screen.queryByText("No events in the last 7 days")
     ).not.toBeInTheDocument()
     await chooseWithMouse(user, "Last 30 days")
     expect(screen.getByRole("combobox", { name: "Time range" })).toBe(range)
-    expect(screen.getByRole("status")).toHaveTextContent(
-      "Loading graph for the last 30 days"
-    )
+    expect(screen.getByRole("status")).toHaveTextContent("Loading graph…")
 
     await act(async () => {
       resolve.get(30)?.({
@@ -355,6 +362,9 @@ describe("GraphViewPanel time range", () => {
 
   it("uses Vietnamese labels and messages", () => {
     renderPanel(createProps(), "vi")
+    expect(
+      screen.getByRole("heading", { name: "Đồ thị tri thức" })
+    ).toBeVisible()
 
     expect(
       screen.getByRole("combobox", { name: "Khoảng thời gian" })

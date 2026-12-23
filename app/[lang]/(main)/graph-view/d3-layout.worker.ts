@@ -31,6 +31,7 @@ export type ForceFrame = {
 }
 
 let revision = 0
+let initializing = false
 const simulation = forceSimulation<ForceNode>().stop()
 const publish = (settled: boolean) =>
   self.postMessage({
@@ -38,7 +39,16 @@ const publish = (settled: boolean) =>
     settled,
     revision,
   } satisfies ForceFrame)
-simulation.on("tick", () => publish(false)).on("end", () => publish(true))
+simulation
+  .on("tick", () => {
+    // Batch the initial simulation in the worker. Dragging still sends every frame.
+    if (initializing) simulation.tick(9)
+    else publish(false)
+  })
+  .on("end", () => {
+    initializing = false
+    publish(true)
+  })
 
 self.onmessage = ({ data }: MessageEvent<ForceCommand>) => {
   revision = data.revision
@@ -60,11 +70,13 @@ self.onmessage = ({ data }: MessageEvent<ForceCommand>) => {
       .force("center", forceCenter(0, 0))
       .alphaTarget(0)
       .alpha(1)
+    initializing = data.running
     if (data.running) simulation.restart()
     return
   }
   const node = simulation.nodes().find((n) => n.id === data.id)
   if (!node) return
+  initializing = false
   if (data.type === "pin") {
     node.fx = node.x = data.x
     node.fy = node.y = data.y

@@ -48,6 +48,9 @@ vi.mock("sigma", () => ({
   },
 }))
 
+vi.mock("@/app/[lang]/(main)/graph-view/graph-loading-signal", () => ({
+  GraphLoadingSignal: () => null,
+}))
 import { SigmaGraphView } from "@/app/[lang]/(main)/graph-view/sigma-graph-view"
 import { getEventByIdForQuickDetail } from "@/app/api/events/action"
 import { getNewsArticleByIdForQuickDetail } from "@/app/api/news-articles/action"
@@ -1224,6 +1227,30 @@ describe("Sigma drag release", () => {
     expect(sigma.container.dataset.draggingNodeId).toBe("")
   })
 
+  it("limits gestures, zoom out and recentering to 45% minimum zoom", async () => {
+    const { sigma } = await mountGraph()
+    vi.stubGlobal("matchMedia", () => ({ matches: true }))
+    const limit = 1 / 0.45
+    expect(sigma.settings.maxCameraRatio).toBe(limit)
+    const state = vi.spyOn(sigma.camera, "getState")
+    state.mockReturnValue({ x: 0.5, y: 0.5, ratio: 2, angle: 0 })
+    const zoomOut = screen.getByTestId("graph-demo-zoom-out")
+    fireEvent.click(zoomOut)
+    expect(sigma.camera.animate).toHaveBeenCalledWith(
+      { ratio: limit },
+      expect.anything()
+    )
+    state.mockReturnValue({ x: 0.5, y: 0.5, ratio: limit, angle: 0 })
+    fireEvent.click(zoomOut)
+    expect(sigma.camera.animate).toHaveBeenCalledTimes(1)
+    sigma.graph.setNodeAttribute("event:1", "x", 5000)
+    sigma.camera.setState.mockClear()
+    fireEvent.click(screen.getByTestId("graph-demo-recenter"))
+    expect(sigma.camera.setState).toHaveBeenCalledWith(
+      expect.objectContaining({ ratio: limit })
+    )
+  })
+
   it("clears temporary hover on camera controls while preserving selection", async () => {
     const { sigma } = await mountGraph()
     vi.stubGlobal(
@@ -1273,6 +1300,7 @@ describe("Sigma drag release", () => {
       ],
     })
 
+    await user.click(screen.getByTestId("graph-filter-trigger"))
     const narrativeFilter = screen.getByTestId(
       "graph-demo-node-filter-narrative"
     )
@@ -1332,17 +1360,50 @@ describe("Sigma drag release", () => {
     })
   })
 
+  it("filters edges independently, preserves nodes and clears a hidden edge selection", async () => {
+    const user = userEvent.setup()
+    const { sigma, graphView } = await mountGraph({ includeArticle: true })
+    clickGraphEdge(sigma, graphView.edges[0]!)
+    expect(screen.getByTestId("graph-edge-inspector")).toBeInTheDocument()
+    await user.click(screen.getByTestId("graph-filter-trigger"))
+    const filter = screen.getByTestId("graph-demo-edge-filter-event-asset")
+    await user.click(filter)
+    expect(filter).toHaveAttribute("aria-pressed", "false")
+    expect(screen.queryByTestId("graph-edge-inspector")).not.toBeInTheDocument()
+    expect(SigmaDouble.current.graph.edges()).toEqual(["news-article-event:4"])
+    await user.click(
+      screen.getByTestId("graph-demo-edge-filter-news-article-event")
+    )
+    expect(SigmaDouble.current.graph.edges()).toEqual([])
+    expect(SigmaDouble.current.graph.nodes()).toHaveLength(
+      graphView.nodes.length
+    )
+    await user.click(screen.getByTestId("graph-demo-node-filter-asset"))
+    await user.click(filter)
+    expect(SigmaDouble.current.graph.edges()).toEqual([])
+    await user.click(screen.getByTestId("graph-demo-node-filter-asset"))
+    expect(SigmaDouble.current.graph.edges()).toEqual(["event-asset:1"])
+  })
+
   it("exposes localized pressed state and supports keyboard activation", async () => {
     const user = userEvent.setup()
     await mountGraph({ includeArticle: true, locale: "vi" })
 
-    const filters = screen.getByRole("group", { name: "Bộ lọc loại nút" })
+    expect(
+      screen.queryByTestId("graph-demo-node-legend")
+    ).not.toBeInTheDocument()
+    await user.tab()
+    expect(screen.getByTestId("graph-filter-trigger")).toHaveFocus()
+    await user.keyboard("{Enter}")
+    const filters = await screen.findByRole("group", {
+      name: "Bộ lọc loại nút",
+    })
     const eventFilter = screen.getByTestId("graph-demo-node-filter-event")
     const assetFilter = screen.getByTestId("graph-demo-node-filter-asset")
 
     expect(filters).toBeInTheDocument()
     expect(eventFilter).toHaveAttribute("aria-pressed", "true")
-    await user.tab()
+    if (document.activeElement !== eventFilter) await user.tab()
     expect(eventFilter).toHaveFocus()
     await user.tab()
     expect(assetFilter).toHaveFocus()
@@ -1369,6 +1430,7 @@ describe("Sigma drag release", () => {
       "Bitcoin"
     )
 
+    await user.click(screen.getByTestId("graph-filter-trigger"))
     await user.click(screen.getByTestId("graph-demo-node-filter-narrative"))
     await vi.waitFor(() => {
       expect(SigmaDouble.current.graph.hasNode("narrative:5")).toBe(false)
@@ -1416,7 +1478,9 @@ describe("Sigma drag release", () => {
       includeArticle: true,
       permissions: ["graph-view:read", "event:read", "news-article:read"],
     })
+    await user.click(screen.getByTestId("graph-filter-trigger"))
     await user.click(screen.getByTestId("graph-demo-node-filter-news-article"))
+    await user.keyboard("{Escape}")
     await vi.waitFor(() => {
       expect(SigmaDouble.current.graph.hasNode("news-article:4")).toBe(false)
     })
@@ -1440,6 +1504,7 @@ describe("Sigma drag release", () => {
     await vi.waitFor(() => {
       expect(screen.queryByRole("heading", { name: "Rates detail" })).toBeNull()
     })
+    await user.click(screen.getByTestId("graph-filter-trigger"))
     expect(
       screen.getByTestId("graph-demo-node-filter-news-article")
     ).toHaveAttribute("aria-pressed", "false")

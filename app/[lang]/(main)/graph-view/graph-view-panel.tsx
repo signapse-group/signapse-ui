@@ -8,6 +8,7 @@ import { getGraphViewForWorkspace } from "@/app/api/graph-view/action"
 import {
   graphViewDaysSchema,
   type GraphViewDays,
+  type GraphViewEdgeKind,
   type GraphViewNodeKind,
   type GraphViewResponse,
 } from "@/app/lib/graph-view/definitions"
@@ -24,11 +25,13 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 
+import { GRAPH_FILTER_CLASS } from "./graph-canvas"
 import { GraphViewState } from "./graph-view-state"
 import { GraphViewStateActions } from "./graph-view-state-actions"
 import {
+  GRAPH_VIEW_EDGE_KIND_ORDER,
   GRAPH_VIEW_NODE_KIND_ORDER,
-  toggleGraphViewNodeKind,
+  toggleGraphViewKind,
 } from "./graph-view-node-filter"
 import { SigmaGraphViewEntry } from "./sigma-graph-view-entry"
 
@@ -70,6 +73,9 @@ export function GraphViewPanel({
   const [enabledNodeKinds, setEnabledNodeKinds] = useState<
     ReadonlySet<GraphViewNodeKind>
   >(() => new Set(GRAPH_VIEW_NODE_KIND_ORDER))
+  const [enabledEdgeKinds, setEnabledEdgeKinds] = useState<
+    ReadonlySet<GraphViewEdgeKind>
+  >(() => new Set(GRAPH_VIEW_EDGE_KIND_ORDER))
   const [loadState, setLoadState] = useState<LoadState>("ready")
   const latestRequest = useRef(0)
 
@@ -121,7 +127,11 @@ export function GraphViewPanel({
   }
 
   function handleNodeKindToggle(kind: GraphViewNodeKind) {
-    setEnabledNodeKinds((current) => toggleGraphViewNodeKind(current, kind))
+    setEnabledNodeKinds((current) => toggleGraphViewKind(current, kind))
+  }
+
+  function handleEdgeKindToggle(kind: GraphViewEdgeKind) {
+    setEnabledEdgeKinds((current) => toggleGraphViewKind(current, kind))
   }
 
   const timeRangeControl = (
@@ -172,7 +182,7 @@ export function GraphViewPanel({
     return (
       <GraphViewState
         loading
-        title={formatMessage(copy.loadingTimeRange, { days })}
+        title={copy.loadingGraph}
         header={timeRangeControl}
       />
     )
@@ -242,6 +252,8 @@ export function GraphViewPanel({
       </p>
       <SigmaGraphViewEntry
         graphView={graphView}
+        enabledEdgeKinds={enabledEdgeKinds}
+        onToggleEdgeKind={handleEdgeKindToggle}
         enabledNodeKinds={enabledNodeKinds}
         onToggleNodeKind={handleNodeKindToggle}
         timeRangeControl={timeRangeControl}
@@ -276,7 +288,7 @@ function SelectTimeRange({
       <SelectTrigger
         aria-label={copy.timeRange}
         aria-busy={busy}
-        className="w-32 bg-card"
+        className={GRAPH_FILTER_CLASS}
       >
         <SelectValue>{selectedLabel}</SelectValue>
       </SelectTrigger>

@@ -2646,7 +2646,7 @@ export const vi = {
   },
   graphView: {
     workspaceEyebrow: "Không gian tri thức",
-    title: "Biểu đồ tri thức",
+    title: "Đồ thị tri thức",
     description:
       "Không gian này dùng để theo dõi cách sự kiện, tài sản, luận điểm, giai đoạn warm và bằng chứng kết nối với nhau trên cùng một mặt phẳng khám phá.",
     readDenied: "Bạn không có quyền truy cập biểu đồ tri thức.",
@@ -2740,7 +2740,7 @@ export const vi = {
       last7Days: "7 ngày qua",
       last14Days: "14 ngày qua",
       last30Days: "30 ngày qua",
-      loadingTimeRange: "Đang tải biểu đồ trong {days} ngày qua…",
+      loadingGraph: "Đang tải đồ thị…",
       loadedTimeRange: "Đã tải biểu đồ trong {days} ngày qua.",
       noEvents: "Không có Event trong {days} ngày qua",
       noEventsDescription:
@@ -2754,10 +2754,17 @@ export const vi = {
         "Kéo để di chuyển · Chọn nút hoặc đường nối để xem chi tiết",
       liveInteractionHint:
         "Kéo để di chuyển biểu đồ · Chọn nút hoặc quan hệ để xem thông tin",
+      nodeGroup: "Nút",
+      edgeGroup: "Cạnh",
+      filterButton: "Bộ lọc",
+      filters: "Bộ lọc đồ thị",
+      help: "Hướng dẫn thao tác",
+      done: "Xong",
       nodeKindFilters: "Bộ lọc loại nút",
+      edgeKindFilters: "Bộ lọc loại cạnh",
       newsArticleFilter: "Bài viết tin tức",
       emptyFilteredNodes: "Không có nút nào khớp với các bộ lọc",
-      emptyFilteredNodesDescription: "Bật một loại nút ở trên để hiển thị lại.",
+      emptyFilteredNodesDescription: "Mở bộ lọc và bật ít nhất một loại nút để hiển thị đồ thị.",
       relationshipInterpretation:
         "Kết nối thể hiện mối liên hệ được ghi nhận, không khẳng định quan hệ nhân quả.",
       sourceUnavailable: "Chưa có liên kết đến bài báo gốc.",
