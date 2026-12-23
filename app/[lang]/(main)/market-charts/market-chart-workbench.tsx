@@ -1559,6 +1559,7 @@ function MarketChartTopToolbar({
 }
 
 export interface ChartAlertSlot {
+  live?: import("./alerts/live-chart").ChartAlerts
   toggle: React.ReactNode
   panel: React.ReactNode
   overlay?: React.ReactNode
@@ -2774,6 +2775,7 @@ function ChartSurface({
                           )}
                         >
                           <MarketChartCanvas
+                            chartAlerts={alerts?.live}
                             ref={chartCanvasRef}
                             activeIndicators={availableActiveIndicators}
                             annotations={data?.annotations ?? []}

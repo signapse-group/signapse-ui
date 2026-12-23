@@ -319,11 +319,13 @@ export function ReviewSession({
     }
   }, [s])
   function cancel() {
+    setPick(undefined)
     setDraft(null)
     setFormState("ready")
     setView("alerts")
   }
   function close() {
+    setPick(undefined)
     setView(null)
     setSelected(null)
     document
@@ -336,7 +338,7 @@ export function ReviewSession({
     function escape(e: KeyboardEvent) {
       if (
         e.key !== "Escape" ||
-        e.defaultPrevented ||
+        (e.defaultPrevented && !pick && !selected) ||
         dialog ||
         !view ||
         Array.from(
@@ -346,13 +348,14 @@ export function ReviewSession({
         ).some((el) => el.getClientRects().length > 0)
       )
         return
-      if (view === "form") cancel()
+      if (chart && pick) setPick(undefined)
+      else if (view === "form") cancel()
       else if (selected) setSelected(null)
       else close()
     }
     document.addEventListener("keydown", escape)
     return () => document.removeEventListener("keydown", escape)
-  }, [dialog, view, selected])
+  }, [dialog, view, selected, chart, pick])
   function change(row: AlertRow) {
     setRows((prev) => prev.map((r) => (r.id === row.id ? row : r)))
   }
@@ -621,7 +624,8 @@ export function ReviewSession({
           }}
           onPick={(target) => {
             setPick(target)
-            setDialog({ kind: "pick", row: draft })
+            if (chart && draft.asset !== symbol) chart.focusAsset(draft.asset)
+            if (!chart) setDialog({ kind: "pick", row: draft })
           }}
           onCancel={cancel}
           onDelete={() => setDialog({ kind: "delete", row: draft })}
@@ -728,10 +732,53 @@ export function ReviewSession({
     </div>
   )
   const slot: ChartAlertSlot = {
-    panel,
+    panel: chart && pick ? null : panel,
+    live: chart
+      ? {
+          lang,
+          selected,
+          pick,
+          rows: rows.filter((r) => r.asset === symbol && r.status === "active"),
+          draft: view === "form" && draft?.asset === symbol ? draft : undefined,
+          create:
+            draft || !chart.symbol
+              ? undefined
+              : (price) => {
+                  const rule = levelRule(price, "touch")
+                  setDraft({
+                    ...createDraft("create"),
+                    rule,
+                    name: conditionName(rule, symbol, lang),
+                  })
+                  setCalendar(false)
+                  setView("form")
+                  setFormState("ready")
+                },
+          focus(row) {
+            focus(row)
+            setCalendar(false)
+            setView("alerts")
+          },
+          cancelPick() {
+            setPick(undefined)
+          },
+          change(rule) {
+            if (draft)
+              setDraft({
+                ...draft,
+                rule,
+                name: draft.automatic
+                  ? conditionName(rule, draft.asset, lang)
+                  : draft.name,
+              })
+            setPick(undefined)
+          },
+        }
+      : undefined,
     overlay: chart ? undefined : overlay,
     calendarOpen: calendar,
     onCalendarChange: (open) => {
+      setPick(undefined)
       setCalendar(open)
       if (open) setView(null)
     },
