@@ -1,0 +1,165 @@
+import { z } from "zod"
+import {
+  fields,
+  conditionType,
+  singleRule,
+  type Leaf,
+  type Operator,
+} from "./conditions/model"
+import type { AlertRow } from "./manager/model"
+
+const codes = {
+  gt: "GREATER_THAN",
+  gte: "GREATER_THAN_OR_EQUAL",
+  lt: "LESS_THAN",
+  lte: "LESS_THAN_OR_EQUAL",
+  reachBelow: "REACHES_FROM_BELOW",
+  reachAbove: "REACHES_FROM_ABOVE",
+  touch: "TOUCHES_OR_CROSSES",
+  crossAbove: "CROSSES_ABOVE",
+  crossBelow: "CROSSES_BELOW",
+  inside: "INSIDE",
+  outside: "OUTSIDE",
+  enters: "ENTERS",
+  exits: "EXITS",
+  up: "UP_BY",
+  down: "DOWN_BY",
+  moves: "MOVES_BY",
+  closes: "CLOSES",
+  closesAbove: "CLOSES_ABOVE",
+  closesBelow: "CLOSES_BELOW",
+  closesInside: "CLOSES_INSIDE",
+  closesOutside: "CLOSES_OUTSIDE",
+  lastAbove: "LAST_CLOSE_ABOVE",
+  lastBelow: "LAST_CLOSE_BELOW",
+  lastInside: "LAST_CLOSE_INSIDE",
+  lastOutside: "LAST_CLOSE_OUTSIDE",
+} as const satisfies Record<Operator, string>
+const types = {
+  level: "PRICE_LEVEL",
+  zone: "PRICE_ZONE",
+  movement: "PRICE_MOVEMENT",
+  candle: "CANDLE_CLOSE",
+} as const
+const intervals = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60 } as const
+const id = z.number().int().positive()
+const positive = z.number().positive()
+const condition = z
+  .strictObject({
+    type: z.enum(types),
+    operator: z.enum(codes),
+    price: positive.optional(),
+    lower: positive.optional(),
+    upper: positive.optional(),
+    change: positive.optional(),
+    minutes: z.literal([1, 5, 15, 30, 60]).optional(),
+    unit: z.enum(["PERCENT", "QUOTE"]).optional(),
+  })
+  .refine((c) => {
+    const op = operatorOf(c.operator)
+    const kind = conditionType(op)
+    const expected = [
+      "type",
+      "operator",
+      ...fields(op),
+      ...(kind === "movement"
+        ? ["unit", "minutes"]
+        : kind === "candle"
+          ? ["minutes"]
+          : []),
+    ]
+    return (
+      types[kind] === c.type &&
+      Object.keys(c).length === expected.length &&
+      expected.every((k) => c[k as keyof typeof c] !== undefined) &&
+      (!c.lower || (!!c.upper && c.lower < c.upper))
+    )
+  })
+function operatorOf(code: string) {
+  return (Object.keys(codes) as Operator[]).find((key) => codes[key] === code)!
+}
+export function encodeCondition(item: Leaf) {
+  const kind = conditionType(item.operator)
+  return condition.parse({
+    type: types[kind],
+    operator: codes[item.operator],
+    ...Object.fromEntries(
+      fields(item.operator).map((f) => [f, Number(item[f])])
+    ),
+    ...(kind === "movement"
+      ? { unit: item.unit === "%" ? "PERCENT" : "QUOTE" }
+      : {}),
+    ...(kind === "movement" || kind === "candle"
+      ? { minutes: intervals[item.interval] }
+      : {}),
+  })
+}
+export const createSchema = z.strictObject({
+  assetId: id,
+  name: z.string().trim().min(1),
+  condition,
+  confirmDuplicate: z.literal(true).optional(),
+})
+export const responseSchema = z.object({
+  id,
+  workspaceId: id,
+  assetId: id,
+  symbol: z.string().min(1),
+  source: z.string().min(1),
+  name: z.string().min(1),
+  condition,
+  revision: z.number().int(),
+  status: z.enum(["ACTIVE", "COMPLETED"]),
+  waitingReason: z.string().nullable(),
+  missingAt: z.iso.datetime({ offset: true }).nullable(),
+  frequency: z.literal("ONLY_ONCE"),
+  expiration: z.literal("NEVER"),
+  inApp: z.literal(true),
+  telegram: z.literal(false),
+  createdDate: z.iso.datetime({ offset: true }),
+  lastModifiedDate: z.iso.datetime({ offset: true }).nullable(),
+})
+export const usageSchema = z.object({
+  active: z.number().int().nonnegative(),
+  limit: z.number().int().nonnegative(),
+  workspaceName: z.string().min(1),
+})
+export const rejectionSchema = z.object({
+  code: z.enum([
+    "INVALID_FIELD",
+    "ASSET_NOT_FOUND",
+    "NOT_IN_WATCHLIST",
+    "UNSUPPORTED_SOURCE",
+    "QUOTA_EXCEEDED",
+  ]),
+  field: z.string(),
+})
+export type CreateRequest = z.infer<typeof createSchema>
+export type SavedAlert = AlertRow & { assetId: number }
+export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
+  const c = record.condition
+  const interval = (Object.keys(intervals) as Leaf["interval"][]).find(
+    (key) => intervals[key] === c.minutes
+  )
+  return {
+    id: String(record.id),
+    assetId: record.assetId,
+    asset: record.symbol,
+    source: record.source,
+    name: record.name,
+    version: record.revision,
+    status: record.status === "ACTIVE" ? "active" : "completed",
+    waiting: record.status === "ACTIVE" && record.waitingReason !== null,
+    frequency: "once",
+    cooldown: "off",
+    telegram: false,
+    rule: singleRule({
+      operator: operatorOf(c.operator),
+      ...(interval ? { interval } : {}),
+      unit: c.unit === "QUOTE" ? "price" : "%",
+      ...Object.fromEntries(
+        fields(operatorOf(c.operator)).map((f) => [f, String(c[f])])
+      ),
+    }),
+  }
+}

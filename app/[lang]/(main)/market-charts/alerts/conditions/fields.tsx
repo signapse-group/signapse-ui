@@ -1,4 +1,4 @@
-import { useId } from "react"
+import { useId, useState } from "react"
 import { Crosshair } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -25,6 +25,7 @@ type Props = {
   allowEvent: boolean
   simple: boolean
   onChange: (next: Leaf) => void
+  serverField?: string
   onPick?: (target: PickTarget) => void
 }
 export function ConditionFields({
@@ -34,6 +35,7 @@ export function ConditionFields({
   allowEvent,
   simple,
   onChange,
+  serverField,
   onPick,
 }: Props) {
   const id = useId()
@@ -58,7 +60,11 @@ export function ConditionFields({
                 ? t.candleHint
                 : t.latest
   const intervalLabel = kind === "movement" ? t.period : t.tf
-  const pick = inputs[0]
+  const [bound, setBound] = useState<"lower" | "upper">()
+  const pick =
+    inputs[0] === "lower"
+      ? (bound ?? (item.lower && !item.upper ? "upper" : "lower"))
+      : inputs[0]
   return (
     <div className="@container grid gap-2">
       <div className="grid min-w-0 gap-1.5 @min-[314px]:grid-cols-[42%_minmax(0,1fr)]">
@@ -91,7 +97,9 @@ export function ConditionFields({
       </div>
       <div className="flex min-w-0 flex-wrap items-end gap-1.5 text-[13px] font-medium">
         {inputs.map((field) => {
-          const error = fieldError(item, field)
+          const error =
+            fieldError(item, field) ??
+            (serverField === "condition." + field ? "invalidField" : undefined)
           const fieldId = id + field
           return (
             <div key={field} className="grid min-w-20 flex-1 gap-1.5">
@@ -101,6 +109,9 @@ export function ConditionFields({
               </label>
               <Input
                 id={fieldId}
+                onFocus={() => {
+                  if (field === "lower" || field === "upper") setBound(field)
+                }}
                 aria-invalid={!!error}
                 aria-describedby={error ? fieldId + "-error" : undefined}
                 type="text"
@@ -164,7 +175,7 @@ export function ConditionFields({
             variant="outline"
             size="icon"
             aria-label={t.pick}
-            title={t.pick}
+            title={t.pick + " · " + t[pick]}
             onClick={() => onPick({ id: item.id, field: pick })}
           >
             <Crosshair />
@@ -172,7 +183,9 @@ export function ConditionFields({
         )}
       </div>
       {inputs.map((field) => {
-        const error = fieldError(item, field)
+        const error =
+          fieldError(item, field) ??
+          (serverField === "condition." + field ? "invalidField" : undefined)
         return (
           error && (
             <p

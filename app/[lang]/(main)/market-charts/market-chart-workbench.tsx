@@ -364,6 +364,7 @@ const MARKET_CHART_ANNOTATION_LEGEND_DIRECTIONS = [
   "MIXED",
 ] as const satisfies readonly MarketChartAnnotationDirection[]
 
+import { AlertSession } from "./alerts/session"
 const DevAlertSession =
   process.env.SIGNAPSE_ALERT_REVIEW === "enabled"
     ? dynamic(() => import("./alerts/review").then((m) => m.ReviewSession), {
@@ -4512,9 +4513,7 @@ export function MarketChartWorkbench({
   const router = useRouter()
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const [alertScenario] = useState(
-    () => searchParams.get("alertReview") || "closed"
-  )
+  const [alertScenario] = useState(() => searchParams.get("alertReview"))
   const [selection, setSelection] = useState<MarketChartSelectionState>(() =>
     createDefaultSelection(watchlistAssets)
   )
@@ -6170,7 +6169,7 @@ export function MarketChartWorkbench({
         </div>
       ) : null}
 
-      {DevAlertSession ? (
+      {DevAlertSession && alertScenario ? (
         <DevAlertSession
           visited={false}
           scenario={alertScenario}
@@ -6192,6 +6191,21 @@ export function MarketChartWorkbench({
                 handleAssetChange(String(asset.assetId))
             },
           }}
+        />
+      ) : workspaceId ? (
+        <AlertSession
+          key={String(indicatorUserId) + ":" + workspaceId}
+          workspaceId={workspaceId}
+          assetId={selectedAsset?.assetId}
+          symbol={selectedAsset?.assetSymbol}
+          source={currentChartData?.provider}
+          price={
+            liveQuote?.price ??
+            liveCandle?.close ??
+            currentChartData?.candles.at(-1)?.close
+          }
+          precision={currentChartData?.asset.pricePrecision}
+          render={renderSurface}
         />
       ) : (
         renderSurface()

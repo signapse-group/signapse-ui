@@ -3,6 +3,7 @@ import type { Rule } from "../conditions"
 export interface AlertRow {
   id: string
   name: string
+  waiting?: boolean
   automatic?: boolean
   version?: number
   asset: string
