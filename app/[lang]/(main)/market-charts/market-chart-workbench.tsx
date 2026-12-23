@@ -19,13 +19,13 @@ import {
   CalendarDays,
   Camera,
   ChartCandlestick,
+  ChartSpline,
   DatabaseZap,
   Ellipsis,
   Info,
   Maximize,
   Minimize,
   RefreshCw,
-  SlidersHorizontal,
   Sparkles,
   Trash2,
   TriangleAlert,
@@ -231,15 +231,20 @@ import {
   LocalEntityQuickDetailDrawer,
   type LocalQuickDetailEntity,
 } from "../local-entity-quick-detail-drawer"
+import { IndicatorDialog } from "./market-chart-indicator-dialog"
+import {
+  loadIndicators,
+  unavailable,
+  type IndicatorConfig,
+} from "./market-chart-indicators"
 import { OverlayPortalContainerProvider } from "@/components/ui/overlay-portal-container"
 import {
-  MARKET_CHART_INDICATORS,
   MarketChartCalendarEventList,
   MarketChartCanvas,
   type CandlePaneLayout,
   type MarketChartCanvasHandle,
   type MarketChartDrawingSelection,
-  type MarketChartIndicatorName,
+  type IndicatorEditorData,
   type MarketChartLoadedData,
   type MarketChartOutcomeHoverRange,
 } from "./market-chart-canvas"
@@ -370,6 +375,7 @@ export interface MarketChartWorkbenchProps {
   workspaceName?: string
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
+  indicatorUserId?: number
   workspaceId?: number | null
   initialCandleLoad?: MarketChartInitialCandleLoad | null
   initialLoadObserver?: MarketChartInitialLoadObserver
@@ -929,12 +935,13 @@ function MarketChartTopToolbar({
   onAssetChange,
   onAskAboutChart,
   onFullscreenToggle,
+  getIndicatorEditorData,
   onIndicatorChange,
   onScreenshot,
   onTimeframeChange,
   onSignalEngineChange,
 }: {
-  activeIndicators: MarketChartIndicatorName[]
+  activeIndicators: IndicatorConfig[]
   annotationLayerEnabled: boolean
   calendarPanelOpen: boolean
   alertToggle?: React.ReactNode
@@ -966,7 +973,8 @@ function MarketChartTopToolbar({
   onAssetChange: (value: string) => void
   onAskAboutChart?: () => void
   onFullscreenToggle: () => void
-  onIndicatorChange: (indicators: MarketChartIndicatorName[]) => void
+  getIndicatorEditorData: (id: string) => IndicatorEditorData | null
+  onIndicatorChange: (indicators: IndicatorConfig[]) => void
   onScreenshot: () => void
   onTimeframeChange: (value: MarketChartTimeframe) => void
   onSignalEngineChange: (checked: boolean) => void
@@ -984,17 +992,21 @@ function MarketChartTopToolbar({
   const hasChartData = phase === "success" && hasCandles
   const controlsDisabled = !!watchlistError || !hasWatchlistAssets
   const chartCommandsDisabled = isBusy || !!watchlistError || !hasChartData
-
-  function handleIndicatorToggle(
-    indicator: MarketChartIndicatorName,
-    checked: boolean
-  ) {
-    onIndicatorChange(
-      MARKET_CHART_INDICATORS.filter((candidate) =>
-        candidate === indicator ? checked : activeIndicators.includes(candidate)
-      )
-    )
-  }
+  const indicatorLabels = dictionary.marketCharts.indicators
+  const indicatorButtonContent = (
+    <>
+      <ChartSpline className="size-4" data-icon="inline-start" />
+      {dictionary.marketCharts.controls.indicatorLabel}
+      {activeIndicators.length > 0 && (
+        <Badge
+          variant="info"
+          className="ml-0.5 h-4.5 min-w-4.5 rounded-full px-1 text-[11px] leading-none font-semibold tabular-nums"
+        >
+          {activeIndicators.length}
+        </Badge>
+      )}
+    </>
+  )
 
   function openMobileSubmenu(submenu: "events" | "indicators") {
     mobileSubmenuFocusReturnRef.current = true
@@ -1283,94 +1295,60 @@ function MarketChartTopToolbar({
               </PopoverContentInOverlay>
             </Popover>
 
-            <Popover
-              open={indicatorSettingsOpen}
-              onOpenChange={(open) => {
-                setIndicatorSettingsOpen(open)
-                if (!open) setMobileSubmenu(null)
-              }}
-            >
-              <PopoverTrigger
+            <Tooltip>
+              <TooltipTrigger
                 render={
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
+                    aria-haspopup="dialog"
                     disabled={chartCommandsDisabled}
+                    onClick={() => setIndicatorSettingsOpen(true)}
                   />
                 }
               >
-                {activeIndicators.length > 0 ? (
-                  <span
-                    data-icon="inline-start"
-                    className="inline-flex size-3.5 items-center justify-center tabular-nums"
-                  >
-                    {activeIndicators.length > 9
-                      ? "9+"
-                      : activeIndicators.length}
-                  </span>
+                {indicatorButtonContent}
+              </TooltipTrigger>
+              <TooltipContentInOverlay side="bottom" className="max-w-xs">
+                {activeIndicators.length === 0 ? (
+                  dictionary.marketCharts.controls.indicatorAria
                 ) : (
-                  <SlidersHorizontal data-icon="inline-start" />
+                  <>
+                    <p className="font-medium">{indicatorLabels.activeTitle}</p>
+                    <ul className="mt-1 max-h-[40dvh] space-y-0.5 overflow-y-auto tabular-nums">
+                      {activeIndicators.map(
+                        ({ id, name, calcParams, visible }) => {
+                          const reason = unavailable(name, volumeAvailable)
+                          return (
+                            <li key={id}>
+                              {name}
+                              {calcParams.length > 0 &&
+                                ` (${calcParams.join(", ")})`}
+                              {reason
+                                ? ` · ${indicatorLabels[reason]}`
+                                : !visible && ` · ${indicatorLabels.hidden}`}
+                            </li>
+                          )
+                        }
+                      )}
+                    </ul>
+                  </>
                 )}
-                {dictionary.marketCharts.controls.indicatorLabel}
-              </PopoverTrigger>
-
-              <PopoverContentInOverlay
-                align="end"
-                anchor={
-                  mobileSubmenu === "indicators"
-                    ? mobileActionsAnchor
-                    : undefined
-                }
-                className="max-h-[var(--available-height)] w-[min(18rem,calc(100vw_-_1.5rem))] overflow-y-auto"
-                finalFocus={getMobileSubmenuFinalFocus}
-              >
-                <PopoverHeader>
-                  <PopoverTitle>
-                    {dictionary.marketCharts.indicators.title}
-                  </PopoverTitle>
-                  <PopoverDescription>
-                    {dictionary.marketCharts.indicators.description}
-                  </PopoverDescription>
-                </PopoverHeader>
-                <FieldSet className="gap-2">
-                  <FieldLegend variant="label" className="sr-only">
-                    {dictionary.marketCharts.indicators.title}
-                  </FieldLegend>
-                  <FieldGroup className="gap-2">
-                    {MARKET_CHART_INDICATORS.map((indicator) => {
-                      const id = `market-chart-indicator-${indicator.toLowerCase()}`
-                      const disabled = indicator === "VOL" && !volumeAvailable
-
-                      return (
-                        <Item key={indicator} variant="muted" size="sm">
-                          <Field
-                            orientation="horizontal"
-                            data-disabled={disabled || undefined}
-                          >
-                            <FieldLabel htmlFor={id}>
-                              {indicator === "VOL"
-                                ? "Volume"
-                                : dictionary.marketCharts.indicators.options[
-                                    indicator
-                                  ]}
-                            </FieldLabel>
-                            <Switch
-                              id={id}
-                              checked={activeIndicators.includes(indicator)}
-                              disabled={disabled}
-                              onCheckedChange={(checked) =>
-                                handleIndicatorToggle(indicator, checked)
-                              }
-                            />
-                          </Field>
-                        </Item>
-                      )
-                    })}
-                  </FieldGroup>
-                </FieldSet>
-              </PopoverContentInOverlay>
-            </Popover>
+              </TooltipContentInOverlay>
+            </Tooltip>
+            <IndicatorDialog
+              open={indicatorSettingsOpen}
+              onOpenChange={(open) => {
+                setIndicatorSettingsOpen(open)
+                if (!open) setMobileSubmenu(null)
+              }}
+              finalFocus={getMobileSubmenuFinalFocus}
+              items={activeIndicators}
+              volume={volumeAvailable}
+              onChange={onIndicatorChange}
+              getEditor={getIndicatorEditorData}
+            />
 
             {canUseSignalEngine ? (
               <SignalEngineSwitch
@@ -1512,11 +1490,16 @@ function MarketChartTopToolbar({
                   size="sm"
                   className="justify-start"
                   disabled={chartCommandsDisabled}
+                  aria-haspopup="dialog"
                   aria-label={dictionary.marketCharts.controls.indicatorAria}
+                  aria-description={
+                    activeIndicators.length
+                      ? `${indicatorLabels.activeTitle} (${activeIndicators.length})`
+                      : undefined
+                  }
                   onClick={() => openMobileSubmenu("indicators")}
                 >
-                  <SlidersHorizontal data-icon="inline-start" />
-                  {dictionary.marketCharts.controls.indicatorLabel}
+                  {indicatorButtonContent}
                 </Button>
                 {canUseSignalEngine ? (
                   <SignalEngineSwitch
@@ -1625,6 +1608,7 @@ function ChartSurface({
   timeframeLabels,
   watchlistAssets,
   watchlistError,
+  indicatorUserId,
   workspaceId,
   hasWatchlistAssets,
   onAnnotationClose,
@@ -1681,6 +1665,7 @@ function ChartSurface({
   timeframeLabels: Record<MarketChartTimeframe, string>
   watchlistAssets: WorkspaceWatchlistAssetListItemResponse[]
   watchlistError: string | null
+  indicatorUserId?: number
   workspaceId?: number | null
   hasWatchlistAssets: boolean
   onAnnotationClose: () => void
@@ -2426,9 +2411,20 @@ function ChartSurface({
     surfaceRef.current = element
     setSurfaceElement(element)
   }, [])
-  const [activeIndicators, setActiveIndicators] = useState<
-    MarketChartIndicatorName[]
-  >([])
+  const indicatorKey = indicatorUserId
+    ? `signapse:market-charts:indicators:v1:${indicatorUserId}`
+    : null
+  const [activeIndicators, setActiveIndicators] = useState(() =>
+    loadIndicators(indicatorKey)
+  )
+  useEffect(
+    () =>
+      onPreferenceGrant(() => {
+        const stored = loadIndicators(indicatorKey)
+        if (stored.length) setActiveIndicators(stored)
+      }),
+    [indicatorKey]
+  )
   const [drawingState, setDrawingState] = useState<MarketChartDrawingState>(
     () => createMarketChartDrawingState()
   )
@@ -2438,9 +2434,13 @@ function ChartSurface({
 
   const hasCandles = (data?.candles.length ?? 0) > 0 || !!liveCandle
   const volumeAvailable = hasUsableVolumeData(data?.candles, liveCandle)
-  const availableActiveIndicators = volumeAvailable
-    ? activeIndicators
-    : activeIndicators.filter((indicator) => indicator !== "VOL")
+  const availableActiveIndicators = useMemo(
+    () =>
+      activeIndicators.filter(
+        ({ name }) => !unavailable(name, volumeAvailable)
+      ),
+    [activeIndicators, volumeAvailable]
+  )
   const displaySymbol = getDisplayAssetSymbol(data, selectedAsset, dictionary)
 
   useEffect(() => {
@@ -2460,27 +2460,27 @@ function ChartSurface({
     }
   }, [])
 
-  function handleIndicatorChange(indicators: MarketChartIndicatorName[]) {
-    const availableIndicators = volumeAvailable
-      ? indicators
-      : indicators.filter((indicator) => indicator !== "VOL")
-
-    setActiveIndicators(availableIndicators)
-
+  function handleIndicatorChange(indicators: IndicatorConfig[]) {
+    const available = indicators.filter(
+      ({ name }) => !unavailable(name, volumeAvailable)
+    )
     if (
-      !chartCanvasRef.current?.setIndicators(availableIndicators) &&
+      chartCanvasRef.current?.setIndicators(available) === false &&
       hasCandles
     ) {
       toast.error(dictionary.marketCharts.controls.indicatorUnavailable)
+      return
     }
-  }
-
-  function resetVolumeIndicator() {
-    setActiveIndicators((current) =>
-      current.includes("VOL")
-        ? current.filter((indicator) => indicator !== "VOL")
-        : current
-    )
+    setActiveIndicators(indicators)
+    if (indicatorKey)
+      try {
+        preferenceStore("localStorage")?.setItem(
+          indicatorKey,
+          JSON.stringify(indicators)
+        )
+      } catch {
+        toast.error(dictionary.marketCharts.indicators.storageError)
+      }
   }
 
   function handleDrawingToolChange(tool: MarketChartDrawingTool | null) {
@@ -2596,7 +2596,7 @@ function ChartSurface({
         value={isFullscreen ? surfaceElement : null}
       >
         <MarketChartTopToolbar
-          activeIndicators={availableActiveIndicators}
+          activeIndicators={activeIndicators}
           annotationLayerEnabled={annotationLayerEnabled}
           alertToggle={alerts?.toggle}
           calendarPanelOpen={calendarPanelOpen}
@@ -2635,7 +2635,6 @@ function ChartSurface({
               return
             }
             requestDrawingLeave(() => {
-              resetVolumeIndicator()
               onAssetChange(value)
             })
           }}
@@ -2643,6 +2642,9 @@ function ChartSurface({
             canExecuteMarketQuery ? handleAskAboutChart : undefined
           }
           onFullscreenToggle={handleFullscreenToggle}
+          getIndicatorEditorData={(id) =>
+            chartCanvasRef.current?.getIndicatorEditorData(id) ?? null
+          }
           onIndicatorChange={handleIndicatorChange}
           onScreenshot={handleScreenshot}
           onTimeframeChange={(value) => {
@@ -2651,7 +2653,6 @@ function ChartSurface({
               return
             }
             requestDrawingLeave(() => {
-              resetVolumeIndicator()
               onTimeframeChange(value)
             })
           }}
@@ -2973,7 +2974,6 @@ function ChartSurface({
                           type="button"
                           variant="outline"
                           onClick={() => {
-                            resetVolumeIndicator()
                             onRetry()
                           }}
                         >
@@ -3032,7 +3032,6 @@ function ChartSurface({
                         type="button"
                         variant="outline"
                         onClick={() => {
-                          resetVolumeIndicator()
                           onRetry()
                         }}
                       >
@@ -4501,6 +4500,7 @@ export function MarketChartWorkbench({
   workspaceName,
   watchlistAssets,
   watchlistError,
+  indicatorUserId,
   workspaceId,
   initialCandleLoad,
   initialLoadObserver,
@@ -6133,6 +6133,7 @@ export function MarketChartWorkbench({
       timeframeLabels={timeframeLabels}
       watchlistAssets={watchlistAssets}
       watchlistError={watchlistError}
+      indicatorUserId={indicatorUserId}
       workspaceId={workspaceId}
       hasWatchlistAssets={hasWatchlistAssets}
       onAnnotationClose={handleAnnotationClose}

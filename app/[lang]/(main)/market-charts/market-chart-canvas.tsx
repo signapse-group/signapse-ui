@@ -20,6 +20,8 @@ import {
   type Chart,
   type DataLoaderGetBarsParams,
   type DataLoaderSubscribeBarParams,
+  type Indicator,
+  type IndicatorStyle,
   type KLineData,
   type Overlay,
   type OverlayCreate,
@@ -131,6 +133,11 @@ import {
   getNewOlderCandles,
   getOldestLoadedTimestamp,
 } from "./market-chart-history-helpers"
+import {
+  mainPane,
+  indicatorStyles,
+  type IndicatorConfig,
+} from "./market-chart-indicators"
 import { registerMarketChartAtr } from "./market-chart-atr"
 import {
   ICHIMOKU_DISPLACEMENT,
@@ -154,20 +161,10 @@ interface FormattedMarketChartCandleReadout {
   volume: string
 }
 
-export const MARKET_CHART_INDICATORS = [
-  "MA",
-  "EMA",
-  "BOLL",
-  "MACD",
-  "RSI",
-  "KDJ",
-  "ATR",
-  "DMI",
-  "ICHIMOKU",
-  "VOL",
-] as const
-
-export type MarketChartIndicatorName = (typeof MARKET_CHART_INDICATORS)[number]
+export type IndicatorEditorData = {
+  theme: IndicatorStyle
+  indicator: Indicator
+}
 
 export interface MarketChartCanvasHandle {
   clearDrawings: () => boolean
@@ -187,7 +184,8 @@ export interface MarketChartCanvasHandle {
   setDrawingsLocked: (locked: boolean) => boolean
   setDrawingsVisible: (visible: boolean) => boolean
   setDrawingTool: (tool: MarketChartDrawingTool | null) => boolean
-  setIndicators: (indicators: MarketChartIndicatorName[]) => boolean
+  getIndicatorEditorData: (id: string) => IndicatorEditorData | null
+  setIndicators: (indicators: IndicatorConfig[]) => boolean
   getVisibleTimeRange: () => { visibleFrom: string; visibleTo: string } | null
   getDrawingContextSnapshot: (
     savedDrawings: readonly MarketChartDrawingResponse[]
@@ -238,7 +236,7 @@ interface MarketChartCanvasProps {
   selectedAnnotationGroupId?: string | null
   annotationDetailSuspended?: boolean
   activeOutcomeHoverRange?: MarketChartOutcomeHoverRange | null
-  activeIndicators?: MarketChartIndicatorName[]
+  activeIndicators?: IndicatorConfig[]
   className?: string
   drawingToolActive?: boolean
   drawingStatus?: React.ReactNode
@@ -450,12 +448,6 @@ const EMPTY_ANNOTATION_GROUPS: MarketChartAnnotationGroup[] = []
 const EMPTY_CALENDAR_GROUPS: MarketChartEconomicCalendarEventGroup[] = []
 const VOLUME_PANE_ID = "market-chart-volume"
 const DEFAULT_MARKET_CHART_RIGHT_OFFSET = 24
-const MARKET_CHART_MAIN_PANE_INDICATORS = new Set<MarketChartIndicatorName>([
-  "MA",
-  "EMA",
-  "BOLL",
-  "ICHIMOKU",
-])
 const MARKER_DATE_TIME_OPTIONS: Intl.DateTimeFormatOptions = {
   year: "numeric",
   month: "2-digit",
@@ -1162,7 +1154,7 @@ function fitIndicatorPanes(chart: Chart) {
     minHeight: Math.max(1, candleMin),
   })
   for (const id of panes) {
-    const volume = id === VOLUME_PANE_ID
+    const volume = id.startsWith(VOLUME_PANE_ID)
     chart.setPaneOptions({
       id,
       height: Math.min(volume ? 92 : 96, limit),
@@ -1172,9 +1164,18 @@ function fitIndicatorPanes(chart: Chart) {
   }
 }
 
+function displacement(chart: Chart) {
+  return Math.max(
+    0,
+    ...chart
+      .getIndicators({ name: "ICHIMOKU" })
+      .filter((i) => i.visible)
+      .map((i) => Number(i.calcParams[3] ?? ICHIMOKU_DISPLACEMENT))
+  )
+}
 function ichimokuOffset(chart: Chart) {
   return Math.min(
-    chart.getBarSpace().bar * ICHIMOKU_DISPLACEMENT,
+    chart.getBarSpace().bar * displacement(chart),
     Math.floor((chart.getSize()?.width ?? 0) * 0.3)
   )
 }
@@ -1182,51 +1183,74 @@ function ichimokuOffset(chart: Chart) {
 function resizeChart(chart: Chart) {
   chart.resize()
   fitIndicatorPanes(chart)
-  if (chart.getIndicators({ name: "ICHIMOKU" }).length > 0) {
+  if (displacement(chart)) {
     const offset = ichimokuOffset(chart)
     if (chart.getOffsetRightDistance() > offset)
       chart.setOffsetRightDistance(offset)
   }
 }
 
-function syncChartIndicators(
-  chart: Chart,
-  activeIndicators: MarketChartIndicatorName[]
-) {
-  const enabledIndicators = new Set(activeIndicators)
-  const hadIchimoku = chart.getIndicators({ name: "ICHIMOKU" }).length > 0
+function syncChartIndicators(chart: Chart, configs: IndicatorConfig[]) {
+  // KLineChart 10.1.1 keeps the title and pane when visible=false.
+  // Keep hidden configurations in the workbench only.
+  const activeIndicators = configs.filter((item) => item.visible)
+  const previous = displacement(chart)
+  const existing = chart.getIndicators()
   let panesChanged = false
-
-  for (const indicator of MARKET_CHART_INDICATORS) {
-    const existingIndicators = chart.getIndicators({ name: indicator })
-    const enabled = enabledIndicators.has(indicator)
-
-    if (enabled && existingIndicators.length === 0) {
-      const isMainPaneIndicator =
-        MARKET_CHART_MAIN_PANE_INDICATORS.has(indicator)
-      const paneId = isMainPaneIndicator
-        ? CANDLE_PANE_ID
-        : indicator === "VOL"
-          ? VOLUME_PANE_ID
-          : `market-chart-indicator-${indicator.toLowerCase()}`
-      chart.createIndicator({ name: indicator, paneId }, isMainPaneIndicator)
-      if (!isMainPaneIndicator) panesChanged = true
-      continue
-    }
-
-    if (!enabled && existingIndicators.length > 0) {
-      chart.removeIndicator({ name: indicator })
-      if (!MARKET_CHART_MAIN_PANE_INDICATORS.has(indicator)) panesChanged = true
+  let success = true
+  for (const { id, paneId } of existing) {
+    if (!activeIndicators.some((item) => item.id === id)) {
+      chart.removeIndicator({ id })
+      if (paneId !== CANDLE_PANE_ID) panesChanged = true
     }
   }
-
+  for (const item of activeIndicators) {
+    const { id, name, visible, calcParams } = item
+    const current = existing.find((i) => i.id === id)
+    const main = mainPane.has(name)
+    const paneId = main
+      ? CANDLE_PANE_ID
+      : name === "VOL"
+        ? VOLUME_PANE_ID + "-" + id
+        : "market-chart-indicator-" + id
+    const styles =
+      item.lines || item.colors || current?.styles
+        ? indicatorStyles(item, chart.getStyles().indicator)
+        : undefined
+    if (!current) {
+      if (
+        !chart.createIndicator(
+          { id, name, paneId, visible, calcParams, styles },
+          main
+        )
+      )
+        success = false
+      if (!main) panesChanged = true
+    } else {
+      const paramsChanged =
+        JSON.stringify(current.calcParams) !== JSON.stringify(calcParams)
+      const stylesChanged =
+        JSON.stringify(current.styles ?? undefined) !== JSON.stringify(styles)
+      if (paramsChanged || stylesChanged || current.visible !== visible) {
+        const updated = chart.overrideIndicator({
+          id,
+          name,
+          visible,
+          calcParams: paramsChanged ? calcParams : undefined,
+          styles,
+        })
+        // 10.1.1 does not invalidate the canvas for style-only overrides.
+        if (stylesChanged && !paramsChanged && !updated) chart.resize()
+      }
+    }
+  }
   if (panesChanged) fitIndicatorPanes(chart)
-  const hasIchimoku = chart.getIndicators({ name: "ICHIMOKU" }).length > 0
-  if (hasIchimoku !== hadIchimoku) {
+  const next = displacement(chart)
+  if (previous !== next)
     chart.setOffsetRightDistance(
-      hasIchimoku ? ichimokuOffset(chart) : DEFAULT_MARKET_CHART_RIGHT_OFFSET
+      next ? ichimokuOffset(chart) : DEFAULT_MARKET_CHART_RIGHT_OFFSET
     )
-  }
+  return success
 }
 
 export const MarketChartCanvas = forwardRef<
@@ -2475,6 +2499,13 @@ export const MarketChartCanvas = forwardRef<
     setDrawingsVisible: setDrawingGroupVisibility,
     setDrawingTool: setActiveDrawingTool,
     setDrawingPersistenceMetadata,
+    getIndicatorEditorData(id) {
+      const chart = chartRef.current
+      const indicator = chart?.getIndicators({ id })[0]
+      return chart && indicator
+        ? { indicator, theme: chart.getStyles().indicator }
+        : null
+    },
     setIndicators(indicators) {
       const chart = chartRef.current
 
@@ -2482,8 +2513,7 @@ export const MarketChartCanvas = forwardRef<
         return false
       }
 
-      syncChartIndicators(chart, indicators)
-      return true
+      return syncChartIndicators(chart, indicators)
     },
     updateSelectedDrawingStyle,
   }))
