@@ -262,6 +262,19 @@ it.each(["create", "quota", "reconcile"])(
     expect(button("Create alert")).toBeDisabled()
   }
 )
+it("keeps the manager list and usage from the same read after backing out of a duplicate", async () => {
+  const user = await start()
+  post.mockImplementationOnce(() => {
+    rows = [record]
+    return { status: 200, data: record }
+  })
+  await user.click(button("Create alert"))
+  await user.click(button("Back"))
+  await user.click(button("Cancel"))
+  expect(screen.getByText("0 / 5")).toBeVisible()
+  expect(screen.getByText("No alerts yet")).toBeVisible()
+  expect(screen.queryByText("Original")).toBeNull()
+})
 it("never counts the known duplicate as a new result of a failed confirmation", async () => {
   const user = await start()
   post

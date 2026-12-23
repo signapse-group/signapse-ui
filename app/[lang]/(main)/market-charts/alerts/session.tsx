@@ -61,6 +61,7 @@ export function AlertSession({
   const [details, setDetails] = useState(false)
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
+  const knownDuplicates = useRef(new Set<string>())
   const [uncertain, setUncertain] = useState(false)
   const [message, setMessage] = useState<string>()
   const [field, setField] = useState<string>()
@@ -151,6 +152,7 @@ export function AlertSession({
     setOpen(true)
   }
   function denyAccess() {
+    knownDuplicates.current.clear()
     setSnapshot({ kind: "permission" })
     select(null)
     setDetails(false)
@@ -167,6 +169,7 @@ export function AlertSession({
       const match = result.rows.find(
         (row) =>
           row.assetId === draft.assetId &&
+          !knownDuplicates.current.has(row.id) &&
           !rows.some((old) => old.id === row.id) &&
           signature(leaves(row.rule)[0]) === signature(leaves(draft.rule)[0]) &&
           row.name === draft.name.trim()
@@ -198,9 +201,7 @@ export function AlertSession({
         case "duplicate":
           // A 200 may identify a row created in another tab since the last list read.
           // Remember it before confirmation so a later reconciliation cannot count it as new.
-          if (!rows.some((row) => row.id === result.row.id)) {
-            setSnapshot({ ...data, rows: [result.row, ...rows] })
-          }
+          knownDuplicates.current.add(result.row.id)
           setDuplicate(result.row)
           break
         case "created": {
