@@ -212,7 +212,7 @@ vi.mock(
         liveCandle: MarketChartCandleItemResponse | null
         liveQuote: { assetId: number; price: number } | null
         liveQuoteIsLive: boolean
-        activeIndicators: string[]
+        activeIndicators: { name: string }[]
         nextEventBadge?: React.ReactNode
         savedDrawings: Array<{ id: string; version: number }>
         savedDrawingsContextKey: string | null
@@ -280,7 +280,7 @@ vi.mock(
           React.createElement(
             "output",
             { "data-testid": "chart-active-indicators" },
-            activeIndicators.join(",")
+            activeIndicators.map(({ name }) => name).join(",")
           ),
           React.createElement(
             "output",
@@ -797,13 +797,20 @@ describe("Market chart quote-driven candle flow", () => {
       const indicatorsTrigger = screen.getByRole("button", {
         name: viDictionary.marketCharts.controls.indicatorLabel,
       })
+      expect(indicatorsTrigger.querySelector("svg")).toBeInTheDocument()
+      expect(indicatorsTrigger.querySelector('[data-slot="badge"]')).toBeNull()
       await user.click(indicatorsTrigger)
-      const volumeSwitch = await screen.findByRole("switch", {
-        name: "Volume",
-      })
-      await user.click(volumeSwitch)
-      expect(volumeSwitch).toHaveAttribute("aria-checked", "true")
-      await user.click(indicatorsTrigger)
+      await user.click(
+        await screen.findByRole("button", { name: /VOL Volume/ })
+      )
+      expect(
+        screen.getByRole("tab", { name: /Đang dùng \(1\)/ })
+      ).toBeInTheDocument()
+      await user.keyboard("{Escape}")
+      expect(indicatorsTrigger.querySelector("svg")).toBeInTheDocument()
+      expect(
+        indicatorsTrigger.querySelector('[data-slot="badge"]')
+      ).toHaveTextContent("1")
 
       const chart = chartDrawingFixture.current
       if (!chart) throw new Error("Chart drawing callback is unavailable")

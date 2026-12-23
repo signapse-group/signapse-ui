@@ -53,6 +53,7 @@ function erase() {
           "signapse.assistant-launcher-side",
           "signapse:market-charts:calendar-layer:v1",
         ].includes(name) ||
+        name.startsWith("signapse:market-charts:indicators:") ||
         name.startsWith("signapse:graph-view-demo:")
       )
         localStorage.removeItem(name)

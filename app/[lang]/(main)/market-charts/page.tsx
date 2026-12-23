@@ -7,6 +7,7 @@ import {
   MARKET_CHART_WORKBENCH_PERMISSIONS,
 } from "@/app/lib/market-charts/permissions"
 import {
+  getCurrentMe,
   getCurrentPermissions,
   getCurrentWorkspaceSummary,
 } from "@/app/lib/permissions-server"
@@ -36,10 +37,11 @@ export default function MarketChartsPage() {
 }
 
 async function MarketChartsContent() {
-  const [permissions, dictionary, workspace] = await Promise.all([
+  const [permissions, dictionary, workspace, profile] = await Promise.all([
     getCurrentPermissions(),
     getServerDictionary(),
     getCurrentWorkspaceSummary(),
+    getCurrentMe(),
   ])
 
   if (!canAccessMarketChartWorkbench(permissions)) {
@@ -80,6 +82,7 @@ async function MarketChartsContent() {
     <MarketChartWorkbenchClient
       watchlistAssets={watchlistAssets}
       watchlistError={watchlistError}
+      indicatorUserId={profile?.id}
       workspaceId={workspace?.id ?? null}
       workspaceName={workspace?.name}
     />

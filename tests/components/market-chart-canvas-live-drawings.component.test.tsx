@@ -330,6 +330,43 @@ describe("MarketChartCanvas saved drawing sync", () => {
     }
   )
 
+  it("removes hidden price legends and restores the same configured instance", () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const ref = createRef<MarketChartCanvasHandle>()
+    render(renderCanvas(ref, [], 0, vi.fn(), vi.fn()))
+    const chart = chartFixture.chart
+    const original = chart.getIndicators
+    const ma = {
+      id: "ma-1",
+      name: "MA",
+      visible: true,
+      calcParams: [8, 21],
+    } as const
+    const config = { ...ma, calcParams: [...ma.calcParams] }
+    const remove = vi.fn()
+    const create = vi.fn(() => ma.id)
+    try {
+      chart.removeIndicator = remove
+      chart.createIndicator = create
+      chart.getIndicators = ({ name }: { name?: string } = {}) =>
+        name ? [] : [{ ...ma, paneId: "candle_pane" }]
+      act(() => {
+        ref.current!.setIndicators([{ ...config, visible: false }])
+      })
+      expect(remove).toHaveBeenCalledWith({ id: ma.id })
+      expect(create).not.toHaveBeenCalled()
+      chart.getIndicators = original
+      act(() => {
+        ref.current!.setIndicators([config])
+      })
+      expect(create).toHaveBeenCalledWith(expect.objectContaining(config), true)
+    } finally {
+      chart.getIndicators = original
+      delete chart.removeIndicator
+      delete chart.createIndicator
+    }
+  })
+
   it("reserves candle space when six indicator panes share a short chart", () => {
     vi.stubGlobal("ResizeObserver", TestResizeObserver)
     const ref = createRef<MarketChartCanvasHandle>()
@@ -363,22 +400,23 @@ describe("MarketChartCanvas saved drawing sync", () => {
         },
       })
       act(() => {
-        ref.current!.setIndicators([
-          "MA",
-          "MACD",
-          "RSI",
-          "KDJ",
-          "ATR",
-          "DMI",
-          "VOL",
-        ])
+        ref.current!.setIndicators(
+          (["MA", "MACD", "RSI", "KDJ", "ATR", "DMI", "VOL"] as const).map(
+            (name) => ({
+              name,
+              id: name.toLowerCase(),
+              visible: true,
+              calcParams: [],
+            })
+          )
+        )
       })
       expect(heights.size).toBe(6)
       const available = height - 24 - 6
       const used = [...heights.values()].reduce((sum, value) => sum + value, 0)
       expect(available - used).toBeGreaterThanOrEqual(available * 0.45)
       act(() => ref.current!.resize())
-      expect(heights.get("market-chart-volume")).toBe(92)
+      expect(heights.get("market-chart-volume-vol")).toBe(92)
       expect(heights.get("market-chart-indicator-rsi")).toBe(96)
     } finally {
       delete chart.createIndicator
