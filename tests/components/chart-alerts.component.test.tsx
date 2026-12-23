@@ -22,6 +22,84 @@ it("moves a whole zone without rounding away its width or hiding invalid boundar
     upper: "6.83",
   })
   expect(validRule(shiftZone(rule, "first", -6, 2))).toBe(false)
+  const fine = singleRule({
+    operator: "inside",
+    lower: "5.201",
+    upper: "5.204",
+  })
+  expect(leaves(shiftZone(fine, "first", 1, 2))[0]).toMatchObject({
+    lower: "6.201",
+    upper: "6.204",
+  })
+})
+it("previews both bounds and the zone in picker mode without mutating the draft", async () => {
+  const pane = document.createElement("div")
+  const chart = {
+    subscribeAction: vi.fn(),
+    unsubscribeAction: vi.fn(),
+    convertFromPixel: ([{ y }]: { y: number }[]) => [{ value: 200 - y }],
+    convertToPixel: (points: { value: number }[]) =>
+      points.map((p) => ({ y: 200 - p.value })),
+  } as unknown as Chart
+  const change = vi.fn(),
+    cancelPick = vi.fn()
+  const rule = singleRule({ operator: "inside", lower: "50", upper: "80" })
+  render(
+    <LiveChartAlerts
+      pane={pane}
+      chart={chart}
+      precision={2}
+      ready={() => true}
+      alerts={{
+        lang: "en",
+        rows: [],
+        selected: null,
+        focus: vi.fn(),
+        change,
+        cancelPick,
+        draft: {
+          id: "new",
+          name: "Zone",
+          asset: "SOL",
+          source: "Spot",
+          rule,
+          status: "active",
+          frequency: "once",
+          cooldown: "off",
+          telegram: false,
+        },
+        pick: { id: "first", field: "lower" },
+      }}
+    />
+  )
+  const lower = await screen.findByRole("button", { name: "Lower bound" })
+  const upper = screen.getByRole("button", { name: "Upper bound" })
+  const zone = screen.getByRole("button", { name: "Zone" })
+  function drag(handle: HTMLElement, from: number, to: number) {
+    Object.assign(handle, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+    })
+    fireEvent(
+      handle,
+      new MouseEvent("pointerdown", { bubbles: true, clientY: from })
+    )
+    fireEvent(
+      handle,
+      new MouseEvent("pointermove", { bubbles: true, clientY: to })
+    )
+    fireEvent.lostPointerCapture(handle)
+  }
+  drag(lower, 150, 145)
+  drag(upper, 120, 116)
+  drag(zone, 130, 120)
+  expect(change).not.toHaveBeenCalled()
+  expect(leaves(rule)[0]).toMatchObject({ lower: "50", upper: "80" })
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }))
+  expect(leaves(change.mock.calls[0][0])[0]).toMatchObject({
+    lower: "65.00",
+    upper: "94.00",
+  })
 })
 it("projects crosshair, right-click and hold from the current candle pane and ignores pans", () => {
   vi.useFakeTimers()

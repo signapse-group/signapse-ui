@@ -9,7 +9,6 @@ import { encodeCondition, type SavedAlert } from "./contract"
 import { AlertDialog } from "./alert-dialog"
 import { AlertForm, type AlertDraft } from "./alert-form"
 import { AlertManager, type ManagerFilter } from "./manager"
-import { managerCopy } from "./manager/copy"
 import { AlertPanel } from "./panel"
 import { alertCopy } from "./copy"
 import {
@@ -49,8 +48,7 @@ export function AlertSession({
   render,
 }: Props) {
   const { locale: lang } = useLocalization()
-  const t = alertCopy(lang),
-    m = managerCopy[lang]
+  const t = alertCopy(lang)
   const [snapshot, setSnapshot] = useState<Snapshot>({ kind: "loading" })
   const [calendar, setCalendar] = useState(false)
   const [open, setOpen] = useState(false)
@@ -59,6 +57,7 @@ export function AlertSession({
   const [filter, setFilter] = useState(all)
   const [pick, setPick] = useState<PickTarget>()
   const [duplicate, setDuplicate] = useState<SavedAlert>()
+  const [savedRefreshFailed, setSavedRefreshFailed] = useState(false)
   const [details, setDetails] = useState(false)
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
@@ -74,7 +73,10 @@ export function AlertSession({
   useEffect(() => {
     let live = true
     void read(workspaceId).then((result) => {
-      if (live) setSnapshot(result)
+      if (live) {
+        setSnapshot(result)
+        if (result.kind !== "error") setSavedRefreshFailed(false)
+      }
     })
     return () => {
       live = false
@@ -148,6 +150,14 @@ export function AlertSession({
     select(id)
     setOpen(true)
   }
+  function denyAccess() {
+    setSnapshot({ kind: "permission" })
+    select(null)
+    setDetails(false)
+    setDuplicate(undefined)
+    setPick(undefined)
+    setSavedRefreshFailed(false)
+  }
   async function reconcile() {
     if (!draft || locked.current) return
     locked.current = true
@@ -166,8 +176,8 @@ export function AlertSession({
       setDuplicate(undefined)
       if (match) showSaved(match.id)
       else setMessage(t("error"))
-    } else
-      setMessage(result.kind === "permission" ? m.permission : t("uncertain"))
+    } else if (result.kind === "permission") denyAccess()
+    else setMessage(t("uncertain"))
     locked.current = false
     setPending(false)
   }
@@ -186,17 +196,25 @@ export function AlertSession({
       setDuplicate(undefined)
       switch (result.kind) {
         case "duplicate":
+          // A 200 may identify a row created in another tab since the last list read.
+          // Remember it before confirmation so a later reconciliation cannot count it as new.
+          if (!rows.some((row) => row.id === result.row.id)) {
+            setSnapshot({ ...data, rows: [result.row, ...rows] })
+          }
           setDuplicate(result.row)
           break
         case "created": {
           const updated = await read(workspaceId)
+          setSavedRefreshFailed(updated.kind === "error")
           setSnapshot(updated)
-          showSaved(result.row.id)
+          if (updated.kind === "permission") {
+            denyAccess()
+            closeDraft()
+          } else showSaved(result.row.id)
           break
         }
         case "permission":
-          setMessage(m.permission)
-          select(null)
+          denyAccess()
           break
         case "ASSET_NOT_FOUND":
         case "NOT_IN_WATCHLIST":
@@ -209,6 +227,7 @@ export function AlertSession({
           setMessage(t("full"))
           const updated = await read(workspaceId)
           if (updated.kind === "ready") setSnapshot(updated)
+          else if (updated.kind === "permission") denyAccess()
           break
         }
         case "INVALID_FIELD":
@@ -244,6 +263,11 @@ export function AlertSession({
       onCreate={() => begin()}
       onChange={() => {}}
     >
+      {savedRefreshFailed && (
+        <p className="p-3 text-sm" role="status">
+          {t("savedRefreshFailed")}
+        </p>
+      )}
       {draft && data ? (
         <AlertForm
           lang={lang}

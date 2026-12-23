@@ -3680,7 +3680,7 @@ export const MarketChartCanvas = forwardRef<
         !drawingToolActive &&
         createPortal(
           <LiveChartAlerts
-            key={chartLoadId}
+            key={chartLoadId + ":" + (chartAlerts.pick?.field ?? "view")}
             pane={candlePane}
             chart={alertChart}
             alerts={chartAlerts}

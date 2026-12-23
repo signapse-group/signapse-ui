@@ -136,6 +136,16 @@ export const rejectionSchema = z.object({
 })
 export type CreateRequest = z.infer<typeof createSchema>
 export type SavedAlert = AlertRow & { assetId: number }
+// Expand the shortest round-trip decimal without re-rounding to chart precision.
+function decimal(value: number) {
+  const [coefficient, exponent] = String(value).split("e")
+  if (!exponent) return coefficient
+  const digits = coefficient.replace(".", "")
+  const point = 1 + Number(exponent)
+  return point <= 0
+    ? "0." + "0".repeat(-point) + digits
+    : digits.padEnd(point, "0")
+}
 export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
   const c = record.condition
   const interval = (Object.keys(intervals) as Leaf["interval"][]).find(
@@ -158,7 +168,7 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
       ...(interval ? { interval } : {}),
       unit: c.unit === "QUOTE" ? "price" : "%",
       ...Object.fromEntries(
-        fields(operatorOf(c.operator)).map((f) => [f, String(c[f])])
+        fields(operatorOf(c.operator)).map((f) => [f, decimal(c[f]!)])
       ),
     }),
   }

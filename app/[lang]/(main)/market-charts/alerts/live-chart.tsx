@@ -45,12 +45,34 @@ export function shiftZone(
   precision: number
 ) {
   const item = leaves(rule).find((x) => x.id === id)
-  if (!item) return rule
+  if (
+    !item ||
+    ![item.lower, item.upper].every((value) => /^\d*\.?\d+$/.test(value)) ||
+    !Number.isFinite(delta) ||
+    Math.abs(delta) >= 1e21
+  )
+    return rule
+  // Round only the shared translation. Manual bounds can be finer than a chart tick.
+  const scale = Math.max(
+    precision,
+    ...[item.lower, item.upper].map((value) => value.split(".")[1]?.length ?? 0)
+  )
+  const units = (value: string) => {
+    const [whole, fraction = ""] = value.split(".")
+    return BigInt(whole + fraction.padEnd(scale, "0"))
+  }
+  const offset = units(delta.toFixed(precision))
   for (const field of ["lower", "upper"] as const) {
+    const value = units(item[field]) + offset
+    const digits = value
+      .toString()
+      .replace("-", "")
+      .padStart(scale + 1, "0")
     rule = setPickedPrice(
       rule,
       { id, field },
-      (Number(item[field]) + delta).toFixed(precision)
+      (value < BigInt(0) ? "-" : "") +
+        (scale ? digits.slice(0, -scale) + "." + digits.slice(-scale) : digits)
     )
   }
   return rule
@@ -69,11 +91,19 @@ export function LiveChartAlerts({
   precision: number
   ready: () => boolean
 }) {
-  const latest = useRef({ alerts, ready })
+  // The picker is remounted on entry and exit. Cancel discards this local preview.
+  const [preview, setPreview] = useState<Rule>()
+  const { lang, pick, selected } = alerts
+  const draft =
+    alerts.draft && pick && preview
+      ? { ...alerts.draft, rule: preview }
+      : alerts.draft
+  const moveMark = pick ? setPreview : alerts.change
+  const latest = useRef({ alerts, ready, draft })
   useLayoutEffect(() => {
-    latest.current = { alerts, ready }
+    latest.current = { alerts, ready, draft }
   })
-  const { lang, draft, pick, selected } = alerts
+
   const [cursor, setCursor] = useState<number>()
   const [positions, setPositions] = useState<number[]>([])
   const rows = draft ? [draft] : alerts.rows
@@ -111,12 +141,12 @@ export function LiveChartAlerts({
       press = undefined
     }
     function open(y: number) {
-      const { alerts, ready } = latest.current
+      const { alerts, ready, draft } = latest.current
       if (!ready() || y < 0 || y > pane.clientHeight) return
       const price = priceAt(chart, y, precision)
       if (price === undefined) return
-      if (alerts.pick && alerts.draft)
-        alerts.change(setPickedPrice(alerts.draft.rule, alerts.pick, price))
+      if (alerts.pick && draft)
+        alerts.change(setPickedPrice(draft.rule, alerts.pick, price))
       else if (!alerts.draft && Number(price) > 0) alerts.create?.(price)
       setCursor(undefined)
     }
@@ -236,12 +266,12 @@ export function LiveChartAlerts({
             <button
               type="button"
               aria-label={whole ? row.name : copy[lang][target.field]}
-              className="pointer-events-auto absolute max-w-1/2 -translate-y-1/2 cursor-ns-resize touch-none truncate rounded border bg-card px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-ring"
+              className="pointer-events-auto absolute max-w-[30%] -translate-y-1/2 cursor-ns-resize touch-none truncate rounded border bg-card px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9"
               style={{
                 top: whole ? (y + positions[pair]) / 2 : y,
                 ...(whole
-                  ? { left: 8 }
-                  : { right: target.field === "lower" ? "35%" : "4%" }),
+                  ? { left: 4, maxWidth: "32%" }
+                  : { right: target.field === "lower" ? "34%" : "1%" }),
               }}
               onPointerDown={(e) => {
                 const start = priceAt(
@@ -268,7 +298,7 @@ export function LiveChartAlerts({
                   precision
                 )
                 if (value !== undefined)
-                  alerts.change(
+                  moveMark(
                     d.zone
                       ? shiftZone(
                           d.rule,
@@ -286,7 +316,7 @@ export function LiveChartAlerts({
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
                 e.preventDefault()
                 const delta = (e.key === "ArrowUp" ? 1 : -1) * 10 ** -precision
-                alerts.change(
+                moveMark(
                   whole
                     ? shiftZone(row.rule, target.id, delta, precision)
                     : setPickedPrice(
@@ -311,20 +341,22 @@ export function LiveChartAlerts({
               }}
               className="absolute inset-x-0 border-t border-dashed border-(--badge-info-fg) bg-(--badge-info-bg)/25"
             />
-            {!pick && handle(false)}
-            {zone && !pick && handle(true)}
+            {handle(false)}
+            {zone && handle(true)}
           </div>
         )
       })}
       {pick && (
-        <Button
-          className="pointer-events-auto absolute top-2 right-2"
-          size="sm"
-          variant="outline"
-          onClick={alerts.cancelPick}
-        >
-          {t("cancel")} · {copy[lang][pick.field]}
-        </Button>
+        <div className="pointer-events-auto absolute top-2 right-2 flex flex-wrap justify-end gap-1">
+          <Button size="sm" variant="outline" onClick={alerts.cancelPick}>
+            {t("cancel")} · {copy[lang][pick.field]}
+          </Button>
+          {preview && (
+            <Button size="sm" onClick={() => alerts.change(preview)}>
+              {t("applyPrice")}
+            </Button>
+          )}
+        </div>
       )}
       {!draft && alerts.create && price && (
         <div

@@ -136,6 +136,11 @@ const labels = {
   manage: ["Manage Watchlist", "Quản lý danh sách"],
   watchFull: ["Your Watchlist is full.", "Danh sách theo dõi đã đầy."],
   pick: ["Select price", "Chọn giá"],
+  applyPrice: ["Apply", "Áp dụng"],
+  savedRefreshFailed: [
+    "Alert saved. Retry loading the list to see it.",
+    "Đã lưu cảnh báo. Hãy tải lại danh sách để xem.",
+  ],
   usePrice: ["Use current price", "Dùng giá hiện tại"],
   workspace: ["Workspace", "Không gian làm việc"],
   crypto: ["Crypto", "Tiền mã hóa"],

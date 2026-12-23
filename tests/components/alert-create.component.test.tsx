@@ -20,6 +20,8 @@ import {
 } from "@/app/[lang]/(main)/market-charts/alerts/contract"
 import {
   operators,
+  validRule,
+  conditionSummary,
   leaf,
   leaves,
   signature,
@@ -202,6 +204,7 @@ it("keeps the draft on server validation and blocks repeated submissions", async
   const submit = button("Create alert")
   await user.dblClick(submit)
   expect(post).toHaveBeenCalledTimes(1)
+  expect(submit.querySelector('[data-slot="spinner"]')).toBeVisible()
   resolve({
     status: 422,
     data: { code: "INVALID_FIELD", field: "condition.price" },
@@ -213,12 +216,95 @@ it("keeps the draft on server validation and blocks repeated submissions", async
     )
   )
   expect(screen.getByLabelText("Alert name")).toHaveValue("Original")
+  expect(screen.getByLabelText(/Target price/)).toHaveFocus()
   expect(submit).toBeDisabled()
   fireEvent.change(screen.getByLabelText(/Target price/), {
     target: { value: "13.45" },
   })
   expect(submit).toBeEnabled()
 })
+it("focuses and describes the invalid name after a rejection", async () => {
+  post.mockResolvedValue({
+    status: 422,
+    data: { code: "INVALID_FIELD", field: "name" },
+  })
+  const user = await start()
+  await user.click(button("Create alert"))
+  const input = screen.getByLabelText("Alert name")
+  expect(input).toHaveFocus()
+  expect(input).toHaveAccessibleDescription("Check this value.")
+  fireEvent.change(input, { target: { value: "" } })
+  expect(input).toHaveAccessibleDescription("Enter an alert name.")
+})
+it.each(["create", "quota", "reconcile"])(
+  "hides protected data on permission loss during %s",
+  async (stage) => {
+    rows = [{ ...record, name: "Previously visible" }]
+    const user = await start()
+    if (stage === "create") permissions.mockResolvedValue([])
+    if (stage === "quota")
+      post.mockImplementation(() => {
+        permissions.mockResolvedValue([])
+        return {
+          status: 422,
+          data: { code: "QUOTA_EXCEEDED", field: "workspaceId" },
+        }
+      })
+    if (stage === "reconcile") post.mockRejectedValue(Error())
+    await user.click(button("Create alert"))
+    if (stage === "reconcile") {
+      permissions.mockResolvedValue([])
+      await user.click(button("Check saved alerts"))
+    }
+    expect(await screen.findByText(/You need permission/)).toBeVisible()
+    expect(screen.queryByText("Previously visible")).toBeNull()
+    expect(screen.queryByText("1 / 5")).toBeNull()
+    expect(button("Create alert")).toBeDisabled()
+  }
+)
+it("never counts the known duplicate as a new result of a failed confirmation", async () => {
+  const user = await start()
+  post
+    .mockImplementationOnce(() => {
+      rows = [record]
+      return { status: 200, data: record }
+    })
+    .mockRejectedValueOnce(Error())
+  await user.click(button("Create alert"))
+  await user.click(button("Create anyway"))
+  await user.click(button("Check saved alerts"))
+  expect(screen.getByLabelText("Alert name")).toHaveValue("Original")
+  expect(button("Create alert")).toBeEnabled()
+  expect(post).toHaveBeenCalledTimes(2)
+})
+it("distinguishes a failed refresh from a failed POST", async () => {
+  const user = await start()
+  post.mockImplementation(() => {
+    request.mockRejectedValue(Error())
+    return { status: 201, data: record }
+  })
+  await user.click(button("Create alert"))
+  expect(await screen.findByText(/Alert saved/)).toBeVisible()
+  expect(button("Create alert")).toBeDisabled()
+})
+it.each(["touch", "inside", "moves"] as const)(
+  "round trips tiny decimal values for %s",
+  (operator) => {
+    const item = leaf({
+      operator,
+      price: "0.00000001",
+      lower: "0.00000001",
+      upper: "0.00000002",
+      change: "0.00000001",
+    })
+    const { rule } = toRow(
+      responseSchema.parse({ ...record, condition: encodeCondition(item) })
+    )
+    expect(validRule(rule)).toBe(true)
+    expect(conditionSummary(rule, "vi")).toContain("0,00000001")
+    expect(encodeCondition(leaves(rule)[0])).toEqual(encodeCondition(item))
+  }
+)
 it("shows the saved alert and refreshed usage, with no preview controls", async () => {
   post.mockImplementation(() => {
     rows = [record]

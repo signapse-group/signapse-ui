@@ -1,4 +1,6 @@
 "use client"
+import { useEffect, useRef } from "react"
+import { Spinner } from "@/components/ui/spinner"
 import { ArrowLeft, Bell, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -91,6 +93,17 @@ export function AlertForm({
   onSave,
 }: Props) {
   const t = alertCopy(lang)
+  const form = useRef<HTMLFormElement>(null)
+  const invalidName = !d.name.trim() || live?.field === "name"
+  useEffect(() => {
+    if (!live?.field || state === "pending") return
+    const invalid = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]'
+    )
+    const target =
+      invalid ?? form.current?.querySelector<HTMLElement>("[data-alert-error]")
+    target?.focus()
+  }, [live?.field, state])
   const edit = d.mode === "edit",
     every = d.frequency === "every",
     advanced = isAdvanced(d.rule)
@@ -104,6 +117,7 @@ export function AlertForm({
   const conditionProps = { lang, value: d.rule, preview, asset: d.asset }
   return (
     <form
+      ref={form}
       className="flex min-h-0 flex-1 flex-col text-xs"
       onSubmit={(e) => {
         e.preventDefault()
@@ -200,19 +214,19 @@ export function AlertForm({
                 className="md:text-xs"
                 value={d.name}
                 placeholder={conditionName(d.rule, d.asset, lang)}
-                aria-invalid={!d.name.trim() || live?.field === "name"}
+                aria-invalid={invalidName}
+                aria-describedby={invalidName ? "alert-name-error" : undefined}
                 onChange={(e) =>
                   update({ name: e.target.value, automatic: false })
                 }
               />
-              {live?.field === "name" && (
-                <p role="alert" className="text-destructive">
-                  {t("invalidField")}
-                </p>
-              )}
-              {!d.name.trim() && (
-                <p role="alert" className="text-destructive">
-                  {t("required")}
+              {invalidName && (
+                <p
+                  id="alert-name-error"
+                  role="alert"
+                  className="text-destructive"
+                >
+                  {t(!d.name.trim() ? "required" : "invalidField")}
                 </p>
               )}
             </div>
@@ -365,7 +379,12 @@ export function AlertForm({
             />
           )}
           {live?.message && (
-            <p role="alert" className="text-destructive">
+            <p
+              data-alert-error
+              tabIndex={-1}
+              role="alert"
+              className="text-destructive"
+            >
               {live.message}
             </p>
           )}
@@ -416,6 +435,7 @@ export function AlertForm({
             disabled={blocked}
             className="h-auto min-h-8 whitespace-normal"
           >
+            {state === "pending" && <Spinner aria-hidden="true" />}
             {t(
               state === "pending"
                 ? "pending"
