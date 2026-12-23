@@ -1035,13 +1035,13 @@ function MarketChartTopToolbar({
   }
 
   return (
-    <div data-testid="market-chart-toolbar" className="border-b bg-card p-2">
-      <div className="flex flex-wrap items-center gap-1">
+    <div
+      data-testid="market-chart-toolbar"
+      className="@container/toolbar border-b bg-card p-2"
+    >
+      <div className="flex items-center gap-1">
         <Field
-          className={cn(
-            "min-w-0 flex-none basis-[calc(100%-11rem)] gap-1 min-[768px]:w-72 min-[768px]:basis-auto min-[1440px]:w-80",
-            alertToggle && "max-md:basis-[calc(100%-14rem)]"
-          )}
+          className="min-w-0 flex-auto gap-1 md:max-w-72 min-[90rem]:max-w-80"
           data-invalid={!!errors.assetId}
         >
           <FieldLabel htmlFor="market-chart-asset" className="sr-only">
@@ -1085,12 +1085,12 @@ function MarketChartTopToolbar({
 
         <Separator
           orientation="vertical"
-          className="hidden min-[1440px]:block"
+          className="hidden min-[1440px]:@min-[70rem]/toolbar:block"
         />
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
+        <div className="flex shrink-0 grow items-center gap-1">
           <Field
-            className="w-[7.5rem] min-w-0 gap-1 min-[1440px]:w-fit"
+            className="w-20 shrink-0 gap-1 min-[1440px]:@min-[70rem]/toolbar:w-fit"
             data-invalid={!!errors.timeframe}
           >
             <FieldLabel id="market-chart-timeframe-label" className="sr-only">
@@ -1112,7 +1112,7 @@ function MarketChartTopToolbar({
               <SelectTrigger
                 id="market-chart-timeframe-selector"
                 aria-labelledby="market-chart-timeframe-label"
-                className="w-full min-[1440px]:hidden"
+                className="w-full min-[1440px]:@min-[70rem]/toolbar:hidden"
                 size="sm"
               >
                 <SelectValue />
@@ -1138,7 +1138,7 @@ function MarketChartTopToolbar({
               spacing={1}
               value={[selection.timeframe]}
               aria-labelledby="market-chart-timeframe-label"
-              className="hidden min-[1440px]:flex"
+              className="hidden min-[1440px]:@min-[70rem]/toolbar:flex"
               onValueChange={(values) => {
                 const value = values[0]
 
@@ -1178,10 +1178,10 @@ function MarketChartTopToolbar({
 
           <Separator
             orientation="vertical"
-            className="hidden min-[1440px]:block"
+            className="hidden min-[1440px]:@min-[70rem]/toolbar:block"
           />
 
-          <div className="hidden min-w-0 flex-1 flex-wrap items-center gap-1 min-[768px]:flex">
+          <div className="hidden items-center gap-1 whitespace-nowrap md:@min-[42rem]/toolbar:flex">
             <Popover
               open={eventSettingsOpen}
               onOpenChange={(open) => {
@@ -1449,7 +1449,7 @@ function MarketChartTopToolbar({
                   variant="outline"
                   size="icon-sm"
                   aria-label={dictionary.marketCharts.controls.moreActions}
-                  className="min-[768px]:hidden"
+                  className="md:ml-auto md:@min-[42rem]/toolbar:hidden"
                 />
               }
             >
