@@ -25,6 +25,7 @@ const API_TIMEOUT_MS = 60000
 const TEST_RUN_ID_COOKIE = "signapse_test_run_id"
 const TEST_RUN_ID_HEADER = "x-signapse-test-run-id"
 export type BackendApiError = Error & {
+  retryAfter?: string
   status?: number
   code?: string
   timestamp?: string
@@ -168,6 +169,8 @@ async function apiFetchWithStatus<T>(
           failureRecorded = true
           const apiError = new Error(errorMessage) as BackendApiError
           apiError.status = response.status
+          const retryAfter = response.headers?.get("Retry-After")
+          if (retryAfter) apiError.retryAfter = retryAfter
           apiError.code = errorCode
           apiError.timestamp = errorTimestamp
           throw apiError

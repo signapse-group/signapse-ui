@@ -100,7 +100,7 @@ function MarketChartWorkbenchClientContent(props: MarketChartWorkbenchProps) {
     return <MarketChartSurfaceSkeleton />
   }
 
-  const workbenchKey = `${workspaceId ?? "none"}:${props.watchlistError ? "error" : "ready"}`
+  const workbenchKey = `${props.indicatorUserId ?? "guest"}:${workspaceId ?? "none"}:${props.watchlistError ? "error" : "ready"}`
 
   return (
     <WorkspaceBoundWorkbench

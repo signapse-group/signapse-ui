@@ -2385,6 +2385,50 @@ export const en: Dictionary = {
       candleReadout:
         "Time {time}; open {open}; high {high}; low {low}; close {close}; volume {volume}.",
     },
+    presets: {
+      tab: "Presets",
+      create: "Save new preset",
+      name: "Preset name",
+      rename: "Rename",
+      duplicate: "Duplicate",
+      update: "Update",
+      delete: "Delete",
+      apply: "Apply",
+      default: "Default",
+      set: "Set as default",
+      unset: "Clear default",
+      refresh: "Refresh",
+      retry: "Retry",
+      loading: "Loading presets…",
+      empty: "No saved presets yet.",
+      none: "No indicators",
+      saved: "Changes saved.",
+      cancel: "Cancel",
+      confirm: "Confirm",
+      deleteNote:
+        "This removes the preset on all devices. Your current chart stays unchanged.",
+      updateNote:
+        "Replace the saved settings with the indicators on this chart.",
+      up: "Move up",
+      down: "Move down",
+      hidden: "Hidden",
+      removed: "Removed",
+      undo: "Undo",
+      errors: {
+        invalid: "Invalid preset configuration.",
+        limit:
+          "Up to 20 presets, 30 indicators per preset and 64 KiB per request.",
+        session: "Please sign in again.",
+        denied: "You do not have access to presets.",
+        missing: "This preset no longer exists. The list has been refreshed.",
+        duplicate: "That preset name is taken.",
+        conflict:
+          "Presets changed on another device. Review the changes before confirming.",
+        requestConflict: "Request ID conflict. Review the changes.",
+        unsupported: "Unsupported configuration version.",
+        failure: "Could not confirm the latest data. Refresh before retrying.",
+      },
+    },
     indicators: {
       title: "Technical indicators",
       description:

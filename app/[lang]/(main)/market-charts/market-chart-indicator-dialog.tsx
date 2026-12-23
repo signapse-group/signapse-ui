@@ -1,7 +1,10 @@
 "use client"
 
-import { useState } from "react"
+import { PresetPanel, type PresetController } from "./market-chart-presets"
+import { useState, useImperativeHandle, type Ref } from "react"
 import {
+  ArrowUp,
+  ArrowDown,
   Check,
   Copy,
   Eye,
@@ -36,6 +39,8 @@ import {
 } from "./market-chart-indicators"
 
 interface Props {
+  editorRef?: Ref<(id: string) => void>
+  presets?: PresetController
   open: boolean
   onOpenChange: (open: boolean) => void
   finalFocus: () => HTMLElement | true
@@ -47,6 +52,8 @@ interface Props {
 
 export function IndicatorDialog({
   open,
+  editorRef,
+  presets,
   onOpenChange,
   finalFocus,
   items,
@@ -54,6 +61,7 @@ export function IndicatorDialog({
   onChange,
   getEditor,
 }: Props) {
+  const presetLabels = useLocalization().dictionary.marketCharts.presets
   const t = useLocalization().dictionary.marketCharts.indicators
   const portal = useOverlayPortalContainer()
   const [query, setQuery] = useState("")
@@ -66,6 +74,20 @@ export function IndicatorDialog({
   function openEditor(item: IndicatorConfig, mode: "edit" | "duplicate") {
     const data = getEditor(item.id)
     if (data) setEditor({ item, data, mode })
+  }
+  useImperativeHandle(editorRef, () => (id: string) => {
+    const item = items.find((i) => i.id === id)
+    if (item) {
+      openEditor(item, "edit")
+      setTab("active")
+      onOpenChange(true)
+    }
+  })
+  function move(index: number, delta: number) {
+    const next = items.slice()
+    const [item] = next.splice(index, 1)
+    next.splice(index + delta, 0, item)
+    onChange(next)
   }
   function replace(updated: IndicatorConfig) {
     onChange(items.map((item) => (item.id === updated.id ? updated : item)))
@@ -140,15 +162,24 @@ export function IndicatorDialog({
         ) : (
           <>
             <Tabs value={tab} onValueChange={(v) => setTab(String(v))}>
-              <TabsList className="w-full">
+              <TabsList
+                className={
+                  presets
+                    ? "grid h-auto! w-full grid-cols-2 sm:grid-cols-4"
+                    : "w-full"
+                }
+              >
                 <TabsTrigger value="all">{t.all}</TabsTrigger>
                 <TabsTrigger value="active">
                   {t.active} ({items.length})
                 </TabsTrigger>
                 <TabsTrigger value="signapse">{t.signapse}</TabsTrigger>
+                {presets && (
+                  <TabsTrigger value="presets">{presetLabels.tab}</TabsTrigger>
+                )}
               </TabsList>
             </Tabs>
-            {tab !== "active" && (
+            {tab !== "active" && tab !== "presets" && (
               <Input
                 type="search"
                 placeholder={t.search}
@@ -161,14 +192,23 @@ export function IndicatorDialog({
               key={tab}
               className="h-[min(55dvh,28rem)] min-h-0 overflow-y-auto overscroll-contain"
             >
-              {tab === "active" ? (
+              {tab === "presets" && presets ? (
+                <PresetPanel
+                  controller={presets}
+                  items={items}
+                  apply={(items) => {
+                    onChange(items)
+                    setTab("active")
+                  }}
+                />
+              ) : tab === "active" ? (
                 <>
                   {!items.length && (
                     <p className="py-8 text-center text-muted-foreground">
                       {t.noActive}
                     </p>
                   )}
-                  {items.map((item) => {
+                  {items.map((item, index) => {
                     const { id, name, visible, calcParams } = item
                     const reason = unavailable(name, volume)
                     const title =
@@ -179,9 +219,9 @@ export function IndicatorDialog({
                     return (
                       <div
                         key={id}
-                        className="flex items-center gap-1 border-b py-2 last:border-0"
+                        className="flex flex-wrap items-center gap-1 border-b py-2 last:border-0"
                       >
-                        <div className="min-w-0 flex-1 wrap-anywhere">
+                        <div className="min-w-0 basis-full wrap-anywhere sm:flex-1">
                           <div className="font-medium tabular-nums">
                             {title}
                           </div>
@@ -189,6 +229,24 @@ export function IndicatorDialog({
                             {reason ? t[reason] : t.options[name]}
                           </p>
                         </div>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          disabled={index === 0}
+                          aria-label={presetLabels.up + " " + title}
+                          onClick={() => move(index, -1)}
+                        >
+                          <ArrowUp />
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          variant="ghost"
+                          disabled={index === items.length - 1}
+                          aria-label={presetLabels.down + " " + title}
+                          onClick={() => move(index, 1)}
+                        >
+                          <ArrowDown />
+                        </Button>
                         <Button
                           size="icon-sm"
                           variant="ghost"

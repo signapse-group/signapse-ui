@@ -2362,6 +2362,50 @@ export const vi = {
       candleReadout:
         "Thời gian {time}; mở cửa {open}; cao nhất {high}; thấp nhất {low}; đóng cửa {close}; khối lượng {volume}.",
     },
+    presets: {
+      tab: "Bộ chỉ báo",
+      create: "Lưu bộ mới",
+      name: "Tên bộ chỉ báo",
+      rename: "Đổi tên",
+      duplicate: "Nhân bản",
+      update: "Cập nhật",
+      delete: "Xóa",
+      apply: "Áp dụng",
+      default: "Mặc định",
+      set: "Đặt mặc định",
+      unset: "Bỏ mặc định",
+      refresh: "Tải lại",
+      retry: "Thử lại",
+      loading: "Đang tải bộ chỉ báo…",
+      empty: "Bạn chưa lưu bộ chỉ báo nào.",
+      none: "Không có chỉ báo",
+      saved: "Đã lưu thay đổi.",
+      cancel: "Hủy",
+      confirm: "Xác nhận",
+      deleteNote:
+        "Bộ chỉ báo sẽ bị xóa khỏi tài khoản trên mọi thiết bị. Biểu đồ hiện tại không thay đổi.",
+      updateNote:
+        "Thay cấu hình đã lưu bằng các chỉ báo đang dùng trên biểu đồ này.",
+      up: "Di chuyển lên",
+      down: "Di chuyển xuống",
+      hidden: "Đã ẩn",
+      removed: "Đã xóa",
+      undo: "Hoàn tác",
+      errors: {
+        invalid: "Cấu hình bộ chỉ báo không hợp lệ.",
+        limit: "Tối đa 20 bộ, 30 chỉ báo mỗi bộ và 64 KiB mỗi yêu cầu.",
+        session: "Vui lòng đăng nhập lại.",
+        denied: "Bạn không có quyền sử dụng bộ chỉ báo.",
+        missing: "Bộ chỉ báo không còn tồn tại. Danh sách đã được tải lại.",
+        duplicate: "Tên bộ chỉ báo đã được sử dụng.",
+        conflict:
+          "Danh sách đã thay đổi trên thiết bị khác. Kiểm tra lại trước khi xác nhận.",
+        requestConflict: "Yêu cầu bị trùng mã. Vui lòng kiểm tra lại.",
+        unsupported: "Phiên bản cấu hình chưa được hỗ trợ.",
+        failure:
+          "Chưa thể xác nhận dữ liệu. Hãy tải lại danh sách trước khi thử lại.",
+      },
+    },
     indicators: {
       title: "Chỉ báo kỹ thuật",
       description:

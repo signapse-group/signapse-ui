@@ -5,6 +5,7 @@ import {
   Fragment,
   forwardRef,
   useEffect,
+  useEffectEvent,
   useId,
   useImperativeHandle,
   useMemo,
@@ -238,6 +239,7 @@ interface MarketChartCanvasProps {
   selectedAnnotationGroupId?: string | null
   annotationDetailSuspended?: boolean
   activeOutcomeHoverRange?: MarketChartOutcomeHoverRange | null
+  onIndicatorAction?: (id: string, action: "hide" | "edit" | "remove") => void
   activeIndicators?: IndicatorConfig[]
   className?: string
   drawingToolActive?: boolean
@@ -1200,21 +1202,24 @@ function syncChartIndicators(chart: Chart, configs: IndicatorConfig[]) {
   const existing = chart.getIndicators()
   let panesChanged = false
   let success = true
-  for (const { id, paneId } of existing) {
-    if (!activeIndicators.some((item) => item.id === id)) {
+  for (const { id, paneId, name } of existing) {
+    if (
+      !activeIndicators.some((item) => item.id === id && item.name === name)
+    ) {
       chart.removeIndicator({ id })
       if (paneId !== CANDLE_PANE_ID) panesChanged = true
     }
   }
-  for (const item of activeIndicators) {
+  for (const [index, item] of activeIndicators.entries()) {
     const { id, name, visible, calcParams } = item
-    const current = existing.find((i) => i.id === id)
+    const current = existing.find((i) => i.id === id && i.name === name)
     const main = mainPane.has(name)
     const paneId = main
       ? CANDLE_PANE_ID
       : name === "VOL"
         ? VOLUME_PANE_ID + "-" + id
         : "market-chart-indicator-" + id
+    const zLevel = index + 1
     const styles =
       item.lines || item.colors || current?.styles
         ? indicatorStyles(item, chart.getStyles().indicator)
@@ -1222,7 +1227,7 @@ function syncChartIndicators(chart: Chart, configs: IndicatorConfig[]) {
     if (!current) {
       if (
         !chart.createIndicator(
-          { id, name, paneId, visible, calcParams, styles },
+          { id, name, paneId, visible, calcParams, styles, zLevel },
           main
         )
       )
@@ -1233,8 +1238,14 @@ function syncChartIndicators(chart: Chart, configs: IndicatorConfig[]) {
         JSON.stringify(current.calcParams) !== JSON.stringify(calcParams)
       const stylesChanged =
         JSON.stringify(current.styles ?? undefined) !== JSON.stringify(styles)
-      if (paramsChanged || stylesChanged || current.visible !== visible) {
+      if (
+        paramsChanged ||
+        stylesChanged ||
+        current.visible !== visible ||
+        current.zLevel !== zLevel
+      ) {
         const updated = chart.overrideIndicator({
+          zLevel,
           id,
           name,
           visible,
@@ -1245,6 +1256,8 @@ function syncChartIndicators(chart: Chart, configs: IndicatorConfig[]) {
         if (stylesChanged && !paramsChanged && !updated) chart.resize()
       }
     }
+    if (!main && current?.zLevel !== zLevel)
+      chart.setPaneOptions({ id: paneId, order: zLevel })
   }
   if (panesChanged) fitIndicatorPanes(chart)
   const next = displacement(chart)
@@ -1274,6 +1287,7 @@ export const MarketChartCanvas = forwardRef<
     workspaceId,
     activeOutcomeHoverRange = null,
     activeIndicators = [],
+    onIndicatorAction,
     candles,
     dataVersion = 0,
     liveQuote,
@@ -1319,6 +1333,17 @@ export const MarketChartCanvas = forwardRef<
   const drawingContextKey = `${workspaceId ?? "none"}:${assetId}:${timeframe}`
   const containerRef = useRef<HTMLDivElement | null>(null)
   const chartRef = useRef<Chart | null>(null)
+  const dispatchIndicatorAction = useEffectEvent((event: unknown) => {
+    const payload = event as
+      { feature?: { id?: unknown }; indicator?: { id?: unknown } } | undefined
+    const action = payload?.feature?.id
+    const id = payload?.indicator?.id
+    if (
+      typeof id === "string" &&
+      (action === "hide" || action === "edit" || action === "remove")
+    )
+      onIndicatorAction?.(id, action)
+  })
   const keyboardInspectionIndexRef = useRef<number | null>(null)
   const keyboardInspectingRef = useRef(false)
   const touchInspectionActiveRef = useRef(false)
@@ -2782,6 +2807,41 @@ export const MarketChartCanvas = forwardRef<
       })
     }
 
+    // KLineChart emits on press. Wait for release so the opening click
+    // cannot dismiss the settings dialog or trigger removal during a drag.
+    let press: PointerEvent | null = null
+    let feature: unknown
+    let frame = 0
+    const clearPress = () => {
+      press = null
+      feature = undefined
+    }
+    const beginPress = (event: PointerEvent) => {
+      clearPress()
+      if (event.isPrimary && event.button === 0) press = event
+    }
+    const onFeature = (event: unknown) => {
+      if (press) feature = event
+    }
+    const endPress = (event: PointerEvent) => {
+      const selected = feature
+      if (
+        press &&
+        selected &&
+        event.pointerId === press.pointerId &&
+        Math.hypot(
+          event.clientX - press.clientX,
+          event.clientY - press.clientY
+        ) < 8
+      ) {
+        frame = requestAnimationFrame(() => dispatchIndicatorAction(selected))
+      }
+      clearPress()
+    }
+    chartRoot?.addEventListener("pointerdown", beginPress, true)
+    window.addEventListener("pointerup", endPress, true)
+    window.addEventListener("pointercancel", clearPress, true)
+    chart.subscribeAction("onIndicatorTooltipFeatureClick", onFeature)
     chart.subscribeAction("onCrosshairChange", handleCrosshairChange)
     // Only scroll and zoom indicate viewport interaction.
     chart.subscribeAction("onScroll", handleViewportInteraction)
@@ -2891,6 +2951,11 @@ export const MarketChartCanvas = forwardRef<
       )
       chart.unsubscribeAction("onScroll", scheduleMarkerPositionUpdate)
       chart.unsubscribeAction("onZoom", scheduleMarkerPositionUpdate)
+      chartRoot?.removeEventListener("pointerdown", beginPress, true)
+      window.removeEventListener("pointerup", endPress, true)
+      window.removeEventListener("pointercancel", clearPress, true)
+      if (frame) cancelAnimationFrame(frame)
+      chart.unsubscribeAction("onIndicatorTooltipFeatureClick", onFeature)
       chart.unsubscribeAction("onCrosshairChange", handleCrosshairChange)
       chart.unsubscribeAction("onScroll", handleViewportInteraction)
       chart.unsubscribeAction("onZoom", handleViewportInteraction)

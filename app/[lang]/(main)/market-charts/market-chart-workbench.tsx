@@ -231,9 +231,14 @@ import {
   LocalEntityQuickDetailDrawer,
   type LocalQuickDetailEntity,
 } from "../local-entity-quick-detail-drawer"
+import {
+  useIndicatorPresets,
+  type PresetController,
+} from "./market-chart-presets"
 import { IndicatorDialog } from "./market-chart-indicator-dialog"
 import {
   loadIndicators,
+  hasStoredIndicators,
   unavailable,
   type IndicatorConfig,
 } from "./market-chart-indicators"
@@ -907,6 +912,8 @@ function SignalEngineSwitch({
 }
 
 function MarketChartTopToolbar({
+  presets,
+  editorRef,
   activeIndicators,
   annotationLayerEnabled,
   calendarPanelOpen,
@@ -942,6 +949,8 @@ function MarketChartTopToolbar({
   onTimeframeChange,
   onSignalEngineChange,
 }: {
+  presets?: PresetController
+  editorRef: React.Ref<(id: string) => void>
   activeIndicators: IndicatorConfig[]
   annotationLayerEnabled: boolean
   calendarPanelOpen: boolean
@@ -1339,6 +1348,8 @@ function MarketChartTopToolbar({
               </TooltipContentInOverlay>
             </Tooltip>
             <IndicatorDialog
+              presets={presets}
+              editorRef={editorRef}
               open={indicatorSettingsOpen}
               onOpenChange={(open) => {
                 setIndicatorSettingsOpen(open)
@@ -2416,14 +2427,22 @@ function ChartSurface({
   const indicatorKey = indicatorUserId
     ? `signapse:market-charts:indicators:v1:${indicatorUserId}`
     : null
+  const editorRef = useRef<((id: string) => void) | null>(null)
+  const indicatorEdited = useRef(false)
+  const undoVersion = useRef(0)
   const [activeIndicators, setActiveIndicators] = useState(() =>
     loadIndicators(indicatorKey)
   )
+  const presets = useIndicatorPresets(indicatorUserId, (items) => {
+    if (!indicatorEdited.current && !hasStoredIndicators(indicatorKey))
+      setActiveIndicators(items)
+  })
   useEffect(
     () =>
       onPreferenceGrant(() => {
         const stored = loadIndicators(indicatorKey)
-        if (stored.length) setActiveIndicators(stored)
+        if (!indicatorEdited.current && hasStoredIndicators(indicatorKey))
+          setActiveIndicators(stored)
       }),
     [indicatorKey]
   )
@@ -2473,6 +2492,8 @@ function ChartSurface({
       toast.error(dictionary.marketCharts.controls.indicatorUnavailable)
       return
     }
+    indicatorEdited.current = true
+    undoVersion.current++
     setActiveIndicators(indicators)
     if (indicatorKey)
       try {
@@ -2483,6 +2504,33 @@ function ChartSurface({
       } catch {
         toast.error(dictionary.marketCharts.indicators.storageError)
       }
+  }
+
+  function quickAction(id: string, action: "edit" | "hide" | "remove") {
+    const match = activeIndicators.find((item) => item.id === id)
+    if (!match) return
+    if (action === "edit") {
+      editorRef.current?.(id)
+      return
+    }
+    const previous = activeIndicators
+    handleIndicatorChange(
+      action === "hide"
+        ? previous.map((i) => (i.id === id ? { ...i, visible: false } : i))
+        : previous.filter((i) => i.id !== id)
+    )
+    const version = undoVersion.current
+    const t = dictionary.marketCharts.presets
+    toast((action === "hide" ? t.hidden : t.removed) + " " + match.name, {
+      id: "chart-indicator-undo",
+      action: {
+        label: t.undo,
+        onClick: () => {
+          if (version === undoVersion.current && chartCanvasRef.current)
+            handleIndicatorChange(previous)
+        },
+      },
+    })
   }
 
   function handleDrawingToolChange(tool: MarketChartDrawingTool | null) {
@@ -2598,6 +2646,8 @@ function ChartSurface({
         value={isFullscreen ? surfaceElement : null}
       >
         <MarketChartTopToolbar
+          presets={indicatorUserId ? presets : undefined}
+          editorRef={editorRef}
           activeIndicators={activeIndicators}
           annotationLayerEnabled={annotationLayerEnabled}
           alertToggle={alerts?.toggle}
@@ -2779,6 +2829,7 @@ function ChartSurface({
                             chartAlerts={alerts?.live}
                             ref={chartCanvasRef}
                             activeIndicators={availableActiveIndicators}
+                            onIndicatorAction={quickAction}
                             annotations={data?.annotations ?? []}
                             assetId={selectedAsset.assetId}
                             workspaceId={workspaceId ?? null}
