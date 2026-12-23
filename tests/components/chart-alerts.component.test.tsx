@@ -1,0 +1,153 @@
+// @vitest-environment jsdom
+import { render, fireEvent, act, cleanup, screen } from "@testing-library/react"
+import { vi, it, expect, afterEach } from "vitest"
+import type { Chart } from "klinecharts"
+import {
+  LiveChartAlerts,
+  shiftZone,
+} from "@/app/[lang]/(main)/market-charts/alerts/live-chart"
+import {
+  singleRule,
+  leaves,
+  validRule,
+} from "@/app/[lang]/(main)/market-charts/alerts/conditions"
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
+it("moves a whole zone without rounding away its width or hiding invalid boundaries", () => {
+  const rule = singleRule({ operator: "enters", lower: "5.20", upper: "5.60" })
+  expect(leaves(shiftZone(rule, "first", 1.233, 2))[0]).toMatchObject({
+    lower: "6.43",
+    upper: "6.83",
+  })
+  expect(validRule(shiftZone(rule, "first", -6, 2))).toBe(false)
+  const fine = singleRule({
+    operator: "inside",
+    lower: "5.201",
+    upper: "5.204",
+  })
+  expect(leaves(shiftZone(fine, "first", 1, 2))[0]).toMatchObject({
+    lower: "6.201",
+    upper: "6.204",
+  })
+})
+it("previews both bounds and the zone in picker mode without mutating the draft", async () => {
+  const pane = document.createElement("div")
+  const chart = {
+    subscribeAction: vi.fn(),
+    unsubscribeAction: vi.fn(),
+    convertFromPixel: ([{ y }]: { y: number }[]) => [{ value: 200 - y }],
+    convertToPixel: (points: { value: number }[]) =>
+      points.map((p) => ({ y: 200 - p.value })),
+  } as unknown as Chart
+  const change = vi.fn(),
+    cancelPick = vi.fn()
+  const rule = singleRule({ operator: "inside", lower: "50", upper: "80" })
+  render(
+    <LiveChartAlerts
+      pane={pane}
+      chart={chart}
+      precision={2}
+      ready={() => true}
+      alerts={{
+        lang: "en",
+        rows: [],
+        selected: null,
+        focus: vi.fn(),
+        change,
+        cancelPick,
+        draft: {
+          id: "new",
+          name: "Zone",
+          asset: "SOL",
+          source: "Spot",
+          rule,
+          status: "active",
+          frequency: "once",
+          cooldown: "off",
+          telegram: false,
+        },
+        pick: { id: "first", field: "lower" },
+      }}
+    />
+  )
+  const lower = await screen.findByRole("button", { name: "Lower bound" })
+  const upper = screen.getByRole("button", { name: "Upper bound" })
+  const zone = screen.getByRole("button", { name: "Zone" })
+  function drag(handle: HTMLElement, from: number, to: number) {
+    Object.assign(handle, {
+      setPointerCapture: vi.fn(),
+      hasPointerCapture: () => true,
+    })
+    fireEvent(
+      handle,
+      new MouseEvent("pointerdown", { bubbles: true, clientY: from })
+    )
+    fireEvent(
+      handle,
+      new MouseEvent("pointermove", { bubbles: true, clientY: to })
+    )
+    fireEvent.lostPointerCapture(handle)
+  }
+  drag(lower, 150, 145)
+  drag(upper, 120, 116)
+  drag(zone, 130, 120)
+  expect(change).not.toHaveBeenCalled()
+  expect(leaves(rule)[0]).toMatchObject({ lower: "50", upper: "80" })
+  fireEvent.click(screen.getByRole("button", { name: "Apply" }))
+  expect(leaves(change.mock.calls[0][0])[0]).toMatchObject({
+    lower: "65.00",
+    upper: "94.00",
+  })
+})
+it("projects crosshair, right-click and hold from the current candle pane and ignores pans", () => {
+  vi.useFakeTimers()
+  const pane = document.createElement("div")
+  Object.defineProperty(pane, "clientHeight", { value: 300 })
+  let scale = 1
+  let crosshair: (data: unknown) => void = () => {}
+  const chart = {
+    subscribeAction: (_: string, cb: typeof crosshair) => {
+      crosshair = cb
+    },
+    unsubscribeAction: vi.fn(),
+    convertFromPixel: ([{ y }]: { y: number }[]) => [
+      { value: (200 - y) * scale },
+    ],
+  } as unknown as Chart
+  const create = vi.fn()
+  render(
+    <LiveChartAlerts
+      pane={pane}
+      chart={chart}
+      precision={2}
+      ready={() => true}
+      alerts={{
+        lang: "en",
+        create,
+        rows: [],
+        selected: null,
+        focus: vi.fn(),
+        change: vi.fn(),
+        cancelPick: vi.fn(),
+      }}
+    />
+  )
+  act(() => crosshair({ paneId: "candle_pane", y: 40 }))
+  fireEvent.click(screen.getByRole("button", { name: /160.00/ }))
+  scale = 2
+  fireEvent.contextMenu(pane, { clientY: 90 })
+  fireEvent.contextMenu(pane, { clientY: 250 })
+  function touch(type: string, clientY: number) {
+    const event = new MouseEvent(type, { clientY })
+    Object.defineProperty(event, "pointerType", { value: "touch" })
+    fireEvent(pane, event)
+  }
+  touch("pointerdown", 50)
+  touch("pointermove", 70)
+  act(() => vi.advanceTimersByTime(600))
+  touch("pointerdown", 60)
+  act(() => vi.advanceTimersByTime(600))
+  expect(create.mock.calls).toEqual([["160.00"], ["220.00"], ["280.00"]])
+})

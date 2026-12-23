@@ -213,7 +213,9 @@ export interface MarketChartOutcomeHoverRange {
   evaluationTime: string
 }
 
+import { LiveChartAlerts, type ChartAlerts } from "./alerts/live-chart"
 interface MarketChartCanvasProps {
+  chartAlerts?: ChartAlerts
   assetId: number
   workspaceId: number | null
   candles: MarketChartCandleItemResponse[]
@@ -1258,6 +1260,7 @@ export const MarketChartCanvas = forwardRef<
   MarketChartCanvasProps
 >(function MarketChartCanvas(
   {
+    chartAlerts,
     annotations = [],
     annotationGroups = EMPTY_ANNOTATION_GROUPS,
     calendarEventGroups = EMPTY_CALENDAR_GROUPS,
@@ -1507,6 +1510,7 @@ export const MarketChartCanvas = forwardRef<
     loadId: 0,
     state: "idle",
   })
+  const [alertChart, setAlertChart] = useState<Chart | null>(null)
   const [candlePane, setCandlePane] = useState<HTMLElement | null>(null)
   const markerPositionsRef = useRef<MarketChartAnnotationMarkerPosition[]>([])
   const markerDetailPositionRef =
@@ -2551,6 +2555,7 @@ export const MarketChartCanvas = forwardRef<
     const mainCandlePane = chart.getDom(CANDLE_PANE_ID, "main")
     mainCandlePane?.classList.add("dark:bg-background")
     setCandlePane(mainCandlePane)
+    setAlertChart(chart)
     chart.setOffsetRightDistance(DEFAULT_MARKET_CHART_RIGHT_OFFSET)
     chart.setLeftMinVisibleBarCount(8)
     chart.setRightMinVisibleBarCount(8)
@@ -3669,6 +3674,21 @@ export const MarketChartCanvas = forwardRef<
         {chartReadout}
       </span>
       <div ref={containerRef} className="absolute inset-0" />
+      {candlePane &&
+        alertChart &&
+        chartAlerts &&
+        !drawingToolActive &&
+        createPortal(
+          <LiveChartAlerts
+            key={chartLoadId + ":" + (chartAlerts.pick?.field ?? "view")}
+            pane={candlePane}
+            chart={alertChart}
+            alerts={chartAlerts}
+            precision={pricePrecision ?? 4}
+            ready={() => chartContextReadyRef.current}
+          />,
+          candlePane
+        )}
       {outcomeHoverBand ? (
         <div
           className="pointer-events-none absolute z-[2] bg-primary/15 ring-1 ring-primary/30"

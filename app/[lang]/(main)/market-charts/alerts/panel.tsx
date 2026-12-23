@@ -11,6 +11,7 @@ export function AlertPanel({
   view,
   lang,
   count,
+  historyEnabled = true,
   hasDraft,
   disabled,
   onChange,
@@ -20,6 +21,7 @@ export function AlertPanel({
 }: {
   view: PanelView
   lang: AppLocale
+  historyEnabled?: boolean
   count: number
   hasDraft: boolean
   disabled: boolean
@@ -94,23 +96,25 @@ export function AlertPanel({
             aria-label={t("title")}
             className="flex shrink-0 gap-3 border-b px-4"
           >
-            {(["alerts", "history"] as const).map((tab) => (
-              <button
-                key={tab}
-                type="button"
-                aria-current={view === tab ? "page" : undefined}
-                className="flex h-[42px] items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
-                onClick={() => onChange(tab)}
-              >
-                {tab === "history" && <History className="size-4" />}
-                {t(tab)}
-                {tab === "alerts" && (
-                  <span className="rounded-full bg-muted px-1.5 text-xs">
-                    {count}
-                  </span>
-                )}
-              </button>
-            ))}
+            {(["alerts", "history"] as const)
+              .filter((tab) => historyEnabled || tab === "alerts")
+              .map((tab) => (
+                <button
+                  key={tab}
+                  type="button"
+                  aria-current={view === tab ? "page" : undefined}
+                  className="flex h-[42px] items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  onClick={() => onChange(tab)}
+                >
+                  {tab === "history" && <History className="size-4" />}
+                  {t(tab)}
+                  {tab === "alerts" && (
+                    <span className="rounded-full bg-muted px-1.5 text-xs">
+                      {count}
+                    </span>
+                  )}
+                </button>
+              ))}
           </nav>
         </>
       )}

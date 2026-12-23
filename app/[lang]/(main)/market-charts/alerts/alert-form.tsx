@@ -1,4 +1,6 @@
 "use client"
+import { useEffect, useRef } from "react"
+import { Spinner } from "@/components/ui/spinner"
 import { ArrowLeft, Bell, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -40,7 +42,13 @@ type Props = {
   route: { enabled: boolean; destination: string | null; href?: string }
   advancedEnabled: boolean
   onChange: (draft: AlertDraft) => void
-  onPick: (target: PickTarget) => void
+  live?: {
+    message?: string
+    field?: string
+    check?: () => void
+    onBack: () => void
+  }
+  onPick?: (target: PickTarget) => void
   onCancel: () => void
   onDelete: () => void
   onReload: () => void
@@ -74,6 +82,7 @@ export function AlertForm({
   state,
   route,
   advancedEnabled,
+  live,
   onChange,
   onPick,
   onCancel,
@@ -84,10 +93,22 @@ export function AlertForm({
   onSave,
 }: Props) {
   const t = alertCopy(lang)
+  const form = useRef<HTMLFormElement>(null)
+  const invalidName = !d.name.trim() || live?.field === "name"
+  useEffect(() => {
+    if (!live?.field || state === "pending") return
+    const invalid = form.current?.querySelector<HTMLElement>(
+      '[aria-invalid="true"]'
+    )
+    const target =
+      invalid ?? form.current?.querySelector<HTMLElement>("[data-alert-error]")
+    target?.focus()
+  }, [live?.field, state])
   const edit = d.mode === "edit",
     every = d.frequency === "every",
     advanced = isAdvanced(d.rule)
-  const blocked = !canSubmit(d, state, now, preview)
+  const blocked =
+    !!live?.check || !!live?.field || !canSubmit(d, state, now, preview)
   function update(patch: Partial<AlertDraft>) {
     const next = { ...d, ...patch }
     if (next.automatic) next.name = conditionName(next.rule, next.asset, lang)
@@ -96,218 +117,249 @@ export function AlertForm({
   const conditionProps = { lang, value: d.rule, preview, asset: d.asset }
   return (
     <form
+      ref={form}
       className="flex min-h-0 flex-1 flex-col text-xs"
       onSubmit={(e) => {
         e.preventDefault()
         if (!blocked) (edit ? onSave : onCreate)(d)
       }}
     >
-      <header className="flex min-h-13 shrink-0 items-center gap-2 border-b px-4">
-        {edit ? (
+      <div
+        inert={state === "pending" || !!live?.check}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <header className="flex min-h-13 shrink-0 items-center gap-2 border-b px-4">
+          {edit ? (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("back")}
+              onClick={onCancel}
+            >
+              <ArrowLeft />
+            </Button>
+          ) : (
+            <Bell className="size-4" />
+          )}
+          <h2 className="mr-auto text-sm font-semibold">
+            {t(edit ? "edit" : "create")}
+          </h2>
+          {edit && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label={t("delete")}
+              onClick={onDelete}
+            >
+              <Trash2 />
+            </Button>
+          )}
           <Button
             size="icon-sm"
             variant="ghost"
-            aria-label={t("back")}
+            aria-label={t("close")}
             onClick={onCancel}
           >
-            <ArrowLeft />
+            <X />
           </Button>
-        ) : (
-          <Bell className="size-4" />
-        )}
-        <h2 className="mr-auto text-sm font-semibold">
-          {t(edit ? "edit" : "create")}
-        </h2>
-        {edit && (
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label={t("delete")}
-            onClick={onDelete}
-          >
-            <Trash2 />
-          </Button>
-        )}
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label={t("close")}
-          onClick={onCancel}
-        >
-          <X />
-        </Button>
-      </header>
-      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
-        {advanced && (
-          <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
-            <ConditionPreview
+        </header>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+          {advanced && (
+            <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
+              <ConditionPreview
+                {...conditionProps}
+                source={d.source}
+                currentPrice={price}
+              />
+            </div>
+          )}
+          <div className="space-y-3 px-4 py-3 text-[13px]">
+            {!advanced && (
+              <div className="flex justify-between gap-2">
+                <div>
+                  <strong className="text-sm">{d.asset}</strong>
+                  <p className="text-muted-foreground">{d.source}</p>
+                </div>
+                <span className="text-sm text-(color:--badge-success-fg)">
+                  {price === undefined
+                    ? t("missing")
+                    : formatNumber(price, lang, {
+                        minimumFractionDigits: precision ?? 2,
+                        maximumFractionDigits: precision ?? 8,
+                      })}
+                </span>
+              </div>
+            )}
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <label htmlFor="alert-name" className="font-medium">
+                  {t("name")}
+                </label>
+                {d.automatic ? (
+                  <span className="rounded bg-(--badge-info-bg) px-1.5 text-(color:--badge-info-fg)">
+                    {t("auto")}
+                  </span>
+                ) : (
+                  <Button
+                    size="xs"
+                    variant="link"
+                    onClick={() => update({ automatic: true })}
+                  >
+                    {t("reset")}
+                  </Button>
+                )}
+              </div>
+              <Input
+                id="alert-name"
+                className="md:text-xs"
+                value={d.name}
+                placeholder={conditionName(d.rule, d.asset, lang)}
+                aria-invalid={invalidName}
+                aria-describedby={invalidName ? "alert-name-error" : undefined}
+                onChange={(e) =>
+                  update({ name: e.target.value, automatic: false })
+                }
+              />
+              {invalidName && (
+                <p
+                  id="alert-name-error"
+                  role="alert"
+                  className="text-destructive"
+                >
+                  {t(!d.name.trim() ? "required" : "invalidField")}
+                </p>
+              )}
+            </div>
+            <Conditions
               {...conditionProps}
-              source={d.source}
-              currentPrice={price}
+              onChange={(rule) => update({ rule })}
+              serverField={live?.field}
+              onPick={onPick}
+              advancedEnabled={advancedEnabled}
             />
-          </div>
-        )}
-        <div className="space-y-3 px-4 py-3 text-[13px]">
-          {!advanced && (
-            <div className="flex justify-between gap-2">
-              <div>
-                <strong className="text-sm">{d.asset}</strong>
-                <p className="text-muted-foreground">{d.source}</p>
+            {live ? (
+              <div className="space-y-2">
+                <p>
+                  {t("frequency")} · {t("once")}
+                </p>
+                <p>
+                  {t("expires")} · {t("never")}
+                </p>
               </div>
-              <span className="text-sm text-(color:--badge-success-fg)">
-                {price === undefined
-                  ? t("missing")
-                  : formatNumber(price, lang, {
-                      minimumFractionDigits: precision ?? 2,
-                      maximumFractionDigits: precision ?? 8,
-                    })}
-              </span>
-            </div>
-          )}
-          <div>
-            <div className="mb-1 flex items-center justify-between">
-              <label htmlFor="alert-name" className="font-medium">
-                {t("name")}
-              </label>
-              {d.automatic ? (
-                <span className="rounded bg-(--badge-info-bg) px-1.5 text-(color:--badge-info-fg)">
-                  {t("auto")}
-                </span>
-              ) : (
-                <Button
-                  size="xs"
-                  variant="link"
-                  onClick={() => update({ automatic: true })}
-                >
-                  {t("reset")}
-                </Button>
-              )}
-            </div>
-            <Input
-              id="alert-name"
-              className="md:text-xs"
-              value={d.name}
-              placeholder={conditionName(d.rule, d.asset, lang)}
-              aria-invalid={!d.name.trim()}
-              onChange={(e) =>
-                update({ name: e.target.value, automatic: false })
-              }
-            />
-            {!d.name.trim() && (
-              <p role="alert" className="text-destructive">
-                {t("required")}
-              </p>
-            )}
-          </div>
-          <Conditions
-            {...conditionProps}
-            onChange={(rule) => update({ rule })}
-            onPick={onPick}
-            advancedEnabled={advancedEnabled}
-          />
-          <fieldset className="space-y-2">
-            <legend className="mb-1.5 font-medium">{t("frequency")}</legend>
-            <div className="grid grid-cols-2 rounded-lg border bg-background p-0.5">
-              {(["once", "every"] as const).map((f) => (
-                <Button
-                  key={f}
-                  size="sm"
-                  variant={d.frequency === f ? "secondary" : "ghost"}
-                  className="h-auto min-h-7 text-xs whitespace-normal"
-                  aria-pressed={d.frequency === f}
-                  onClick={() => update({ frequency: f })}
-                >
-                  {t(f)}
-                </Button>
-              ))}
-            </div>
-            {every && !edit && !d.rule.event && (
-              <p className="text-muted-foreground">{t("schedule")}</p>
-            )}
-          </fieldset>
-          <div
-            className={
-              every && d.expiry.preset !== "custom"
-                ? "grid grid-cols-2 gap-2"
-                : "space-y-2"
-            }
-          >
-            {every && (
-              <div className="space-y-1.5">
-                <div className="font-medium">{t("cooldown")}</div>
-                <AlertSelect
-                  label={t("cooldown")}
-                  value={d.cooldown}
-                  options={["off", "1m", "5m", "15m", "1h"].map((value) => ({
-                    value,
-                    label: value === "off" ? t("off") : value,
-                  }))}
-                  onChange={(v) =>
-                    update({ cooldown: v as AlertRow["cooldown"] })
+            ) : (
+              <>
+                <fieldset className="space-y-2">
+                  <legend className="mb-1.5 font-medium">
+                    {t("frequency")}
+                  </legend>
+                  <div className="grid grid-cols-2 rounded-lg border bg-background p-0.5">
+                    {(["once", "every"] as const).map((f) => (
+                      <Button
+                        key={f}
+                        size="sm"
+                        variant={d.frequency === f ? "secondary" : "ghost"}
+                        className="h-auto min-h-7 text-xs whitespace-normal"
+                        aria-pressed={d.frequency === f}
+                        onClick={() => update({ frequency: f })}
+                      >
+                        {t(f)}
+                      </Button>
+                    ))}
+                  </div>
+                  {every && !edit && !d.rule.event && (
+                    <p className="text-muted-foreground">{t("schedule")}</p>
+                  )}
+                </fieldset>
+                <div
+                  className={
+                    every && d.expiry.preset !== "custom"
+                      ? "grid grid-cols-2 gap-2"
+                      : "space-y-2"
                   }
-                />
-              </div>
-            )}
-            <Expiration
-              lang={lang}
-              value={d.expiry}
-              now={now}
-              onChange={(expiry) => update({ expiry })}
-            />
-          </div>
-          {edit && (every || d.cooldownUntil) && (
-            <p className="rounded border-l-2 bg-(--badge-info-bg) p-2 text-(color:--badge-info-fg)">
-              {d.cooldownUntil
-                ? [
-                    t("until"),
-                    d.cooldownUntil,
-                    d.status === "paused" ? t("paused") : "",
-                  ].join(" ")
-                : t("resetTimer")}
-            </p>
-          )}
-          {d.expiry.preset === "never" && (
-            <p className="text-muted-foreground">{t("forever")}</p>
-          )}
-          <section className="space-y-2 border-t pt-4">
-            <h3 className="font-medium">{t("channels")}</h3>
-            <div className="flex flex-wrap gap-4">
-              <label className="flex min-h-6 items-center gap-2">
-                <Checkbox checked disabled />
-                {t("app")}
-              </label>
-              <label className="flex min-h-6 items-center gap-2">
-                <Checkbox
-                  checked={d.telegram}
-                  disabled={!route.destination}
-                  onCheckedChange={(telegram) => update({ telegram })}
-                />
-                Telegram
-              </label>
-            </div>
-            <div className="flex flex-wrap justify-between gap-1 rounded bg-muted p-2">
-              <span>{t("destination")}</span>
-              {route.destination ? (
-                <span>
-                  {route.destination}
-                  {!route.enabled && " · " + t("routeOff")}
-                </span>
-              ) : (
-                <LocalizedLink
-                  href={route.href ?? "/telegram"}
-                  target="_blank"
-                  className="underline"
                 >
-                  {t("configure")}
-                </LocalizedLink>
-              )}
-            </div>
-            {edit && (
-              <p className="text-muted-foreground">
-                {t(d.telegram ? "retry" : "noTelegram")}
+                  {every && (
+                    <div className="space-y-1.5">
+                      <div className="font-medium">{t("cooldown")}</div>
+                      <AlertSelect
+                        label={t("cooldown")}
+                        value={d.cooldown}
+                        options={["off", "1m", "5m", "15m", "1h"].map(
+                          (value) => ({
+                            value,
+                            label: value === "off" ? t("off") : value,
+                          })
+                        )}
+                        onChange={(v) =>
+                          update({ cooldown: v as AlertRow["cooldown"] })
+                        }
+                      />
+                    </div>
+                  )}
+                  <Expiration
+                    lang={lang}
+                    value={d.expiry}
+                    now={now}
+                    onChange={(expiry) => update({ expiry })}
+                  />
+                </div>
+              </>
+            )}
+            {edit && (every || d.cooldownUntil) && (
+              <p className="rounded border-l-2 bg-(--badge-info-bg) p-2 text-(color:--badge-info-fg)">
+                {d.cooldownUntil
+                  ? [
+                      t("until"),
+                      d.cooldownUntil,
+                      d.status === "paused" ? t("paused") : "",
+                    ].join(" ")
+                  : t("resetTimer")}
               </p>
             )}
-          </section>
+            {!live && d.expiry.preset === "never" && (
+              <p className="text-muted-foreground">{t("forever")}</p>
+            )}
+            <section className="space-y-2 border-t pt-4">
+              <h3 className="font-medium">{t("channels")}</h3>
+              <div className="flex flex-wrap gap-4">
+                <label className="flex min-h-6 items-center gap-2">
+                  <Checkbox checked disabled />
+                  {t("app")}
+                </label>
+                <label className="flex min-h-6 items-center gap-2">
+                  <Checkbox
+                    checked={d.telegram}
+                    disabled={!route.destination}
+                    onCheckedChange={(telegram) => update({ telegram })}
+                  />
+                  Telegram
+                </label>
+              </div>
+              {!live && (
+                <div className="flex flex-wrap justify-between gap-1 rounded bg-muted p-2">
+                  <span>{t("destination")}</span>
+                  {route.destination ? (
+                    <span>
+                      {route.destination}
+                      {!route.enabled && " · " + t("routeOff")}
+                    </span>
+                  ) : (
+                    <LocalizedLink
+                      href={route.href ?? "/telegram"}
+                      target="_blank"
+                      className="underline"
+                    >
+                      {t("configure")}
+                    </LocalizedLink>
+                  )}
+                </div>
+              )}
+              {edit && (
+                <p className="text-muted-foreground">
+                  {t(d.telegram ? "retry" : "noTelegram")}
+                </p>
+              )}
+            </section>
+          </div>
         </div>
       </div>
       <footer className="max-h-[45%] shrink-0 overflow-y-auto border-t bg-card pb-[env(safe-area-inset-bottom)]">
@@ -316,11 +368,35 @@ export function AlertForm({
             <AlertUsage
               usage={usage}
               lang={lang}
-              onManage={() => {
-                if (!blocked) onCreate(d)
-              }}
+              onManage={
+                live
+                  ? undefined
+                  : () => {
+                      if (!blocked) onCreate(d)
+                    }
+              }
               disabled={blocked}
             />
+          )}
+          {live?.message && (
+            <p
+              data-alert-error
+              tabIndex={-1}
+              role="alert"
+              className="text-destructive"
+            >
+              {live.message}
+            </p>
+          )}
+          {live?.check && (
+            <Button
+              type="button"
+              disabled={state === "pending"}
+              variant="outline"
+              onClick={live.check}
+            >
+              {t("reconcile")}
+            </Button>
           )}
           {state === "error" && (
             <p role="alert" className="text-destructive">
@@ -347,14 +423,19 @@ export function AlertForm({
           )}
         </div>
         <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-card px-4 py-2">
-          <Button variant="ghost" onClick={onCancel}>
-            {t("cancel")}
+          <Button
+            disabled={state === "pending"}
+            variant="ghost"
+            onClick={state === "duplicate" && live ? live.onBack : onCancel}
+          >
+            {t(state === "duplicate" && live ? "back" : "cancel")}
           </Button>
           <Button
             type="submit"
             disabled={blocked}
             className="h-auto min-h-8 whitespace-normal"
           >
+            {state === "pending" && <Spinner aria-hidden="true" />}
             {t(
               state === "pending"
                 ? "pending"

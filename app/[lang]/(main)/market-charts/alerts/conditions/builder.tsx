@@ -26,6 +26,7 @@ import {
 type Props = ConditionProps & {
   onChange: (rule: Rule) => void
   onPick?: (target: PickTarget) => void
+  serverField?: string
   advancedEnabled?: boolean
 }
 
@@ -58,6 +59,7 @@ export function Conditions({
   asset,
   onChange,
   onPick,
+  serverField,
   advancedEnabled,
 }: Props) {
   const t = copy[lang],
@@ -213,6 +215,7 @@ export function Conditions({
               !(value.not && items.length === 1))
           }
           onChange={change}
+          serverField={serverField}
           onPick={onPick}
         />
         {advanced && result && (

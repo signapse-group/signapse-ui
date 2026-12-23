@@ -228,6 +228,7 @@ export function priceText(price: number, lang: AppLocale) {
   return formatNumber(price, lang, {
     minimumFractionDigits: 2,
     maximumFractionDigits: 10,
+    ...(price > 0 && price < 1e-10 ? { maximumSignificantDigits: 15 } : {}),
   })
 }
 export function conditionName(rule: Rule, asset: string, lang: AppLocale) {
@@ -244,8 +245,13 @@ export function conditionSummary(rule: Rule, lang: AppLocale) {
       fieldError(x, f)
         ? "—"
         : f === "change"
-          ? formatNumber(Number(x[f]), lang, { maximumFractionDigits: 10 }) +
-            (x.unit === "%" ? "%" : "")
+          ? formatNumber(
+              Number(x[f]),
+              lang,
+              Number(x[f]) < 1e-10
+                ? { maximumSignificantDigits: 15 }
+                : { maximumFractionDigits: 10 }
+            ) + (x.unit === "%" ? "%" : "")
           : priceText(Number(x[f]), lang)
     )
     .join(" – ")

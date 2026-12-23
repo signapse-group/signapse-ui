@@ -37,7 +37,7 @@ export function AlertItem({
   lang: AppLocale
   selected: boolean
   onFocus: (row: AlertRow) => void
-  onAction: (action: ManagerAction, row: AlertRow) => void
+  onAction?: (action: ManagerAction, row: AlertRow) => void
 }) {
   const item = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -66,8 +66,8 @@ export function AlertItem({
   const action = active ? "pause" : completed ? "reactivate" : "resume"
   const loadingData =
     active &&
-    kind === "movement" &&
-    (!row.movement || row.movement.matched === null)
+    (row.waiting ??
+      (kind === "movement" && (!row.movement || row.movement.matched === null)))
   const name = row.name || conditionName(row.rule, row.asset, lang)
   const status = active && row.cooldownUntil ? t.cooldown : t[row.status]
   const summary = conditionSummary(row.rule, lang)
@@ -112,62 +112,64 @@ export function AlertItem({
             {row.asset} · {t[kind]}
           </p>
         </div>
-        <div className="relative ml-auto flex gap-2">
-          {expired ? (
-            <>
-              <Button
-                size="sm"
-                variant="outline"
-                onClick={() => onAction("renew", row)}
-              >
-                {t.renew}
-              </Button>
-              <Button
-                aria-label={t.delete + " " + name}
-                size="icon"
-                variant="ghost"
-                onClick={() => onAction("delete", row)}
-              >
-                <Trash2 />
-              </Button>
-            </>
-          ) : (
-            <>
-              {!changed && (
+        {onAction && (
+          <div className="relative ml-auto flex gap-2">
+            {expired ? (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => onAction("renew", row)}
+                >
+                  {t.renew}
+                </Button>
+                <Button
+                  aria-label={t.delete + " " + name}
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => onAction("delete", row)}
+                >
+                  <Trash2 />
+                </Button>
+              </>
+            ) : (
+              <>
+                {!changed && (
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    aria-label={t[action] + " " + name}
+                    title={t[action]}
+                    onClick={() => onAction(action, row)}
+                  >
+                    {active ? (
+                      <Pause
+                        strokeWidth={1.5}
+                        className="text-(color:--badge-warning-fg)"
+                      />
+                    ) : (
+                      <Play className="text-(color:--badge-success-fg)" />
+                    )}
+                  </Button>
+                )}
                 <Button
                   size="icon"
                   variant="outline"
-                  aria-label={t[action] + " " + name}
-                  title={t[action]}
-                  onClick={() => onAction(action, row)}
+                  title={t.edit}
+                  aria-label={t.edit + " " + name}
+                  onClick={() => onAction("edit", row)}
                 >
-                  {active ? (
-                    <Pause
-                      strokeWidth={1.5}
-                      className="text-(color:--badge-warning-fg)"
-                    />
-                  ) : (
-                    <Play className="text-(color:--badge-success-fg)" />
-                  )}
+                  <Pencil className="text-(color:--badge-info-fg)" />
                 </Button>
-              )}
-              <Button
-                size="icon"
-                variant="outline"
-                title={t.edit}
-                aria-label={t.edit + " " + name}
-                onClick={() => onAction("edit", row)}
-              >
-                <Pencil className="text-(color:--badge-info-fg)" />
-              </Button>
-            </>
-          )}
-        </div>
+              </>
+            )}
+          </div>
+        )}
       </div>
       <p className={cn("mt-2.5 text-[13px]/5", selected && "font-medium")}>
         {summary}
       </p>
-      {selected && kind === "movement" && (
+      {selected && onAction && kind === "movement" && (
         <MovementDetails row={row} lang={lang} />
       )}
       <p className="mt-1 text-xs/4.5 text-muted-foreground">
@@ -182,8 +184,9 @@ export function AlertItem({
       </p>
       {loadingData && (!selected || !row.movement) && (
         <p className="mt-1 text-(color:--badge-info-fg)">
-          {t.missing} ·{" "}
-          {formatMessage(t.reason, { interval: items[0].interval })}
+          {t.missing}
+          {onAction &&
+            " · " + formatMessage(t.reason, { interval: items[0].interval })}
         </p>
       )}
       {row.cooldownUntil && (active || row.status === "paused") && (
@@ -208,7 +211,7 @@ export function AlertItem({
           })}
         </p>
       )}
-      {changed && (
+      {changed && onAction && (
         <div className="relative mt-2.5 rounded-lg bg-(--badge-success-fg)/10 p-3">
           <p role="status" className="text-[13px]/5">
             {t.saved}

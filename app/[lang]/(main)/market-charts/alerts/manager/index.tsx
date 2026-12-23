@@ -35,7 +35,7 @@ export function AlertUsage({
 }: {
   lang: AppLocale
   usage: Usage
-  onManage: () => void
+  onManage?: () => void
   disabled?: boolean
 }) {
   const { active, limit, workspace } = usage
@@ -74,15 +74,17 @@ export function AlertUsage({
               ? t.full
               : formatMessage(t.over, { count: active - limit })}
           </span>
-          <Button
-            variant="link"
-            size="xs"
-            className="h-auto min-h-6 px-0 whitespace-normal"
-            disabled={disabled}
-            onClick={onManage}
-          >
-            {t.manage}
-          </Button>
+          {onManage && (
+            <Button
+              variant="link"
+              size="xs"
+              className="h-auto min-h-6 px-0 whitespace-normal"
+              disabled={disabled}
+              onClick={onManage}
+            >
+              {t.manage}
+            </Button>
+          )}
           {active > limit && limit > 0 && (
             <p className="text-muted-foreground">
               {formatMessage(t.reduce, { count: limit - 1 })}
@@ -104,7 +106,7 @@ interface ManagerProps {
   state: ManagerState
   onFilter: (filter: ManagerFilter) => void
   onFocus: (row: AlertRow | null) => void
-  onAction: (action: ManagerAction, row: AlertRow) => void
+  onAction?: (action: ManagerAction, row: AlertRow) => void
   onRetry: () => void
 }
 
@@ -148,7 +150,9 @@ export function AlertManager({
   const assets = Array.from(
     new Set([chartAsset, ...rows.map((row) => row.asset), filter.asset])
   ).filter((asset) => asset !== "all")
-  const statuses = ["all", "active", "paused", "completed", "expired"] as const
+  const statuses = !onAction
+    ? (["all", "active", "completed"] as const)
+    : (["all", "active", "paused", "completed", "expired"] as const)
   const visible = filterRows(rows, filter)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
