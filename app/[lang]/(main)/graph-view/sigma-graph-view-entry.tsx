@@ -6,6 +6,7 @@ import type { ReactNode } from "react"
 
 import type { GraphViewDemoEdgeCount } from "@/app/lib/graph-view/demo-fixture"
 import type {
+  GraphViewEdgeKind,
   GraphViewNodeKind,
   GraphViewResponse,
 } from "@/app/lib/graph-view/definitions"
@@ -23,10 +24,14 @@ export function SigmaGraphViewEntry({
   graphView,
   enabledNodeKinds,
   onToggleNodeKind,
+  enabledEdgeKinds,
+  onToggleEdgeKind,
   timeRangeControl,
 }: {
   initialEdgeCount?: GraphViewDemoEdgeCount
   graphView?: GraphViewResponse
+  enabledEdgeKinds?: ReadonlySet<GraphViewEdgeKind>
+  onToggleEdgeKind?: (kind: GraphViewEdgeKind) => void
   enabledNodeKinds?: ReadonlySet<GraphViewNodeKind>
   onToggleNodeKind?: (kind: GraphViewNodeKind) => void
   timeRangeControl?: ReactNode
@@ -35,6 +40,8 @@ export function SigmaGraphViewEntry({
     <SigmaGraphView
       initialEdgeCount={initialEdgeCount}
       graphView={graphView}
+      enabledEdgeKinds={enabledEdgeKinds}
+      onToggleEdgeKind={onToggleEdgeKind}
       enabledNodeKinds={enabledNodeKinds}
       onToggleNodeKind={onToggleNodeKind}
       timeRangeControl={timeRangeControl}

@@ -2766,7 +2766,7 @@ export const en: Dictionary = {
       last7Days: "Last 7 days",
       last14Days: "Last 14 days",
       last30Days: "Last 30 days",
-      loadingTimeRange: "Loading graph for the last {days} days…",
+      loadingGraph: "Loading graph…",
       loadedTimeRange: "Graph loaded for the last {days} days.",
       noEvents: "No events in the last {days} days",
       noEventsDescription: "Choose a different time range to check for events.",
@@ -2778,11 +2778,17 @@ export const en: Dictionary = {
       interactionHint: "Drag to pan · Select a node or connection to inspect",
       liveInteractionHint:
         "Drag to pan the graph · Select a node or relationship to inspect",
+      nodeGroup: "Nodes",
+      edgeGroup: "Edges",
+      filterButton: "Filters",
+      filters: "Graph filters",
+      help: "Graph controls",
+      done: "Done",
       nodeKindFilters: "Node type filters",
+      edgeKindFilters: "Edge type filters",
       newsArticleFilter: "News Article",
       emptyFilteredNodes: "No nodes match these filters",
-      emptyFilteredNodesDescription:
-        "Turn on a node type above to show its nodes.",
+      emptyFilteredNodesDescription: "Open filters and enable at least one node type to show the graph.",
       relationshipInterpretation:
         "A connection describes a recorded association. It does not establish causation.",
       sourceUnavailable: "No original source URL is available.",
