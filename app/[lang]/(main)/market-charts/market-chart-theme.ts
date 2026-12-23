@@ -1,4 +1,5 @@
 import type {
+  TooltipFeatureStyle,
   CandleTooltipLegendsCustomCallback,
   KLineData,
   LineType,
@@ -11,6 +12,36 @@ import {
   resolveMarketChartDrawingColor,
   type MarketChartDrawingStyle,
 } from "./market-chart-drawing-style"
+
+function indicatorFeatures(
+  palette: MarketChartThemePalette
+): TooltipFeatureStyle[] {
+  const paths = {
+    hide: "M3 11 C7 3 15 3 19 11 C15 19 7 19 3 11 Z M8.5 11 C8.5 7.5 13.5 7.5 13.5 11 C13.5 14.5 8.5 14.5 8.5 11 Z",
+    edit: "M4 7 L9 7 M13 7 L18 7 M9 5 L13 5 L13 9 L9 9 Z M4 15 L11 15 M15 15 L18 15 M11 13 L15 13 L15 17 L11 17 Z",
+    remove: "M6 6 L16 16 M16 6 L6 16",
+  }
+  return Object.entries(paths).map(([id, path]) => ({
+    id,
+    position: "middle",
+    type: "path",
+    size: 22,
+    marginLeft: 2,
+    marginRight: 2,
+    marginTop: 0,
+    marginBottom: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingTop: 0,
+    paddingBottom: 0,
+    backgroundColor: "transparent",
+    activeBackgroundColor: palette.grid,
+    borderRadius: 4,
+    color: palette.axis,
+    activeColor: id === "remove" ? palette.down : palette.legend.price,
+    content: { path, style: "stroke", lineWidth: 1.5 },
+  }))
+}
 
 export type ChartThemeMode = "light" | "dark"
 
@@ -165,7 +196,11 @@ export interface CreateChartStylesResult {
   }
   indicator: {
     ohlc: Record<string, string>
-    tooltip: { legend: { family: string }; title: { family: string } }
+    tooltip: {
+      features: TooltipFeatureStyle[]
+      legend: { family: string }
+      title: { family: string }
+    }
     lastValueMark: { text: { family: string } }
   }
   separator: { color: string; size: number }
@@ -417,6 +452,7 @@ export function createChartStyles(
         upColor: palette.volumeUp,
       },
       tooltip: {
+        features: indicatorFeatures(palette),
         legend: { family: fontFamily },
         title: { family: fontFamily },
       },
