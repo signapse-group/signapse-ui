@@ -3,27 +3,19 @@ import { cn } from "@/lib/utils"
 
 function MarketChartToolbarSkeleton() {
   return (
-    <div className="border-b bg-card p-2">
-      <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
-          <Skeleton className="h-8 w-full rounded-lg sm:max-w-md" />
-          <div className="flex max-w-full gap-1 overflow-hidden rounded-lg p-px">
-            {["w-10", "w-10", "w-12", "w-12", "w-10", "w-10"].map(
-              (width, index) => (
-                <Skeleton
-                  key={`${width}-${index}`}
-                  className={cn("h-7 rounded-lg", width)}
-                />
-              )
-            )}
-          </div>
-        </div>
-        <div className="flex flex-wrap gap-2 lg:justify-end">
+    <div className="@container/toolbar border-b bg-card p-2">
+      <div className="flex items-center gap-1">
+        <Skeleton className="h-7 min-w-0 flex-1 rounded-lg md:max-w-72 min-[90rem]:max-w-80" />
+        <Skeleton className="h-7 w-20 rounded-lg min-[1440px]:@min-[70rem]/toolbar:w-96" />
+        <Skeleton className="ml-auto size-7 rounded-lg md:hidden" />
+        <Skeleton className="size-7 rounded-lg md:ml-auto md:@min-[42rem]/toolbar:hidden" />
+        <div className="hidden gap-1 md:@min-[42rem]/toolbar:flex">
           <Skeleton className="h-7 w-20 rounded-lg" />
           <Skeleton className="h-7 w-24 rounded-lg" />
-          <Skeleton className="h-7 w-24 rounded-lg" />
-          <Skeleton className="h-7 w-28 rounded-lg" />
-          <Skeleton className="h-7 w-32 rounded-lg" />
+          <Skeleton className="h-7 w-36 rounded-lg" />
+          <Skeleton className="size-7 rounded-lg" />
+          <Skeleton className="size-7 rounded-lg" />
+          <Skeleton className="size-7 rounded-lg" />
         </div>
       </div>
     </div>
