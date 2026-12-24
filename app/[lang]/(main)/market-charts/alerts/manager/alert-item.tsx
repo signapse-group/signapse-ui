@@ -69,11 +69,13 @@ export function AlertItem({
     (row.waiting ??
       (kind === "movement" && (!row.movement || row.movement.matched === null)))
   const name = row.name || conditionName(row.rule, row.asset, lang)
-  const status = active && row.cooldownUntil ? t.cooldown : t[row.status]
+  const status = t[row.status]
   const summary = conditionSummary(row.rule, lang)
   const timing =
-    row.frequency === "every" && row.cooldown !== "off"
-      ? formatMessage(t.duration, { value: row.cooldown })
+    row.frequency === "every"
+      ? row.cooldown === "off"
+        ? t.noCooldown
+        : formatMessage(t.duration, { value: row.cooldown })
       : null
   return (
     <li
@@ -202,7 +204,18 @@ export function AlertItem({
       {row.cooldownUntil && (active || row.status === "paused") && (
         <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-info-fg)">
           <Clock className="size-3" />
-          {t.until} {row.cooldownUntil}
+          {t.until}{" "}
+          {formatDateTime(
+            row.cooldownUntil,
+            lang,
+            {
+              hour: "2-digit",
+              minute: "2-digit",
+              second: "2-digit",
+              timeZoneName: "shortOffset",
+            },
+            row.cooldownUntil
+          )}
         </p>
       )}
       {expired && row.expiresAt && (

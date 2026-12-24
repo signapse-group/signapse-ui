@@ -5,7 +5,12 @@ import { Button } from "@/components/ui/button"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { ChartAlertSlot } from "../market-chart-workbench"
 import { createAlert, loadAlerts } from "./action"
-import { newerAlert, encodeCondition, type SavedAlert } from "./contract"
+import {
+  newerAlert,
+  encodeFrequency,
+  encodeCondition,
+  type SavedAlert,
+} from "./contract"
 import { AlertDialog } from "./alert-dialog"
 import { AlertForm, type AlertDraft } from "./alert-form"
 import { AlertManager, type ManagerFilter } from "./manager"
@@ -190,7 +195,7 @@ export function AlertSession({
       expiry: { preset: "never", local: "" },
       status: "active",
       frequency: "once",
-      cooldown: "off",
+      cooldown: "5m",
       telegram: false,
     })
   }
@@ -217,6 +222,8 @@ export function AlertSession({
           !knownDuplicates.current.has(row.id) &&
           !rows.some((old) => old.id === row.id) &&
           signature(leaves(row.rule)[0]) === signature(leaves(draft.rule)[0]) &&
+          row.frequency === draft.frequency &&
+          (draft.frequency === "once" || row.cooldown === draft.cooldown) &&
           row.name === draft.name.trim()
       )
       setSnapshot((old) => latest(old, result))
@@ -239,6 +246,7 @@ export function AlertSession({
         assetId: draft.assetId,
         name: draft.name.trim(),
         condition: encodeCondition(leaves(draft.rule)[0]),
+        ...encodeFrequency(draft),
         ...(duplicate ? { confirmDuplicate: true } : {}),
       })
       setDuplicate(undefined)

@@ -94,35 +94,62 @@ export function encodeCondition(item: Leaf) {
       : {}),
   })
 }
-export const createSchema = z.strictObject({
-  assetId: id,
-  name: z.string().trim().min(1),
-  condition,
-  confirmDuplicate: z.literal(true).optional(),
-})
-export const responseSchema = z.object({
-  id,
-  workspaceId: id,
-  assetId: id,
-  symbol: z.string().min(1),
-  source: z.string().min(1),
-  name: z.string().min(1),
-  condition,
-  revision: z.number().int(),
-  status: z.enum(["ACTIVE", "COMPLETED"]),
-  waitingReason: z.string().nullable(),
-  missingAt: z.iso.datetime({ offset: true }).nullable(),
-  baseAt: z.iso.datetime({ offset: true }).nullable(),
-  currentAt: z.iso.datetime({ offset: true }).nullable(),
-  basePrice: positive.nullable(),
-  currentPrice: positive.nullable(),
-  frequency: z.literal("ONLY_ONCE"),
-  expiration: z.literal("NEVER"),
-  inApp: z.literal(true),
-  telegram: z.literal(false),
-  createdDate: z.iso.datetime({ offset: true }),
-  lastModifiedDate: z.iso.datetime({ offset: true }).nullable(),
-})
+const cooldowns = { 0: "off", 1: "1m", 5: "5m", 15: "15m", 60: "1h" } as const
+const minutes = z.literal([0, 1, 5, 15, 60])
+const frequency = z.enum(["ONLY_ONCE", "EVERY_OCCURRENCE"])
+export function encodeFrequency(row: Pick<AlertRow, "frequency" | "cooldown">) {
+  if (row.frequency === "once") return { frequency: "ONLY_ONCE" } as const
+  const value = [...minutes.values].find((n) => cooldowns[n] === row.cooldown)
+  if (value === undefined) throw new Error("Invalid cooldown")
+  return { frequency: "EVERY_OCCURRENCE", cooldownMinutes: value } as const
+}
+export const createSchema = z
+  .strictObject({
+    frequency,
+    cooldownMinutes: minutes.optional(),
+    assetId: id,
+    name: z.string().trim().min(1),
+    condition,
+    confirmDuplicate: z.literal(true).optional(),
+  })
+  .refine(
+    (r) =>
+      (r.frequency === "EVERY_OCCURRENCE") ===
+      (r.cooldownMinutes !== undefined),
+    { path: ["cooldownMinutes"] }
+  )
+export const responseSchema = z
+  .object({
+    id,
+    workspaceId: id,
+    assetId: id,
+    symbol: z.string().min(1),
+    source: z.string().min(1),
+    name: z.string().min(1),
+    condition,
+    revision: z.number().int(),
+    status: z.enum(["ACTIVE", "COMPLETED"]),
+    waitingReason: z.string().nullable(),
+    missingAt: z.iso.datetime({ offset: true }).nullable(),
+    baseAt: z.iso.datetime({ offset: true }).nullable(),
+    currentAt: z.iso.datetime({ offset: true }).nullable(),
+    basePrice: positive.nullable(),
+    currentPrice: positive.nullable(),
+    frequency,
+    cooldownMinutes: minutes.nullable(),
+    cooldownUntil: z.iso.datetime({ offset: true }).nullable(),
+    expiration: z.literal("NEVER"),
+    inApp: z.literal(true),
+    telegram: z.literal(false),
+    createdDate: z.iso.datetime({ offset: true }),
+    lastModifiedDate: z.iso.datetime({ offset: true }).nullable(),
+  })
+  .refine((r) =>
+    r.frequency === "ONLY_ONCE"
+      ? r.cooldownMinutes === null && r.cooldownUntil === null
+      : r.cooldownMinutes !== null &&
+        (r.cooldownMinutes > 0 || r.cooldownUntil === null)
+  )
 export const usageSchema = z.object({
   active: z.number().int().nonnegative(),
   limit: z.number().int().nonnegative(),
@@ -208,8 +235,9 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
           latestTime: currentAt ?? "",
         }
       : undefined,
-    frequency: "once",
-    cooldown: "off",
+    frequency: record.frequency === "ONLY_ONCE" ? "once" : "every",
+    cooldown: cooldowns[record.cooldownMinutes ?? 0],
+    cooldownUntil: record.cooldownUntil ?? undefined,
     telegram: false,
     rule: singleRule({
       operator: operatorOf(c.operator),

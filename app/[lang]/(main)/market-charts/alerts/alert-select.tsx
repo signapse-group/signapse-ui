@@ -14,12 +14,14 @@ export function AlertSelect({
   onChange,
   className,
   disabled,
+  invalid,
 }: {
   label: string
   value: string
   options: readonly { value: string; label: string; disabled?: boolean }[]
   onChange: (value: string) => void
   className?: string
+  invalid?: boolean
   disabled?: boolean
 }) {
   return (
@@ -33,6 +35,7 @@ export function AlertSelect({
     >
       <SelectTrigger
         aria-label={label}
+        aria-invalid={invalid}
         className={cn("w-full min-w-0 text-xs", className)}
       >
         <SelectValue className="min-w-0">
