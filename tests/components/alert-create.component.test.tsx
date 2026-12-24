@@ -8,6 +8,8 @@ import {
   waitFor,
 } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
+import { AlertItem } from "@/app/[lang]/(main)/market-charts/alerts/manager/alert-item"
+import { priceMarks } from "@/app/[lang]/(main)/market-charts/alerts/chart-alerts"
 import { AlertSession } from "@/app/[lang]/(main)/market-charts/alerts/session"
 import {
   loadAlerts,
@@ -52,6 +54,10 @@ const record = {
   status: "ACTIVE",
   waitingReason: "INITIAL",
   missingAt: null,
+  baseAt: null,
+  basePrice: null,
+  currentAt: null,
+  currentPrice: null,
   frequency: "ONLY_ONCE",
   expiration: "NEVER",
   inApp: true,
@@ -59,7 +65,23 @@ const record = {
   createdDate: "2026-12-22T10:00:00Z",
   lastModifiedDate: null,
 }
-let rows: (typeof record)[] = []
+type Fixture = Omit<
+  typeof record,
+  | "waitingReason"
+  | "missingAt"
+  | "baseAt"
+  | "basePrice"
+  | "currentAt"
+  | "currentPrice"
+> & {
+  waitingReason: string | null
+  missingAt: string | null
+  baseAt: string | null
+  basePrice: number | null
+  currentAt: string | null
+  currentPrice: number | null
+}
+let rows: Fixture[] = []
 const post = vi.fn()
 beforeEach(() => {
   rows = []
@@ -74,7 +96,9 @@ beforeEach(() => {
             active: rows.filter((x) => x.status === "ACTIVE").length,
             limit: 5,
           }
-        : rows,
+        : path.endsWith("/alerts")
+          ? rows
+          : rows.find((row) => path.endsWith("/" + row.id)),
     }
   })
 })
@@ -152,7 +176,10 @@ async function start() {
 }
 it("keeps a duplicate draft, confirms explicitly and rechecks quota", async () => {
   post
-    .mockResolvedValueOnce({ status: 200, data: record })
+    .mockImplementationOnce(() => {
+      rows = [record]
+      return { status: 200, data: record }
+    })
     .mockResolvedValueOnce({
       status: 422,
       data: { code: "QUOTA_EXCEEDED", field: "workspaceId" },
@@ -262,7 +289,7 @@ it.each(["create", "quota", "reconcile"])(
     expect(button("Create alert")).toBeDisabled()
   }
 )
-it("keeps the manager list and usage from the same read after backing out of a duplicate", async () => {
+it("refreshes list and usage together after backing out of a duplicate", async () => {
   const user = await start()
   post.mockImplementationOnce(() => {
     rows = [record]
@@ -271,9 +298,8 @@ it("keeps the manager list and usage from the same read after backing out of a d
   await user.click(button("Create alert"))
   await user.click(button("Back"))
   await user.click(button("Cancel"))
-  expect(screen.getByText("0 / 5")).toBeVisible()
-  expect(screen.getByText("No alerts yet")).toBeVisible()
-  expect(screen.queryByText("Original")).toBeNull()
+  expect(await screen.findByText("1 / 5")).toBeVisible()
+  expect(screen.getByText("Original")).toBeVisible()
 })
 it("never counts the known duplicate as a new result of a failed confirmation", async () => {
   const user = await start()
@@ -333,4 +359,201 @@ it("shows the saved alert and refreshed usage, with no preview controls", async 
     rows: [{ status: "completed", waiting: false }],
     usage: { active: 0 },
   })
+})
+
+const movement: Fixture = {
+  ...record,
+  condition: encodeCondition(
+    leaf({ operator: "up", change: "2", unit: "%", interval: "5m" })
+  ),
+  waitingReason: "CLOSE_UNAVAILABLE",
+  missingAt: "2026-01-01T09:26:00Z",
+  baseAt: "2026-01-01T09:26:00Z",
+  currentAt: "2026-01-01T09:31:00Z",
+  currentPrice: 101,
+}
+
+it.each([
+  [null, 101],
+  [100, null],
+  [null, null],
+])("preserves only confirmed closes %s and %s", (basePrice, currentPrice) => {
+  const row = toRow(
+    responseSchema.parse({
+      ...movement,
+      basePrice,
+      currentPrice,
+      missingAt: basePrice ? movement.currentAt : movement.baseAt,
+    })
+  )
+  expect(priceMarks(row.rule)).toEqual([])
+  render(<AlertItem row={row} selected lang="en" onFocus={vi.fn()} />)
+  expect(screen.getByText(/09:26 UTC/, { selector: "span" })).toBeVisible()
+  expect(screen.getByText(/09:31 UTC/, { selector: "span" })).toBeVisible()
+  expect(screen.getAllByText("Unavailable")).toHaveLength(
+    basePrice || currentPrice ? 1 : 2
+  )
+  if (basePrice || currentPrice)
+    expect(screen.getByText((basePrice ?? currentPrice) + ".00")).toBeVisible()
+  expect(screen.queryByRole("progressbar")).toBeNull()
+  expect(screen.queryByText(/Target price/)).toBeNull()
+})
+it("requires nullable keys and a real elapsed hour across midnight", () => {
+  expect(
+    responseSchema.safeParse({ ...record, currentAt: undefined }).success
+  ).toBe(false)
+  const hour = {
+    ...movement,
+    condition: { ...movement.condition, minutes: 60 },
+    baseAt: "2025-12-31T23:31:00-09:00",
+  }
+  const row = toRow(responseSchema.parse(hour))
+  expect(conditionSummary(row.rule, "en")).toContain("1h")
+  expect(() =>
+    toRow(responseSchema.parse({ ...hour, baseAt: movement.baseAt }))
+  ).toThrow()
+  expect(() =>
+    toRow(responseSchema.parse({ ...hour, currentAt: null }))
+  ).toThrow()
+})
+it("validates selected id, scope and revision at the authenticated boundary", async () => {
+  expect((await loadAlerts(5, -1)).kind).toBe("unavailable")
+  expect(request).not.toHaveBeenCalled()
+  rows = [{ ...movement, revision: 2, source: "B" }]
+  const detail = async (data: Fixture) => {
+    request
+      .mockResolvedValueOnce({ status: 200, data: rows })
+      .mockResolvedValueOnce({
+        status: 200,
+        data: { workspaceName: "Desk", active: 1, limit: 5 },
+      })
+      .mockResolvedValueOnce({ status: 200, data })
+    return loadAlerts(5, 100)
+  }
+  expect(await detail(movement)).toMatchObject({ rows: [{ source: "B" }] })
+  expect(request).toHaveBeenCalledWith(
+    "/market-charts/workspaces/5/alerts/100",
+    { method: "GET", cache: "no-store" }
+  )
+  expect((await detail({ ...movement, workspaceId: 6 })).kind).toBe(
+    "unavailable"
+  )
+  expect((await detail({ ...movement, id: 99 })).kind).toBe("unavailable")
+})
+
+function manager(workspaceId = 5) {
+  return (
+    <AlertSession
+      key={workspaceId}
+      workspaceId={workspaceId}
+      assetId={8}
+      symbol="SOL"
+      render={(slot) => (
+        <>
+          {slot.toggle}
+          {slot.panel}
+        </>
+      )}
+    />
+  )
+}
+async function refresh() {
+  const before = request.mock.calls.length
+  fireEvent(window, new Event("online"))
+  await waitFor(() => expect(request.mock.calls.length).toBeGreaterThan(before))
+}
+it("recovers without losing focus, drops A on provider change and clears tracking on completion", async () => {
+  rows = [movement]
+  const view = render(manager())
+  const user = userEvent.setup()
+  await user.click(button("Price alerts"))
+  expect(await screen.findByText(/Confirmed close unavailable/)).toBeVisible()
+  const item = button("Original")
+  await user.click(item)
+  expect(await screen.findByText("101.00")).toBeVisible()
+  rows = [
+    {
+      ...movement,
+      baseAt: movement.currentAt,
+      basePrice: 101,
+      currentAt: "2026-01-01T09:36:00Z",
+      currentPrice: 102,
+      waitingReason: null,
+      missingAt: null,
+    },
+  ]
+  await refresh()
+  expect(await screen.findByRole("progressbar")).toHaveAttribute(
+    "aria-valuenow",
+    "50"
+  )
+  expect(screen.getByText("103.02")).toBeVisible()
+  expect(screen.queryByText("Waiting for data")).toBeNull()
+  expect(item).toHaveFocus()
+  rows = [movement]
+  await refresh()
+  expect(screen.getByText("103.02")).toBeVisible()
+  rows = [
+    { ...movement, source: "Provider B", revision: 2, currentPrice: null },
+  ]
+  await refresh()
+  expect(await screen.findByText(/Provider B/)).toBeVisible()
+  expect(screen.queryByText("101.00")).toBeNull()
+  rows = [movement]
+  await refresh()
+  expect(screen.getByText(/Provider B/)).toBeVisible()
+  rows = [{ ...movement, revision: 3, status: "COMPLETED" }]
+  await refresh()
+  expect(await screen.findByText("Completed")).toBeVisible()
+  expect(screen.queryByText("Waiting for data")).toBeNull()
+  expect(screen.queryByText("101.00")).toBeNull()
+  view.rerender(manager(6))
+  await user.click(button("Price alerts"))
+  expect(await screen.findByText(/You need permission/)).toBeVisible()
+  expect(screen.queryByText("Original")).toBeNull()
+})
+it("clears an out-of-scope detail on 404", async () => {
+  rows = [movement]
+  render(manager())
+  fireEvent.click(button("Price alerts"))
+  const item = await screen.findByRole("button", { name: "Original" })
+  request
+    .mockResolvedValueOnce({ status: 200, data: rows })
+    .mockResolvedValueOnce({
+      status: 200,
+      data: { workspaceName: "Desk", active: 1, limit: 5 },
+    })
+    .mockRejectedValueOnce({ status: 404 })
+  fireEvent.click(item)
+  expect(await screen.findByRole("alert")).toBeVisible()
+  expect(screen.queryByText("Original")).toBeNull()
+})
+it("creates without a quote, fills the fifth slot and restores the waiting row on reload", async () => {
+  rows = Array.from({ length: 4 }, (_, i) => ({
+    ...record,
+    id: i + 1,
+    name: "Other " + i,
+  }))
+  post.mockImplementation(() => {
+    rows = [record, ...rows]
+    return { status: 201, data: record }
+  })
+  const view = render(manager())
+  const user = userEvent.setup()
+  await user.click(button("Price alerts"))
+  expect(await screen.findByText("4 / 5")).toBeVisible()
+  await user.click(button("Create alert"))
+  const input = screen.getByLabelText(/Target price/)
+  await user.type(input, "12")
+  await refresh()
+  expect(input).toHaveFocus()
+  expect(input).toHaveValue("12")
+  await user.click(button("Create alert"))
+  expect(await screen.findByText("5 / 5")).toBeVisible()
+  expect(post).toHaveBeenCalledTimes(1)
+  view.unmount()
+  render(manager())
+  await user.click(button("Price alerts"))
+  expect(await screen.findByText("Original")).toBeVisible()
+  expect(screen.getAllByText("Waiting for data")).toHaveLength(5)
 })

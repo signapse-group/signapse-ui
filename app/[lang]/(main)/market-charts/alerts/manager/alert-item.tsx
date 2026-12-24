@@ -24,7 +24,7 @@ import {
 } from "../conditions/model"
 import type { AlertRow, ManagerAction } from "./model"
 import { managerCopy } from "./copy"
-import { MovementDetails } from "./movement"
+import { MovementDetails, WaitingReason } from "./movement"
 
 export function AlertItem({
   row,
@@ -110,6 +110,12 @@ export function AlertItem({
           <h3 className="text-sm font-semibold">{name}</h3>
           <p className="mt-1 text-xs/4.5 text-muted-foreground">
             {row.asset} · {t[kind]}
+            {!onAction && active && (
+              <>
+                {" "}
+                · {t.source} · {row.source}
+              </>
+            )}
           </p>
         </div>
         {onAction && (
@@ -169,7 +175,7 @@ export function AlertItem({
       <p className={cn("mt-2.5 text-[13px]/5", selected && "font-medium")}>
         {summary}
       </p>
-      {selected && onAction && kind === "movement" && (
+      {selected && kind === "movement" && (
         <MovementDetails row={row} lang={lang} />
       )}
       <p className="mt-1 text-xs/4.5 text-muted-foreground">
@@ -182,13 +188,17 @@ export function AlertItem({
           .filter(Boolean)
           .join(" · ")}
       </p>
-      {loadingData && (!selected || !row.movement) && (
-        <p className="mt-1 text-(color:--badge-info-fg)">
-          {t.missing}
-          {onAction &&
-            " · " + formatMessage(t.reason, { interval: items[0].interval })}
-        </p>
-      )}
+      {loadingData &&
+        (!selected || !row.movement) &&
+        (row.waitingReason ? (
+          <WaitingReason row={row} lang={lang} />
+        ) : (
+          <p className="mt-1 text-(color:--badge-info-fg)">
+            {t.missing}
+            {onAction &&
+              " · " + formatMessage(t.reason, { interval: items[0].interval })}
+          </p>
+        ))}
       {row.cooldownUntil && (active || row.status === "paused") && (
         <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-info-fg)">
           <Clock className="size-3" />

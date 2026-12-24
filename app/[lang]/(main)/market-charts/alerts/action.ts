@@ -11,6 +11,7 @@ import {
   usageSchema,
   rejectionSchema,
   toRow,
+  newerAlert,
   type CreateRequest,
 } from "./contract"
 
@@ -28,14 +29,25 @@ function path(id: number) {
 function failure(error: unknown) {
   const status =
     error instanceof Object && "status" in error ? error.status : null
-  return status === 401 || status === 403 ? "permission" : "error"
+  return status === 404
+    ? "unavailable"
+    : status === 401 || status === 403
+      ? "permission"
+      : "error"
 }
-export async function loadAlerts(workspaceId: number) {
+export async function loadAlerts(workspaceId: number, detailId?: number) {
   try {
     if (!(await allowed(workspaceId))) return { kind: "permission" } as const
     const url = path(workspaceId)
-    const [list, usage] = await Promise.all(
-      [url, url + "/usage"].map((p) =>
+    if (
+      detailId !== undefined &&
+      (!Number.isSafeInteger(detailId) || detailId <= 0)
+    )
+      return { kind: "unavailable" } as const
+    const urls = [url, url + "/usage"]
+    if (detailId) urls.push(url + "/" + detailId)
+    const [list, usage, detail] = await Promise.all(
+      urls.map((p) =>
         fetchAuthenticatedWithStatus<unknown>(p, {
           method: "GET",
           cache: "no-store",
@@ -47,10 +59,19 @@ export async function loadAlerts(workspaceId: number) {
     const records = responseSchema.array().parse(list.data)
     if (records.some((row) => row.workspaceId !== workspaceId))
       return { kind: "error" } as const
+    const rows = records.map(toRow)
+    if (detail) {
+      if (detail.status !== 200) return { kind: "unavailable" } as const
+      const item = responseSchema.parse(detail.data)
+      const index = records.findIndex((row) => row.id === detailId)
+      if (item.workspaceId !== workspaceId || item.id !== detailId || index < 0)
+        return { kind: "unavailable" } as const
+      rows[index] = newerAlert(rows[index], toRow(item))
+    }
     const { active, limit, workspaceName } = usageSchema.parse(usage.data)
     return {
       kind: "ready" as const,
-      rows: records.map(toRow),
+      rows,
       usage: { workspace: workspaceName, active, limit },
     }
   } catch (error) {
@@ -90,11 +111,7 @@ export async function createAlert(workspaceId: number, input: CreateRequest) {
       row: toRow(record),
     }
   } catch (error) {
-    return {
-      kind:
-        failure(error) === "permission"
-          ? ("permission" as const)
-          : ("unknown" as const),
-    }
+    const kind = failure(error)
+    return { kind: kind === "error" ? "unknown" : kind } as const
   }
 }

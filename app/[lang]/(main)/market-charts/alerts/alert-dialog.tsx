@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button"
 import { useOverlayPortalContainer } from "@/components/ui/overlay-portal-container"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatDateTime } from "@/app/lib/i18n/format"
+import { MovementDetails, WaitingReason } from "./manager/movement"
+import { managerCopy } from "./manager/copy"
 import { alertCopy } from "./copy"
 import { conditionSummary } from "./conditions"
 import type { AlertRow, Usage } from "./manager/model"
@@ -89,6 +91,19 @@ export function AlertDialog({
           )}
           <strong>{quota ? row.name : row.asset}</strong>
           <p>{conditionSummary(row.rule, lang)}</p>
+          {kind === "existing" && (
+            <>
+              <p>
+                {managerCopy[lang][row.status]}
+                {row.status === "active" && " · " + row.source}
+              </p>
+              {row.movement ? (
+                <MovementDetails row={row} lang={lang} />
+              ) : (
+                <WaitingReason row={row} lang={lang} />
+              )}
+            </>
+          )}
           {kind === "renew" && (
             <p>
               {t("expired")} {formatDateTime(row.expiresAt, lang)}
