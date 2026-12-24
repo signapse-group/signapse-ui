@@ -119,9 +119,11 @@ export function AlertSession({
       )
       if (result.kind === "ready") {
         setSavedRefreshFailed(false)
-        const item = result.rows.find((row) => row.id === detailId)
-        if (item && details)
-          setDuplicate((old) => (old ? newerAlert(old, item) : undefined))
+        setDuplicate((old) => {
+          if (!old) return old
+          const item = result.rows.find((row) => row.id === old.id)
+          return item ? newerAlert(old, item) : old
+        })
       }
     }
     void refresh()
@@ -134,7 +136,7 @@ export function AlertSession({
       window.removeEventListener("online", refresh)
       document.removeEventListener("visibilitychange", refresh)
     }
-  }, [workspaceId, retry, detailId, details, suspended, source])
+  }, [workspaceId, retry, detailId, suspended, source])
   const reset = useCallback(() => {
     setMessage(undefined)
     setField(undefined)

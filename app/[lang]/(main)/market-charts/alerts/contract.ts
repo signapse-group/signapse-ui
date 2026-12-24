@@ -145,11 +145,20 @@ export function newerAlert(previous: SavedAlert | undefined, next: SavedAlert) {
   if (!previous || next.version > previous.version) return next
   if (next.version < previous.version || previous.status === "completed")
     return previous
-  const before = previous.movement?.latestTime
-  const after = next.movement?.latestTime
-  return before && after && Date.parse(before) > Date.parse(after)
-    ? previous
-    : next
+  if (next.status === "completed") return next
+  const before = previous.movement
+  const after = next.movement
+  if (!before?.latestTime) return next
+  if (!after?.latestTime) return previous
+  const delta = Date.parse(after.latestTime) - Date.parse(before.latestTime)
+  if (delta !== 0) return delta > 0 ? next : previous
+  // Same 1m close: a late response cannot undo recovery of either endpoint.
+  if (
+    (before.reference !== null && after.reference === null) ||
+    (before.latest !== null && after.latest === null)
+  )
+    return previous
+  return next
 }
 
 // Expand the shortest round-trip decimal without re-rounding to chart precision.

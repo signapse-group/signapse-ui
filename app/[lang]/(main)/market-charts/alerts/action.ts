@@ -46,7 +46,7 @@ export async function loadAlerts(workspaceId: number, detailId?: number) {
       return { kind: "unavailable" } as const
     const urls = [url, url + "/usage"]
     if (detailId) urls.push(url + "/" + detailId)
-    const [list, usage, detail] = await Promise.all(
+    const reads = await Promise.allSettled(
       urls.map((p) =>
         fetchAuthenticatedWithStatus<unknown>(p, {
           method: "GET",
@@ -54,18 +54,30 @@ export async function loadAlerts(workspaceId: number, detailId?: number) {
         })
       )
     )
-    if (list.status !== 200 || usage.status !== 200)
-      return { kind: "error" } as const
-    const records = responseSchema.array().parse(list.data)
-    if (records.some((row) => row.workspaceId !== workspaceId))
+    // A transport failure must not mask a concurrent denial or out-of-scope id.
+    const errors = reads.map((read) =>
+      failure(read.status === "rejected" ? read.reason : read.value)
+    )
+    if (errors.includes("permission")) return { kind: "permission" } as const
+    if (errors.includes("unavailable")) return { kind: "unavailable" } as const
+    const [list, usage, detail] = reads.map((read) =>
+      read.status === "fulfilled" && read.value.status === 200
+        ? read.value
+        : undefined
+    )
+    const records = list && responseSchema.array().parse(list.data)
+    const item = detail && responseSchema.parse(detail.data)
+    if (
+      records?.some((row) => row.workspaceId !== workspaceId) ||
+      (item && (item.workspaceId !== workspaceId || item.id !== detailId))
+    )
+      return { kind: "unavailable" } as const
+    if (!records || !usage || (detailId && !item))
       return { kind: "error" } as const
     const rows = records.map(toRow)
-    if (detail) {
-      if (detail.status !== 200) return { kind: "unavailable" } as const
-      const item = responseSchema.parse(detail.data)
+    if (item) {
       const index = records.findIndex((row) => row.id === detailId)
-      if (item.workspaceId !== workspaceId || item.id !== detailId || index < 0)
-        return { kind: "unavailable" } as const
+      if (index < 0) return { kind: "unavailable" } as const
       rows[index] = newerAlert(rows[index], toRow(item))
     }
     const { active, limit, workspaceName } = usageSchema.parse(usage.data)

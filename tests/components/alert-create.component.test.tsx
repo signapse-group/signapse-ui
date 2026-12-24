@@ -16,6 +16,7 @@ import {
   createAlert,
 } from "@/app/[lang]/(main)/market-charts/alerts/action"
 import {
+  newerAlert,
   encodeCondition,
   responseSchema,
   toRow,
@@ -141,7 +142,7 @@ it("rejects foreign scope, missing permissions, invalid bounds and extra request
   ).toThrow()
   expect(request).not.toHaveBeenCalled()
   rows = [{ ...record, workspaceId: 9 }]
-  expect((await loadAlerts(5)).kind).toBe("error")
+  expect((await loadAlerts(5)).kind).toBe("unavailable")
   expect(request.mock.calls.map((x) => x[0])).toEqual([
     "/market-charts/workspaces/5/alerts",
     "/market-charts/workspaces/5/alerts/usage",
@@ -556,4 +557,47 @@ it("creates without a quote, fills the fifth slot and restores the waiting row o
   await user.click(button("Price alerts"))
   expect(await screen.findByText("Original")).toBeVisible()
   expect(screen.getAllByText("Waiting for data")).toHaveLength(5)
+})
+
+it.each([
+  [403, "permission"],
+  [404, "unavailable"],
+] as const)(
+  "never masks HTTP %i with a concurrent transport failure",
+  async (status, kind) => {
+    request
+      .mockRejectedValueOnce(Error("network"))
+      .mockRejectedValueOnce({ status: 503 })
+      .mockRejectedValueOnce({ status })
+    expect(await loadAlerts(5, 100)).toEqual({ kind })
+  }
+)
+
+it("does not lose confirmed closes to older snapshots for the same minute", () => {
+  const ready = toRow(
+    responseSchema.parse({
+      ...movement,
+      basePrice: 100,
+      waitingReason: null,
+      missingAt: null,
+    })
+  )
+  for (const record of [
+    movement,
+    { ...movement, currentAt: null, baseAt: null, currentPrice: null },
+  ]) {
+    expect(newerAlert(ready, toRow(responseSchema.parse(record)))).toBe(ready)
+  }
+})
+
+it("updates a duplicate provider before the detail dialog opens", async () => {
+  rows = [record]
+  post.mockResolvedValue({ status: 200, data: record })
+  const user = await start()
+  await user.click(button("Create alert"))
+  rows = [{ ...record, source: "New source", revision: 2 }]
+  await refresh()
+  request.mockRejectedValue(Error("offline"))
+  await user.click(button("View existing alert"))
+  expect(await screen.findByRole("dialog")).toHaveTextContent("New source")
 })
