@@ -6,8 +6,10 @@ import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { LocalizedLink } from "@/components/localized-link"
+import { usePriceRoute } from "../../telegram/use-price-route"
+import type { PriceScope } from "../../telegram/price-alert-action"
 import type { AppLocale } from "@/app/lib/i18n/config"
-import { formatNumber } from "@/app/lib/i18n/format"
+import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { AlertSelect } from "./alert-select"
 import {
   Conditions,
@@ -39,7 +41,12 @@ type Props = {
   usage: Usage
   preview?: Preview
   state: FormState
-  route: { enabled: boolean; destination: string | null; href?: string }
+  route: {
+    enabled: boolean
+    destination: string | null
+    href?: string
+    scope?: PriceScope
+  }
   advancedEnabled: boolean
   onChange: (draft: AlertDraft) => void
   live?: {
@@ -80,7 +87,7 @@ export function AlertForm({
   usage,
   preview,
   state,
-  route,
+  route: initialRoute,
   advancedEnabled,
   live,
   onChange,
@@ -93,6 +100,18 @@ export function AlertForm({
   onSave,
 }: Props) {
   const t = alertCopy(lang)
+  const { result, reload } = usePriceRoute(initialRoute.scope)
+  const route =
+    result?.kind === "ready"
+      ? {
+          enabled: result.setting.enabled,
+          destination:
+            result.targets.find(
+              (target) => target.id === result.setting.destination?.id
+            )?.displayLabel ?? null,
+          href: "/telegram#price-alerts",
+        }
+      : initialRoute
   const form = useRef<HTMLFormElement>(null)
   const invalidName = !d.name.trim() || live?.field === "name"
   useEffect(() => {
@@ -294,32 +313,33 @@ export function AlertForm({
                   )}
                 </div>
               )}
-              {live ? (
-                <div className="space-y-1.5">
-                  <div className="font-medium">{t("expires")}</div>
-                  <p className="flex min-h-8 items-center">{t("never")}</p>
-                </div>
-              ) : (
-                <Expiration
-                  lang={lang}
-                  value={d.expiry}
-                  now={now}
-                  onChange={(expiry) => update({ expiry })}
-                />
-              )}
+              <Expiration
+                lang={lang}
+                value={d.expiry}
+                now={now}
+                onChange={(expiry) => update({ expiry })}
+              />
             </div>
             {edit && (every || d.cooldownUntil) && (
               <p className="rounded border-l-2 bg-(--badge-info-bg) p-2 text-(color:--badge-info-fg)">
                 {d.cooldownUntil
                   ? [
                       t("until"),
-                      d.cooldownUntil,
-                      d.status === "paused" ? t("paused") : "",
+                      live
+                        ? formatDateTime(d.cooldownUntil, lang, {
+                            hour: "2-digit",
+                            minute: "2-digit",
+                            second: "2-digit",
+                            timeZoneName: "shortOffset",
+                          })
+                        : d.cooldownUntil,
+                      live || d.status === "paused" ? t("paused") : "",
+                      t("resetTimer"),
                     ].join(" ")
                   : t("resetTimer")}
               </p>
             )}
-            {!live && d.expiry.preset === "never" && (
+            {d.expiry.preset === "never" && (
               <p className="text-muted-foreground">{t("forever")}</p>
             )}
             <section className="space-y-2 border-t pt-4">
@@ -338,7 +358,23 @@ export function AlertForm({
                   Telegram
                 </label>
               </div>
-              {!live && (
+              {initialRoute.scope && result?.kind !== "ready" ? (
+                result ? (
+                  <p role="alert">
+                    {t("routeError")}{" "}
+                    <Button
+                      type="button"
+                      variant="link"
+                      size="sm"
+                      onClick={() => void reload()}
+                    >
+                      {t("routeRetry")}
+                    </Button>
+                  </p>
+                ) : (
+                  <p role="status">{t("routeLoading")}</p>
+                )
+              ) : (
                 <div className="flex flex-wrap justify-between gap-1 rounded bg-muted p-2">
                   <span>{t("destination")}</span>
                   {route.destination ? (
@@ -372,13 +408,9 @@ export function AlertForm({
             <AlertUsage
               usage={usage}
               lang={lang}
-              onManage={
-                live
-                  ? undefined
-                  : () => {
-                      if (!blocked) onCreate(d)
-                    }
-              }
+              onManage={() => {
+                if (!blocked) onCreate(d)
+              }}
               disabled={blocked}
             />
           )}
@@ -444,7 +476,9 @@ export function AlertForm({
               state === "pending"
                 ? "pending"
                 : edit
-                  ? "save"
+                  ? state === "duplicate"
+                    ? "saveAnyway"
+                    : "save"
                   : state === "duplicate"
                     ? "continue"
                     : "create"

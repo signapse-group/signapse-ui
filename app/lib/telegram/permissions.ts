@@ -3,6 +3,7 @@ import {
   hasPermission,
   type PermissionCollection,
 } from "@/app/lib/permissions"
+import { canAccessMarketChartWorkbench } from "@/app/lib/market-charts/permissions"
 import {
   TelegramScheduleActionAccess,
   TelegramManageAccess,
@@ -65,7 +66,10 @@ export const TELEGRAM_NAV_PERMISSIONS = [
 export function canAccessTelegramConfiguration(
   permissions: PermissionCollection
 ): boolean {
-  return hasAnyPermission(permissions, TELEGRAM_NAV_PERMISSIONS)
+  return (
+    hasAnyPermission(permissions, TELEGRAM_NAV_PERMISSIONS) ||
+    canAccessMarketChartWorkbench(permissions)
+  )
 }
 
 export function getTelegramSectionAccess(

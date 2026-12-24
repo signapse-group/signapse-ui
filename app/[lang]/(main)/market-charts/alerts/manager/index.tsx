@@ -102,6 +102,7 @@ interface ManagerProps {
   usage: Usage
   filter: ManagerFilter
   chartAsset: string
+  chartAssetId?: number
   selectedId: string | null
   state: ManagerState
   onFilter: (filter: ManagerFilter) => void
@@ -116,6 +117,7 @@ export function AlertManager({
   usage,
   filter,
   chartAsset,
+  chartAssetId,
   selectedId,
   state,
   onFilter,
@@ -147,12 +149,18 @@ export function AlertManager({
         )}
       </Empty>
     )
-  const assets = Array.from(
-    new Set([chartAsset, ...rows.map((row) => row.asset), filter.asset])
-  ).filter((asset) => asset !== "all")
-  const statuses = !onAction
-    ? (["all", "active", "completed"] as const)
-    : (["all", "active", "paused", "completed", "expired"] as const)
+  const key = (asset: string, id?: number) =>
+    id === undefined ? asset : String(id)
+  const assets = new Map<string, Pick<ManagerFilter, "asset" | "assetId">>()
+  for (const { asset, assetId } of [
+    { asset: chartAsset, assetId: chartAssetId },
+    ...rows,
+    filter,
+  ]) {
+    if (asset && asset !== "all")
+      assets.set(key(asset, assetId), { asset, assetId })
+  }
+  const statuses = ["all", "active", "paused", "completed", "expired"] as const
   const visible = filterRows(rows, filter)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -164,16 +172,24 @@ export function AlertManager({
         />
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(7rem,37%)] gap-2">
           <AlertSelect
-            value={filter.asset}
+            value={key(filter.asset, filter.assetId)}
             label={t.asset}
             options={[
               { value: "all", label: t.allAssets },
-              ...assets.map((value) => ({
+              ...Array.from(assets, ([value, { asset }]) => ({
                 value,
-                label: value === chartAsset ? value + " · " + t.chart : value,
+                label:
+                  value === key(chartAsset, chartAssetId)
+                    ? asset + " · " + t.chart
+                    : asset,
               })),
             ]}
-            onChange={(asset) => onFilter({ ...filter, asset })}
+            onChange={(value) =>
+              onFilter({
+                status: filter.status,
+                ...(assets.get(value) ?? { asset: "all" }),
+              })
+            }
           />
           <AlertSelect
             value={filter.status}
@@ -185,7 +201,8 @@ export function AlertManager({
             }}
           />
         </div>
-        {filter.asset !== chartAsset && (
+        {key(filter.asset, filter.assetId) !==
+          key(chartAsset, chartAssetId) && (
           <p className="text-xs text-muted-foreground">{t.hint}</p>
         )}
       </div>

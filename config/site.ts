@@ -21,7 +21,10 @@ import { NEWS_OUTLET_NAV_PERMISSIONS } from "@/app/lib/news-outlets/permissions"
 import { SYSTEM_PROMPT_NAV_PERMISSIONS } from "@/app/lib/system-prompts/permissions"
 import { AI_TASK_CONFIGURATION_NAV_PERMISSIONS } from "@/app/lib/ai-task-configurations/permissions"
 import { SMTP_CONFIGURATION_NAV_PERMISSIONS } from "@/app/lib/smtp-configuration/permissions"
-import { TELEGRAM_NAV_PERMISSIONS } from "@/app/lib/telegram/permissions"
+import {
+  canAccessTelegramConfiguration,
+  TELEGRAM_NAV_PERMISSIONS,
+} from "@/app/lib/telegram/permissions"
 import { FEEDBACK_READ_PERMISSION } from "@/app/lib/feedback/permissions"
 import { CONTACT_REQUEST_READ_PERMISSION } from "@/app/lib/contact-requests/permissions"
 import { ROLE_NAV_PERMISSIONS } from "@/app/lib/roles/permissions"
@@ -254,7 +257,9 @@ export function filterNavItemsByPermissions(
         item.permission
       )
       const filteredSubItems = item.items?.filter((subItem) =>
-        hasPermissionMatch(permissions, subItem.permission)
+        subItem.id === "telegram"
+          ? canAccessTelegramConfiguration(permissions)
+          : hasPermissionMatch(permissions, subItem.permission)
       )
 
       if (filteredSubItems) {

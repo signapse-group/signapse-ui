@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AlertSelect } from "../alert-select"
+import { eventTime } from "./snapshot"
 import {
   historyCopy,
   eventPrices,
@@ -19,6 +20,22 @@ import {
 } from "./model"
 
 type Props = HistoryContext & {
+  remote?: {
+    expand: (id?: string) => void
+    deliveryError?: () => void
+    asset: string
+    status: string
+    assets: { value: string; label: string }[]
+    page: number
+    more: boolean
+    denied: boolean
+    change: (
+      asset: string,
+      status: string,
+      page: number,
+      clearScope?: boolean
+    ) => void
+  }
   target?: HistoryTarget
   chartAsset?: string
   state?: HistoryState
@@ -28,35 +45,51 @@ type Props = HistoryContext & {
 type Copy = (typeof historyCopy)[keyof typeof historyCopy]
 
 function DeliveryHistory({ delivery, d }: { delivery: Delivery; d: Copy }) {
-  if (delivery.status === "off" || !delivery.attempts?.length) return null
+  if (
+    delivery.status === "off" ||
+    (!delivery.attempts?.length && !delivery.reason)
+  )
+    return null
   return (
     <div className="mt-2.5 space-y-1.5 border-t pt-2.5">
       <strong className="text-foreground">
-        Telegram · {delivery.destination}
+        Telegram · {delivery.destination ?? d[delivery.status]}
       </strong>
-      {delivery.intervals && (
+      {delivery.queued && (
+        <p>
+          {d.queue} · {delivery.queued}
+        </p>
+      )}
+      {!!delivery.intervals?.length && (
         <p>
           {d.intervals} · {delivery.intervals.map((n) => n + "s").join(" → ")}
         </p>
       )}
-      {delivery.attempts.map(({ elapsedSeconds, error }, i) => (
-        <div key={i} className="flex flex-wrap justify-between gap-x-2">
-          <span>
-            {i === 0
-              ? d.initial
-              : d.retry + " " + i + " · +" + elapsedSeconds + "s"}
-          </span>
-          <span
-            className={
-              error
-                ? "text-(color:--badge-warning-fg)"
-                : "text-(color:--badge-success-fg)"
-            }
-          >
-            {error ?? d.sent}
-          </span>
-        </div>
-      ))}
+      {delivery.attempts?.map(
+        ({ elapsedSeconds, error, timestamp, duration }, i) => (
+          <div key={i} className="flex flex-wrap justify-between gap-x-2">
+            <span>
+              {i === 0
+                ? d.initial
+                : d.retry + " " + i + " · +" + elapsedSeconds + "s"}
+            </span>
+            <span
+              className={
+                error
+                  ? "text-(color:--badge-warning-fg)"
+                  : "text-(color:--badge-success-fg)"
+              }
+            >
+              {error ?? d.sent}
+            </span>
+            {timestamp && (
+              <span className="w-full">
+                {timestamp} · {d.duration} {duration}
+              </span>
+            )}
+          </div>
+        )
+      )}
       {delivery.nextWaitSeconds !== undefined && (
         <p>
           {d.wait} {delivery.nextWaitSeconds}s
@@ -74,6 +107,7 @@ function DeliveryHistory({ delivery, d }: { delivery: Delivery; d: Copy }) {
 }
 
 const tone = {
+  pending: "secondary",
   sent: "success",
   retrying: "warning",
   cancelled: "emerging",
@@ -82,12 +116,14 @@ const tone = {
 } as const
 
 function HistoryRow({
+  deliveryError,
   event,
   lang,
   selected,
   expanded,
   onToggle,
 }: {
+  deliveryError?: () => void
   event: AlertEvent
   lang: Props["lang"]
   selected: boolean
@@ -160,6 +196,12 @@ function HistoryRow({
             {event.asset} · {event.source}
           </p>
           <p>{event.configuration}</p>
+          {event.processedAt && (
+            <p>
+              {d.decision} · {eventTime(event.processedAt, lang)}
+              {event.status === "triggered" && " · " + d.matched}
+            </p>
+          )}
           {telegram.attempts?.length && !event.evidence.length ? (
             <p>
               {event.basis} · {price(event.value, lang)} · {event.time}
@@ -181,6 +223,14 @@ function HistoryRow({
             </div>
           )}
           <DeliveryHistory delivery={telegram} d={d} />
+          {deliveryError && (
+            <p role="alert">
+              {d.deliveryError}{" "}
+              <Button variant="outline" size="xs" onClick={deliveryError}>
+                {d.retry}
+              </Button>
+            </p>
+          )}
         </div>
       )}
     </article>
@@ -197,6 +247,7 @@ export function AlertHistory(props: Props) {
 }
 
 function EventList({
+  remote,
   lang,
   workspace,
   events,
@@ -207,18 +258,27 @@ function EventList({
   onRetry,
 }: Props) {
   const d = historyCopy[lang]
-  const [asset, setAsset] = useState(target ? (target.asset ?? "all") : "chart")
-  const [status, setStatus] = useState<string>(target?.status ?? "triggered")
+  const [localAsset, setAsset] = useState(
+    target ? (target.asset ?? "all") : "chart"
+  )
+  const [localStatus, setStatus] = useState<string>(
+    target?.status ?? "triggered"
+  )
+  const asset = remote?.asset ?? localAsset
+  const status = remote?.status ?? localStatus
   const [scope, setScope] = useState(target?.eventIds)
   const [expanded, setExpanded] = useState(target?.eventId)
   const owned = events.filter((e) => e.workspace === workspace)
   const assets = [...new Set(owned.map((e) => e.asset))]
-  const visible = owned.filter(
-    (e) =>
-      (!scope || scope.includes(e.id)) &&
-      (status === "all" || e.status === status) &&
-      (asset === "all" || e.asset === (asset === "chart" ? chartAsset : asset))
-  )
+  const visible = remote
+    ? owned
+    : owned.filter(
+        (e) =>
+          (!scope || scope.includes(e.id)) &&
+          (status === "all" || e.status === status) &&
+          (asset === "all" ||
+            e.asset === (asset === "chart" ? chartAsset : asset))
+      )
   const missing =
     expanded &&
     !owned.some(
@@ -226,9 +286,11 @@ function EventList({
     ) &&
     expanded === target?.eventId
   const options = [
-    { value: "chart", label: chartAsset + " · " + d.chart },
+    ...(chartAsset
+      ? [{ value: "chart", label: chartAsset + " · " + d.chart }]
+      : []),
     { value: "all", label: d.allAssets },
-    ...assets.map((value) => ({ value, label: value })),
+    ...(remote?.assets ?? assets.map((value) => ({ value, label: value }))),
   ]
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-y-auto text-xs">
@@ -259,6 +321,7 @@ function EventList({
           options={options}
           value={asset}
           onChange={(v) => {
+            remote?.change(v, status, 0)
             setAsset(v)
             setExpanded(undefined)
           }}
@@ -272,6 +335,7 @@ function EventList({
           ]}
           value={status}
           onChange={(v) => {
+            remote?.change(asset, v, 0)
             setStatus(v)
             setExpanded(undefined)
           }}
@@ -286,6 +350,7 @@ function EventList({
             size="xs"
             variant="outline"
             onClick={() => {
+              remote?.change("all", "all", 0, true)
               setScope(undefined)
               setStatus("all")
               setAsset("all")
@@ -307,7 +372,7 @@ function EventList({
           </div>
         ) : state === "error" ? (
           <div role="alert" className="space-y-2 p-4">
-            <p>{d.error}</p>
+            <p>{remote?.denied ? d.permission : d.error}</p>
             {onRetry && (
               <Button variant="outline" onClick={onRetry}>
                 {d.retry}
@@ -331,6 +396,7 @@ function EventList({
             )}
             {visible.map((event) => (
               <HistoryRow
+                deliveryError={remote?.deliveryError}
                 key={event.id}
                 event={event}
                 lang={lang}
@@ -340,11 +406,40 @@ function EventList({
                   target.highlight !== false
                 }
                 expanded={expanded === event.id}
-                onToggle={() =>
-                  setExpanded(expanded === event.id ? undefined : event.id)
-                }
+                onToggle={() => {
+                  const next = expanded === event.id ? undefined : event.id
+                  setExpanded(next)
+                  remote?.expand(next)
+                }}
               />
             ))}
+            {remote && (remote.page > 0 || remote.more) && (
+              <div className="flex items-center justify-between gap-1 p-3">
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!remote.page}
+                  onClick={() => {
+                    setExpanded(undefined)
+                    remote.change(asset, status, remote.page - 1)
+                  }}
+                >
+                  {d.previous}
+                </Button>
+                {remote.page + 1}
+                <Button
+                  size="xs"
+                  variant="outline"
+                  disabled={!remote.more}
+                  onClick={() => {
+                    setExpanded(undefined)
+                    remote.change(asset, status, remote.page + 1)
+                  }}
+                >
+                  {d.next}
+                </Button>
+              </div>
+            )}
           </>
         )}
       </div>

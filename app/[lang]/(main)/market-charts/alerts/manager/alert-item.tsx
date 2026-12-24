@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect, useRef, useState } from "react"
 import {
   ArrowDownRight,
   ArrowUpRight,
@@ -14,6 +14,7 @@ import {
 import { Button } from "@/components/ui/button"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatDateTime } from "@/app/lib/i18n/format"
+import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { cn } from "@/lib/utils"
 import {
@@ -25,6 +26,35 @@ import {
 import type { AlertRow, ManagerAction } from "./model"
 import { managerCopy } from "./copy"
 import { MovementDetails, WaitingReason } from "./movement"
+
+function Cooldown({ until, lang }: { until: string; lang: AppLocale }) {
+  const end = Date.parse(until)
+  const [elapsed, setElapsed] = useState(() => end <= Date.now())
+  useEffect(() => {
+    if (elapsed || !Number.isFinite(end)) return
+    const timer = window.setTimeout(() => setElapsed(true), end - Date.now())
+    return () => window.clearTimeout(timer)
+  }, [elapsed, end])
+  if (elapsed) return null
+  return (
+    <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-info-fg)">
+      <Clock className="size-3" />
+      {managerCopy[lang].until}{" "}
+      {formatDateTime(
+        until,
+        lang,
+        {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23",
+          timeZoneName: "shortOffset",
+        },
+        until
+      )}
+    </p>
+  )
+}
 
 export function AlertItem({
   row,
@@ -40,6 +70,7 @@ export function AlertItem({
   onAction?: (action: ManagerAction, row: AlertRow) => void
 }) {
   const item = useRef<HTMLLIElement>(null)
+  const zone = useBrowserTimeZone()
   useEffect(() => {
     if (selected || row.completedWhileEditing)
       item.current?.scrollIntoView?.({ block: "nearest" })
@@ -66,8 +97,12 @@ export function AlertItem({
   const action = active ? "pause" : completed ? "reactivate" : "resume"
   const loadingData =
     active &&
-    (row.waiting ??
-      (kind === "movement" && (!row.movement || row.movement.matched === null)))
+    (row.waiting ||
+      row.waitingReason ||
+      (kind === "movement" &&
+        (!row.movement ||
+          row.movement.reference === null ||
+          row.movement.latest === null)))
   const name = row.name || conditionName(row.rule, row.asset, lang)
   const status = t[row.status]
   const summary = conditionSummary(row.rule, lang)
@@ -112,7 +147,7 @@ export function AlertItem({
           <h3 className="text-sm font-semibold">{name}</h3>
           <p className="mt-1 text-xs/4.5 text-muted-foreground">
             {row.asset} · {t[kind]}
-            {!onAction && active && (
+            {active && (
               <>
                 {" "}
                 · {t.source} · {row.source}
@@ -202,21 +237,11 @@ export function AlertItem({
           </p>
         ))}
       {row.cooldownUntil && (active || row.status === "paused") && (
-        <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-info-fg)">
-          <Clock className="size-3" />
-          {t.until}{" "}
-          {formatDateTime(
-            row.cooldownUntil,
-            lang,
-            {
-              hour: "2-digit",
-              minute: "2-digit",
-              second: "2-digit",
-              timeZoneName: "shortOffset",
-            },
-            row.cooldownUntil
-          )}
-        </p>
+        <Cooldown
+          key={row.cooldownUntil}
+          until={row.cooldownUntil}
+          lang={lang}
+        />
       )}
       {expired && row.expiresAt && (
         <p className="mt-1.5 flex items-center gap-1 text-(color:--badge-warning-fg)">
@@ -229,7 +254,7 @@ export function AlertItem({
             hour: "2-digit",
             minute: "2-digit",
             hour12: false,
-            timeZone: row.timeZone ?? "UTC",
+            timeZone: row.timeZone ?? zone,
             timeZoneName: "shortOffset",
           })}
         </p>

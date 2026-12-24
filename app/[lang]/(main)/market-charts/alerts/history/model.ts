@@ -1,5 +1,5 @@
 import type { AppLocale } from "@/app/lib/i18n/config"
-import { formatNumber } from "@/app/lib/i18n/format"
+import { priceText } from "../conditions/model"
 
 export type HistoryTarget = {
   eventId?: string
@@ -10,11 +10,17 @@ export type HistoryTarget = {
 }
 export type HistoryState = "loading" | "ready" | "error"
 export type Delivery = {
-  status: "sent" | "retrying" | "failed" | "cancelled" | "off"
+  status: "sent" | "retrying" | "failed" | "cancelled" | "off" | "pending"
   destination?: string
   reason?: string
   newerTime?: string
-  attempts?: readonly { elapsedSeconds: number; error?: string }[]
+  attempts?: readonly {
+    elapsedSeconds: number
+    error?: string
+    timestamp?: string
+    duration?: string
+  }[]
+  queued?: string
   intervals?: readonly number[]
   nextWaitSeconds?: number
 }
@@ -31,12 +37,13 @@ export type AlertEvent = Readonly<{
   rule: string
   configuration: string
   basis: string
-  before: number
+  before?: number
+  processedAt?: string
   value: number
   evidence: readonly string[]
   reason?: string
   status: "triggered" | "suppressed"
-  inApp: "delivered" | "off"
+  inApp: "delivered" | "off" | "pending" | "suppressed"
   telegram: Delivery
 }>
 
@@ -48,18 +55,50 @@ export type HistoryContext = {
 }
 
 export function price(value: number, lang: AppLocale) {
-  return formatNumber(value, lang, {
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 8,
-  })
+  return priceText(value, lang)
 }
 
 export function eventPrices(event: AlertEvent, lang: AppLocale) {
-  return price(event.before, lang) + " → " + price(event.value, lang)
+  return (
+    (event.before === undefined ? "" : price(event.before, lang) + " → ") +
+    price(event.value, lang)
+  )
 }
 
 export const historyCopy = {
   en: {
+    deliveryError: "Could not load Telegram delivery history.",
+    queue: "Time to first send",
+    duration: "Response time",
+    UNCONFIRMED: "Delivery unconfirmed",
+    RATE_LIMITED: "Rate limited",
+    ACCESS_LOST: "Send permission lost",
+    REJECTED: "Message rejected",
+    UNAVAILABLE: "Destination unavailable",
+    DESTINATION_CHANGED: "Destination changed",
+    ROUTE_OFF: "Route turned off",
+    ALERT_DELETED: "Alert deleted",
+    OPTED_OUT: "Telegram disabled for this alert",
+    CONDITION_CHANGED: "Conditions changed",
+    NEWER_SENT: "Newer event delivered for this alert",
+    ACCESS_CHANGED: "Access changed",
+    QUOTE_UNAVAILABLE: "Quote unavailable",
+    EXPECTED_END: "Waiting for interval end",
+    CLOSE_UNAVAILABLE: "Missing close",
+    INVALID_PRICE: "Invalid price",
+    pending: "Pending",
+    permission: "You no longer have access to these alerts.",
+    next: "Next page",
+    previous: "Previous page",
+    matched: "Matched",
+    FALSE: "Not matched",
+    TRUE: "Matched",
+    UNKNOWN: "Missing data",
+    tick: "Triggering tick",
+    candle: "Candle close",
+    decision: "Evaluated",
+    remaining: "remaining",
+    loadingNotifications: "Could not sync alerts. Retrying…",
     allAssets: "All Assets",
     asset: "Asset",
     chart: "Chart",
@@ -104,6 +143,38 @@ export const historyCopy = {
     retries: (n: number) => (n === 1 ? "1 retry" : n + " retries"),
   },
   vi: {
+    deliveryError: "Không tải được lịch sử gửi Telegram.",
+    queue: "Chờ gửi lần đầu",
+    duration: "Thời gian phản hồi",
+    UNCONFIRMED: "Chưa xác nhận gửi thành công",
+    RATE_LIMITED: "Vượt giới hạn tốc độ",
+    ACCESS_LOST: "Đã mất quyền gửi",
+    REJECTED: "Tin nhắn bị từ chối",
+    UNAVAILABLE: "Đích gửi không khả dụng",
+    DESTINATION_CHANGED: "Đã đổi đích gửi",
+    ROUTE_OFF: "Đã tắt tuyến gửi",
+    ALERT_DELETED: "Đã xóa cảnh báo",
+    OPTED_OUT: "Đã tắt Telegram cho cảnh báo",
+    CONDITION_CHANGED: "Đã đổi điều kiện",
+    NEWER_SENT: "Đã gửi sự kiện mới hơn của cảnh báo này",
+    ACCESS_CHANGED: "Quyền truy cập đã thay đổi",
+    QUOTE_UNAVAILABLE: "Thiếu giá",
+    EXPECTED_END: "Chờ hết khoảng thời gian",
+    CLOSE_UNAVAILABLE: "Thiếu giá đóng nến",
+    INVALID_PRICE: "Giá không hợp lệ",
+    pending: "Đang chờ",
+    permission: "Bạn không còn quyền xem các cảnh báo này.",
+    next: "Trang sau",
+    previous: "Trang trước",
+    matched: "Thỏa điều kiện",
+    FALSE: "Không thỏa",
+    TRUE: "Thỏa điều kiện",
+    UNKNOWN: "Thiếu dữ liệu",
+    tick: "Tick kích hoạt",
+    candle: "Đóng nến",
+    decision: "Đã đánh giá",
+    remaining: "còn lại",
+    loadingNotifications: "Không đồng bộ được cảnh báo. Đang thử lại…",
     allAssets: "Tất cả tài sản",
     asset: "Tài sản",
     chart: "Biểu đồ",

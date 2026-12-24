@@ -4,6 +4,7 @@ import { preferenceStore, onPreferenceGrant } from "@/lib/consent"
 import {
   useCallback,
   useEffect,
+  useImperativeHandle,
   useMemo,
   useRef,
   useState,
@@ -1571,6 +1572,7 @@ function MarketChartTopToolbar({
 }
 
 export interface ChartAlertSlot {
+  drawingGuard?: (guard: ((proceed: () => void) => void) | null) => void
   live?: import("./alerts/live-chart").ChartAlerts
   toggle: React.ReactNode
   panel: React.ReactNode
@@ -1961,6 +1963,9 @@ function ChartSurface({
     [drawingConflictKey, drawingSnapshot.hasUnsavedChanges]
   )
 
+  useImperativeHandle(alerts?.drawingGuard, () => requestDrawingLeave, [
+    requestDrawingLeave,
+  ])
   const selectedAssetId = selectedAsset?.assetId
 
   useEffect(() => {
@@ -6246,6 +6251,12 @@ export function MarketChartWorkbench({
       ) : workspaceId ? (
         <AlertSession
           key={String(indicatorUserId) + ":" + workspaceId}
+          userId={indicatorUserId}
+          onNavigate={(id) => {
+            handleAssetChange(String(id))
+            if (!findWatchlistAsset(watchlistAssets, String(id)))
+              router.refresh()
+          }}
           workspaceId={workspaceId}
           assetId={selectedAsset?.assetId}
           symbol={selectedAsset?.assetSymbol}

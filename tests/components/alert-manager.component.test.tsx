@@ -100,11 +100,14 @@ describe("Alert Manager", () => {
   it.each([
     ["not-match", "Matched"],
     ["not-fail", "Not matched"],
-  ])("uses supplied result without progress for %s", (scenario, result) => {
-    setup(scenario)
-    expect(screen.getByText(result)).toBeVisible()
-    expect(screen.queryByRole("progressbar")).toBeNull()
-  })
+  ])(
+    "evaluates negated movement without progress for %s",
+    (scenario, result) => {
+      setup(scenario)
+      expect(screen.getByText(result)).toBeVisible()
+      expect(screen.queryByRole("progressbar")).toBeNull()
+    }
+  )
   it("retains the known close and exact missing timestamp", () => {
     setup("missing")
     expect(screen.getByText("14:26 UTC")).toBeVisible()

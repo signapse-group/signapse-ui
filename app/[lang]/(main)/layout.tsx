@@ -29,6 +29,8 @@ import { RouteFocusManager } from "./route-focus-manager"
 import { AiProviderConfigDraftProvider } from "./ai-provider-configs/ai-provider-config-draft-provider"
 import { SystemPromptDraftProvider } from "./system-prompts/system-prompt-draft-provider"
 import { SignalEngineSendProvider } from "./market-charts/signal-engine-send-context"
+import { canAccessMarketChartWorkbench } from "@/app/lib/market-charts/permissions"
+import { AlertInbox } from "./market-charts/alerts/history/inbox"
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar"
 import { WorkspaceSwitcher } from "@/components/workspace-switcher"
 
@@ -193,6 +195,17 @@ export default async function Layout({
     >
       <SidebarProvider>
         <PermissionProvider permissions={permissions}>
+          {profile?.id &&
+          currentWorkspace &&
+          canAccessMarketChartWorkbench(permissions) ? (
+            <AlertInbox
+              key={profile.id + ":" + currentWorkspace.id}
+              userId={profile.id}
+              workspaceId={currentWorkspace.id}
+              workspace={currentWorkspace.name}
+              lang={locale}
+            />
+          ) : null}
           <LocalizedLink
             href="#main-content"
             className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:rounded-md focus:bg-background focus:px-4 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-md focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background focus-visible:outline-none"

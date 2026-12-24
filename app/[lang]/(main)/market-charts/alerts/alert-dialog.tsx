@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button"
 import { useOverlayPortalContainer } from "@/components/ui/overlay-portal-container"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatDateTime } from "@/app/lib/i18n/format"
+import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { MovementDetails, WaitingReason } from "./manager/movement"
 import { managerCopy } from "./manager/copy"
 import { alertCopy } from "./copy"
@@ -37,6 +38,9 @@ export function AlertDialog({
   now,
   onClose,
   onConfirm,
+  onRenew,
+  pending,
+  error,
 }: {
   priceAvailable?: boolean
   request: DialogRequest
@@ -46,6 +50,9 @@ export function AlertDialog({
   now: number
   onClose: () => void
   onConfirm: (value?: string) => void
+  onRenew?: (expiry: Expiry) => void
+  pending?: boolean
+  error?: string
 }) {
   const { row, kind } = request,
     t = alertCopy(lang)
@@ -55,6 +62,7 @@ export function AlertDialog({
     local: localInput(new Date(now + 86400000)),
   }))
   const date = expiryAt(expiry, now)
+  const zone = useBrowserTimeZone()
   const quota = kind === "quota",
     swap = quota && usage.active === usage.limit
   const title = quota ? "full" : kind === "removed" ? "watch" : kind
@@ -63,7 +71,7 @@ export function AlertDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open) onClose()
+        if (!open && !pending) onClose()
       }}
     >
       <DialogContent
@@ -89,8 +97,8 @@ export function AlertDialog({
               {t("newAlert")}
             </span>
           )}
-          <strong>{quota ? row.name : row.asset}</strong>
-          <p>{conditionSummary(row.rule, lang)}</p>
+          <strong>{quota || kind === "renew" ? row.name : row.asset}</strong>
+          {kind !== "renew" && <p>{conditionSummary(row.rule, lang)}</p>}
           {kind === "existing" && (
             <>
               <p>
@@ -113,8 +121,17 @@ export function AlertDialog({
             </>
           )}
           {kind === "renew" && (
-            <p>
-              {t("expired")} {formatDateTime(row.expiresAt, lang)}
+            <p className="mt-2 text-(color:--badge-warning-fg)">
+              {row.asset} · {t("expired")}{" "}
+              {formatDateTime(row.expiresAt, lang, {
+                year: "numeric",
+                month: "short",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+                timeZone: zone,
+                timeZoneName: "shortOffset",
+              })}
             </p>
           )}
         </div>
@@ -162,7 +179,15 @@ export function AlertDialog({
         {swap && !selected && (
           <span className="text-xs text-muted-foreground">{t("choose")}</span>
         )}
-        <div className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap justify-end gap-2 border-t bg-popover p-4">
+        {error && (
+          <p role="alert" className="text-sm text-destructive">
+            {error}
+          </p>
+        )}
+        <div
+          inert={pending}
+          className="sticky -bottom-4 -mx-4 -mb-4 flex flex-wrap justify-end gap-2 border-t bg-popover p-4"
+        >
           <Button variant="ghost" className="mr-auto" onClick={onClose}>
             {t(kind === "existing" ? "back" : "cancel")}
           </Button>
@@ -172,12 +197,22 @@ export function AlertDialog({
             </Button>
           )}
           {swap && (
-            <Button disabled={!selected} onClick={() => onConfirm(selected)}>
+            <Button
+              disabled={
+                !rows.some((r) => r.status === "active" && r.id === selected)
+              }
+              onClick={() => onConfirm(selected)}
+            >
               {t("swap")}
             </Button>
           )}
           {kind === "renew" && (
-            <Button disabled={!date} onClick={() => date && onConfirm(date)}>
+            <Button
+              disabled={!date || pending}
+              onClick={() =>
+                date && (onRenew ? onRenew(expiry) : onConfirm(date))
+              }
+            >
               {t("renewPaused")}
             </Button>
           )}

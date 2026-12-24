@@ -14,9 +14,16 @@ import { AlertSession } from "@/app/[lang]/(main)/market-charts/alerts/session"
 import {
   loadAlerts,
   createAlert,
+  transitionAlert,
+  updateAlert,
+  renewAlert,
+  previewAlert,
 } from "@/app/[lang]/(main)/market-charts/alerts/action"
 import {
   newerAlert,
+  conditionSchema,
+  encodeRule,
+  decodeRule,
   encodeCondition,
   responseSchema,
   toRow,
@@ -37,6 +44,7 @@ vi.mock("@/app/api/auth/action", () => ({
   fetchAuthenticatedWithStatus: request,
 }))
 vi.mock("@/app/lib/permissions-server", () => ({
+  getCurrentMe: async () => ({ id: 99 }),
   getCurrentWorkspaceSummary: async () => ({ id: 5 }),
   getCurrentPermissions: permissions,
 }))
@@ -68,6 +76,7 @@ const record = {
   cooldownMinutes: null,
   cooldownUntil: null,
   expiration: "NEVER",
+  expiresAt: null,
   inApp: true,
   telegram: false,
   createdDate: "2026-12-22T10:00:00Z",
@@ -105,6 +114,7 @@ beforeEach(() => {
       data: path.endsWith("/usage")
         ? {
             workspaceName: "Desk",
+            over: 0,
             active: rows.filter((x) => x.status === "ACTIVE").length,
             limit: 5,
           }
@@ -142,6 +152,8 @@ it("round trips all 25 operators with only their applicable fields", () => {
   }
 })
 it("rejects foreign scope, missing permissions, invalid bounds and extra request fields", async () => {
+  expect((await loadAlerts(5, undefined, 98)).kind).toBe("permission")
+  expect((await createAlert(5, body, undefined, 98)).kind).toBe("permission")
   expect((await loadAlerts(6)).kind).toBe("permission")
   permissions.mockResolvedValueOnce(["market-chart:read"])
   expect((await createAlert(5, body)).kind).toBe("permission")
@@ -470,16 +482,16 @@ it.each(["touch", "inside", "moves"] as const)(
     expect(encodeCondition(leaves(rule)[0])).toEqual(encodeCondition(item))
   }
 )
-it("shows the saved alert and refreshed usage, with no preview controls", async () => {
+it("shows the saved alert and refreshed usage, with live controls", async () => {
   post.mockImplementation(() => {
     rows = [record]
     return { status: 201, data: record }
   })
   const user = await start()
-  expect(screen.queryByText("Add condition")).toBeNull()
+  expect(screen.getByText("Add condition")).toBeVisible()
   await user.click(button("Create alert"))
   expect(await screen.findByText("Original")).toBeVisible()
-  expect(screen.queryByRole("button", { name: /Pause Original/ })).toBeNull()
+  expect(screen.getByRole("button", { name: /Pause Original/ })).toBeVisible()
   rows = [{ ...record, status: "COMPLETED" }]
   expect(await loadAlerts(5)).toMatchObject({
     rows: [{ status: "completed", waiting: false }],
@@ -551,7 +563,7 @@ it("validates selected id, scope and revision at the authenticated boundary", as
       .mockResolvedValueOnce({ status: 200, data: rows })
       .mockResolvedValueOnce({
         status: 200,
-        data: { workspaceName: "Desk", active: 1, limit: 5 },
+        data: { workspaceName: "Desk", over: 0, active: 1, limit: 5 },
       })
       .mockResolvedValueOnce({ status: 200, data })
     return loadAlerts(5, 100)
@@ -647,7 +659,7 @@ it("clears an out-of-scope detail on 404", async () => {
     .mockResolvedValueOnce({ status: 200, data: rows })
     .mockResolvedValueOnce({
       status: 200,
-      data: { workspaceName: "Desk", active: 1, limit: 5 },
+      data: { workspaceName: "Desk", over: 0, active: 1, limit: 5 },
     })
     .mockRejectedValueOnce({ status: 404 })
   fireEvent.click(item)
@@ -726,3 +738,169 @@ it("updates a duplicate provider before the detail dialog opens", async () => {
   await user.click(button("View existing alert"))
   expect(await screen.findByRole("dialog")).toHaveTextContent("New source")
 })
+
+const usage = { workspaceName: "Desk", active: 5, limit: 5, over: 0 }
+it("writes the whole tree, limits depth and forbids event filters and sixth leaves", () => {
+  const state = leaf({ operator: "up", change: "2", not: true })
+  const rule = encodeRule({
+    event: leaf({ operator: "closes" }),
+    logic: "AND",
+    not: true,
+    children: [
+      { id: "nested", logic: "OR", not: true, children: [state, state, state] },
+      state,
+    ],
+  })
+  expect(encodeRule(decodeRule(rule))).toEqual(rule)
+  if (rule.type !== "COMBINED") throw Error()
+  for (const extra of [
+    { condition },
+    rule.state,
+    { condition: encodeCondition(state) },
+  ]) {
+    expect(
+      conditionSchema.safeParse({
+        ...rule,
+        state: { ...rule.state, children: [...rule.state.children, extra] },
+      }).success
+    ).toBe(false)
+  }
+  expect(
+    conditionSchema.safeParse({
+      ...rule,
+      state: { logic: "OR", children: [{ condition }] },
+    }).success
+  ).toBe(false)
+  expect(
+    conditionSchema.safeParse({
+      ...rule,
+      state: { logic: "OR", children: [rule.state] },
+    }).success
+  ).toBe(false)
+})
+it("submits a swap as a single request, validates both workspace records and keeps expiry out of the body", async () => {
+  const paused = { ...record, id: 25, status: "PAUSED" }
+  const alert = {
+    ...record,
+    expiration: "CUSTOM",
+    expiresAt: "2027-01-01T00:00:00Z",
+    telegram: true,
+  }
+  request.mockResolvedValueOnce({ status: 201, data: { alert, paused, usage } })
+  const input = {
+    ...body,
+    expiration: "CUSTOM" as const,
+    expiresAt: alert.expiresAt,
+    telegram: true,
+  }
+  expect(await createAlert(5, input, 25)).toMatchObject({
+    kind: "created",
+    row: { telegram: true },
+  })
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(request.mock.calls[0][0]).toBe(
+    "/market-charts/workspaces/5/alerts/slot?pauseAlertId=25&expiration=CUSTOM&expiresAt=2027-01-01T00%3A00%3A00Z"
+  )
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual({
+    ...body,
+    telegram: true,
+  })
+  request.mockResolvedValueOnce({
+    status: 201,
+    data: { alert, paused: { ...paused, workspaceId: 7 }, usage },
+  })
+  expect(await createAlert(5, input, 25)).toEqual({ kind: "unknown" })
+  request.mockResolvedValueOnce({ status: 201, data: { alert: paused, usage } })
+  expect(await createAlert(5, body, "paused")).toMatchObject({
+    kind: "created",
+    row: { status: "paused" },
+  })
+  expect(request.mock.calls[2][0]).toMatch(/alerts\/slot$/)
+})
+it("checks revisions, expiry query, duplicate confirmation and stale rejections", async () => {
+  request.mockResolvedValueOnce({
+    status: 422,
+    data: { code: "STALE_REVISION", field: "revision" },
+  })
+  expect(await updateAlert(5, 100, 1, body)).toMatchObject({
+    kind: "STALE_REVISION",
+  })
+  expect(request.mock.calls[0][0]).toMatch(/100\?revision=1$/)
+  request.mockResolvedValueOnce({ status: 409, data: { ...record, id: 101 } })
+  expect(await transitionAlert(5, 100, 1, "resume")).toMatchObject({
+    kind: "duplicate",
+  })
+  request.mockResolvedValueOnce({ status: 200, data: record })
+  expect(await transitionAlert(5, 100, 1, "resume", true)).toMatchObject({
+    kind: "saved",
+  })
+  expect(request.mock.calls[2][0]).toMatch(
+    /resume\?revision=1&confirmDuplicate=true$/
+  )
+  request.mockResolvedValueOnce({
+    status: 200,
+    data: {
+      alert: {
+        ...record,
+        status: "PAUSED",
+        revision: 2,
+        expiration: "ONE_DAY",
+        expiresAt: "2027-01-02T10:00:00Z",
+      },
+      usage,
+    },
+  })
+  expect(await renewAlert(5, 100, 1, { expiration: "ONE_DAY" })).toMatchObject({
+    kind: "saved",
+    row: { status: "paused", version: 2 },
+  })
+  expect(request.mock.calls[3][0]).toMatch(
+    /renew\?revision=1&expiration=ONE_DAY$/
+  )
+  request.mockResolvedValueOnce({ status: 204 })
+  expect(await transitionAlert(5, 100, 2, "delete")).toEqual({
+    kind: "deleted",
+  })
+  expect(request.mock.calls[4][1].method).toBe("DELETE")
+  expect((await transitionAlert(6, 100, 2, "delete")).kind).toBe("permission")
+  expect(request).toHaveBeenCalledTimes(5)
+})
+it("never displays another draft's preview or a stale revision", async () => {
+  const id = crypto.randomUUID()
+  for (const [draftId, revision] of [
+    [id, 1],
+    [crypto.randomUUID(), 2],
+  ]) {
+    request.mockResolvedValueOnce({
+      status: 200,
+      data: { draftId, revision, source: "Spot", errors: [], warnings: [] },
+    })
+    expect((await previewAlert(5, 8, id, 2, condition)).kind).toBe("error")
+  }
+  expect(request.mock.calls[0][0]).toContain(
+    "/preview?assetId=8&draftId=" + id + "&revision=2"
+  )
+  expect(JSON.parse(request.mock.calls[0][1].body)).toEqual(condition)
+})
+it.each([4, 5, 6, 10])(
+  "shows slot choices from the actual workspace at %i/5",
+  async (active) => {
+    rows = Array.from({ length: active }, (_, i) => ({
+      ...record,
+      id: i + 1,
+      name: "Row " + i,
+    }))
+    const user = await start()
+    if (active === 4) {
+      expect(screen.getByText("4 / 5")).toBeVisible()
+      return
+    }
+    await user.click(button("Create alert"))
+    const dialog = await screen.findByRole("dialog")
+    expect(dialog).toHaveTextContent("Desk")
+    expect(screen.queryAllByRole("radio")).toHaveLength(active === 5 ? 5 : 0)
+    await user.keyboard("{Escape}")
+    expect(post).not.toHaveBeenCalled()
+    expect(screen.getByLabelText("Alert name")).toHaveValue("Original")
+  }
+)

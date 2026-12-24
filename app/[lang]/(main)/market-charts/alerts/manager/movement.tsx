@@ -1,9 +1,33 @@
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { formatMessage } from "@/app/lib/i18n/messages"
-import { leaves } from "../conditions/model"
+import { leaves, priceText, type Leaf } from "../conditions/model"
 import type { AlertRow } from "./model"
 import { managerCopy } from "./copy"
+
+// Compare decimal prices before display rounding. Binary subtraction alone
+// would miss an exact 0.1 move from 0.2 to 0.3.
+function reachesTarget(reference: number, latest: number, leaf: Leaf) {
+  const terms = [reference, latest, Number(leaf.change)].map((value) => {
+    const [mantissa, exponent = "0"] = String(value).split("e")
+    const [whole, fraction = ""] = mantissa.split(".")
+    return {
+      digits: whole + fraction,
+      scale: fraction.length - Number(exponent),
+    }
+  })
+  const scale = Math.max(0, ...terms.map((term) => term.scale))
+  const [base, close, threshold] = terms.map((term) =>
+    BigInt(term.digits + "0".repeat(scale - term.scale))
+  )
+  const delta =
+    leaf.operator === "down" || (leaf.operator === "moves" && close < base)
+      ? base - close
+      : close - base
+  return leaf.unit === "%"
+    ? delta * BigInt("100" + "0".repeat(scale)) >= base * threshold
+    : delta >= threshold
+}
 
 function closeTime(value: string, lang: AppLocale) {
   if (!/^\d{4}-/.test(value)) return value
@@ -57,18 +81,16 @@ export function MovementDetails({
     !["up", "down", "moves"].includes(leaf.operator)
   )
     return null
-  const { reference, latest, matched } = movement
+  const { reference, latest } = movement
   const t = managerCopy[lang]
-  const negated =
-    rule.not || leaf.not || rule.children.some((child) => child.not)
+  const inversions =
+    Number(rule.not) +
+    Number(leaf.not) +
+    Number(rule.children.some((child) => "children" in child && child.not))
+  const negated = inversions > 0
   const percent = leaf.unit === "%"
   const price = (value: number | null) =>
-    value === null
-      ? t.unavailable
-      : formatNumber(value, lang, {
-          minimumFractionDigits: 2,
-          maximumFractionDigits: 8,
-        })
+    value === null ? t.unavailable : priceText(value, lang)
   const quantity = (value: number, both = false) =>
     (both ? "±" : "") +
     formatNumber(value, lang, {
@@ -94,14 +116,22 @@ export function MovementDetails({
       ? Math.min(100, Math.max(0, Math.round((directed / absolute) * 100)))
       : 0
   const available =
-    change !== null && reference !== null && matched !== null && !row.waiting
+    change !== null &&
+    reference !== null &&
+    reference > 0 &&
+    latest !== null &&
+    !row.waiting &&
+    !row.waitingReason
+  const matched =
+    available &&
+    reachesTarget(reference, latest, leaf) !== (inversions % 2 === 1)
   const targets = available
     ? leaf.operator === "moves"
       ? [reference - absolute, reference + absolute]
       : [reference + (leaf.operator === "down" ? -absolute : absolute)]
     : []
   return (
-    <div className="my-2 space-y-1.5 border-y py-2 text-xs text-muted-foreground tabular-nums md:my-2.5 md:space-y-2 md:py-2.5">
+    <div className="my-2 flex flex-col gap-1.5 border-y py-2 text-xs text-muted-foreground tabular-nums md:my-2.5 md:gap-2 md:py-2.5">
       {available ? (
         <>
           <div className="flex flex-wrap items-center justify-between gap-1">
@@ -118,15 +148,15 @@ export function MovementDetails({
                     leaf.operator === "moves"
                   )}
             </span>
-            {matched !== undefined && (
-              <span
-                className={
-                  matched ? "text-(color:--badge-success-fg)" : undefined
-                }
-              >
-                {matched ? t.matched : negated ? t.notMatched : t.waiting}
-              </span>
-            )}
+            <span
+              role="status"
+              className={
+                matched ? "text-(color:--badge-success-fg)" : undefined
+              }
+            >
+              {matched ? t.matched : negated ? t.notMatched : t.waiting}
+              {!negated && " · " + formatNumber(progress, lang) + "%"}
+            </span>
           </div>
           {!negated && (
             <div
@@ -156,7 +186,7 @@ export function MovementDetails({
           </p>
         </div>
       )}
-      <dl className="space-y-1 md:space-y-1.5">
+      <dl className="flex flex-col gap-1 md:gap-1.5">
         {[
           [t.reference, movement.referenceTime, price(reference)],
           [t.latest, movement.latestTime, price(latest)],

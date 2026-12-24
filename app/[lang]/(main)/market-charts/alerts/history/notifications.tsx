@@ -84,8 +84,14 @@ export function AlertNotifications({
   events,
   besidePanel = false,
   missed = false,
+  live,
   onOpen,
 }: HistoryContext & {
+  live?: {
+    overflow: number
+    missed?: { eventIds: readonly string[]; assets?: number }
+    dismiss: (id: string) => void
+  }
   besidePanel?: boolean
   missed?: boolean
   onOpen: (target: HistoryTarget) => void
@@ -99,8 +105,13 @@ export function AlertNotifications({
   const group = missed ? selected : selected.slice(3)
   const ids = group.map((e) => e.id)
   const groupKey = JSON.stringify([workspace, missed, ...ids])
-  const dismiss = (key: string) => setDismissed((prev) => [...prev, key])
+  const dismiss = (key: string, id: string) =>
+    live ? live.dismiss(id) : setDismissed((prev) => [...prev, key])
   const assets = new Set(selected.map((e) => e.asset)).size
+  const more = live?.overflow ?? (missed ? 0 : ids.length)
+  const summary =
+    live?.missed ??
+    (missed && ids.length ? { eventIds: ids, assets } : undefined)
   return (
     <section
       aria-label={d.history}
@@ -119,7 +130,7 @@ export function AlertNotifications({
             key={key}
             closeLabel={d.dismiss + " · " + event.name}
             variant="single"
-            onDismiss={() => dismiss(key)}
+            onDismiss={() => dismiss(key, event.id)}
             onClick={() => onOpen({ eventId: event.id })}
           >
             <span className="flex items-center gap-1.5 font-semibold text-(color:--badge-success-fg)">
@@ -140,41 +151,45 @@ export function AlertNotifications({
           </Notice>
         )
       })}
-      {ids.length > 0 && !dismissed.includes(groupKey) && (
+      {more > 0 && !dismissed.includes(groupKey) && (
         <Notice
           key={groupKey}
           closeLabel={d.dismiss}
-          variant={missed ? "summary" : "more"}
-          onDismiss={() => dismiss(groupKey)}
-          onClick={() => onOpen(missed ? { eventIds: ids } : {})}
+          variant="more"
+          onDismiss={() => dismiss(groupKey, "overflow")}
+          onClick={() => onOpen({})}
         >
-          {missed ? (
-            <>
-              <span className="flex items-center gap-1.5 font-semibold text-(color:--badge-info-fg)">
-                <Bell className="size-4" />
-                {d.missed}
-              </span>
-              <strong className="my-1 block text-lg leading-6">
-                {d.count(ids.length)}
-              </strong>
-              <span className="block text-muted-foreground">
-                {d.assets(assets)} · {workspace}
-              </span>
-              <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-(color:--badge-info-fg)">
-                <span className="text-[11px] text-muted-foreground">
-                  {d.until}
-                </span>
-                {d.open} →
-              </span>
-            </>
-          ) : (
-            <span className="flex flex-wrap justify-between gap-x-2">
-              <strong>
-                +{ids.length} {d.more}
-              </strong>
-              {d.history} →
-            </span>
-          )}
+          <span className="flex flex-wrap justify-between gap-x-2">
+            <strong>
+              +{more} {d.more}
+            </strong>
+            {d.history} →
+          </span>
+        </Notice>
+      )}
+      {summary && !dismissed.includes(groupKey) && (
+        <Notice
+          key={"summary-" + groupKey}
+          closeLabel={d.dismiss}
+          variant="summary"
+          onDismiss={() => dismiss(groupKey, "summary")}
+          onClick={() => onOpen({ eventIds: summary.eventIds })}
+        >
+          <span className="flex items-center gap-1.5 font-semibold text-(color:--badge-info-fg)">
+            <Bell className="size-4" />
+            {d.missed}
+          </span>
+          <strong className="my-1 block text-lg leading-6">
+            {d.count(summary.eventIds.length)}
+          </strong>
+          <span className="block text-muted-foreground">
+            {summary.assets !== undefined && d.assets(summary.assets) + " · "}
+            {workspace}
+          </span>
+          <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-(color:--badge-info-fg)">
+            <span className="text-[11px] text-muted-foreground">{d.until}</span>
+            {d.open} →
+          </span>
         </Notice>
       )}
     </section>

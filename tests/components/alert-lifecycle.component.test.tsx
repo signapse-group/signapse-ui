@@ -1,0 +1,265 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react"
+import { AlertSession } from "@/app/[lang]/(main)/market-charts/alerts/session"
+import type { ChartAlertSlot } from "@/app/[lang]/(main)/market-charts/market-chart-workbench"
+import {
+  levelRule,
+  singleRule,
+  leaves,
+} from "@/app/[lang]/(main)/market-charts/alerts/conditions"
+import type { SavedAlert } from "@/app/[lang]/(main)/market-charts/alerts/contract"
+import {
+  editDraft,
+  updateRequest,
+  expireRows,
+} from "@/app/[lang]/(main)/market-charts/alerts/lifecycle"
+import {
+  expiryAt,
+  expiryRequest,
+} from "@/app/[lang]/(main)/market-charts/alerts/expiry"
+const { read, save, transition, renew } = vi.hoisted(() => ({
+  read: vi.fn(),
+  save: vi.fn(),
+  transition: vi.fn(),
+  renew: vi.fn(),
+}))
+vi.mock("@/app/[lang]/(main)/market-charts/alerts/action", () => ({
+  loadAlerts: read,
+  updateAlert: save,
+  transitionAlert: transition,
+  renewAlert: renew,
+}))
+vi.mock("@/app/lib/i18n/provider", () => ({
+  useLocalization: () => ({ locale: "en" }),
+}))
+const seed: SavedAlert = {
+  id: "71",
+  name: "Original",
+  asset: "BTC",
+  assetId: 5,
+  source: "Spot",
+  rule: levelRule("97000", "touch"),
+  version: 1,
+  status: "active",
+  frequency: "once",
+  cooldown: "5m",
+  telegram: false,
+}
+let row: SavedAlert | undefined
+let slot: ChartAlertSlot
+const btn = (name: string) => screen.getByRole("button", { name })
+const click = (name: string) => fireEvent.click(btn(name))
+function snapshot() {
+  return {
+    kind: "ready" as const,
+    rows: row ? [row] : [],
+    usage: {
+      active: row?.status === "active" ? 1 : 0,
+      limit: 5,
+      workspace: "US",
+    },
+  }
+}
+async function start() {
+  render(
+    <AlertSession
+      workspaceId={7}
+      assetId={5}
+      symbol="BTC"
+      source="Spot"
+      render={(value) => {
+        slot = value
+        return (
+          <>
+            {value.toggle}
+            {value.panel}
+          </>
+        )
+      }}
+    />
+  )
+  click("Price alerts")
+  await screen.findByRole("button", { name: "Original" })
+}
+beforeEach(() => {
+  row = seed
+  read.mockImplementation(async () => snapshot())
+})
+afterEach(() => {
+  cleanup()
+  vi.resetAllMocks()
+})
+it("keeps an edit across a stale duplicate confirmation, reloads only on demand and writes the new revision", async () => {
+  await start()
+  click("Edit Original")
+  const name = screen.getByLabelText("Alert name")
+  fireEvent.change(name, { target: { value: "Draft" } })
+  row = {
+    ...seed,
+    name: "Remote",
+    rule: levelRule("99000", "touch"),
+    version: 2,
+  }
+  save
+    .mockResolvedValueOnce({ kind: "duplicate", row: { ...seed, id: "72" } })
+    .mockResolvedValueOnce({ kind: "STALE_REVISION" })
+  click("Save changes")
+  fireEvent.click(await screen.findByRole("button", { name: "Save anyway" }))
+  expect(
+    await screen.findByText("This alert was updated elsewhere.")
+  ).toBeVisible()
+  expect(name).toHaveValue("Draft")
+  expect(screen.getByLabelText(/Target price/)).toHaveValue("97000")
+  expect(btn("Save changes")).toBeDisabled()
+  expect(save.mock.calls[1]).toMatchObject([
+    7,
+    71,
+    1,
+    { name: "Draft", confirmDuplicate: true },
+    undefined,
+  ])
+  expect(read.mock.calls.every((call) => call[1] === undefined)).toBe(true)
+  row = { ...row, rule: levelRule("99500", "touch"), version: 3 }
+  click("Reload latest")
+  await waitFor(() => expect(name).toHaveValue("Remote"))
+  expect(screen.getByLabelText(/Target price/)).toHaveValue("99500")
+  save.mockResolvedValueOnce({ kind: "saved", row })
+  click("Save changes")
+  await screen.findByRole("button", { name: "Remote" })
+  expect(save.mock.calls[2].slice(0, 3)).toEqual([7, 71, 3])
+})
+it("only shows the completed notice for a trigger during edit, keeps completed on quota error, dismisses and confirms deletion", async () => {
+  await start()
+  click("Edit Original")
+  row = { ...seed, status: "completed", version: 2 }
+  save.mockResolvedValue({ kind: "saved", row })
+  click("Save changes")
+  expect(
+    await screen.findByText(/triggered while you were editing/)
+  ).toBeVisible()
+  transition.mockResolvedValueOnce({ kind: "QUOTA_EXCEEDED" })
+  click("Reactivate")
+  expect(await screen.findByRole("dialog")).toBeVisible()
+  click("Cancel")
+  click("Dismiss")
+  expect(btn("Reactivate Original")).toBeEnabled()
+  click("Edit Original")
+  click("Save changes")
+  await screen.findByRole("button", { name: "Edit Original" })
+  expect(screen.queryByText(/triggered while you were editing/)).toBeNull()
+  click("Edit Original")
+  click("Delete alert")
+  expect(transition).toHaveBeenCalledTimes(1)
+  transition.mockImplementationOnce(async () => {
+    row = undefined
+    return { kind: "deleted" }
+  })
+  fireEvent.click(
+    within(screen.getByRole("dialog")).getByRole("button", {
+      name: "Delete alert",
+    })
+  )
+  expect(await screen.findByText("No alerts yet")).toBeVisible()
+  expect(transition.mock.calls[1].slice(0, 4)).toEqual([7, 71, 2, "delete"])
+})
+it("keeps temporary zone edits until cancellation and ignores pre-pause polling", async () => {
+  row = {
+    ...seed,
+    rule: singleRule({ operator: "inside", lower: "7", upper: "10" }),
+  }
+  await start()
+  click("Original")
+  const zone = row
+  act(() =>
+    slot.live!.stage!(
+      zone,
+      singleRule({ operator: "inside", lower: "8", upper: "11" })
+    )
+  )
+  click("Edit Original")
+  expect(screen.getByLabelText(/Lower bound/)).toHaveValue("8")
+  fireEvent.keyDown(document, { key: "Escape" })
+  expect(leaves(slot.live!.rows[0].rule)[0].lower).toBe("7")
+  expect(save).not.toHaveBeenCalled()
+  await act(async () => {
+    await Promise.resolve()
+  })
+  let resolve!: (s: ReturnType<typeof snapshot>) => void
+  const old = snapshot()
+  read.mockImplementationOnce(
+    () =>
+      new Promise((r) => {
+        resolve = r
+      })
+  )
+  await act(async () => {
+    fireEvent(window, new Event("online"))
+  })
+  expect(resolve).toBeTypeOf("function")
+  transition.mockImplementationOnce(async () => {
+    row = { ...zone, status: "paused" }
+    return { kind: "saved", row }
+  })
+  click("Pause Original")
+  await screen.findByRole("button", { name: "Resume Original" })
+  await act(async () => resolve(old))
+  expect(btn("Resume Original")).toBeVisible()
+  expect(screen.getByText("0 / 5")).toBeVisible()
+})
+it("renews an expired alert as paused without triggering resume", async () => {
+  row = { ...seed, status: "expired", expiresAt: "2021-12-24T09:00:00Z" }
+  await start()
+  click("Renew")
+  renew.mockImplementationOnce(async () => {
+    row = { ...seed, status: "paused", version: 2 }
+    return { kind: "saved", row }
+  })
+  click("Renew as paused")
+  expect(
+    await screen.findByRole("button", { name: "Resume Original" })
+  ).toBeVisible()
+  expect(renew).toHaveBeenCalledWith(
+    7,
+    71,
+    1,
+    expect.objectContaining({ expiration: "CUSTOM" }),
+    undefined
+  )
+  expect(transition).not.toHaveBeenCalled()
+})
+it("preserves absolute expiration on unrelated edits, delegates presets and drops live readings at expiry", () => {
+  const expiresAt = "2030-01-03T10:00:03.501Z"
+  const active = { ...seed, expiresAt }
+  const payload = updateRequest(editDraft(active), false)
+  expect(payload).not.toHaveProperty("expiration")
+  expect(payload).not.toHaveProperty("expiresAt")
+  expect(expiryRequest({ preset: "hour", local: "" })).toEqual({
+    expiration: "ONE_HOUR",
+  })
+  expect(
+    expiryAt({ preset: "custom", local: "2000-01-01T00:00" }, Date.now())
+  ).toBeNull()
+  const saved = {
+    ...snapshot(),
+    rows: [
+      active,
+      { ...active, id: "2", status: "paused" as const },
+      { ...active, id: "3", status: "completed" as const },
+    ],
+  }
+  expect(expireRows(saved, Date.parse(expiresAt) - 1).usage.active).toBe(1)
+  const expired = expireRows(saved, Date.parse(expiresAt))
+  expect(expired.usage.active).toBe(0)
+  expect(expired.rows.every((r) => r.status === "expired" && !r.movement)).toBe(
+    true
+  )
+})

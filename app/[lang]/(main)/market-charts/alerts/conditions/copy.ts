@@ -82,6 +82,12 @@ const en = {
   checkTick: "Check filters at the triggering tick",
   checkClose: (tf: string) => "Check filters at the " + tf + " candle close",
   unavailable: "Unavailable",
+  QUOTE_UNAVAILABLE: "Quote unavailable",
+  EXPECTED_END: "Waiting for close time",
+  CLOSE_UNAVAILABLE: "Missing close",
+  INVALID_PRICE: "Invalid price",
+  outcome: "Rule",
+  current: "Latest",
   notReady: "Preview unavailable for this configuration.",
 }
 const vi: typeof en = {
@@ -168,6 +174,12 @@ const vi: typeof en = {
   checkTick: "Kiểm tra bộ lọc khi giá kích hoạt",
   checkClose: (tf: string) => "Kiểm tra bộ lọc khi đóng nến " + tf,
   unavailable: "Không khả dụng",
+  QUOTE_UNAVAILABLE: "Thiếu giá thị trường",
+  EXPECTED_END: "Chờ mốc đóng nến",
+  CLOSE_UNAVAILABLE: "Thiếu giá đóng nến",
+  INVALID_PRICE: "Giá không hợp lệ",
+  outcome: "Toàn luật",
+  current: "Mới nhất",
   notReady: "Chưa có bản xem trước cho cấu hình này.",
 }
 export const copy = { en, vi }
