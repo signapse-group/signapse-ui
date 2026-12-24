@@ -237,73 +237,77 @@ export function AlertForm({
               onPick={onPick}
               advancedEnabled={advancedEnabled}
             />
-            {live ? (
-              <div className="space-y-2">
-                <p>
-                  {t("frequency")} · {t("once")}
-                </p>
-                <p>
-                  {t("expires")} · {t("never")}
-                </p>
+            <fieldset className="space-y-2">
+              <legend className="mb-1.5 font-medium">{t("frequency")}</legend>
+              <div className="grid grid-cols-2 rounded-lg border bg-background p-0.5">
+                {(["once", "every"] as const).map((f) => (
+                  <Button
+                    key={f}
+                    size="sm"
+                    variant={d.frequency === f ? "secondary" : "ghost"}
+                    className="h-auto min-h-7 text-xs whitespace-normal"
+                    aria-pressed={d.frequency === f}
+                    aria-invalid={
+                      live?.field === "frequency" && d.frequency === f
+                    }
+                    onClick={() => update({ frequency: f })}
+                  >
+                    {t(f)}
+                  </Button>
+                ))}
               </div>
-            ) : (
-              <>
-                <fieldset className="space-y-2">
-                  <legend className="mb-1.5 font-medium">
-                    {t("frequency")}
-                  </legend>
-                  <div className="grid grid-cols-2 rounded-lg border bg-background p-0.5">
-                    {(["once", "every"] as const).map((f) => (
-                      <Button
-                        key={f}
-                        size="sm"
-                        variant={d.frequency === f ? "secondary" : "ghost"}
-                        className="h-auto min-h-7 text-xs whitespace-normal"
-                        aria-pressed={d.frequency === f}
-                        onClick={() => update({ frequency: f })}
-                      >
-                        {t(f)}
-                      </Button>
-                    ))}
-                  </div>
-                  {every && !edit && !d.rule.event && (
-                    <p className="text-muted-foreground">{t("schedule")}</p>
-                  )}
-                </fieldset>
-                <div
-                  className={
-                    every && d.expiry.preset !== "custom"
-                      ? "grid grid-cols-2 gap-2"
-                      : "space-y-2"
-                  }
-                >
-                  {every && (
-                    <div className="space-y-1.5">
-                      <div className="font-medium">{t("cooldown")}</div>
-                      <AlertSelect
-                        label={t("cooldown")}
-                        value={d.cooldown}
-                        options={["off", "1m", "5m", "15m", "1h"].map(
-                          (value) => ({
-                            value,
-                            label: value === "off" ? t("off") : value,
-                          })
-                        )}
-                        onChange={(v) =>
-                          update({ cooldown: v as AlertRow["cooldown"] })
-                        }
-                      />
-                    </div>
-                  )}
-                  <Expiration
-                    lang={lang}
-                    value={d.expiry}
-                    now={now}
-                    onChange={(expiry) => update({ expiry })}
+              {live?.field === "frequency" && (
+                <p role="alert" className="text-destructive">
+                  {t("invalidField")}
+                </p>
+              )}
+              {every && !edit && !d.rule.event && (
+                <p className="text-muted-foreground">{t("schedule")}</p>
+              )}
+            </fieldset>
+            <div
+              className={
+                every && d.expiry.preset !== "custom"
+                  ? "grid grid-cols-2 gap-2"
+                  : "space-y-2"
+              }
+            >
+              {every && (
+                <div className="space-y-1.5">
+                  <div className="font-medium">{t("cooldown")}</div>
+                  <AlertSelect
+                    label={t("cooldown")}
+                    value={d.cooldown}
+                    invalid={live?.field === "cooldownMinutes"}
+                    options={["off", "1m", "5m", "15m", "1h"].map((value) => ({
+                      value,
+                      label: value === "off" ? t("off") : value,
+                    }))}
+                    onChange={(v) =>
+                      update({ cooldown: v as AlertRow["cooldown"] })
+                    }
                   />
+                  {live?.field === "cooldownMinutes" && (
+                    <p role="alert" className="text-destructive">
+                      {t("invalidField")}
+                    </p>
+                  )}
                 </div>
-              </>
-            )}
+              )}
+              {live ? (
+                <div className="space-y-1.5">
+                  <div className="font-medium">{t("expires")}</div>
+                  <p className="flex min-h-8 items-center">{t("never")}</p>
+                </div>
+              ) : (
+                <Expiration
+                  lang={lang}
+                  value={d.expiry}
+                  now={now}
+                  onChange={(expiry) => update({ expiry })}
+                />
+              )}
+            </div>
             {edit && (every || d.cooldownUntil) && (
               <p className="rounded border-l-2 bg-(--badge-info-bg) p-2 text-(color:--badge-info-fg)">
                 {d.cooldownUntil

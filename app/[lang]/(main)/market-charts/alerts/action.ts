@@ -115,6 +115,9 @@ export async function createAlert(workspaceId: number, input: CreateRequest) {
       record.workspaceId !== workspaceId ||
       record.assetId !== input.assetId ||
       record.status !== "ACTIVE" ||
+      (status === 201 &&
+        (record.frequency !== body.data.frequency ||
+          record.cooldownMinutes !== (body.data.cooldownMinutes ?? null))) ||
       JSON.stringify(record.condition) !== JSON.stringify(body.data.condition)
     )
       return { kind: "unknown" } as const

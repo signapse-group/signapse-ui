@@ -44,7 +44,12 @@ vi.mock("@/app/lib/i18n/provider", () => ({
   useLocalization: () => ({ locale: "en" }),
 }))
 const condition = encodeCondition(leaf({ operator: "touch", price: "12.00" }))
-const body = { assetId: 8, name: "Original", condition }
+const body = {
+  frequency: "ONLY_ONCE" as const,
+  assetId: 8,
+  name: "Original",
+  condition,
+}
 const record = {
   ...body,
   id: 100,
@@ -60,6 +65,8 @@ const record = {
   currentAt: null,
   currentPrice: null,
   frequency: "ONLY_ONCE",
+  cooldownMinutes: null,
+  cooldownUntil: null,
   expiration: "NEVER",
   inApp: true,
   telegram: false,
@@ -68,6 +75,8 @@ const record = {
 }
 type Fixture = Omit<
   typeof record,
+  | "cooldownMinutes"
+  | "cooldownUntil"
   | "waitingReason"
   | "missingAt"
   | "baseAt"
@@ -75,6 +84,8 @@ type Fixture = Omit<
   | "currentAt"
   | "currentPrice"
 > & {
+  cooldownMinutes: number | null
+  cooldownUntil: string | null
   waitingReason: string | null
   missingAt: string | null
   baseAt: string | null
@@ -104,6 +115,7 @@ beforeEach(() => {
   })
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   cleanup()
   vi.resetAllMocks()
 })
@@ -175,6 +187,111 @@ async function start() {
   })
   return user
 }
+const cooldown = () => screen.getByRole("combobox", { name: "Cooldown" })
+it.each([
+  ["Off", 0],
+  ["1m", 1],
+  ["5m", 5],
+  ["15m", 15],
+  ["1h", 60],
+] as const)(
+  "saves and reloads Every occurrence with %s",
+  async (label, cooldownMinutes) => {
+    const user = await start()
+    expect(button("Only once")).toHaveAttribute("aria-pressed", "true")
+    expect(screen.queryByLabelText("Cooldown")).toBeNull()
+    await user.click(button("Every occurrence"))
+    expect(cooldown()).toHaveTextContent("5m")
+    await user.click(cooldown())
+    await user.click(await screen.findByRole("option", { name: label }))
+    await user.click(button("Only once"))
+    expect(screen.queryByLabelText("Cooldown")).toBeNull()
+    await user.click(button("Every occurrence"))
+    expect(cooldown()).toHaveTextContent(label)
+    expect(post).not.toHaveBeenCalled()
+    const schedule = { frequency: "EVERY_OCCURRENCE", cooldownMinutes }
+    post.mockImplementationOnce(() => {
+      rows = [{ ...record, ...schedule, waitingReason: null }]
+      return { status: 201, data: rows[0] }
+    })
+    await user.click(button("Create alert"))
+    expect(post.mock.calls).toEqual([[{ ...body, ...schedule }]])
+    expect(await screen.findByText("1 / 5")).toBeVisible()
+    rows[0].cooldownUntil = cooldownMinutes ? "2026-12-24T14:00:00Z" : null
+    expect(await loadAlerts(5, 100)).toMatchObject({
+      kind: "ready",
+      usage: { active: 1 },
+      rows: [
+        {
+          status: "active",
+          frequency: "every",
+          cooldown: cooldownMinutes ? label : "off",
+          cooldownUntil: rows[0].cooldownUntil ?? undefined,
+        },
+      ],
+    })
+  }
+)
+it.each(["frequency", "cooldownMinutes"])(
+  "focuses a rejected %s and preserves the draft",
+  async (field) => {
+    post.mockResolvedValueOnce({
+      status: 422,
+      data: { code: "INVALID_FIELD", field },
+    })
+    const user = await start()
+    await user.click(button("Every occurrence"))
+    await user.click(button("Create alert"))
+    const target =
+      field === "frequency" ? button("Every occurrence") : cooldown()
+    expect(target).toHaveFocus()
+    expect(target).toHaveAttribute("aria-invalid", "true")
+    expect(cooldown()).toHaveTextContent("5m")
+    expect(screen.getByLabelText("Alert name")).toHaveValue("Original")
+  }
+)
+it("changes the schedule by keyboard without submitting", async () => {
+  const user = await start()
+  vi.stubGlobal("PointerEvent", MouseEvent)
+  button("Every occurrence").focus()
+  await user.keyboard("{Enter}")
+  await user.tab()
+  expect(cooldown()).toHaveFocus()
+  await user.keyboard("{Enter}")
+  const hour = await screen.findByRole("option", { name: "1h" })
+  await user.keyboard("{End}")
+  await waitFor(() => expect(hour).toHaveAttribute("data-highlighted"))
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(cooldown()).toHaveTextContent("1h"))
+  expect(post).not.toHaveBeenCalled()
+})
+it("omits a hidden duration and reconciles a mismatched creation", async () => {
+  const user = await start()
+  await user.click(button("Every occurrence"))
+  await user.click(button("Only once"))
+  rows = [{ ...record, frequency: "EVERY_OCCURRENCE", cooldownMinutes: 5 }]
+  post.mockResolvedValueOnce({ status: 201, data: rows[0] })
+  await user.click(button("Create alert"))
+  await user.click(button("Check saved alerts"))
+  expect(post.mock.calls).toEqual([[body]])
+  expect(button("Only once")).toHaveAttribute("aria-pressed", "true")
+})
+it("rejects incompatible timing fields", async () => {
+  expect((await createAlert(5, { ...body, cooldownMinutes: 5 })).kind).toBe(
+    "INVALID_FIELD"
+  )
+  expect(request).not.toHaveBeenCalled()
+  for (const patch of [
+    { cooldownMinutes: 0 },
+    { frequency: "EVERY_OCCURRENCE" },
+    { frequency: "EVERY_OCCURRENCE", cooldownMinutes: 30 },
+    { frequency: "WHILE" },
+    { cooldownUntil: "2026-12-22T10:00:00Z" },
+  ])
+    expect(responseSchema.safeParse({ ...record, ...patch }).success).toBe(
+      false
+    )
+})
 it("keeps a duplicate draft, confirms explicitly and rechecks quota", async () => {
   post
     .mockImplementationOnce(() => {
@@ -186,14 +303,22 @@ it("keeps a duplicate draft, confirms explicitly and rechecks quota", async () =
       data: { code: "QUOTA_EXCEEDED", field: "workspaceId" },
     })
   const user = await start()
+  await user.click(button("Every occurrence"))
   await user.click(button("Create alert"))
   await user.click(button("View existing alert"))
   expect(await screen.findByRole("dialog")).toBeVisible()
   await user.keyboard("{Escape}")
   await user.click(button("Create anyway"))
   expect(post.mock.calls).toEqual([
-    [body],
-    [{ ...body, confirmDuplicate: true }],
+    [{ ...body, frequency: "EVERY_OCCURRENCE", cooldownMinutes: 5 }],
+    [
+      {
+        ...body,
+        frequency: "EVERY_OCCURRENCE",
+        cooldownMinutes: 5,
+        confirmDuplicate: true,
+      },
+    ],
   ])
   expect(screen.getByLabelText("Alert name")).toHaveValue("Original")
   expect(screen.getByText("Active alert limit reached")).toBeVisible()

@@ -97,6 +97,14 @@ export function AlertDialog({
                 {managerCopy[lang][row.status]}
                 {row.status === "active" && " · " + row.source}
               </p>
+              <p>
+                {t(row.frequency)}
+                {row.frequency === "every" &&
+                  " · " +
+                    t("cooldown") +
+                    " · " +
+                    (row.cooldown === "off" ? t("off") : row.cooldown)}
+              </p>
               {row.movement ? (
                 <MovementDetails row={row} lang={lang} />
               ) : (

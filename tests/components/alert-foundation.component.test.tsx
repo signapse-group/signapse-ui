@@ -46,6 +46,21 @@ function open(scenario: string) {
 }
 const button = (name: string) => screen.getByRole("button", { name })
 const field = () => screen.getByLabelText("Alert name")
+it("keeps the repeating draft when adding a condition in the review fixture", async () => {
+  const user = open("create")
+  fireEvent.change(field(), { target: { value: "Custom threshold" } })
+  const price = screen.getByLabelText(/Target price/)
+  fireEvent.change(price, { target: { value: "92200" } })
+  await user.click(button("Every occurrence"))
+  const cooldown = () => screen.getByRole("combobox", { name: "Cooldown" })
+  await user.click(cooldown())
+  await user.click(await screen.findByRole("option", { name: "15m" }))
+  await user.click(button("Add condition"))
+  expect(field()).toHaveValue("Custom threshold")
+  expect(screen.getAllByLabelText(/Target price/)[0]).toHaveValue("92200")
+  expect(button("Every occurrence")).toHaveAttribute("aria-pressed", "true")
+  expect(cooldown()).toHaveTextContent("15m")
+})
 describe("Alert Foundation navigation", () => {
   it("opens sample alerts on the chart without replacing the selected asset or draft", async () => {
     const user = userEvent.setup()
