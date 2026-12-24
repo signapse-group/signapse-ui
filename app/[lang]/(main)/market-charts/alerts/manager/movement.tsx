@@ -1,9 +1,44 @@
 import type { AppLocale } from "@/app/lib/i18n/config"
-import { formatNumber } from "@/app/lib/i18n/format"
+import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { leaves } from "../conditions/model"
 import type { AlertRow } from "./model"
 import { managerCopy } from "./copy"
+
+function closeTime(value: string, lang: AppLocale) {
+  if (!/^\d{4}-/.test(value)) return value
+  return (
+    formatDateTime(value, lang, {
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+      timeZone: "UTC",
+    }) + " UTC"
+  )
+}
+
+export function WaitingReason({
+  row,
+  lang,
+}: {
+  row: AlertRow
+  lang: AppLocale
+}) {
+  const t = managerCopy[lang]
+  const code = row.waitingReason
+  if (row.status !== "active" || !code) return null
+  const reason = Object.hasOwn(t.reasons, code)
+    ? t.reasons[code as keyof typeof t.reasons]
+    : t.unavailable
+  return (
+    <p role="status" className="mt-1 text-(color:--badge-info-fg)">
+      <strong>{t.missing}</strong> · {reason}
+      {row.missingAt && " · " + closeTime(row.missingAt, lang)}
+    </p>
+  )
+}
 
 export function MovementDetails({
   row,
@@ -58,7 +93,8 @@ export function MovementDetails({
     absolute > 0
       ? Math.min(100, Math.max(0, Math.round((directed / absolute) * 100)))
       : 0
-  const available = change !== null && reference !== null && matched !== null
+  const available =
+    change !== null && reference !== null && matched !== null && !row.waiting
   const targets = available
     ? leaf.operator === "moves"
       ? [reference - absolute, reference + absolute]
@@ -82,13 +118,15 @@ export function MovementDetails({
                     leaf.operator === "moves"
                   )}
             </span>
-            <span
-              className={
-                matched ? "text-(color:--badge-success-fg)" : undefined
-              }
-            >
-              {matched ? t.matched : negated ? t.notMatched : t.waiting}
-            </span>
+            {matched !== undefined && (
+              <span
+                className={
+                  matched ? "text-(color:--badge-success-fg)" : undefined
+                }
+              >
+                {matched ? t.matched : negated ? t.notMatched : t.waiting}
+              </span>
+            )}
           </div>
           {!negated && (
             <div
@@ -106,7 +144,13 @@ export function MovementDetails({
         </>
       ) : (
         <div>
-          <strong className="text-(color:--badge-info-fg)">{t.missing}</strong>
+          {row.waitingReason ? (
+            <WaitingReason row={row} lang={lang} />
+          ) : (
+            <strong className="text-(color:--badge-info-fg)">
+              {t.missing}
+            </strong>
+          )}
           <p className="mt-1">
             {formatMessage(t.reason, { interval: leaf.interval })}
           </p>
@@ -128,7 +172,8 @@ export function MovementDetails({
         ].map(([label, time, value]) => (
           <div key={label} className="flex flex-wrap justify-between gap-1">
             <dt>
-              {label} <span className="ml-1 text-[11px]">{time}</span>
+              {label}{" "}
+              <span className="ml-1 text-[11px]">{closeTime(time, lang)}</span>
             </dt>
             <dd className="font-semibold text-foreground">{value}</dd>
           </div>

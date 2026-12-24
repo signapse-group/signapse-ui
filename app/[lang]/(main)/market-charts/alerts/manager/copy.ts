@@ -35,6 +35,14 @@ export const managerCopy = {
     movement: "Price movement",
     candle: "Candle close",
     advanced: "Advanced",
+    reasons: {
+      INITIAL: "Waiting for the first reference price",
+      QUOTE_UNAVAILABLE: "Quote unavailable",
+      EXPECTED_END: "Candle close time unknown",
+      CLOSE_UNAVAILABLE: "Confirmed close unavailable",
+      INVALID_PRICE: "Price must be positive",
+    },
+    source: "Source",
     missing: "Waiting for data",
     reason:
       "Requires two 1m closes exactly {interval} apart. Market breaks count toward the interval.",
@@ -94,6 +102,14 @@ export const managerCopy = {
     movement: "Biến động giá",
     candle: "Đóng nến",
     advanced: "Nâng cao",
+    reasons: {
+      INITIAL: "Chưa có giá tham chiếu đầu tiên",
+      QUOTE_UNAVAILABLE: "Chưa có báo giá",
+      EXPECTED_END: "Chưa xác định được thời điểm đóng nến",
+      CLOSE_UNAVAILABLE: "Thiếu giá đóng nến đã xác nhận",
+      INVALID_PRICE: "Giá phải lớn hơn 0",
+    },
+    source: "Nguồn",
     missing: "Đang chờ dữ liệu",
     reason:
       "Cần hai giá đóng nến 1m cách nhau đúng {interval}, tính cả thời gian nghỉ giao dịch.",

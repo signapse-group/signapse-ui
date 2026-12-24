@@ -4,6 +4,8 @@ export interface AlertRow {
   id: string
   name: string
   waiting?: boolean
+  waitingReason?: string
+  missingAt?: string
   automatic?: boolean
   version?: number
   asset: string
@@ -23,7 +25,7 @@ export interface AlertRow {
     latest: number | null
     referenceTime: string
     latestTime: string
-    matched: boolean | null
+    matched?: boolean | null
   }
 }
 

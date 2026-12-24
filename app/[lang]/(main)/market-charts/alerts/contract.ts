@@ -112,6 +112,10 @@ export const responseSchema = z.object({
   status: z.enum(["ACTIVE", "COMPLETED"]),
   waitingReason: z.string().nullable(),
   missingAt: z.iso.datetime({ offset: true }).nullable(),
+  baseAt: z.iso.datetime({ offset: true }).nullable(),
+  currentAt: z.iso.datetime({ offset: true }).nullable(),
+  basePrice: positive.nullable(),
+  currentPrice: positive.nullable(),
   frequency: z.literal("ONLY_ONCE"),
   expiration: z.literal("NEVER"),
   inApp: z.literal(true),
@@ -135,7 +139,28 @@ export const rejectionSchema = z.object({
   field: z.string(),
 })
 export type CreateRequest = z.infer<typeof createSchema>
-export type SavedAlert = AlertRow & { assetId: number }
+export type SavedAlert = AlertRow & { assetId: number; version: number }
+// Tracking updates may share a revision. Never move a confirmed window backwards.
+export function newerAlert(previous: SavedAlert | undefined, next: SavedAlert) {
+  if (!previous || next.version > previous.version) return next
+  if (next.version < previous.version || previous.status === "completed")
+    return previous
+  if (next.status === "completed") return next
+  const before = previous.movement
+  const after = next.movement
+  if (!before?.latestTime) return next
+  if (!after?.latestTime) return previous
+  const delta = Date.parse(after.latestTime) - Date.parse(before.latestTime)
+  if (delta !== 0) return delta > 0 ? next : previous
+  // Same 1m close: a late response cannot undo recovery of either endpoint.
+  if (
+    (before.reference !== null && after.reference === null) ||
+    (before.latest !== null && after.latest === null)
+  )
+    return previous
+  return next
+}
+
 // Expand the shortest round-trip decimal without re-rounding to chart precision.
 function decimal(value: number) {
   const [coefficient, exponent] = String(value).split("e")
@@ -151,6 +176,19 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
   const interval = (Object.keys(intervals) as Leaf["interval"][]).find(
     (key) => intervals[key] === c.minutes
   )
+  const active = record.status === "ACTIVE"
+  const { baseAt, currentAt, basePrice, currentPrice } = record
+  // Use one producer snapshot. Never fill a gap from chart prices or a previous read.
+  const movement = active && c.type === "PRICE_MOVEMENT"
+  if (
+    movement &&
+    (!!baseAt !== !!currentAt ||
+      (!currentAt && (basePrice !== null || currentPrice !== null)) ||
+      (baseAt &&
+        currentAt &&
+        Date.parse(currentAt) - Date.parse(baseAt) !== c.minutes! * 60000))
+  )
+    throw new Error("Invalid alert window")
   return {
     id: String(record.id),
     assetId: record.assetId,
@@ -159,7 +197,17 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
     name: record.name,
     version: record.revision,
     status: record.status === "ACTIVE" ? "active" : "completed",
-    waiting: record.status === "ACTIVE" && record.waitingReason !== null,
+    waiting: active && record.waitingReason !== null,
+    waitingReason: active ? (record.waitingReason ?? undefined) : undefined,
+    missingAt: active ? (record.missingAt ?? undefined) : undefined,
+    movement: movement
+      ? {
+          reference: basePrice,
+          latest: currentPrice,
+          referenceTime: baseAt ?? "",
+          latestTime: currentAt ?? "",
+        }
+      : undefined,
     frequency: "once",
     cooldown: "off",
     telegram: false,

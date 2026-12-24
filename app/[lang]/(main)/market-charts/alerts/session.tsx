@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { ChartAlertSlot } from "../market-chart-workbench"
 import { createAlert, loadAlerts } from "./action"
-import { encodeCondition, type SavedAlert } from "./contract"
+import { newerAlert, encodeCondition, type SavedAlert } from "./contract"
 import { AlertDialog } from "./alert-dialog"
 import { AlertForm, type AlertDraft } from "./alert-form"
 import { AlertManager, type ManagerFilter } from "./manager"
 import { AlertPanel } from "./panel"
+import { managerCopy } from "./manager/copy"
 import { alertCopy } from "./copy"
 import {
   conditionName,
@@ -31,9 +32,17 @@ type Props = {
   render: (slot: ChartAlertSlot) => ReactNode
 }
 const all: ManagerFilter = { asset: "all", status: "all" }
-async function read(id: number) {
+function latest(previous: Snapshot, next: Snapshot): Snapshot {
+  if (previous.kind !== "ready" || next.kind !== "ready") return next
+  const known = new Map(previous.rows.map((row) => [row.id, row]))
+  return {
+    ...next,
+    rows: next.rows.map((row) => newerAlert(known.get(row.id), row)),
+  }
+}
+async function read(id: number, detailId?: string | null) {
   try {
-    return await loadAlerts(id)
+    return await loadAlerts(id, detailId ? Number(detailId) : undefined)
   } catch {
     return { kind: "error" as const }
   }
@@ -65,24 +74,69 @@ export function AlertSession({
   const [uncertain, setUncertain] = useState(false)
   const [message, setMessage] = useState<string>()
   const [field, setField] = useState<string>()
+  const [stale, setStale] = useState(false)
   const [retry, setRetry] = useState(0)
   const data = snapshot.kind === "ready" ? snapshot : undefined
   const rows = data?.rows ?? []
   const current = draft?.assetId === assetId
   const activeDraft = open && draft && current ? draft : undefined
   const picking = !!(activeDraft && pick)
+  function denyAccess(kind: "permission" | "unavailable" = "permission") {
+    setStale(false)
+    knownDuplicates.current.clear()
+    setSnapshot({ kind })
+    select(null)
+    setDetails(false)
+    setDuplicate(undefined)
+    setPick(undefined)
+    setSavedRefreshFailed(false)
+  }
+  const detailId = details ? duplicate?.id : selected
+  const suspended =
+    pending ||
+    (uncertain && snapshot.kind !== "loading") ||
+    snapshot.kind === "permission" ||
+    snapshot.kind === "unavailable"
   useEffect(() => {
+    if (suspended) return
     let live = true
-    void read(workspaceId).then((result) => {
-      if (live) {
-        setSnapshot(result)
-        if (result.kind !== "error") setSavedRefreshFailed(false)
+    let reading = false
+    async function refresh() {
+      if (reading || locked.current || document.hidden) return
+      reading = true
+      const result = await read(workspaceId, detailId)
+      reading = false
+      if (!live || locked.current) return
+      if (result.kind === "permission" || result.kind === "unavailable") {
+        denyAccess(result.kind)
+        return
       }
-    })
+      setStale(result.kind === "error")
+      setSnapshot((old) =>
+        result.kind === "error" && old.kind === "ready"
+          ? old
+          : latest(old, result)
+      )
+      if (result.kind === "ready") {
+        setSavedRefreshFailed(false)
+        setDuplicate((old) => {
+          if (!old) return old
+          const item = result.rows.find((row) => row.id === old.id)
+          return item ? newerAlert(old, item) : old
+        })
+      }
+    }
+    void refresh()
+    const timer = window.setInterval(refresh, 10000)
+    window.addEventListener("online", refresh)
+    document.addEventListener("visibilitychange", refresh)
     return () => {
       live = false
+      window.clearInterval(timer)
+      window.removeEventListener("online", refresh)
+      document.removeEventListener("visibilitychange", refresh)
     }
-  }, [workspaceId, retry])
+  }, [workspaceId, retry, detailId, suspended, source])
   const reset = useCallback(() => {
     setMessage(undefined)
     setField(undefined)
@@ -151,15 +205,6 @@ export function AlertSession({
     select(id)
     setOpen(true)
   }
-  function denyAccess() {
-    knownDuplicates.current.clear()
-    setSnapshot({ kind: "permission" })
-    select(null)
-    setDetails(false)
-    setDuplicate(undefined)
-    setPick(undefined)
-    setSavedRefreshFailed(false)
-  }
   async function reconcile() {
     if (!draft || locked.current) return
     locked.current = true
@@ -174,12 +219,12 @@ export function AlertSession({
           signature(leaves(row.rule)[0]) === signature(leaves(draft.rule)[0]) &&
           row.name === draft.name.trim()
       )
-      setSnapshot(result)
+      setSnapshot((old) => latest(old, result))
       setUncertain(false)
       setDuplicate(undefined)
       if (match) showSaved(match.id)
       else setMessage(t("error"))
-    } else if (result.kind === "permission") denyAccess()
+    } else if (result.kind !== "error") denyAccess(result.kind)
     else setMessage(t("uncertain"))
     locked.current = false
     setPending(false)
@@ -207,15 +252,16 @@ export function AlertSession({
         case "created": {
           const updated = await read(workspaceId)
           setSavedRefreshFailed(updated.kind === "error")
-          setSnapshot(updated)
-          if (updated.kind === "permission") {
-            denyAccess()
+          setSnapshot((old) => latest(old, updated))
+          if (updated.kind === "permission" || updated.kind === "unavailable") {
+            denyAccess(updated.kind)
             closeDraft()
           } else showSaved(result.row.id)
           break
         }
+        case "unavailable":
         case "permission":
-          denyAccess()
+          denyAccess(result.kind)
           break
         case "ASSET_NOT_FOUND":
         case "NOT_IN_WATCHLIST":
@@ -227,8 +273,9 @@ export function AlertSession({
         case "QUOTA_EXCEEDED": {
           setMessage(t("full"))
           const updated = await read(workspaceId)
-          if (updated.kind === "ready") setSnapshot(updated)
-          else if (updated.kind === "permission") denyAccess()
+          if (updated.kind === "ready")
+            setSnapshot((old) => latest(old, updated))
+          else if (updated.kind !== "error") denyAccess(updated.kind)
           break
         }
         case "INVALID_FIELD":
@@ -264,6 +311,14 @@ export function AlertSession({
       onCreate={() => begin()}
       onChange={() => {}}
     >
+      {stale && data && (
+        <p
+          className="px-3 py-1 text-sm text-(color:--badge-warning-fg)"
+          role="alert"
+        >
+          {managerCopy[lang].error}
+        </p>
+      )}
       {savedRefreshFailed && (
         <p className="p-3 text-sm" role="status">
           {t("savedRefreshFailed")}
@@ -272,7 +327,9 @@ export function AlertSession({
       {draft && data ? (
         <AlertForm
           lang={lang}
-          draft={draft}
+          draft={
+            current ? { ...draft, source: source || t("defaultSource") } : draft
+          }
           now={now}
           price={current ? price : undefined}
           precision={current ? (precision ?? 4) : undefined}
