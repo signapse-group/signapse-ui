@@ -3,6 +3,10 @@ import {
   fields,
   conditionType,
   singleRule,
+  leaf,
+  isEvent,
+  leaves,
+  type Rule,
   type Leaf,
   type Operator,
 } from "./conditions/model"
@@ -94,6 +98,61 @@ export function encodeCondition(item: Leaf) {
       : {}),
   })
 }
+const stateLeaf = z.strictObject({
+  condition: condition.refine((c) => !isEvent(operatorOf(c.operator))),
+  negated: z.boolean().default(false),
+})
+const group = z.strictObject({
+  logic: z.enum(["AND", "OR"]),
+  negated: z.boolean().default(false),
+  children: stateLeaf.array().min(1).max(5),
+})
+const combined = z
+  .strictObject({
+    type: z.literal("COMBINED"),
+    event: condition.refine((c) => isEvent(operatorOf(c.operator))).optional(),
+    state: group.extend({
+      children: z.union([stateLeaf, group]).array().min(1).max(5),
+    }),
+  })
+  .refine(
+    (c) =>
+      c.state.children.reduce(
+        (sum, x) => sum + ("children" in x ? x.children.length : 1),
+        c.event ? 1 : 0
+      ) <= 5
+  )
+export const conditionSchema = z.union([condition, combined])
+function stateItem(item: Leaf) {
+  return { condition: encodeCondition(item), negated: item.not }
+}
+export function encodeRule(rule: Rule): z.infer<typeof conditionSchema> {
+  const items = leaves(rule)
+  if (
+    items.length === 1 &&
+    !rule.not &&
+    !items[0].not &&
+    !rule.children.some((x) => "children" in x && x.not)
+  )
+    return encodeCondition(items[0])
+  return combined.parse({
+    type: "COMBINED",
+    ...(rule.event ? { event: encodeCondition(rule.event) } : {}),
+    state: {
+      logic: rule.logic,
+      negated: rule.not,
+      children: rule.children.map((x) =>
+        "children" in x
+          ? {
+              logic: x.logic,
+              negated: x.not,
+              children: x.children.map(stateItem),
+            }
+          : stateItem(x)
+      ),
+    },
+  })
+}
 const cooldowns = { 0: "off", 1: "1m", 5: "5m", 15: "15m", 60: "1h" } as const
 const minutes = z.literal([0, 1, 5, 15, 60])
 const frequency = z.enum(["ONLY_ONCE", "EVERY_OCCURRENCE"])
@@ -103,15 +162,31 @@ export function encodeFrequency(row: Pick<AlertRow, "frequency" | "cooldown">) {
   if (value === undefined) throw new Error("Invalid cooldown")
   return { frequency: "EVERY_OCCURRENCE", cooldownMinutes: value } as const
 }
+const expiration = z.enum([
+  "NEVER",
+  "ONE_HOUR",
+  "ONE_DAY",
+  "SEVEN_DAYS",
+  "CUSTOM",
+])
+const instant = z.iso.datetime({ offset: true })
+export const expirySchema = z
+  .strictObject({ expiration, expiresAt: instant.optional() })
+  .refine((r) => (r.expiration === "CUSTOM") === (r.expiresAt !== undefined))
+export type ExpirationInput = z.infer<typeof expirySchema>
 export const createSchema = z
   .strictObject({
     frequency,
     cooldownMinutes: minutes.optional(),
     assetId: id,
     name: z.string().trim().min(1),
-    condition,
+    condition: conditionSchema,
+    telegram: z.boolean().optional(),
+    expiration: expiration.optional(),
+    expiresAt: instant.optional(),
     confirmDuplicate: z.literal(true).optional(),
   })
+  .refine((r) => (r.expiration === "CUSTOM") === (r.expiresAt !== undefined))
   .refine(
     (r) =>
       (r.frequency === "EVERY_OCCURRENCE") ===
@@ -126,24 +201,26 @@ export const responseSchema = z
     symbol: z.string().min(1),
     source: z.string().min(1),
     name: z.string().min(1),
-    condition,
-    revision: z.number().int(),
-    status: z.enum(["ACTIVE", "COMPLETED"]),
+    condition: conditionSchema,
+    revision: id,
+    status: z.enum(["ACTIVE", "COMPLETED", "PAUSED", "EXPIRED"]),
     waitingReason: z.string().nullable(),
     missingAt: z.iso.datetime({ offset: true }).nullable(),
     baseAt: z.iso.datetime({ offset: true }).nullable(),
     currentAt: z.iso.datetime({ offset: true }).nullable(),
-    basePrice: positive.nullable(),
-    currentPrice: positive.nullable(),
+    basePrice: z.number().nullable(),
+    currentPrice: z.number().nullable(),
     frequency,
     cooldownMinutes: minutes.nullable(),
     cooldownUntil: z.iso.datetime({ offset: true }).nullable(),
-    expiration: z.literal("NEVER"),
+    expiration,
+    expiresAt: instant.nullable(),
     inApp: z.literal(true),
-    telegram: z.literal(false),
+    telegram: z.boolean(),
     createdDate: z.iso.datetime({ offset: true }),
     lastModifiedDate: z.iso.datetime({ offset: true }).nullable(),
   })
+  .refine((r) => (r.expiration === "NEVER") === (r.expiresAt === null))
   .refine((r) =>
     r.frequency === "ONLY_ONCE"
       ? r.cooldownMinutes === null && r.cooldownUntil === null
@@ -154,6 +231,7 @@ export const usageSchema = z.object({
   active: z.number().int().nonnegative(),
   limit: z.number().int().nonnegative(),
   workspaceName: z.string().min(1),
+  over: z.number().int().nonnegative(),
 })
 export const rejectionSchema = z.object({
   code: z.enum([
@@ -162,6 +240,12 @@ export const rejectionSchema = z.object({
     "NOT_IN_WATCHLIST",
     "UNSUPPORTED_SOURCE",
     "QUOTA_EXCEEDED",
+    "STALE_REVISION",
+    "INVALID_STATUS",
+    "OVER_LIMIT",
+    "SLOT_CHANGED",
+    "EXPIRED",
+    "TELEGRAM_NOT_CONFIGURED",
   ]),
   field: z.string(),
 })
@@ -170,9 +254,9 @@ export type SavedAlert = AlertRow & { assetId: number; version: number }
 // Tracking updates may share a revision. Never move a confirmed window backwards.
 export function newerAlert(previous: SavedAlert | undefined, next: SavedAlert) {
   if (!previous || next.version > previous.version) return next
-  if (next.version < previous.version || previous.status === "completed")
-    return previous
-  if (next.status === "completed") return next
+  if (next.version < previous.version) return previous
+  if (next.status !== previous.status || next.source !== previous.source)
+    return next
   const before = previous.movement
   const after = next.movement
   if (!before?.latestTime) return next
@@ -198,22 +282,61 @@ function decimal(value: number) {
     ? "0." + "0".repeat(-point) + digits
     : digits.padEnd(point, "0")
 }
-export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
-  const c = record.condition
+function decodeLeaf(c: z.infer<typeof condition>, id: string, not = false) {
   const interval = (Object.keys(intervals) as Leaf["interval"][]).find(
     (key) => intervals[key] === c.minutes
   )
+  return leaf({
+    id,
+    not,
+    operator: operatorOf(c.operator),
+    ...(interval ? { interval } : {}),
+    unit: c.unit === "QUOTE" ? "price" : "%",
+    ...Object.fromEntries(
+      fields(operatorOf(c.operator)).map((f) => [f, decimal(c[f]!)])
+    ),
+  })
+}
+export function decodeRule(c: z.infer<typeof conditionSchema>): Rule {
+  if (c.type !== "COMBINED") return singleRule(decodeLeaf(c, "first"))
+  let index = 0
+  const next = () => "C" + ++index
+  const decode = (item: z.infer<typeof stateLeaf>) =>
+    decodeLeaf(item.condition, next(), item.negated)
+  return {
+    logic: c.state.logic,
+    not: c.state.negated,
+    ...(c.event ? { event: decodeLeaf(c.event, next()) } : {}),
+    children: c.state.children.map((x, i) =>
+      "children" in x
+        ? {
+            id: "group-" + i,
+            logic: x.logic,
+            not: x.negated,
+            children: x.children.map(decode),
+          }
+        : decode(x)
+    ),
+  }
+}
+export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
+  const rule = decodeRule(record.condition)
+  const items = leaves(rule)
   const active = record.status === "ACTIVE"
   const { baseAt, currentAt, basePrice, currentPrice } = record
   // Use one producer snapshot. Never fill a gap from chart prices or a previous read.
-  const movement = active && c.type === "PRICE_MOVEMENT"
+  const movement =
+    active &&
+    items.length === 1 &&
+    conditionType(items[0].operator) === "movement"
   if (
     movement &&
     (!!baseAt !== !!currentAt ||
       (!currentAt && (basePrice !== null || currentPrice !== null)) ||
       (baseAt &&
         currentAt &&
-        Date.parse(currentAt) - Date.parse(baseAt) !== c.minutes! * 60000))
+        Date.parse(currentAt) - Date.parse(baseAt) !==
+          intervals[items[0].interval] * 60000))
   )
     throw new Error("Invalid alert window")
   return {
@@ -223,14 +346,25 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
     source: record.source,
     name: record.name,
     version: record.revision,
-    status: record.status === "ACTIVE" ? "active" : "completed",
-    waiting: active && record.waitingReason !== null,
+    status: (
+      {
+        ACTIVE: "active",
+        PAUSED: "paused",
+        COMPLETED: "completed",
+        EXPIRED: "expired",
+      } as const
+    )[record.status],
+    waiting:
+      active &&
+      (record.waitingReason !== null ||
+        (movement &&
+          (!(Number(basePrice) > 0) || !(Number(currentPrice) > 0)))),
     waitingReason: active ? (record.waitingReason ?? undefined) : undefined,
     missingAt: active ? (record.missingAt ?? undefined) : undefined,
     movement: movement
       ? {
-          reference: basePrice,
-          latest: currentPrice,
+          reference: basePrice && basePrice > 0 ? basePrice : null,
+          latest: currentPrice && currentPrice > 0 ? currentPrice : null,
           referenceTime: baseAt ?? "",
           latestTime: currentAt ?? "",
         }
@@ -238,14 +372,9 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
     frequency: record.frequency === "ONLY_ONCE" ? "once" : "every",
     cooldown: cooldowns[record.cooldownMinutes ?? 0],
     cooldownUntil: record.cooldownUntil ?? undefined,
-    telegram: false,
-    rule: singleRule({
-      operator: operatorOf(c.operator),
-      ...(interval ? { interval } : {}),
-      unit: c.unit === "QUOTE" ? "price" : "%",
-      ...Object.fromEntries(
-        fields(operatorOf(c.operator)).map((f) => [f, decimal(c[f]!)])
-      ),
-    }),
+    telegram: record.telegram,
+    expiration: record.expiration,
+    expiresAt: record.expiresAt ?? undefined,
+    rule,
   }
 }

@@ -49,7 +49,12 @@ export type PickTarget = { id: string; field: "price" | "lower" | "upper" }
 export type Result = boolean | null
 export type Preview = {
   time: string
-  price: number
+  price?: number
+  source?: string
+  outcome?: Result
+  latest?: { time: string; price?: number }
+  invalidIds?: string[]
+  duplicateIds?: string[]
   status:
     | "next"
     | "trigger"

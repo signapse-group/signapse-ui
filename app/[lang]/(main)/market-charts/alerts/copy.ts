@@ -56,6 +56,15 @@ const labels = {
   app: ["In-app", "Trong ứng dụng"],
   destination: ["Destination", "Nơi nhận"],
   routeOff: ["Route off", "Đã tắt tuyến gửi"],
+  routeLoading: [
+    "Loading Telegram destination…",
+    "Đang tải nơi nhận Telegram…",
+  ],
+  routeError: [
+    "Could not load the Telegram destination.",
+    "Không thể tải nơi nhận Telegram.",
+  ],
+  routeRetry: ["Try again", "Thử lại"],
   configure: ["Telegram Integration", "Tích hợp Telegram"],
   noTelegram: [
     "In-app only. No messages will be sent to Telegram.",
@@ -102,6 +111,20 @@ const labels = {
   ],
   existing: ["View existing alert", "Xem cảnh báo hiện có"],
   continue: ["Create anyway", "Vẫn tạo"],
+  saveAnyway: ["Save anyway", "Vẫn lưu"],
+  activateAnyway: ["Activate anyway", "Vẫn bật"],
+  changedStatus: [
+    "The alert status changed. Check the updated list.",
+    "Trạng thái cảnh báo đã đổi. Hãy kiểm tra danh sách mới.",
+  ],
+  mustRenew: [
+    "Renew this expired alert before resuming.",
+    "Hãy gia hạn cảnh báo đã hết hạn trước khi bật lại.",
+  ],
+  telegramRequired: [
+    "Configure Telegram before saving.",
+    "Cấu hình Telegram trước khi lưu.",
+  ],
   renew: ["Renew expired alert", "Gia hạn cảnh báo đã hết hạn"],
   renewPaused: ["Renew as paused", "Gia hạn và tạm dừng"],
   renewHelp: [
@@ -128,7 +151,16 @@ const labels = {
   swap: ["Pause & activate", "Đổi chỗ"],
   savePaused: ["Save as paused", "Lưu tạm dừng"],
   newAlert: ["New alert", "Cảnh báo mới"],
-  watch: ["Add to Watchlist", "Thêm vào danh sách theo dõi"],
+  watch: ["Add back to Watchlist", "Thêm lại vào danh sách theo dõi"],
+  watchFailed: [
+    "Could not confirm this asset in your Watchlist. Try again.",
+    "Không thể xác nhận tài sản trong danh sách theo dõi. Hãy thử lại.",
+  ],
+  watchDenied: [
+    "You need permission to add assets to this Watchlist.",
+    "Bạn cần quyền thêm tài sản vào danh sách theo dõi.",
+  ],
+  checking: ["Checking Watchlist…", "Đang kiểm tra danh sách theo dõi…"],
   removed: [
     "This asset is no longer in your Watchlist.",
     "Tài sản này không còn trong danh sách theo dõi.",

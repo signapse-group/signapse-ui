@@ -4,30 +4,45 @@ import { Bell } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { ChartAlertSlot } from "../market-chart-workbench"
-import { createAlert, loadAlerts } from "./action"
+import {
+  createAlert,
+  loadAlerts,
+  updateAlert,
+  transitionAlert,
+  renewAlert,
+} from "./action"
+import {
+  editDraft,
+  expireRows,
+  updateRequest,
+  useAlertClock,
+} from "./lifecycle"
+import type { Expiry } from "./expiry"
+import type { ManagerAction, AlertRow } from "./manager"
 import {
   newerAlert,
   encodeFrequency,
-  encodeCondition,
+  encodeRule,
   type SavedAlert,
 } from "./contract"
 import { AlertDialog } from "./alert-dialog"
+import { expiryRequest } from "./expiry"
+import { useConditionPreview } from "./conditions/live"
 import { AlertForm, type AlertDraft } from "./alert-form"
 import { AlertManager, type ManagerFilter } from "./manager"
 import { AlertPanel } from "./panel"
+import { LiveHistory, type HistoryRequest } from "./history/live"
+import { useAlertNavigation } from "./navigation"
+import { filterRows } from "./manager"
 import { managerCopy } from "./manager/copy"
 import { alertCopy } from "./copy"
-import {
-  conditionName,
-  leaves,
-  levelRule,
-  signature,
-  type PickTarget,
-} from "./conditions"
+import { conditionName, levelRule, type PickTarget } from "./conditions"
 
 type Snapshot = Awaited<ReturnType<typeof loadAlerts>> | { kind: "loading" }
 type Draft = AlertDraft & { assetId: number }
 type Props = {
+  onNavigate?: (id: number) => void
+  userId?: number
   workspaceId: number
   assetId?: number
   symbol?: string
@@ -45,14 +60,24 @@ function latest(previous: Snapshot, next: Snapshot): Snapshot {
     rows: next.rows.map((row) => newerAlert(known.get(row.id), row)),
   }
 }
-async function read(id: number, detailId?: string | null) {
+function restoreTrigger() {
+  const triggers = document.querySelectorAll<HTMLButtonElement>(
+    '[aria-controls="chart-alerts"]'
+  )
+  Array.from(triggers)
+    .find((button) => button.getClientRects().length)
+    ?.focus({ preventScroll: true })
+}
+async function read(id: number, userId?: number, detailId?: string | null) {
   try {
-    return await loadAlerts(id, detailId ? Number(detailId) : undefined)
+    return await loadAlerts(id, detailId ? Number(detailId) : undefined, userId)
   } catch {
     return { kind: "error" as const }
   }
 }
 export function AlertSession({
+  onNavigate,
+  userId,
   workspaceId,
   assetId,
   symbol,
@@ -66,42 +91,159 @@ export function AlertSession({
   const [snapshot, setSnapshot] = useState<Snapshot>({ kind: "loading" })
   const [calendar, setCalendar] = useState(false)
   const [open, setOpen] = useState(false)
+  const [history, setHistory] = useState<HistoryRequest>()
+  const hideHistory = useCallback(() => setHistory(undefined), [])
   const [draft, setDraft] = useState<Draft>()
-  const [selected, select] = useState<string | null>(null)
+  const [selection, setSelection] = useState<string | null>(null)
+  const [temporary, setTemporary] = useState<SavedAlert>()
+  const select = useCallback(
+    (id: string | null) => {
+      setSelection(id)
+      setTemporary(undefined)
+    },
+    [setTemporary]
+  )
   const [filter, setFilter] = useState(all)
   const [pick, setPick] = useState<PickTarget>()
   const [duplicate, setDuplicate] = useState<SavedAlert>()
+  const [quota, setQuota] = useState(false)
+  const [slot, setSlot] = useState<"paused" | number>()
   const [savedRefreshFailed, setSavedRefreshFailed] = useState(false)
   const [details, setDetails] = useState(false)
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
+  const writeGeneration = useRef(0)
+  const [conflict, setConflict] = useState(false)
+  const [completed, setCompleted] = useState<string[]>([])
+  const [prompt, setPrompt] = useState<{
+    kind: "renew" | "delete" | "full"
+    row: SavedAlert
+  }>()
+  const [activation, setActivation] = useState<{
+    action: "resume" | "reactivate"
+    row: SavedAlert
+    duplicate: SavedAlert
+  }>()
+  const [actionError, setActionError] = useState<string>()
   const knownDuplicates = useRef(new Set<string>())
   const [uncertain, setUncertain] = useState(false)
   const [message, setMessage] = useState<string>()
   const [field, setField] = useState<string>()
   const [stale, setStale] = useState(false)
   const [retry, setRetry] = useState(0)
-  const data = snapshot.kind === "ready" ? snapshot : undefined
-  const rows = data?.rows ?? []
+  const now = useAlertClock(
+    snapshot.kind === "ready" ? snapshot.rows : [],
+    !!draft || !!prompt
+  )
+  const data = snapshot.kind === "ready" ? expireRows(snapshot, now) : undefined
+  const rows =
+    data?.rows.map((row) =>
+      completed.includes(row.id) && row.status === "completed"
+        ? { ...row, completedWhileEditing: true }
+        : row
+    ) ?? []
+  const selected =
+    selection && filterRows(rows, filter).some((row) => row.id === selection)
+      ? selection
+      : null
+  if (data && selection && !selected) select(null)
   const current = draft?.assetId === assetId
-  const activeDraft = open && draft && current ? draft : undefined
+  const activeDraft = open && !history && draft && current ? draft : undefined
   const picking = !!(activeDraft && pick)
-  function denyAccess(kind: "permission" | "unavailable" = "permission") {
-    setStale(false)
-    knownDuplicates.current.clear()
-    setSnapshot({ kind })
-    select(null)
-    setDetails(false)
-    setDuplicate(undefined)
-    setPick(undefined)
-    setSavedRefreshFailed(false)
-  }
-  const detailId = details ? duplicate?.id : selected
+  const denyAccess = useCallback(
+    (kind: "permission" | "unavailable" = "permission") => {
+      writeGeneration.current++
+      setFilter(all)
+      setUncertain(false)
+      setPrompt(undefined)
+      setActivation(undefined)
+      setConflict(false)
+      setActionError(undefined)
+      setCompleted([])
+      setSelection(null)
+      setTemporary(undefined)
+      setQuota(false)
+      setSlot(undefined)
+      setDraft(undefined)
+      setHistory(undefined)
+      setStale(false)
+      knownDuplicates.current.clear()
+      setSnapshot({ kind })
+      setDetails(false)
+      setDuplicate(undefined)
+      setPick(undefined)
+      setSavedRefreshFailed(false)
+    },
+    [setTemporary, setPick, setFilter, setDraft, setPrompt, setActivation, setDuplicate, setHistory]
+  )
+  const livePreview = useConditionPreview(
+    workspaceId,
+    data && open ? draft : undefined,
+    lang,
+    userId, denyAccess
+  )
+  const navigation = useAlertNavigation({
+    lang,
+    userId,
+    workspaceId,
+    assetId,
+    onNavigate,
+    select,
+    denyAccess,
+    rows,
+    usage: data?.usage,
+  })
+  const { cancel: cancelNavigation, checking } = navigation
   const suspended =
     pending ||
     (uncertain && snapshot.kind !== "loading") ||
     snapshot.kind === "permission" ||
     snapshot.kind === "unavailable"
+  useEffect(() => {
+    function showHistory(event: Event) {
+      if (
+        !(event instanceof CustomEvent) ||
+        !userId ||
+        event.detail?.userId !== userId ||
+        event.detail?.workspaceId !== workspaceId ||
+        pending ||
+        details ||
+        prompt ||
+        quota ||
+        suspended
+      )
+        return
+      event.preventDefault()
+      cancelNavigation()
+      setPick(undefined)
+      setCalendar(false)
+      setOpen(true)
+      setHistory({ target: event.detail.target })
+    }
+    window.addEventListener("alert-history-open", showHistory)
+    function denied() {
+      denyAccess()
+    }
+    window.addEventListener("alert-history-denied", denied)
+    return () => {
+      window.removeEventListener("alert-history-open", showHistory)
+      window.removeEventListener("alert-history-denied", denied)
+    }
+  }, [
+    userId,
+    workspaceId,
+    pending,
+    details,
+    prompt,
+    quota,
+    cancelNavigation,
+    suspended,
+    denyAccess,
+  ])
+  const chartFilter: ManagerFilter = symbol
+    ? { asset: symbol, assetId, status: "all" }
+    : all
+  const detailId = details ? duplicate?.id : draft ? undefined : selected
   useEffect(() => {
     if (suspended) return
     let live = true
@@ -109,9 +251,11 @@ export function AlertSession({
     async function refresh() {
       if (reading || locked.current || document.hidden) return
       reading = true
-      const result = await read(workspaceId, detailId)
+      const generation = writeGeneration.current
+      const result = await read(workspaceId, userId, detailId)
       reading = false
-      if (!live || locked.current) return
+      if (!live || locked.current || writeGeneration.current !== generation)
+        return
       if (result.kind === "permission" || result.kind === "unavailable") {
         denyAccess(result.kind)
         return
@@ -141,8 +285,10 @@ export function AlertSession({
       window.removeEventListener("online", refresh)
       document.removeEventListener("visibilitychange", refresh)
     }
-  }, [workspaceId, retry, detailId, suspended, source])
+  }, [workspaceId, userId, retry, detailId, suspended, source, denyAccess])
   const reset = useCallback(() => {
+    setQuota(false)
+    setSlot(undefined)
     setMessage(undefined)
     setField(undefined)
     setDuplicate(undefined)
@@ -151,9 +297,11 @@ export function AlertSession({
   }, [setPick])
   const closeDraft = useCallback(() => {
     reset()
+    setConflict(false)
+    setTemporary(undefined)
     setDraft(undefined)
     setUncertain(false)
-  }, [reset])
+  }, [reset,setTemporary])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (
@@ -163,17 +311,42 @@ export function AlertSession({
         document.querySelector('[role="listbox"],[role="dialog"],[role="menu"]')
       )
         return
-      if (pick) setPick(undefined)
+      cancelNavigation()
+      if (checking) return
+      if (history) {
+        hideHistory()
+        setOpen(false)
+        restoreTrigger()
+      } else if (pick) setPick(undefined)
       else if (open && draft) {
         if (duplicate) setDuplicate(undefined)
         else closeDraft()
       } else if (selected) select(null)
-      else setOpen(false)
+      else if (open) {
+        setOpen(false)
+        restoreTrigger()
+      }
     }
     document.addEventListener("keydown", escape)
     return () => document.removeEventListener("keydown", escape)
-  }, [open, pick, selected, draft, pending, details, duplicate, closeDraft])
+  }, [
+    open,
+    pick,
+    selected,
+    select,
+    draft,
+    pending,
+    details,
+    duplicate,
+    closeDraft,
+    checking,
+    cancelNavigation,
+    history,
+    hideHistory,
+  ])
   function begin(value?: string) {
+    hideHistory()
+    cancelNavigation()
     if (!assetId || !symbol || draft || pending) return
     const rule = levelRule(
       value ?? price?.toFixed(precision ?? 4) ?? "",
@@ -205,6 +378,7 @@ export function AlertSession({
     setDraft({ ...next, assetId: draft.assetId })
   }
   function showSaved(id: string) {
+    hideHistory()
     closeDraft()
     setFilter(all)
     select(id)
@@ -212,16 +386,35 @@ export function AlertSession({
   }
   async function reconcile() {
     if (!draft || locked.current) return
+    const generation = ++writeGeneration.current
     locked.current = true
     setPending(true)
-    const result = await read(workspaceId)
+    const result = await read(workspaceId, userId)
+    if (generation !== writeGeneration.current) {
+      locked.current = false
+      setPending(false)
+      return
+    }
     if (result.kind === "ready") {
-      const match = result.rows.find(
+      const expiry = expiryRequest(draft.expiry)
+      const matches = result.rows.filter(
         (row) =>
           row.assetId === draft.assetId &&
           !knownDuplicates.current.has(row.id) &&
           !rows.some((old) => old.id === row.id) &&
-          signature(leaves(row.rule)[0]) === signature(leaves(draft.rule)[0]) &&
+          JSON.stringify(encodeRule(row.rule)) ===
+            JSON.stringify(encodeRule(draft.rule)) &&
+          row.telegram === draft.telegram &&
+          row.expiration === expiry.expiration &&
+          (!expiry.expiresAt ||
+            Date.parse(row.expiresAt ?? "") === Date.parse(expiry.expiresAt)) &&
+          (slot === "paused"
+            ? row.status === "paused"
+            : row.status !== "paused") &&
+          (typeof slot !== "number" ||
+            result.rows.some(
+              (r) => r.id === String(slot) && r.status === "paused"
+            )) &&
           row.frequency === draft.frequency &&
           (draft.frequency === "once" || row.cooldown === draft.cooldown) &&
           row.name === draft.name.trim()
@@ -229,26 +422,43 @@ export function AlertSession({
       setSnapshot((old) => latest(old, result))
       setUncertain(false)
       setDuplicate(undefined)
-      if (match) showSaved(match.id)
+      if (matches.length === 1) showSaved(matches[0].id)
       else setMessage(t("error"))
     } else if (result.kind !== "error") denyAccess(result.kind)
     else setMessage(t("uncertain"))
     locked.current = false
     setPending(false)
   }
-  async function submit() {
+  async function submit(choice = slot) {
     if (!draft || !data || locked.current || uncertain) return
+    if (choice === undefined && data.usage.active >= data.usage.limit) {
+      setQuota(true)
+      return
+    }
+    setQuota(false)
+    setSlot(choice)
+    const generation = ++writeGeneration.current
     locked.current = true
     setPending(true)
     setMessage(undefined)
     try {
-      const result = await createAlert(workspaceId, {
-        assetId: draft.assetId,
-        name: draft.name.trim(),
-        condition: encodeCondition(leaves(draft.rule)[0]),
-        ...encodeFrequency(draft),
-        ...(duplicate ? { confirmDuplicate: true } : {}),
-      })
+      const result = await createAlert(
+        workspaceId,
+        {
+          assetId: draft.assetId,
+          name: draft.name.trim(),
+          condition: encodeRule(draft.rule),
+          ...(draft.telegram ? { telegram: true } : {}),
+          ...(draft.expiry.preset === "never"
+            ? {}
+            : expiryRequest(draft.expiry)),
+          ...encodeFrequency(draft),
+          ...(duplicate ? { confirmDuplicate: true } : {}),
+        },
+        choice,
+        userId
+      )
+      if (generation !== writeGeneration.current) return
       setDuplicate(undefined)
       switch (result.kind) {
         case "duplicate":
@@ -258,7 +468,8 @@ export function AlertSession({
           setDuplicate(result.row)
           break
         case "created": {
-          const updated = await read(workspaceId)
+          const updated = await read(workspaceId, userId)
+          if (generation !== writeGeneration.current) return
           setSavedRefreshFailed(updated.kind === "error")
           setSnapshot((old) => latest(old, updated))
           if (updated.kind === "permission" || updated.kind === "unavailable") {
@@ -278,9 +489,16 @@ export function AlertSession({
         case "UNSUPPORTED_SOURCE":
           setMessage(t("unsupported"))
           break
+        case "TELEGRAM_NOT_CONFIGURED":
+          setMessage(t("telegramRequired"))
+          break
+        case "SLOT_CHANGED":
+        case "OVER_LIMIT":
         case "QUOTA_EXCEEDED": {
+          setSlot(undefined)
           setMessage(t("full"))
-          const updated = await read(workspaceId)
+          const updated = await read(workspaceId, userId)
+          if (generation !== writeGeneration.current) return
           if (updated.kind === "ready")
             setSnapshot((old) => latest(old, updated))
           else if (updated.kind !== "error") denyAccess(updated.kind)
@@ -294,6 +512,9 @@ export function AlertSession({
           setUncertain(true)
           setMessage(t("uncertain"))
           break
+        default:
+          setSlot(undefined)
+          setMessage(t("error"))
       }
     } catch {
       setUncertain(true)
@@ -303,22 +524,245 @@ export function AlertSession({
       setPending(false)
     }
   }
-  const [now] = useState(() => Date.now())
+  function edit(row: SavedAlert) {
+    if (row.status === "expired") return
+    hideHistory()
+    cancelNavigation()
+    reset()
+    setConflict(false)
+    setActionError(undefined)
+    setDraft(
+      editDraft(
+        temporary?.id === row.id && temporary.version === row.version
+          ? { ...row, rule: temporary.rule }
+          : row
+      )
+    )
+    setOpen(true)
+    setCalendar(false)
+    setTemporary(undefined)
+  }
+  async function reload() {
+    if (!draft || locked.current) return
+    const generation = ++writeGeneration.current
+    locked.current = true
+    setPending(true)
+    const result = await read(workspaceId, userId, draft.id)
+    locked.current = false
+    setPending(false)
+    if (generation !== writeGeneration.current) return
+    if (result.kind === "permission" || result.kind === "unavailable")
+      denyAccess(result.kind)
+    else if (result.kind === "ready") {
+      setSnapshot(result)
+      const row = result.rows.find((r) => r.id === draft.id)
+      if (row && row.status !== "expired") edit(row)
+      else setMessage(t("mustRenew"))
+    } else setMessage(managerCopy[lang].error)
+  }
+  function act(action: ManagerAction, item: AlertRow) {
+    if (locked.current) return
+    cancelNavigation()
+    setActionError(undefined)
+    setActivation(undefined)
+    const row = rows.find((r) => r.id === item.id)
+    if (!row) return
+    if (action === "edit") edit(row)
+    else if (action === "dismiss")
+      setCompleted((list) => list.filter((id) => id !== row.id))
+    else if (action === "delete" || action === "renew")
+      setPrompt({ kind: action, row })
+    else void mutate(action, row)
+  }
+  async function mutate(
+    action: "edit" | "delete" | "pause" | "resume" | "reactivate" | "renew",
+    row: AlertRow,
+    expiry?: Expiry,
+    confirmDuplicate = false
+  ) {
+    if (
+      !data ||
+      !row.version ||
+      locked.current ||
+      (action === "edit" && conflict)
+    )
+      return
+    const generation = ++writeGeneration.current
+    locked.current = true
+    setPending(true)
+    setMessage(undefined)
+    setActionError(undefined)
+    setActivation(undefined)
+    const args = [workspaceId, Number(row.id), row.version] as const
+    const report = action === "edit" ? setMessage : setActionError
+    try {
+      const result =
+        action === "edit" && draft
+          ? await updateAlert(
+              ...args,
+              updateRequest(draft, !!duplicate),
+              userId
+            )
+          : action === "renew" && expiry
+            ? await renewAlert(...args, expiryRequest(expiry), userId)
+            : action === "edit" || action === "renew"
+              ? undefined
+              : await transitionAlert(...args, action, confirmDuplicate, userId)
+      if (!result || generation !== writeGeneration.current) return
+      setDuplicate(undefined)
+      switch (result.kind) {
+        case "permission":
+        case "unavailable":
+          denyAccess(result.kind)
+          return
+        case "STALE_REVISION":
+          if (draft) {
+            setConflict(true)
+            setPrompt(undefined)
+          } else report(t("conflict"))
+          return
+        case "duplicate": {
+          if (action === "edit") setDuplicate(result.row)
+          else if (action === "resume" || action === "reactivate") {
+            const original = rows.find((r) => r.id === row.id)
+            if (original)
+              setActivation({ action, row: original, duplicate: result.row })
+          }
+          return
+        }
+        case "deleted":
+        case "saved": {
+          const saved = result.kind === "saved" ? result.row : undefined
+          const changed =
+            action === "edit" &&
+            row.status === "active" &&
+            saved?.status === "completed"
+          setCompleted((old) =>
+            changed
+              ? [...old.filter((x) => x !== row.id), row.id]
+              : old.filter((x) => x !== row.id)
+          )
+          setSnapshot((old) => {
+            if (old.kind !== "ready") return old
+            const previous = old.rows.find((r) => r.id === row.id)
+            const delta =
+              Number(saved?.status === "active") -
+              Number(previous?.status === "active")
+            return {
+              ...old,
+              usage: {
+                ...old.usage,
+                active: Math.max(0, old.usage.active + delta),
+              },
+              rows: saved
+                ? old.rows.map((r) => (r.id === row.id ? saved : r))
+                : old.rows.filter((r) => r.id !== row.id),
+            }
+          })
+          if (changed) setFilter((old) => ({ ...old, status: "all" }))
+          if (!saved && selected === row.id) select(null)
+          if (saved && action === "edit") select(saved.id)
+          setPrompt(undefined)
+          closeDraft()
+          return
+        }
+        case "OVER_LIMIT":
+        case "QUOTA_EXCEEDED": {
+          const original = rows.find((r) => r.id === row.id)
+          if (original) setPrompt({ kind: "full", row: original })
+          return
+        }
+        case "EXPIRED":
+          report(t("mustRenew"))
+          return
+        case "INVALID_STATUS":
+          report(t("changedStatus"))
+          return
+        case "NOT_IN_WATCHLIST":
+        case "ASSET_NOT_FOUND":
+          if (action === "resume" || action === "reactivate")
+            void navigation.focus(row)
+          report(t("notListed"))
+          return
+        case "UNSUPPORTED_SOURCE":
+          report(t("unsupported"))
+          return
+        case "TELEGRAM_NOT_CONFIGURED":
+          report(t("telegramRequired"))
+          return
+        case "INVALID_FIELD":
+          if (action === "edit") setField(result.field)
+          report(t(action === "renew" ? "invalid" : "invalidField"))
+          return
+        default:
+          report(t("uncertain"))
+      }
+    } catch {
+      report(t("uncertain"))
+    } finally {
+      locked.current = false
+      setPending(false)
+      setRetry((n) => n + 1)
+    }
+  }
+  const existing = duplicate ?? activation?.duplicate
   const panel = open && !picking && (
     <AlertPanel
       lang={lang}
-      view={draft && data ? "form" : "alerts"}
-      historyEnabled={false}
+      view={history ? "history" : draft && data ? "form" : "alerts"}
+      historyEnabled={!!userId && snapshot.kind !== "permission"}
       count={rows.length}
       hasDraft={!!draft && !!data}
       disabled={!data || !assetId || !symbol}
       onClose={() => {
+        hideHistory()
+        cancelNavigation()
         select(null)
         setOpen(false)
+        restoreTrigger()
       }}
       onCreate={() => begin()}
-      onChange={() => {}}
+      onChange={(view) => {
+        cancelNavigation()
+        if (view === "history") setHistory({})
+        else hideHistory()
+      }}
     >
+      {navigation.feedback}
+      {data && !history && actionError && !prompt && (
+        <p className="px-3 py-2 text-sm text-destructive" role="alert">
+          {actionError}
+        </p>
+      )}
+      {data && !history && activation && (
+        <div className="space-y-2 p-3 text-sm">
+          <p role="alert">{t("duplicate")}</p>
+          <div className="flex flex-wrap gap-1">
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => setDetails(true)}
+            >
+              {t("existing")}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() =>
+                void mutate(activation.action, activation.row, undefined, true)
+              }
+            >
+              {t("activateAnyway")}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              onClick={() => setActivation(undefined)}
+            >
+              {t("cancel")}
+            </Button>
+          </div>
+        </div>
+      )}
       {stale && data && (
         <p
           className="px-3 py-1 text-sm text-(color:--badge-warning-fg)"
@@ -332,25 +776,55 @@ export function AlertSession({
           {t("savedRefreshFailed")}
         </p>
       )}
-      {draft && data ? (
+      {history && userId ? (
+        <LiveHistory
+          lang={lang}
+          userId={userId}
+          workspaceId={workspaceId}
+          workspace={data?.usage.workspace ?? ""}
+          chartId={assetId}
+          chartAsset={symbol}
+          assets={rows}
+          target={history.target}
+          onDenied={() => denyAccess()}
+        />
+      ) : draft && data ? (
         <AlertForm
           lang={lang}
-          draft={
-            current ? { ...draft, source: source || t("defaultSource") } : draft
-          }
+          draft={{
+            ...draft,
+            source: current ? source || draft.source : draft.source,
+            cooldownUntil:
+              draft.cooldownUntil && Date.parse(draft.cooldownUntil) > now
+                ? draft.cooldownUntil
+                : undefined,
+          }}
           now={now}
           price={current ? price : undefined}
           precision={current ? (precision ?? 4) : undefined}
           usage={data.usage}
-          state={pending ? "pending" : duplicate ? "duplicate" : "ready"}
+          preview={livePreview.preview}
+          state={
+            pending
+              ? "pending"
+              : conflict
+                ? "conflict"
+                : duplicate
+                  ? "duplicate"
+                  : "ready"
+          }
           live={{
             message: uncertain ? (message ?? t("uncertain")) : message,
             field,
             check: uncertain ? reconcile : undefined,
             onBack: reset,
           }}
-          route={{ enabled: false, destination: null }}
-          advancedEnabled={false}
+          route={{
+            enabled: false,
+            destination: null,
+            scope: userId ? { userId, workspaceId } : undefined,
+          }}
+          advancedEnabled
           onChange={change}
           onPick={
             !uncertain && current && source
@@ -358,11 +832,17 @@ export function AlertSession({
               : undefined
           }
           onCancel={closeDraft}
-          onDelete={() => {}}
-          onSave={() => {}}
-          onReload={() => {}}
+          onDelete={() =>
+            draft.version &&
+            setPrompt({
+              kind: "delete",
+              row: { ...draft, version: draft.version },
+            })
+          }
+          onSave={() => void mutate("edit", draft)}
+          onReload={reload}
           onExisting={() => setDetails(true)}
-          onCreate={submit}
+          onCreate={() => submit()}
         />
       ) : (
         <AlertManager
@@ -370,22 +850,61 @@ export function AlertSession({
           rows={rows}
           usage={data?.usage ?? { workspace: "", active: 0, limit: 0 }}
           chartAsset={symbol ?? ""}
+          chartAssetId={assetId}
           selectedId={selected}
           state={snapshot.kind}
           filter={filter}
-          onFilter={setFilter}
-          onFocus={(row) => select(row?.id ?? null)}
+          onFilter={(next) => {
+            cancelNavigation()
+            setFilter(next)
+            if (!filterRows(rows, next).some((row) => row.id === selected))
+              select(null)
+          }}
+          onFocus={(row) => {
+            if (!pending) void navigation.focus(row)
+          }}
+          onAction={act}
           onRetry={() => {
             setSnapshot({ kind: "loading" })
             setRetry((x) => x + 1)
           }}
         />
       )}
-      {data && duplicate && details && (
+      {data && draft && quota && data.usage.active >= data.usage.limit && (
         <AlertDialog
           lang={lang}
           now={now}
-          request={{ kind: "existing", row: duplicate }}
+          request={{ kind: "quota", row: draft }}
+          usage={data.usage}
+          rows={rows}
+          onClose={() => setQuota(false)}
+          onConfirm={(id) => void submit(id ? Number(id) : "paused")}
+        />
+      )}
+      {data && prompt && (
+        <AlertDialog
+          request={prompt}
+          rows={rows}
+          usage={data.usage}
+          lang={lang}
+          now={now}
+          pending={pending}
+          error={actionError}
+          onClose={() => {
+            setPrompt(undefined)
+            setActionError(undefined)
+          }}
+          onConfirm={() => {
+            if (prompt.kind === "delete") void mutate("delete", prompt.row)
+          }}
+          onRenew={(expiry) => void mutate("renew", prompt.row, expiry)}
+        />
+      )}
+      {data && existing && details && (
+        <AlertDialog
+          lang={lang}
+          now={now}
+          request={{ kind: "existing", row: existing }}
           usage={data.usage}
           rows={rows}
           onConfirm={() => {}}
@@ -395,10 +914,13 @@ export function AlertSession({
     </AlertPanel>
   )
   return render({
+    drawingGuard: navigation.drawingGuard,
     panel,
     calendarOpen: calendar,
     onCalendarChange(value) {
       if (pending) return
+      hideHistory()
+      cancelNavigation()
       setCalendar(value)
       setPick(undefined)
       if (value) setOpen(false)
@@ -412,6 +934,9 @@ export function AlertSession({
         aria-controls="chart-alerts"
         disabled={pending}
         onClick={() => {
+          hideHistory()
+          cancelNavigation()
+          if (!open && !draft) setFilter(chartFilter)
           setCalendar(false)
           setPick(undefined)
           setOpen(!open)
@@ -421,13 +946,37 @@ export function AlertSession({
         <Bell />
       </Button>
     ),
-    onClearFocus: () => select(null),
+    onClearFocus: () => {
+      cancelNavigation()
+      select(null)
+    },
     live: {
       lang,
       selected,
-      rows: rows.filter(
-        (row) => row.status === "active" && row.assetId === assetId
-      ),
+      rows: rows
+        .filter(
+          (row) =>
+            (row.status === "active" || row.id === selected) &&
+            row.assetId === assetId
+        )
+        .map((row) =>
+          temporary?.id === row.id &&
+          temporary.version === row.version &&
+          selected === row.id
+            ? { ...row, rule: temporary.rule }
+            : row
+        ),
+      stage:
+        !pending && !draft
+          ? (item, rule) => {
+              const row = rows.find((r) => r.id === item.id)
+              if (row) setTemporary({ ...row, rule })
+            }
+          : undefined,
+      edit: (item) => {
+        const row = rows.find(r=>r.id===item.id)
+        if (!pending && row) edit(row)
+      },
       draft: pending || uncertain || !data ? undefined : activeDraft,
       pick: picking ? pick : undefined,
       create:
@@ -436,9 +985,16 @@ export function AlertSession({
           : undefined,
       focus(row) {
         if (!draft) {
+          hideHistory()
+          cancelNavigation()
+          if (
+            !open ||
+            !filterRows(rows, filter).some((item) => item.id === row.id)
+          )
+            setFilter(chartFilter)
           setOpen(true)
           setCalendar(false)
-          select(row.id)
+          if (row.id !== selected) select(row.id)
         }
       },
       change(rule) {

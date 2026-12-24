@@ -16,6 +16,7 @@ import {
 } from "./chart-alerts"
 import { alertCopy } from "./copy"
 import { Button } from "@/components/ui/button"
+import { Bell, Pencil } from "lucide-react"
 
 export interface ChartAlerts {
   lang: AppLocale
@@ -25,6 +26,8 @@ export interface ChartAlerts {
   pick?: PickTarget
   create?: (price: string) => void
   focus: (row: AlertRow) => void
+  edit?: (row: AlertRow) => void
+  stage?: (row: AlertRow, rule: Rule) => void
   change: (rule: Rule) => void
   cancelPick: () => void
 }
@@ -249,7 +252,12 @@ export function LiveChartAlerts({
         const top = zone ? Math.min(y, positions[pair]) : y
         const bottom = zone ? Math.max(y, positions[pair]) : undefined
         const key = row.id + "-" + target.id + "-" + target.field
-        if (!draft)
+        const staged =
+          !draft &&
+          selected === row.id &&
+          row.status !== "expired" &&
+          !!alerts.stage
+        if (!draft && !staged)
           return target.field === "upper" ? null : (
             <AlertPriceBand
               key={key}
@@ -262,6 +270,10 @@ export function LiveChartAlerts({
             />
           )
         function handle(whole: boolean) {
+          function adjust(rule: Rule) {
+            if (staged) alerts.stage?.(row, rule)
+            else moveMark(rule)
+          }
           return (
             <button
               type="button"
@@ -298,7 +310,7 @@ export function LiveChartAlerts({
                   precision
                 )
                 if (value !== undefined)
-                  moveMark(
+                  adjust(
                     d.zone
                       ? shiftZone(
                           d.rule,
@@ -316,7 +328,7 @@ export function LiveChartAlerts({
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
                 e.preventDefault()
                 const delta = (e.key === "ArrowUp" ? 1 : -1) * 10 ** -precision
-                moveMark(
+                adjust(
                   whole
                     ? shiftZone(row.rule, target.id, delta, precision)
                     : setPickedPrice(
@@ -343,6 +355,33 @@ export function LiveChartAlerts({
             />
             {handle(false)}
             {zone && handle(true)}
+            {staged && target.field !== "upper" && (
+              <div
+                style={{ top, left: zone ? "34%" : "1%" }}
+                className="pointer-events-auto absolute flex max-w-[57%] -translate-y-1/2 items-center gap-1"
+              >
+                {!zone && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="min-w-0"
+                    aria-pressed
+                    onClick={() => alerts.focus(row)}
+                  >
+                    <Bell />
+                    <span className="truncate">{row.name}</span>
+                  </Button>
+                )}
+                <Button
+                  size="icon-sm"
+                  variant="outline"
+                  aria-label={t("edit") + " " + row.name}
+                  onClick={() => alerts.edit?.(row)}
+                >
+                  <Pencil />
+                </Button>
+              </div>
+            )}
           </div>
         )
       })}

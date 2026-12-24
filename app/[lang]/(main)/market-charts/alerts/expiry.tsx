@@ -4,17 +4,34 @@ import { formatDateTime } from "@/app/lib/i18n/format"
 import { Input } from "@/components/ui/input"
 import { AlertSelect } from "./alert-select"
 import { alertCopy } from "./copy"
+import type { ExpirationInput } from "./contract"
 
 export type Expiry = {
   preset: "never" | "hour" | "day" | "week" | "custom"
   local: string
+  original?: string
+}
+export function expiryRequest({ preset, local }: Expiry): ExpirationInput {
+  if (preset === "custom")
+    return { expiration: "CUSTOM", expiresAt: new Date(local).toISOString() }
+  return {
+    expiration: (
+      {
+        never: "NEVER",
+        hour: "ONE_HOUR",
+        day: "ONE_DAY",
+        week: "SEVEN_DAYS",
+      } as const
+    )[preset],
+  }
 }
 export function localInput(date: Date) {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60000)
     .toISOString()
     .slice(0, 16)
 }
-export function expiryAt({ preset, local }: Expiry, now: number) {
+export function expiryAt({ preset, local, original }: Expiry, now: number) {
+  if (original) return Date.parse(original) > now ? original : null
   if (preset === "never") return undefined
   const value =
     preset === "custom"
@@ -55,7 +72,9 @@ export function Expiration({
           .filter((p) => !renew || p !== "never")
           .map((p) => ({ label: t(p), value: p }))}
         value={value.preset}
-        onChange={(p) => onChange({ ...value, preset: p as Expiry["preset"] })}
+        onChange={(p) =>
+          onChange({ local: value.local, preset: p as Expiry["preset"] })
+        }
       />
       {value.preset === "custom" && (
         <label className="block space-y-1 text-muted-foreground">
@@ -65,7 +84,9 @@ export function Expiration({
             type="datetime-local"
             aria-invalid={date === null}
             value={value.local}
-            onChange={(e) => onChange({ ...value, local: e.target.value })}
+            onChange={(e) =>
+              onChange({ preset: "custom", local: e.target.value })
+            }
           />
         </label>
       )}

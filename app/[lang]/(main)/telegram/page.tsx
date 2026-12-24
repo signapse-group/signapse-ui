@@ -13,7 +13,10 @@ import {
 import { getAllWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { hasPermission } from "@/app/lib/permissions"
+import { canAccessMarketChartWorkbench } from "@/app/lib/market-charts/permissions"
+import type { PriceScope } from "./price-alert-action"
 import {
+  getCurrentMe,
   getCurrentPermissions,
   getCurrentWorkspaceSummary,
 } from "@/app/lib/permissions-server"
@@ -72,10 +75,22 @@ export default async function TelegramPage() {
     )
   }
 
+  const priceAccess = canAccessMarketChartWorkbench(permissions)
+  const owner = priceAccess ? await getCurrentMe() : null
+  const priceScope = !priceAccess
+    ? undefined
+    : owner?.id && owner.currentWorkspace
+      ? {
+          userId: owner.id,
+          workspaceId: owner.currentWorkspace.id,
+          name: owner.currentWorkspace.name,
+        }
+      : null
   return (
     <Suspense
       fallback={
         <TelegramConfigurationSkeleton
+          priceAccess={priceAccess}
           sectionAccess={sectionAccess}
           canCreateBotConnections={canCreateBotConnections}
           canManageDestinations={manageAccess.destinations}
@@ -83,6 +98,7 @@ export default async function TelegramPage() {
       }
     >
       <TelegramConfigurationContent
+        priceScope={priceScope}
         sectionAccess={sectionAccess}
         manageAccess={manageAccess}
         scheduleActions={scheduleActions}
@@ -94,12 +110,14 @@ export default async function TelegramPage() {
 }
 
 async function TelegramConfigurationContent({
+  priceScope,
   sectionAccess,
   manageAccess,
   scheduleActions,
   canReadWorkspace,
   canCreateBotConnections,
 }: {
+  priceScope?: (PriceScope & { name: string }) | null
   sectionAccess: ReturnType<typeof getTelegramSectionAccess>
   manageAccess: ReturnType<typeof getTelegramManageAccess>
   scheduleActions: ReturnType<typeof getTelegramScheduleActionAccess>
@@ -196,7 +214,8 @@ async function TelegramConfigurationContent({
     []
   )
   const languagesPromise = loadSection(
-    sectionAccess.schedules ||
+    priceScope ||
+      sectionAccess.schedules ||
       sectionAccess.marketNewsRouting ||
       sectionAccess.economicCalendarRouting ||
       sectionAccess.signalEngineRouting ||
@@ -254,6 +273,7 @@ async function TelegramConfigurationContent({
 
   return (
     <TelegramConfigurationPage
+      priceScope={priceScope}
       data={{
         botConnections: botConnectionsResult.data,
         destinations: destinationsResult.data,

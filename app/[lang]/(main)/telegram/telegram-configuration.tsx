@@ -97,6 +97,8 @@ import {
   UpdateTelegramScheduleDialog,
 } from "./telegram-schedule-form"
 import { TelegramSignalEnginePreview } from "./telegram-signal-engine-preview"
+import { PriceAlertRoute } from "./price-alert-route"
+import type { PriceScope } from "./price-alert-action"
 import {
   ActionConfirmDialog,
   AccessLimitedRow,
@@ -209,9 +211,11 @@ function isCompleteSignalEngineSetting(
 }
 
 export function TelegramConfigurationPage({
+  priceScope,
   data,
   canCreateBotConnections = false,
 }: {
+  priceScope?: (PriceScope & { name: string }) | null
   data: TelegramConfigurationData
   canCreateBotConnections?: boolean
 }) {
@@ -411,6 +415,7 @@ export function TelegramConfigurationPage({
   return (
     <div className={TELEGRAM_CONFIGURATION_LAYOUT_CLASS}>
       <FeatureRoutingSection
+        priceScope={priceScope}
         routes={visibleRoutes}
         activeDestinations={activeDestinations}
         destinationsLoadError={data.destinationsLoadError}
@@ -474,10 +479,12 @@ export function TelegramConfigurationPage({
 }
 
 export function TelegramConfigurationSkeleton({
+  priceAccess,
   sectionAccess,
   canCreateBotConnections = false,
   canManageDestinations = false,
 }: {
+  priceAccess?: boolean
   sectionAccess: TelegramConfigurationData["sectionAccess"]
   canCreateBotConnections?: boolean
   canManageDestinations?: boolean
@@ -493,6 +500,7 @@ export function TelegramConfigurationSkeleton({
         <Skeleton className="h-4 w-48" />
         {[
           sectionAccess.signalEngineRouting,
+          priceAccess,
           sectionAccess.marketNewsRouting,
           sectionAccess.economicCalendarRouting,
         ].map((visible, index) =>
@@ -524,6 +532,7 @@ export function TelegramConfigurationSkeleton({
 }
 
 function FeatureRoutingSection({
+  priceScope,
   routes,
   activeDestinations,
   destinationsLoadError,
@@ -540,6 +549,7 @@ function FeatureRoutingSection({
   unverifiedSignalEngineUpdate,
   setUnverifiedSignalEngineUpdate,
 }: {
+  priceScope?: (PriceScope & { name: string }) | null
   routes: FeatureRouteView[]
   activeDestinations: TelegramDestinationResponse[]
   destinationsLoadError: boolean
@@ -566,20 +576,45 @@ function FeatureRoutingSection({
         id="telegram-routing"
         title={t.routing.sectionTitle}
         description={
-          currentWorkspace
-            ? currentWorkspace.name + " · " + t.common.currentWorkspace
+          currentWorkspace || priceScope
+            ? (currentWorkspace?.name ?? priceScope?.name) +
+              " · " +
+              t.common.currentWorkspace
             : undefined
         }
       />
       <AppListTable className="mt-0">
-        {routes.length === 0 ? (
+        {routes.length === 0 && priceScope === undefined ? (
           <Table>
             <TableBody>
               <AccessLimitedRow colSpan={1} title={t.routing.accessLimited} />
             </TableBody>
           </Table>
         ) : (
-          routes.map((route, index) => {
+          (priceScope === undefined
+            ? routes
+            : [
+                ...routes.filter((r) => r.featureKey === "SIGNAL_ENGINE"),
+                null,
+                ...routes.filter((r) => r.featureKey !== "SIGNAL_ENGINE"),
+              ]
+          ).map((route, index, all) => {
+            if (!route)
+              return priceScope ? (
+                <PriceAlertRoute
+                  key={priceScope.userId + "-" + priceScope.workspaceId}
+                  scope={{
+                    userId: priceScope.userId,
+                    workspaceId: priceScope.workspaceId,
+                  }}
+                  languages={languages}
+                  languageCatalogError={languageCatalogError}
+                />
+              ) : (
+                <p key="price" role="alert" className="p-4">
+                  {t.routing.noWorkspaceSelected}
+                </p>
+              )
             const isEconomicCalendarRoute =
               route.featureKey === "ECONOMIC_CALENDAR_ALERT"
             const isMarketNewsRoute = route.featureKey === "MARKET_NEWS_ALERT"
@@ -618,7 +653,7 @@ function FeatureRoutingSection({
                   "p-4",
                   (isSignalEngineRoute || isEconomicCalendarRoute) &&
                     "@container",
-                  index < routes.length - 1 && "border-b border-border"
+                  index < all.length - 1 && "border-b border-border"
                 )}
                 data-feature-key={route.featureKey}
                 data-testid={

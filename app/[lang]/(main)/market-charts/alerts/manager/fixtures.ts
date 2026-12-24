@@ -46,7 +46,6 @@ export function managerFixture(scenario: string, lang: AppLocale) {
       latest: 96320,
       referenceTime: "15:55 UTC",
       latestTime: "16:00 UTC",
-      matched: scenario === "not-match",
     },
     cooldownUntil: completed ? "16:05 UTC" : undefined,
   }
@@ -151,7 +150,6 @@ export function managerFixture(scenario: string, lang: AppLocale) {
           latest: 695,
           referenceTime: "14:26 UTC",
           latestTime: "14:31 UTC",
-          matched: null,
         },
       },
       ...["resistance", "pullback", "range exit", "close"].map(

@@ -159,13 +159,14 @@ export function Conditions({
     const result = preview?.rows[item.id]
     const skipped = preview?.status === "skipped" && result?.skippedDetail
     const duplicate =
-      fields(item.operator).every((f) => !fieldError(item, f)) &&
-      (group ?? value).children.some(
-        (other) =>
-          !("children" in other) &&
-          items.indexOf(other) < index &&
-          signature(other) === signature(item)
-      )
+      preview?.duplicateIds?.includes(item.id) ||
+      (fields(item.operator).every((f) => !fieldError(item, f)) &&
+        (group ?? value).children.some(
+          (other) =>
+            !("children" in other) &&
+            items.indexOf(other) < index &&
+            signature(other) === signature(item)
+        ))
     const change = (next: Leaf) => onChange(updateLeaf(value, next))
     return (
       <div
@@ -174,7 +175,11 @@ export function Conditions({
         className={cn(
           "grid gap-1.5",
           advanced ? "px-2.5 py-2" : "rounded-xl border bg-muted/50 p-3",
-          blocked && !event && "bg-destructive/10",
+          blocked &&
+            (preview?.invalidIds?.length
+              ? preview.invalidIds.includes(item.id)
+              : !event) &&
+            "bg-destructive/10",
           duplicate && "bg-[var(--badge-warning-bg)]/50"
         )}
       >

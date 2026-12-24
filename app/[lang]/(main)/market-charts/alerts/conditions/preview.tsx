@@ -24,6 +24,8 @@ export function ConditionPreview({
   const t = copy[lang]
   const rows = leaves(value).map((x) => preview?.rows[x.id])
   const status = preview?.status
+  const price = preview ? preview.price : currentPrice
+  const provider = preview?.source ?? source
   return (
     <section
       aria-label={t.preview}
@@ -42,9 +44,8 @@ export function ConditionPreview({
       <div className="flex flex-wrap justify-between gap-x-1">
         <span>
           {asset}
-          {source && " · " + source}
-          {(preview || currentPrice !== undefined) &&
-            " · " + priceText(preview?.price ?? currentPrice ?? 0, lang)}
+          {provider && " · " + provider}
+          {price !== undefined && " · " + priceText(price, lang)}
         </span>
         <span className="font-medium">
           {preview ? rows.filter((x) => x?.result).length : "—"}/{rows.length}{" "}
@@ -84,6 +85,23 @@ export function ConditionPreview({
             ? t.conditionsPending
             : t[status]}
       </p>
+      {preview?.outcome !== undefined && (
+        <span>
+          {t.outcome} ·{" "}
+          {preview.outcome === null
+            ? t.unknown
+            : preview.outcome
+              ? t.true
+              : t.false}
+        </span>
+      )}
+      {preview?.latest && (
+        <p className="text-muted-foreground">
+          {t.current} · {preview.latest.time}
+          {preview.latest.price !== undefined &&
+            " · " + priceText(preview.latest.price, lang)}
+        </p>
+      )}
     </section>
   )
 }
