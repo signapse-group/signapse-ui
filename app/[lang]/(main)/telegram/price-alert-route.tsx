@@ -21,7 +21,19 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Spinner } from "@/components/ui/spinner"
 import { Switch } from "@/components/ui/switch"
-import { AlertSelect } from "../market-charts/alerts/alert-select"
+import {
+  RouteDestination,
+  previewActions,
+  previewFields,
+} from "./telegram-route-controls"
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select"
 import { alertCopy } from "../market-charts/alerts/copy"
 import {
   previewPriceRoute,
@@ -95,7 +107,7 @@ export function PriceAlertRoute({
   const [preview, setPreview] = useState<PreviewResult>()
   const previewRequest = useRef(0)
   const toggle = useRef<HTMLButtonElement>(null)
-  const dest = useRef<HTMLDivElement>(null)
+  const dest = useRef<HTMLInputElement>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   if (!result) return <Skeleton className="h-36 w-full" />
   if (result.kind !== "ready")
@@ -112,9 +124,33 @@ export function PriceAlertRoute({
   const saved = setting.destination
   const available = targets.some((x) => x.id === saved?.id)
   const disabled = pending || (!setting.enabled && !available)
-  const choices = languages
-    .filter(isSelectableLanguage)
-    .map((x) => ({ value: x.isoCode, label: x.name || x.isoCode }))
+  const items = targets.map((target) => ({
+    value: String(target.id),
+    label: target.displayLabel,
+    disabled: false,
+  }))
+  if (saved && !available)
+    items.unshift({
+      value: String(saved.id),
+      label: saved.displayLabel + " · " + t.routing.unavailableDestination,
+      disabled: true,
+    })
+  const choices = languages.filter(isSelectableLanguage).map((x) => ({
+    value: x.isoCode,
+    label: (x.name || x.isoCode) + " (" + x.isoCode + ")",
+    disabled: false,
+  }))
+  if (setting.language && !choices.some((x) => x.value === setting.language))
+    choices.unshift({
+      value: setting.language,
+      label: setting.language + " — " + t.routing.languageUnavailable,
+      disabled: true,
+    })
+  choices.unshift({
+    value: "default",
+    label: t.routing.defaultLanguage,
+    disabled: false,
+  })
   const impact =
     confirm &&
     "confirmPriceAlertChange" in confirm &&
@@ -128,7 +164,7 @@ export function PriceAlertRoute({
     )
     setPending(false)
     if (response.kind === "impact" && "destinationId" in request) {
-      returnFocus.current = dest.current?.querySelector("button") ?? null
+      returnFocus.current = dest.current
       setConfirm({ ...request, confirmPriceAlertChange: response.impact })
       return
     }
@@ -156,151 +192,148 @@ export function PriceAlertRoute({
       data-feature-key="PRICE_ALERT"
       aria-labelledby="price-route-title"
       aria-busy={pending}
-      className="@container flex min-w-0 flex-col gap-2 border-b p-4 last:border-b-0"
+      className="@container min-w-0 border-b border-border p-4 last:border-b-0"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-3">
         <h3
           id="price-route-title"
-          className="mr-auto flex items-center gap-2 font-medium @max-lg:w-full"
+          className="col-span-2 flex min-w-0 items-center gap-2 self-start font-medium text-foreground @lg:col-span-1"
         >
           <Bell className="size-4 shrink-0 text-muted-foreground" />
           {title}
         </h3>
-        <Dialog
-          onOpenChange={(open) => {
-            if (open) void showPreview()
-            else previewRequest.current++
-          }}
-        >
-          <DialogTrigger
-            render={
-              <Button variant="outline" disabled={pending}>
-                <Eye data-icon="inline-start" />
-                {t.signalEnginePreview.button}
-              </Button>
-            }
-          />
-          <DialogContent
-            className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"
-            closeLabel={a("close")}
-          >
-            <DialogHeader>
-              <DialogTitle>
-                {title} · {t.signalEnginePreview.title}
-              </DialogTitle>
-              <DialogDescription>{d.preview}</DialogDescription>
-            </DialogHeader>
-            {!preview ? (
-              <Spinner aria-label={t.signalEnginePreview.button} />
-            ) : preview.kind === "ready" ? (
-              preview.samples.map((sample) => (
-                <div
-                  key={sample.type}
-                  className="flex flex-col gap-1 rounded-lg border p-3 text-sm wrap-anywhere"
-                >
-                  <strong>{d.types[sample.type]}</strong>
-                  <p className="whitespace-pre-wrap">{sample.text}</p>
-                </div>
-              ))
-            ) : (
-              <p role="alert">
-                {d.previewError}
-                <Button variant="link" onClick={showPreview}>
-                  {t.routing.retry}
-                </Button>
-              </p>
-            )}
-          </DialogContent>
-        </Dialog>
-        <AppSwitchBadge
-          active={setting.enabled}
-          disabled={disabled}
-          label={setting.enabled ? t.common.enabled : t.common.paused}
-        >
-          <Switch
-            ref={toggle}
-            checked={setting.enabled}
-            disabled={disabled}
-            aria-label={formatMessage(t.routing.switchAria, { route: title })}
-            onCheckedChange={(enabled) => {
-              if (enabled) return void update({ enabled })
-              returnFocus.current = toggle.current
-              setConfirm({ enabled: false })
+        <div className={previewActions}>
+          <Dialog
+            onOpenChange={(open) => {
+              if (open) void showPreview()
+              else previewRequest.current++
             }}
-          />
-        </AppSwitchBadge>
-      </div>
-      <div className="grid gap-3 @lg:grid-cols-[minmax(0,1fr)_12rem]">
-        <div ref={dest} className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-muted-foreground">
-            {t.routing.destinationColumn}
-          </span>
-          <AlertSelect
-            className="text-sm"
-            label={title + " · " + t.routing.destinationColumn}
-            value={String(saved?.id ?? "none")}
-            disabled={pending}
-            options={[
-              { value: "none", label: t.routing.noDestination },
-              ...(saved && !available
-                ? [
-                    {
-                      value: String(saved.id),
-                      label:
-                        saved.displayLabel +
-                        " · " +
-                        t.routing.unavailableDestination,
-                      disabled: true,
-                    },
-                  ]
-                : []),
-              ...targets.map((target) => ({
-                value: String(target.id),
-                label:
-                  target.displayLabel + " · " + t.chatTypes[target.chatType],
-              })),
-            ]}
-            onChange={(value) =>
-              void update(
-                value === "none"
-                  ? { destinationId: null, enabled: false }
-                  : { destinationId: Number(value) }
-              )
-            }
-          />
+          >
+            <DialogTrigger
+              render={
+                <Button variant="outline" disabled={pending}>
+                  <Eye data-icon="inline-start" />
+                  {t.signalEnginePreview.button}
+                </Button>
+              }
+            />
+            <DialogContent
+              className="max-h-[85dvh] overflow-y-auto sm:max-w-lg"
+              closeLabel={a("close")}
+            >
+              <DialogHeader>
+                <DialogTitle>
+                  {title} · {t.signalEnginePreview.title}
+                </DialogTitle>
+                <DialogDescription>{d.preview}</DialogDescription>
+              </DialogHeader>
+              {!preview ? (
+                <Spinner aria-label={t.signalEnginePreview.button} />
+              ) : preview.kind === "ready" ? (
+                preview.samples.map((sample) => (
+                  <div
+                    key={sample.type}
+                    className="flex flex-col gap-1 rounded-lg border p-3 text-sm wrap-anywhere"
+                  >
+                    <strong>{d.types[sample.type]}</strong>
+                    <p className="whitespace-pre-wrap">{sample.text}</p>
+                  </div>
+                ))
+              ) : (
+                <p role="alert">
+                  {d.previewError}
+                  <Button variant="link" onClick={showPreview}>
+                    {t.routing.retry}
+                  </Button>
+                </p>
+              )}
+            </DialogContent>
+          </Dialog>
+          <AppSwitchBadge
+            active={setting.enabled}
+            disabled={disabled}
+            label={setting.enabled ? t.common.enabled : t.common.paused}
+          >
+            <Switch
+              ref={toggle}
+              checked={setting.enabled}
+              disabled={disabled}
+              aria-label={formatMessage(t.routing.switchAria, { route: title })}
+              onCheckedChange={(enabled) => {
+                if (enabled) return void update({ enabled })
+                returnFocus.current = toggle.current
+                setConfirm({ enabled: false })
+              }}
+            />
+          </AppSwitchBadge>
         </div>
-        <div className="flex min-w-0 flex-col gap-1">
-          <span className="text-xs text-muted-foreground">
-            {t.routing.languageColumn}
-          </span>
-          <AlertSelect
-            className="text-sm"
-            label={title + " · " + t.routing.languageColumn}
-            value={setting.language ?? "default"}
-            disabled={pending || languageCatalogError}
-            options={[
-              { value: "default", label: t.routing.defaultLanguage },
-              ...(setting.language &&
-              !choices.some((x) => x.value === setting.language)
-                ? [
-                    {
-                      value: setting.language,
-                      label: setting.language,
-                      disabled: true,
-                    },
-                  ]
-                : []),
-              ...choices,
-            ]}
-            onChange={(value) =>
-              void update({
-                outputLanguageIsoCode: value === "default" ? null : value,
-              })
-            }
-          />
+        <div className={`col-span-2 grid gap-3 ${previewFields}`}>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t.routing.destinationColumn}
+            </span>
+            <div className="flex min-w-0 items-center gap-2">
+              <RouteDestination
+                items={items}
+                value={
+                  items.find((item) => item.value === String(saved?.id)) ?? null
+                }
+                inputRef={dest}
+                label={title + " · " + t.routing.destinationColumn}
+                clearLabel={formatMessage(t.routing.destinationClearAria, {
+                  route: title,
+                })}
+                showClear={!!saved}
+                pending={pending}
+                disabled={pending}
+                onClear={() =>
+                  void update({ destinationId: null, enabled: false })
+                }
+                onChange={(value) =>
+                  void update({ destinationId: Number(value) })
+                }
+              />
+            </div>
+          </div>
+          <div className="flex min-w-0 flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">
+              {t.routing.languageColumn}
+            </span>
+            <Select
+              items={choices}
+              value={setting.language ?? "default"}
+              disabled={pending || languageCatalogError}
+              onValueChange={(value) => {
+                if (value !== null)
+                  void update({
+                    outputLanguageIsoCode: value === "default" ? null : value,
+                  })
+              }}
+            >
+              <SelectTrigger
+                className="w-full"
+                aria-label={title + " · " + t.routing.languageColumn}
+              >
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {choices.map((item) => (
+                    <SelectItem
+                      key={item.value}
+                      value={item.value}
+                      disabled={item.disabled}
+                    >
+                      {item.label}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </div>
         </div>
       </div>
-      <p className="text-xs text-muted-foreground">{d.hint}</p>
+      <p className="mt-2 text-xs text-muted-foreground">{d.hint}</p>
       {languageCatalogError && (
         <p role="alert">{t.routing.languageCatalogError}</p>
       )}

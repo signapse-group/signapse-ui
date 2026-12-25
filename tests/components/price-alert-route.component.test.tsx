@@ -144,7 +144,9 @@ it("previews exactly five templates in the selected language without sending", a
   await user.click(
     await screen.findByRole("combobox", { name: /Output language/ })
   )
-  await user.click(await screen.findByRole("option", { name: "Vietnamese" }))
+  await user.click(
+    await screen.findByRole("option", { name: "Vietnamese (vi)" })
+  )
   await user.click(screen.getByRole("button", { name: "Preview messages" }))
   for (const sample of samples)
     expect(await screen.findByText(sample.text)).toBeVisible()
@@ -169,6 +171,8 @@ it("retains the destination on cancel and asks again if the impact changes", asy
   })
   async function choose() {
     await user.click(destination)
+    await user.clear(destination)
+    await user.type(destination, "Chat 3")
     await user.click(await screen.findByRole("option", { name: /Chat 3/ }))
     expect(
       await screen.findByText(/Affected alerts · 7.*cancel · 2/)
@@ -176,7 +180,7 @@ it("retains the destination on cancel and asks again if the impact changes", asy
   }
   await choose()
   await user.click(screen.getByRole("button", { name: "Cancel" }))
-  expect(destination).toHaveTextContent("Chat 1")
+  expect(destination).toHaveValue("Chat 1")
   expect(puts()).toHaveLength(1)
   await waitFor(() => expect(destination).toHaveFocus())
   await choose()
@@ -185,7 +189,7 @@ it("retains the destination on cancel and asks again if the impact changes", asy
   await user.click(screen.getByRole("button", { name: "Update" }))
   expect(await screen.findByText(/cancel · 4/)).toBeVisible()
   await user.click(screen.getByRole("button", { name: "Update" }))
-  await waitFor(() => expect(destination).toHaveTextContent("Chat 3"))
+  await waitFor(() => expect(destination).toHaveValue("Chat 3"))
   const patch = { featureKey: "PRICE_ALERT", workspaceId: 7, destinationId: 3 }
   expect(puts()).toEqual([
     patch,
@@ -215,9 +219,9 @@ it("shows access loss, requires manual enable and preserves the destination on d
       workspaceId: 7,
     }))
   )
-  expect(
-    screen.getByRole("combobox", { name: /Destination/ })
-  ).toHaveTextContent("Chat 1")
+  expect(screen.getByRole("combobox", { name: /Destination/ })).toHaveValue(
+    "Chat 1"
+  )
 })
 
 function Form({
