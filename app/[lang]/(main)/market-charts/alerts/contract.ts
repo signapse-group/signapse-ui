@@ -199,7 +199,6 @@ export const responseSchema = z
     workspaceId: id,
     assetId: id,
     symbol: z.string().min(1),
-    source: z.string().min(1),
     name: z.string().min(1),
     condition: conditionSchema,
     revision: id,
@@ -255,8 +254,7 @@ export type SavedAlert = AlertRow & { assetId: number; version: number }
 export function newerAlert(previous: SavedAlert | undefined, next: SavedAlert) {
   if (!previous || next.version > previous.version) return next
   if (next.version < previous.version) return previous
-  if (next.status !== previous.status || next.source !== previous.source)
-    return next
+  if (next.status !== previous.status) return next
   const before = previous.movement
   const after = next.movement
   if (!before?.latestTime) return next
@@ -343,7 +341,6 @@ export function toRow(record: z.infer<typeof responseSchema>): SavedAlert {
     id: String(record.id),
     assetId: record.assetId,
     asset: record.symbol,
-    source: record.source,
     name: record.name,
     version: record.revision,
     status: (

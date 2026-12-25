@@ -191,11 +191,7 @@ export function AlertForm({
         >
           {advanced && (
             <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
-              <ConditionPreview
-                {...conditionProps}
-                source={d.source}
-                currentPrice={price}
-              />
+              <ConditionPreview {...conditionProps} currentPrice={price} />
             </div>
           )}
           <div className="space-y-2.5 px-3 py-2 text-xs">
@@ -203,7 +199,6 @@ export function AlertForm({
               <div className="flex justify-between gap-2">
                 <div>
                   <strong className="text-sm">{d.asset}</strong>
-                  <p className="text-muted-foreground">{d.source}</p>
                 </div>
                 <span className="text-sm text-(color:--badge-success-fg)">
                   {price === undefined

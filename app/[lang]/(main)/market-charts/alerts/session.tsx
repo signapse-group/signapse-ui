@@ -46,7 +46,7 @@ type Props = {
   workspaceId: number
   assetId?: number
   symbol?: string
-  source?: string | null
+  chartReady?: boolean
   price?: number
   precision?: number | null
   render: (slot: ChartAlertSlot) => ReactNode
@@ -81,7 +81,7 @@ export function AlertSession({
   workspaceId,
   assetId,
   symbol,
-  source,
+  chartReady,
   price,
   precision,
   render,
@@ -296,7 +296,7 @@ export function AlertSession({
       window.removeEventListener("online", refresh)
       document.removeEventListener("visibilitychange", refresh)
     }
-  }, [workspaceId, userId, retry, detailId, suspended, source, denyAccess])
+  }, [workspaceId, userId, retry, detailId, suspended, chartReady, denyAccess])
   const reset = useCallback(() => {
     setQuota(false)
     setSlot(undefined)
@@ -371,7 +371,6 @@ export function AlertSession({
       id: "new",
       assetId,
       asset: symbol,
-      source: source || t("defaultSource"),
       rule,
       name: conditionName(rule, symbol, lang),
       mode: "create",
@@ -832,7 +831,6 @@ export function AlertSession({
           lang={lang}
           draft={{
             ...draft,
-            source: current ? source || draft.source : draft.source,
             cooldownUntil:
               draft.cooldownUntil && Date.parse(draft.cooldownUntil) > now
                 ? draft.cooldownUntil
@@ -866,7 +864,7 @@ export function AlertSession({
           advancedEnabled
           onChange={change}
           onPick={
-            !uncertain && current && (source || price != null)
+            !uncertain && current && (chartReady || price != null)
               ? (target) => setPick(target)
               : undefined
           }

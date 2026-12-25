@@ -31,7 +31,7 @@ export type AlertEvent = Readonly<{
   alertId: string
   workspace: string
   asset: string
-  source: string
+  source?: string
   name: string
   time: string
   rule: string

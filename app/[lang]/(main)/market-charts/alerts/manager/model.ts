@@ -10,7 +10,7 @@ export interface AlertRow {
   version?: number
   asset: string
   assetId?: number
-  source: string
+  source?: string
   rule: Rule
   status: "active" | "paused" | "expired" | "completed"
   frequency: "once" | "every"

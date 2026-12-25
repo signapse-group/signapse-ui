@@ -96,7 +96,7 @@ describe("Alert Foundation navigation", () => {
     ).toHaveLength(1)
     await user.click(button("Create alert"))
     expect(screen.getByLabelText(/Target price/)).toHaveValue("153.12")
-    expect(screen.getByText("Spot")).toBeVisible()
+    expect(screen.queryByText("Spot")).toBeNull()
     rerender(session("ETH/USDT", 3200))
     expect(screen.getByLabelText(/Target price/)).toHaveValue("153.12")
     await user.click(button("Cancel"))

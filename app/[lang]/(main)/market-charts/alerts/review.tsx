@@ -243,11 +243,6 @@ export function ReviewSession({
           : "BTC momentum at close"
         : conditionName(rule, asset, lang),
       asset,
-      source: live
-        ? (chart.source ?? t("missing"))
-        : asset.includes("/")
-          ? "Binance Spot"
-          : "NYSE Arca",
       rule,
       status: "active",
       frequency: ["cooldown", "event-time"].includes(scenario)

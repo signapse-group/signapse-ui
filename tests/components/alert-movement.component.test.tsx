@@ -264,7 +264,7 @@ it("accepts a provider reset without carrying prices across sources or trading b
   const current = snapshot()
   expect(newerAlert(current, missing)).toBe(current)
   const reset = snapshot({
-    source: "New",
+    revision: 2,
     baseAt: null,
     currentAt: null,
     basePrice: null,

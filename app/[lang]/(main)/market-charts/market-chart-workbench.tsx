@@ -6246,7 +6246,6 @@ export function MarketChartWorkbench({
           chart={{
             symbol: selectedAsset?.assetSymbol,
             workspace: workspaceName,
-            source: currentChartData?.provider ?? undefined,
             price:
               liveQuote?.price ??
               liveCandle?.close ??
@@ -6274,7 +6273,7 @@ export function MarketChartWorkbench({
           workspaceId={workspaceId}
           assetId={selectedAsset?.assetId}
           symbol={selectedAsset?.assetSymbol}
-          source={currentChartData?.provider}
+          chartReady={!!currentChartData?.candles.length}
           price={
             liveQuote?.price ??
             liveCandle?.close ??

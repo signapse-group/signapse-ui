@@ -147,12 +147,6 @@ export function AlertItem({
           <h3 className="text-[13px]/4 font-semibold">{name}</h3>
           <p className="mt-0.5 text-[11px]/4 text-muted-foreground">
             {row.asset} · {t[kind]}
-            {active && (
-              <>
-                {" "}
-                · {t.source} · {row.source}
-              </>
-            )}
           </p>
         </div>
         {onAction && (

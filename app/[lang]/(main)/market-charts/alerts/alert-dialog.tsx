@@ -101,10 +101,7 @@ export function AlertDialog({
           {kind !== "renew" && <p>{conditionSummary(row.rule, lang)}</p>}
           {kind === "existing" && (
             <>
-              <p>
-                {managerCopy[lang][row.status]}
-                {row.status === "active" && " · " + row.source}
-              </p>
+              <p>{managerCopy[lang][row.status]}</p>
               <p>
                 {t(row.frequency)}
                 {row.frequency === "every" &&

@@ -53,7 +53,6 @@ export const eventSchema = z
     alertId: id,
     assetId: id,
     symbol: z.string().min(1),
-    source: z.string().min(1),
     name: z.string().min(1),
     revision: z.number().int().nonnegative(),
     condition: conditionSchema,

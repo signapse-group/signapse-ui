@@ -76,7 +76,7 @@ async function start(name = "Original") {
       workspaceId={7}
       assetId={5}
       symbol="BTC"
-      source="Spot"
+      chartReady
       render={(value) => {
         slot = value
         return (
