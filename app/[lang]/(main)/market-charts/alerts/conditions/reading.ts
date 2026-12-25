@@ -49,7 +49,6 @@ const reading = z.object({
 export const previewSchema = z.object({
   draftId: z.uuid(),
   revision: z.number().int(),
-  source: z.string().min(1),
   errors: issue.array(),
   warnings: issue.array(),
   current: reading.optional(),
@@ -147,7 +146,6 @@ export function previewFor(
                 ? "conditions"
                 : "next"
   return {
-    source: data.source,
     invalidIds: idsFor(data.errors.map((x) => x.path)),
     duplicateIds: idsFor(
       data.warnings

@@ -17,7 +17,6 @@ export function ConditionPreview({
   preview,
   lang,
   asset,
-  source,
   currentPrice,
 }: ConditionProps) {
   if (!isAdvanced(value)) return null
@@ -25,7 +24,6 @@ export function ConditionPreview({
   const rows = leaves(value).map((x) => preview?.rows[x.id])
   const status = preview?.status
   const price = preview ? preview.price : currentPrice
-  const provider = preview?.source ?? source
   return (
     <section
       aria-label={t.preview}
@@ -44,7 +42,6 @@ export function ConditionPreview({
       <div className="flex flex-wrap justify-between gap-x-1">
         <span>
           {asset}
-          {provider && " · " + provider}
           {price !== undefined && " · " + priceText(price, lang)}
         </span>
         <span className="font-medium">

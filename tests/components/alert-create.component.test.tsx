@@ -179,7 +179,7 @@ async function start(source: string | null = "Spot") {
     <AlertSession
       workspaceId={5}
       symbol="SOL"
-      source={source}
+      chartReady={!!source}
       assetId={8}
       price={12}
       precision={2}
@@ -576,7 +576,8 @@ it("validates selected id, scope and revision at the authenticated boundary", as
       .mockResolvedValueOnce({ status: 200, data })
     return loadAlerts(5, 100)
   }
-  expect(await detail(movement)).toMatchObject({ rows: [{ source: "B" }] })
+  expect(await detail(movement)).toMatchObject({ rows: [{ version: 2 }] })
+  expect(JSON.stringify(await detail(movement))).not.toContain('"source"')
   expect(request).toHaveBeenCalledWith(
     "/market-charts/workspaces/5/alerts/100",
     { method: "GET", cache: "no-store" }
@@ -643,11 +644,12 @@ it("recovers without losing focus, drops A on provider change and clears trackin
     { ...movement, source: "Provider B", revision: 2, currentPrice: null },
   ]
   await refresh()
-  expect(await screen.findByText(/Provider B/)).toBeVisible()
+  expect(await screen.findByText("Waiting for data")).toBeVisible()
+  expect(screen.queryByText(/Provider B/)).toBeNull()
   expect(screen.queryByText("101.00")).toBeNull()
   rows = [movement]
   await refresh()
-  expect(screen.getByText(/Provider B/)).toBeVisible()
+  expect(screen.queryByText(/Provider B/)).toBeNull()
   rows = [{ ...movement, revision: 3, status: "COMPLETED" }]
   await refresh()
   expect(await screen.findByText("Completed")).toBeVisible()
@@ -735,7 +737,7 @@ it("does not lose confirmed closes to older snapshots for the same minute", () =
   }
 })
 
-it("updates a duplicate provider before the detail dialog opens", async () => {
+it("keeps provider identifiers out of the duplicate dialog", async () => {
   rows = [record]
   post.mockResolvedValue({ status: 200, data: record })
   const user = await start()
@@ -744,7 +746,7 @@ it("updates a duplicate provider before the detail dialog opens", async () => {
   await refresh()
   request.mockRejectedValue(Error("offline"))
   await user.click(button("View existing alert"))
-  expect(await screen.findByRole("dialog")).toHaveTextContent("New source")
+  expect(await screen.findByRole("dialog")).not.toHaveTextContent("New source")
 })
 
 const usage = { workspaceName: "Desk", active: 5, limit: 5, over: 0 }

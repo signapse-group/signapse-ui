@@ -192,9 +192,7 @@ function HistoryRow({
       </button>
       {expanded && (
         <div className="mt-1.5 rounded-lg border bg-muted/30 p-3.5 text-muted-foreground">
-          <p>
-            {event.asset} · {event.source}
-          </p>
+          <p>{event.asset}</p>
           <p>{event.configuration}</p>
           {event.processedAt && (
             <p>

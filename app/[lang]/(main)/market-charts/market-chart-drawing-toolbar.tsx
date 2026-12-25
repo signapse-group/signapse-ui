@@ -54,7 +54,6 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { DropdownMenuContentInOverlay as DropdownMenuContent } from "@/components/ui/dropdown-menu-content-in-overlay"
 import { Separator } from "@/components/ui/separator"
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group"
 import { cn } from "@/lib/utils"
 import type { MarketChartDrawingClearResult } from "./market-chart-drawing-persistence"
 
@@ -68,7 +67,6 @@ import {
 } from "./market-chart-drawing"
 
 type DrawingToolIcon = ComponentType<SVGProps<SVGSVGElement>>
-type DrawingStateToggleValue = "magnet" | "locked" | "visible"
 
 const DRAWING_TOOL_ICONS: Record<MarketChartDrawingTool, DrawingToolIcon> = {
   "horizontal-line": MoveHorizontal,
@@ -114,16 +112,6 @@ const DRAWING_PALETTE_ICONS: Record<
   shape: Circle,
   fibonacci: Rows3,
   pattern: Workflow,
-}
-
-function getDrawingStateToggleValues(
-  state: MarketChartDrawingState
-): DrawingStateToggleValue[] {
-  return [
-    state.isMagnetEnabled ? "magnet" : null,
-    state.isLocked ? "locked" : null,
-    state.isVisible ? "visible" : null,
-  ].filter((value): value is DrawingStateToggleValue => value !== null)
 }
 
 interface MarketChartDrawingToolbarProps {
@@ -274,35 +262,31 @@ export function MarketChartDrawingToolbar({
       </div>
 
       <Separator />
-      <ToggleGroup
-        multiple
-        orientation="vertical"
-        size="sm"
-        spacing={1}
-        value={getDrawingStateToggleValues(state)}
+      <div
+        role="group"
         aria-label={labels.stateControlsLabel}
-        onValueChange={(values) => {
-          const nextValues = new Set(values)
-
-          onStateChange({
-            isLocked: nextValues.has("locked"),
-            isMagnetEnabled: nextValues.has("magnet"),
-            isVisible: nextValues.has("visible"),
-          })
-        }}
+        className="flex flex-col gap-1"
       >
-        <ToggleGroupItem
-          value="magnet"
-          className="size-7 p-0"
+        <Button
+          type="button"
+          size="icon-sm"
+          variant={state.isMagnetEnabled ? "secondary" : "ghost"}
+          aria-pressed={state.isMagnetEnabled}
+          onClick={() =>
+            onStateChange({ isMagnetEnabled: !state.isMagnetEnabled })
+          }
           disabled={disabled}
           aria-label={labels.magnet}
         >
           <Magnet aria-hidden="true" />
-        </ToggleGroupItem>
+        </Button>
 
-        <ToggleGroupItem
-          value="locked"
-          className="size-7 p-0"
+        <Button
+          type="button"
+          size="icon-sm"
+          variant={state.isLocked ? "secondary" : "ghost"}
+          aria-pressed={state.isLocked}
+          onClick={() => onStateChange({ isLocked: !state.isLocked })}
           disabled={disabled}
           aria-label={state.isLocked ? labels.unlock : labels.lock}
         >
@@ -311,11 +295,14 @@ export function MarketChartDrawingToolbar({
           ) : (
             <Unlock aria-hidden="true" />
           )}
-        </ToggleGroupItem>
+        </Button>
 
-        <ToggleGroupItem
-          value="visible"
-          className="size-7 p-0"
+        <Button
+          type="button"
+          size="icon-sm"
+          variant={state.isVisible ? "secondary" : "ghost"}
+          aria-pressed={state.isVisible}
+          onClick={() => onStateChange({ isVisible: !state.isVisible })}
           disabled={disabled}
           aria-label={state.isVisible ? labels.hide : labels.show}
         >
@@ -324,8 +311,8 @@ export function MarketChartDrawingToolbar({
           ) : (
             <EyeOff aria-hidden="true" />
           )}
-        </ToggleGroupItem>
-      </ToggleGroup>
+        </Button>
+      </div>
 
       <Separator />
       <Button

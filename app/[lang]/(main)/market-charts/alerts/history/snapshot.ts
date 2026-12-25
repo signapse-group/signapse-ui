@@ -149,7 +149,6 @@ export function toEvent(
     alertId: String(record.alertId),
     asset: record.symbol,
     name: record.name,
-    source: record.source,
     time: time(record.marketTime),
     processedAt: record.processedAt,
     rule: formula(rule, lang),
