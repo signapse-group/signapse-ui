@@ -90,6 +90,7 @@ export function AlertSession({
   const t = alertCopy(lang)
   const [snapshot, setSnapshot] = useState<Snapshot>({ kind: "loading" })
   const [calendar, setCalendar] = useState(false)
+  const [linesHidden, setLinesHidden] = useState(false)
   const [open, setOpen] = useState(false)
   const [history, setHistory] = useState<HistoryRequest>()
   const hideHistory = useCallback(() => setHistory(undefined), [])
@@ -174,13 +175,23 @@ export function AlertSession({
       setPick(undefined)
       setSavedRefreshFailed(false)
     },
-    [setTemporary, setPick, setFilter, setDraft, setPrompt, setActivation, setDuplicate, setHistory]
+    [
+      setTemporary,
+      setPick,
+      setFilter,
+      setDraft,
+      setPrompt,
+      setActivation,
+      setDuplicate,
+      setHistory,
+    ]
   )
   const livePreview = useConditionPreview(
     workspaceId,
     data && open ? draft : undefined,
     lang,
-    userId, denyAccess
+    userId,
+    denyAccess
   )
   const navigation = useAlertNavigation({
     lang,
@@ -301,7 +312,7 @@ export function AlertSession({
     setTemporary(undefined)
     setDraft(undefined)
     setUncertain(false)
-  }, [reset,setTemporary])
+  }, [reset, setTemporary])
   useEffect(() => {
     function escape(e: KeyboardEvent) {
       if (
@@ -531,13 +542,7 @@ export function AlertSession({
     reset()
     setConflict(false)
     setActionError(undefined)
-    setDraft(
-      editDraft(
-        temporary?.id === row.id && temporary.version === row.version
-          ? { ...row, rule: temporary.rule }
-          : row
-      )
-    )
+    setDraft(editDraft(row))
     setOpen(true)
     setCalendar(false)
     setTemporary(undefined)
@@ -578,7 +583,8 @@ export function AlertSession({
     action: "edit" | "delete" | "pause" | "resume" | "reactivate" | "renew",
     row: AlertRow,
     expiry?: Expiry,
-    confirmDuplicate = false
+    confirmDuplicate = false,
+    moved?: ReturnType<typeof editDraft>
   ) {
     if (
       !data ||
@@ -594,13 +600,15 @@ export function AlertSession({
     setActionError(undefined)
     setActivation(undefined)
     const args = [workspaceId, Number(row.id), row.version] as const
-    const report = action === "edit" ? setMessage : setActionError
+    if (moved) setTemporary(moved)
+    const editing = moved ?? draft
+    const report = action === "edit" && !moved ? setMessage : setActionError
     try {
       const result =
-        action === "edit" && draft
+        action === "edit" && editing
           ? await updateAlert(
               ...args,
-              updateRequest(draft, !!duplicate),
+              updateRequest(editing, !moved && !!duplicate),
               userId
             )
           : action === "renew" && expiry
@@ -616,14 +624,17 @@ export function AlertSession({
           denyAccess(result.kind)
           return
         case "STALE_REVISION":
-          if (draft) {
+          if (editing) {
+            if (moved) setDraft(moved)
             setConflict(true)
             setPrompt(undefined)
           } else report(t("conflict"))
           return
         case "duplicate": {
-          if (action === "edit") setDuplicate(result.row)
-          else if (action === "resume" || action === "reactivate") {
+          if (action === "edit") {
+            if (moved) setDraft(moved)
+            setDuplicate(result.row)
+          } else if (action === "resume" || action === "reactivate") {
             const original = rows.find((r) => r.id === row.id)
             if (original)
               setActivation({ action, row: original, duplicate: result.row })
@@ -661,7 +672,7 @@ export function AlertSession({
           })
           if (changed) setFilter((old) => ({ ...old, status: "all" }))
           if (!saved && selected === row.id) select(null)
-          if (saved && action === "edit") select(saved.id)
+          if (saved && action === "edit" && !moved) select(saved.id)
           setPrompt(undefined)
           closeDraft()
           return
@@ -700,20 +711,48 @@ export function AlertSession({
     } catch {
       report(t("uncertain"))
     } finally {
+      if (moved) setTemporary(undefined)
       locked.current = false
       setPending(false)
       setRetry((n) => n + 1)
     }
   }
+  function commitMove(item: AlertRow, rule: AlertRow["rule"]) {
+    const row = rows.find((r) => r.id === item.id)
+    if (
+      !row ||
+      !row.version ||
+      row.version !== item.version ||
+      row.id !== selected ||
+      row.assetId !== assetId ||
+      row.status === "expired"
+    )
+      return
+    const automaticLang = (["vi", "en"] as const).find(
+      (locale) => row.name === conditionName(row.rule, row.asset, locale)
+    )
+    const name = automaticLang
+      ? conditionName(rule, row.asset, automaticLang)
+      : row.name
+    const next = { ...row, rule, name }
+    hideHistory()
+    cancelNavigation()
+    setOpen(true)
+    setCalendar(false)
+    void mutate("edit", row, undefined, false, editDraft(next))
+  }
+
   const existing = duplicate ?? activation?.duplicate
   const panel = open && !picking && (
     <AlertPanel
       lang={lang}
       view={history ? "history" : draft && data ? "form" : "alerts"}
+      linesHidden={linesHidden}
+      onToggleLines={() => setLinesHidden((hidden) => !hidden)}
       historyEnabled={!!userId && snapshot.kind !== "permission"}
       count={rows.length}
       hasDraft={!!draft && !!data}
-      disabled={!data || !assetId || !symbol}
+      disabled={pending || !data || !assetId || !symbol}
       onClose={() => {
         hideHistory()
         cancelNavigation()
@@ -827,7 +866,7 @@ export function AlertSession({
           advancedEnabled
           onChange={change}
           onPick={
-            !uncertain && current && source
+            !uncertain && current && (source || price != null)
               ? (target) => setPick(target)
               : undefined
           }
@@ -913,9 +952,10 @@ export function AlertSession({
       )}
     </AlertPanel>
   )
-  return render({
+  const slotProps: ChartAlertSlot = {
     drawingGuard: navigation.drawingGuard,
     panel,
+    formOpen: !!draft && !!data && !history,
     calendarOpen: calendar,
     onCalendarChange(value) {
       if (pending) return
@@ -953,28 +993,27 @@ export function AlertSession({
     live: {
       lang,
       selected,
-      rows: rows
-        .filter(
-          (row) =>
-            (row.status === "active" || row.id === selected) &&
-            row.assetId === assetId
-        )
-        .map((row) =>
-          temporary?.id === row.id &&
-          temporary.version === row.version &&
-          selected === row.id
-            ? { ...row, rule: temporary.rule }
-            : row
-        ),
-      stage:
-        !pending && !draft
-          ? (item, rule) => {
-              const row = rows.find((r) => r.id === item.id)
-              if (row) setTemporary({ ...row, rule })
-            }
+      rows: linesHidden
+        ? []
+        : rows
+            .filter(
+              (row) =>
+                (row.status === "active" || row.id === selected) &&
+                row.assetId === assetId
+            )
+            .map((row) =>
+              temporary?.id === row.id &&
+              temporary.version === row.version &&
+              selected === row.id
+                ? temporary
+                : row
+            ),
+      commit:
+        !pending && !draft && !prompt && !activation && !linesHidden
+          ? commitMove
           : undefined,
       edit: (item) => {
-        const row = rows.find(r=>r.id===item.id)
+        const row = rows.find((r) => r.id === item.id)
         if (!pending && row) edit(row)
       },
       draft: pending || uncertain || !data ? undefined : activeDraft,
@@ -1011,5 +1050,16 @@ export function AlertSession({
         setPick(undefined)
       },
     },
-  })
+  }
+  return <ChartSurface render={render} slot={slotProps} />
+}
+
+function ChartSurface({
+  render,
+  slot,
+}: {
+  render: Props["render"]
+  slot: ChartAlertSlot
+}) {
+  return render(slot)
 }

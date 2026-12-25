@@ -32,7 +32,7 @@ export function ConditionPreview({
       className="grid shrink-0 gap-1.5 border-b bg-gradient-to-r from-[var(--badge-success-bg)]/30 to-muted/30 px-4 py-3.5 text-xs [overflow-wrap:anywhere]"
     >
       <div className="flex flex-wrap items-center justify-between gap-x-1">
-        <strong className="text-[13px] font-semibold">
+        <strong className="text-xs font-medium">
           <span className="mr-1 inline-block size-1.5 rounded-full bg-[var(--badge-success-fg)]" />
           {t.preview}
         </strong>

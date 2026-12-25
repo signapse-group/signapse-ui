@@ -371,6 +371,8 @@ const MARKET_CHART_ANNOTATION_LEGEND_DIRECTIONS = [
 ] as const satisfies readonly MarketChartAnnotationDirection[]
 
 import { AlertSession } from "./alerts/session"
+import { alertCopy } from "./alerts/copy"
+import { ResizableChartPane } from "./resizable-chart-pane"
 const DevAlertSession =
   process.env.SIGNAPSE_ALERT_REVIEW === "enabled"
     ? dynamic(() => import("./alerts/review").then((m) => m.ReviewSession), {
@@ -1576,6 +1578,7 @@ export interface ChartAlertSlot {
   live?: import("./alerts/live-chart").ChartAlerts
   toggle: React.ReactNode
   panel: React.ReactNode
+  formOpen?: boolean
   overlay?: React.ReactNode
   calendarOpen: boolean
   onCalendarChange: (open: boolean) => void
@@ -3104,7 +3107,18 @@ function ChartSurface({
               {alerts?.overlay}
             </div>
 
-            {!calendarPanelOpen && alerts?.panel}
+            <ResizableChartPane
+              controls="chart-alerts"
+              label={alertCopy(localization.locale)("resize")}
+              defaultWidth={(available) =>
+                alerts?.formOpen
+                  ? Math.min(412, Math.max(340, available * 0.5))
+                  : 360
+              }
+              className="relative h-full shrink-0 bg-card max-md:contents md:w-90"
+            >
+              {!calendarPanelOpen && alerts?.panel}
+            </ResizableChartPane>
             <MarketChartCalendarPane>
               {calendarPanelOpen && (
                 <MarketChartCalendarPanel

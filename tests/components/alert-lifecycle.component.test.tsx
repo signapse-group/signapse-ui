@@ -12,6 +12,7 @@ import {
 import { AlertSession } from "@/app/[lang]/(main)/market-charts/alerts/session"
 import type { ChartAlertSlot } from "@/app/[lang]/(main)/market-charts/market-chart-workbench"
 import {
+  conditionName,
   levelRule,
   singleRule,
   leaves,
@@ -69,7 +70,7 @@ function snapshot() {
     },
   }
 }
-async function start() {
+async function start(name = "Original") {
   render(
     <AlertSession
       workspaceId={7}
@@ -88,7 +89,7 @@ async function start() {
     />
   )
   click("Price alerts")
-  await screen.findByRole("button", { name: "Original" })
+  await screen.findByRole("button", { name })
 }
 beforeEach(() => {
   row = seed
@@ -171,7 +172,50 @@ it("only shows the completed notice for a trigger during edit, keeps completed o
   expect(await screen.findByText("No alerts yet")).toBeVisible()
   expect(transition.mock.calls[1].slice(0, 4)).toEqual([7, 71, 2, "delete"])
 })
-it("keeps temporary zone edits until cancellation and ignores pre-pause polling", async () => {
+it("hides only chart overlays without changing the saved alerts", async () => {
+  await start()
+  click("Hide alert lines")
+  expect(slot.live!.rows).toEqual([])
+  expect(btn("Original")).toBeVisible()
+  click("Show alert lines")
+  expect(slot.live!.rows[0].id).toBe(seed.id)
+  expect(save).not.toHaveBeenCalled()
+  expect(transition).not.toHaveBeenCalled()
+})
+
+it("updates generated names on drop and restores the saved level after a rejection", async () => {
+  const name = conditionName(seed.rule, seed.asset, "vi")
+  row = { ...seed, name }
+  await start(name)
+  click(name)
+  const next = levelRule("98000", "touch")
+  save.mockResolvedValueOnce({
+    kind: "INVALID_FIELD",
+    field: "condition.price",
+  })
+  await act(async () => {
+    slot.live!.commit!(row!, next)
+  })
+  expect(save.mock.calls[0][3].name).toBe(conditionName(next, seed.asset, "vi"))
+  expect(screen.getByRole("alert")).toBeVisible()
+  expect(leaves(slot.live!.rows[0].rule)[0].price).toBe("97000")
+})
+
+it("keeps a dropped price for review on revision conflict", async () => {
+  await start()
+  click("Original")
+  save.mockResolvedValueOnce({ kind: "STALE_REVISION" })
+  await act(async () => {
+    slot.live!.commit!(seed, levelRule("98000", "touch"))
+  })
+  expect(
+    await screen.findByText("This alert was updated elsewhere.")
+  ).toBeVisible()
+  expect(screen.getByLabelText(/Target price/)).toHaveValue("98000")
+  expect(btn("Save changes")).toBeDisabled()
+})
+
+it("saves a dropped zone once and ignores pre-pause polling", async () => {
   row = {
     ...seed,
     rule: singleRule({ operator: "inside", lower: "7", upper: "10" }),
@@ -179,20 +223,25 @@ it("keeps temporary zone edits until cancellation and ignores pre-pause polling"
   await start()
   click("Original")
   const zone = row
-  act(() =>
-    slot.live!.stage!(
-      zone,
-      singleRule({ operator: "inside", lower: "8", upper: "11" })
-    )
-  )
-  click("Edit Original")
-  expect(screen.getByLabelText(/Lower bound/)).toHaveValue("8")
-  fireEvent.keyDown(document, { key: "Escape" })
-  expect(leaves(slot.live!.rows[0].rule)[0].lower).toBe("7")
-  expect(save).not.toHaveBeenCalled()
-  await act(async () => {
-    await Promise.resolve()
+  const rule = singleRule({ operator: "inside", lower: "8", upper: "11" })
+  save.mockImplementationOnce(async () => {
+    row = { ...zone, rule, version: 2 }
+    return { kind: "saved", row }
   })
+  await act(async () => {
+    slot.live!.commit!(zone, rule)
+  })
+  expect(save).toHaveBeenCalledTimes(1)
+  expect(save).toHaveBeenCalledWith(
+    7,
+    71,
+    1,
+    updateRequest(editDraft({ ...zone, rule }), false),
+    undefined
+  )
+  expect(leaves(slot.live!.rows[0].rule)[0].lower).toBe("8")
+  expect(slot.live!.rows[0].version).toBe(2)
+  expect(screen.queryByLabelText(/Lower bound/)).toBeNull()
   let resolve!: (s: ReturnType<typeof snapshot>) => void
   const old = snapshot()
   read.mockImplementationOnce(

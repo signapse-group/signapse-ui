@@ -284,7 +284,7 @@ export function Conditions({
       >
         <div className="flex flex-wrap items-center gap-1.5 bg-muted/30 px-2.5 py-1.5">
           <AlertSelect
-            className="w-[68px] gap-1 px-2 text-[13px]"
+            className="w-fit"
             label={t.logic + " " + name}
             value={current.logic}
             options={["AND", "OR"].map((value) => ({ value, label: value }))}
@@ -321,8 +321,9 @@ export function Conditions({
           <div className="flex flex-wrap items-center gap-1 px-2 py-1">
             <Button
               type="button"
-              size="sm"
+              size="xs"
               variant="ghost"
+              className="text-(color:--badge-info-fg) hover:text-(color:--badge-info-fg)"
               aria-label={t.add + (group ? " · " + name : "")}
               disabled={full}
               onClick={() => add(group)}
@@ -333,8 +334,9 @@ export function Conditions({
             {!group && (
               <Button
                 type="button"
-                size="sm"
+                size="xs"
                 variant="ghost"
+                className="text-(color:--badge-info-fg) hover:text-(color:--badge-info-fg)"
                 disabled={full}
                 onClick={() => add(null, true)}
               >
@@ -351,10 +353,10 @@ export function Conditions({
     <section
       ref={section}
       aria-label={t.conditions}
-      className="grid min-w-0 gap-2 text-[13px] [overflow-wrap:anywhere]"
+      className="grid min-w-0 gap-2 text-xs [overflow-wrap:anywhere]"
     >
       <div className="flex items-center justify-between">
-        <h3 className="font-semibold">{t.conditions}</h3>
+        <h3 className="font-medium">{t.conditions}</h3>
         {advanced && (
           <span className="text-xs text-muted-foreground">
             {items.length} / 5
@@ -398,8 +400,8 @@ export function Conditions({
             <Button
               type="button"
               variant="ghost"
-              size="sm"
-              className="justify-self-start px-1.5"
+              size="xs"
+              className="justify-self-start px-1.5 text-(color:--badge-info-fg) hover:text-(color:--badge-info-fg)"
               onClick={() => add(null)}
             >
               <Plus />

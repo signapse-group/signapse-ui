@@ -32,6 +32,83 @@ it("moves a whole zone without rounding away its width or hiding invalid boundar
     upper: "6.204",
   })
 })
+it("keeps a solid line and halo when a selected level becomes draggable", async () => {
+  const axis = document.createElement("div")
+  const commit = vi.fn()
+  const chart = {
+    getDom: () => axis,
+    convertFromPixel: ([{ y }]: { y: number }[]) => [
+      { value: (402 - y) / 100 },
+    ],
+    subscribeAction: vi.fn(),
+    unsubscribeAction: vi.fn(),
+    convertToPixel: () => [{ y: 100 }],
+  } as unknown as Chart
+  render(
+    <LiveChartAlerts
+      pane={document.createElement("div")}
+      chart={chart}
+      precision={2}
+      ready={() => true}
+      alerts={{
+        lang: "en",
+        rows: [
+          {
+            id: "level",
+            name: "Coffee",
+            asset: "COFFEE",
+            source: "Spot",
+            rule: singleRule({ operator: "touch", price: "3.02" }),
+            status: "active",
+            frequency: "once",
+            cooldown: "off",
+            telegram: false,
+          },
+        ],
+        selected: "level",
+        focus: vi.fn(),
+        commit,
+        change: vi.fn(),
+        cancelPick: vi.fn(),
+      }}
+    />
+  )
+  const label = await screen.findByRole("button", {
+    name: "Coffee",
+    pressed: true,
+  })
+  expect(label).toHaveClass("ring-3")
+  expect(label).not.toHaveClass("ring-offset-2")
+  expect(axis.querySelector("button")).toBeNull()
+  const price = axis.querySelector("span")!
+  expect(price.textContent).toBe("3.02")
+  expect(price.style.top).toBe("100px")
+  const grip = screen.getByRole("button", { name: "Target price" })
+  Object.assign(grip, {
+    setPointerCapture: vi.fn(),
+    hasPointerCapture: () => true,
+  })
+  const pointer = (event: string, y: number) =>
+    fireEvent(grip, new MouseEvent(event, { bubbles: true, clientY: y }))
+  pointer("pointerdown", 100)
+  pointer("pointermove", 98)
+  pointer("pointercancel", 98)
+  pointer("pointerdown", 100)
+  pointer("pointerup", 100)
+  pointer("pointerdown", 100)
+  pointer("pointermove", 99)
+  pointer("pointermove", 97)
+  expect(commit).not.toHaveBeenCalled()
+  pointer("pointerup", 97)
+  fireEvent.lostPointerCapture(grip)
+  expect(commit).toHaveBeenCalledTimes(1)
+  expect(leaves(commit.mock.calls[0][1])[0].price).toBe("3.05")
+  commit.mockClear()
+  fireEvent.keyDown(grip, { key: "ArrowUp" })
+  expect(leaves(commit.mock.calls[0][1])[0].price).toBe("3.03")
+  expect(label.parentElement?.parentElement).toHaveClass("border-solid")
+})
+
 it("previews both bounds and the zone in picker mode without mutating the draft", async () => {
   const pane = document.createElement("div")
   const chart = {

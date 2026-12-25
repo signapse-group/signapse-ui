@@ -116,7 +116,7 @@ export function AlertItem({
     <li
       ref={item}
       className={cn(
-        "relative border-b px-4 py-4 text-xs wrap-anywhere md:px-4.5 md:py-4.5",
+        "relative border-b px-3 py-2.5 text-xs wrap-anywhere",
         selected
           ? "bg-(--badge-info-fg)/10 shadow-[inset_3px_0_var(--badge-info-fg)]"
           : "hover:bg-muted/40"
@@ -129,10 +129,10 @@ export function AlertItem({
         onClick={() => onFocus(row)}
         className="absolute inset-0 cursor-pointer focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
       />
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <span
           className={cn(
-            "grid size-8 place-items-center rounded-lg",
+            "grid size-7 place-items-center rounded-lg",
             kind === "level"
               ? "bg-(--badge-warning-fg)/10 text-(color:--badge-warning-fg)"
               : kind === "zone"
@@ -144,8 +144,8 @@ export function AlertItem({
           <Icon className="size-4" />
         </span>
         <div className="min-w-24 flex-1">
-          <h3 className="text-sm font-semibold">{name}</h3>
-          <p className="mt-1 text-xs/4.5 text-muted-foreground">
+          <h3 className="text-[13px]/4 font-semibold">{name}</h3>
+          <p className="mt-0.5 text-[11px]/4 text-muted-foreground">
             {row.asset} · {t[kind]}
             {active && (
               <>
@@ -156,7 +156,7 @@ export function AlertItem({
           </p>
         </div>
         {onAction && (
-          <div className="relative ml-auto flex gap-2">
+          <div className="relative ml-auto flex gap-1">
             {expired ? (
               <>
                 <Button
@@ -168,7 +168,7 @@ export function AlertItem({
                 </Button>
                 <Button
                   aria-label={t.delete + " " + name}
-                  size="icon"
+                  size="icon-sm"
                   variant="ghost"
                   onClick={() => onAction("delete", row)}
                 >
@@ -179,7 +179,7 @@ export function AlertItem({
               <>
                 {!changed && (
                   <Button
-                    size="icon"
+                    size="icon-sm"
                     variant="outline"
                     aria-label={t[action] + " " + name}
                     title={t[action]}
@@ -196,7 +196,7 @@ export function AlertItem({
                   </Button>
                 )}
                 <Button
-                  size="icon"
+                  size="icon-sm"
                   variant="outline"
                   title={t.edit}
                   aria-label={t.edit + " " + name}
@@ -209,13 +209,13 @@ export function AlertItem({
           </div>
         )}
       </div>
-      <p className={cn("mt-2.5 text-[13px]/5", selected && "font-medium")}>
+      <p className={cn("mt-1.5 text-xs/4", selected && "font-medium")}>
         {summary}
       </p>
       {selected && kind === "movement" && (
         <MovementDetails row={row} lang={lang} />
       )}
-      <p className="mt-1 text-xs/4.5 text-muted-foreground">
+      <p className="mt-0.5 text-[11px]/4 text-muted-foreground">
         <span className={cn(active && "text-(color:--badge-success-fg)")}>
           <span className="mr-1 inline-block size-1.5 rounded-full bg-current align-middle" />
           {status}

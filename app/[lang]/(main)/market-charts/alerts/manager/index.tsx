@@ -42,19 +42,19 @@ export function AlertUsage({
   const full = active >= limit
   const t = managerCopy[lang]
   return (
-    <div className="space-y-1 text-xs wrap-anywhere">
+    <div className="space-y-1 text-[11px]/4 wrap-anywhere">
       <div className="flex justify-between gap-1 text-muted-foreground">
         <span>
           {t.usage} · {workspace}
         </span>
-        <strong
+        <span
           className={cn(
             "shrink-0 tabular-nums",
             full ? "text-(color:--badge-warning-fg)" : "text-foreground"
           )}
         >
           {active} / {limit}
-        </strong>
+        </span>
       </div>
       <div className="h-1 overflow-hidden rounded-full bg-muted">
         <div
@@ -78,7 +78,7 @@ export function AlertUsage({
             <Button
               variant="link"
               size="xs"
-              className="h-auto min-h-6 px-0 whitespace-normal"
+              className="h-auto min-h-6 px-0 text-[11px]/4 font-normal whitespace-normal"
               disabled={disabled}
               onClick={onManage}
             >
@@ -164,13 +164,13 @@ export function AlertManager({
   const visible = filterRows(rows, filter)
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="max-h-[55%] shrink-0 space-y-2.5 overflow-y-auto px-3 py-2 md:space-y-4 md:px-3.5 md:pt-3.5 md:pb-2.5">
+      <div className="max-h-[55%] shrink-0 space-y-2 overflow-y-auto px-3 py-2">
         <AlertUsage
           lang={lang}
           usage={usage}
           onManage={() => onFilter({ asset: "all", status: "active" })}
         />
-        <div className="grid grid-cols-[minmax(0,1fr)_minmax(7rem,37%)] gap-2">
+        <div className="grid grid-cols-[minmax(0,1fr)_9rem] gap-2">
           <AlertSelect
             value={key(filter.asset, filter.assetId)}
             label={t.asset}
@@ -242,7 +242,7 @@ export function AlertManager({
       </div>
       <div
         role="status"
-        className="flex shrink-0 items-center gap-2 border-t px-4 pt-2.5 pb-[max(0.625rem,env(safe-area-inset-bottom))] text-xs wrap-anywhere text-muted-foreground"
+        className="flex shrink-0 items-center gap-2 border-t px-3 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] text-[11px]/4 wrap-anywhere text-muted-foreground"
       >
         <span className="size-1.5 shrink-0 rounded-full bg-(--badge-success-fg)" />
         {t.chart} · {chartAsset} ·{" "}

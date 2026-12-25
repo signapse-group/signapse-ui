@@ -1,9 +1,12 @@
 "use client"
 import { useEffect, useRef } from "react"
+import { ScrollArea } from "@/components/ui/scroll-area"
 import { Spinner } from "@/components/ui/spinner"
 import { ArrowLeft, Bell, Trash2, X } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Badge } from "@/components/ui/badge"
+import { Field, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { LocalizedLink } from "@/components/localized-link"
 import { usePriceRoute } from "../../telegram/use-price-route"
@@ -147,7 +150,7 @@ export function AlertForm({
         inert={state === "pending" || !!live?.check}
         className="flex min-h-0 flex-1 flex-col"
       >
-        <header className="flex min-h-13 shrink-0 items-center gap-2 border-b px-4">
+        <header className="flex min-h-10 shrink-0 items-center gap-1.5 border-b px-3">
           {edit ? (
             <Button
               size="icon-sm"
@@ -182,7 +185,10 @@ export function AlertForm({
             <X />
           </Button>
         </header>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        <ScrollArea
+          className="min-h-0 flex-1"
+          viewportProps={{ className: "overscroll-contain" }}
+        >
           {advanced && (
             <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
               <ConditionPreview
@@ -192,7 +198,7 @@ export function AlertForm({
               />
             </div>
           )}
-          <div className="space-y-3 px-4 py-3 text-[13px]">
+          <div className="space-y-2.5 px-3 py-2 text-xs">
             {!advanced && (
               <div className="flex justify-between gap-2">
                 <div>
@@ -209,28 +215,33 @@ export function AlertForm({
                 </span>
               </div>
             )}
-            <div>
-              <div className="mb-1 flex items-center justify-between">
-                <label htmlFor="alert-name" className="font-medium">
+            <Field data-invalid={invalidName}>
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel
+                  htmlFor="alert-name"
+                  className="flex-1 text-xs font-medium"
+                >
                   {t("name")}
-                </label>
-                {d.automatic ? (
-                  <span className="rounded bg-(--badge-info-bg) px-1.5 text-(color:--badge-info-fg)">
-                    {t("auto")}
-                  </span>
-                ) : (
-                  <Button
-                    size="xs"
+                  {d.automatic && (
+                    <Badge variant="info" className="ml-auto">
+                      {t("auto")}
+                    </Badge>
+                  )}
+                </FieldLabel>
+                {!d.automatic && (
+                  <Badge
+                    render={<button type="button" />}
                     variant="link"
+                    className="cursor-pointer text-(color:--badge-info-fg)"
                     onClick={() => update({ automatic: true })}
                   >
                     {t("reset")}
-                  </Button>
+                  </Badge>
                 )}
               </div>
               <Input
                 id="alert-name"
-                className="md:text-xs"
+                aria-label={t("name")}
                 value={d.name}
                 placeholder={conditionName(d.rule, d.asset, lang)}
                 aria-invalid={invalidName}
@@ -248,7 +259,7 @@ export function AlertForm({
                   {t(!d.name.trim() ? "required" : "invalidField")}
                 </p>
               )}
-            </div>
+            </Field>
             <Conditions
               {...conditionProps}
               onChange={(rule) => update({ rule })}
@@ -400,10 +411,10 @@ export function AlertForm({
               )}
             </section>
           </div>
-        </div>
+        </ScrollArea>
       </div>
-      <footer className="max-h-[45%] shrink-0 overflow-y-auto border-t bg-card pb-[env(safe-area-inset-bottom)]">
-        <div className="px-4 py-2 empty:hidden">
+      <footer className="max-h-[45%] shrink-0 overflow-y-auto border-t bg-card px-3 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))]">
+        <div className="space-y-1 pb-1.5 empty:hidden">
           {!edit && (
             <AlertUsage
               usage={usage}
@@ -458,10 +469,10 @@ export function AlertForm({
             </div>
           )}
         </div>
-        <div className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-card px-4 py-2">
+        <div className="sticky bottom-0 grid grid-cols-2 gap-2 bg-card">
           <Button
             disabled={state === "pending"}
-            variant="ghost"
+            variant="secondary"
             onClick={state === "duplicate" && live ? live.onBack : onCancel}
           >
             {t(state === "duplicate" && live ? "back" : "cancel")}

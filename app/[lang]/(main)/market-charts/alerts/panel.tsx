@@ -1,6 +1,6 @@
 "use client"
 import { useEffect, useRef, type ReactNode } from "react"
-import { Bell, History, Plus, X } from "lucide-react"
+import { Bell, BellPlus, Eye, EyeOff, History, Pencil, X } from "lucide-react"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -12,6 +12,8 @@ export function AlertPanel({
   lang,
   count,
   historyEnabled = true,
+  linesHidden,
+  onToggleLines,
   hasDraft,
   disabled,
   onChange,
@@ -22,6 +24,8 @@ export function AlertPanel({
   view: PanelView
   lang: AppLocale
   historyEnabled?: boolean
+  linesHidden?: boolean
+  onToggleLines?: () => void
   count: number
   hasDraft: boolean
   disabled: boolean
@@ -31,6 +35,7 @@ export function AlertPanel({
   children: ReactNode
 }) {
   const t = alertCopy(lang)
+  const toggleLabel = t(linesHidden ? "showLines" : "hideLines")
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
     ref.current?.focus({ preventScroll: true })
@@ -62,27 +67,40 @@ export function AlertPanel({
       id="chart-alerts"
       aria-label={t("title")}
       className={cn(
-        "flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l bg-card text-card-foreground outline-none md:relative md:h-full",
+        "flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l bg-card text-card-foreground outline-none md:relative md:h-full md:w-full",
         view === "form"
-          ? "z-30 max-md:fixed max-md:inset-0 max-md:h-dvh md:w-[clamp(340px,44.5vw,412px)]"
-          : "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:h-[66svh] max-md:rounded-t-xl max-md:border-t md:w-[min(360px,48vw)]"
+          ? "max-md:fixed max-md:inset-0 max-md:z-30 max-md:h-dvh"
+          : "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:h-[66svh] max-md:rounded-t-xl max-md:border-t"
       )}
     >
       {view !== "form" && (
         <>
-          <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-1 px-3 py-2">
-            <h2 className="mr-auto flex items-center gap-2 text-base font-semibold">
+          <header className="flex min-h-10 shrink-0 flex-wrap items-center gap-1 px-3 py-1.5">
+            <h2 className="mr-auto flex items-center gap-1.5 text-sm font-semibold">
               <Bell className="size-4" />
               {t("title")}
             </h2>
             <Button
-              size="default"
+              size="icon-sm"
+              variant="outline"
+              aria-label={t(hasDraft ? "resume" : "create")}
+              title={t(hasDraft ? "resume" : "create")}
               disabled={disabled}
               onClick={hasDraft ? () => onChange("form") : onCreate}
             >
-              {!hasDraft && <Plus />}
-              {t(hasDraft ? "resume" : "create")}
+              {hasDraft ? <Pencil /> : <BellPlus />}
             </Button>
+            {onToggleLines && (
+              <Button
+                size="icon-sm"
+                variant="outline"
+                aria-label={toggleLabel}
+                title={toggleLabel}
+                onClick={onToggleLines}
+              >
+                {linesHidden ? <EyeOff /> : <Eye />}
+              </Button>
+            )}
             <Button
               size="icon-sm"
               variant="ghost"
@@ -94,7 +112,7 @@ export function AlertPanel({
           </header>
           <nav
             aria-label={t("title")}
-            className="flex shrink-0 gap-3 border-b px-4"
+            className="flex shrink-0 gap-3 border-b px-3"
           >
             {(["alerts", "history"] as const)
               .filter((tab) => historyEnabled || tab === "alerts")
@@ -103,10 +121,10 @@ export function AlertPanel({
                   key={tab}
                   type="button"
                   aria-current={view === tab ? "page" : undefined}
-                  className="flex h-[42px] items-center gap-1.5 border-b-2 border-transparent px-1 text-sm text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
+                  className="flex h-8 items-center gap-1.5 border-b-2 border-transparent px-1 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring aria-[current=page]:border-foreground aria-[current=page]:font-semibold aria-[current=page]:text-foreground"
                   onClick={() => onChange(tab)}
                 >
-                  {tab === "history" && <History className="size-4" />}
+                  {tab === "history" && <History className="size-3.5" />}
                   {t(tab)}
                   {tab === "alerts" && (
                     <span className="rounded-full bg-muted px-1.5 text-xs">

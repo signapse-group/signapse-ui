@@ -141,7 +141,7 @@ function HistoryRow({
     <article
       ref={row}
       className={cn(
-        "border-b px-4 py-3.5 text-xs leading-[17px] wrap-anywhere md:p-[18px]",
+        "border-b px-3 py-2.5 text-xs leading-4 wrap-anywhere",
         selected &&
           "bg-(--badge-info-bg)/40 shadow-[inset_3px_0_var(--badge-info-fg)]"
       )}
@@ -153,10 +153,10 @@ function HistoryRow({
         className="block w-full rounded-sm text-left outline-none hover:bg-muted/40 focus-visible:ring-2 focus-visible:ring-ring"
       >
         <span className="flex flex-wrap justify-between gap-x-2">
-          <strong className="text-sm">{event.name}</strong>
+          <strong className="text-[13px]">{event.name}</strong>
           <span className="text-muted-foreground">{event.time}</span>
         </span>
-        <span className="mt-2.5 block text-[13px] leading-5">{event.rule}</span>
+        <span className="mt-1.5 block text-xs">{event.rule}</span>
         <span className="mt-1 block text-muted-foreground">
           {eventPrices(event, lang)}
         </span>
@@ -310,12 +310,7 @@ function EventList({
           </Badge>
         </div>
       )}
-      <div
-        className={cn(
-          "grid grid-cols-[minmax(0,5fr)_minmax(0,3fr)] gap-2 px-3 py-2 md:px-3.5 md:py-3",
-          lang === "en" && "max-md:grid-cols-[minmax(0,1fr)_108px]"
-        )}
-      >
+      <div className="grid grid-cols-[minmax(0,1fr)_9rem] gap-2 px-3 py-2">
         <AlertSelect
           label={d.asset}
           options={options}
@@ -443,7 +438,7 @@ function EventList({
           </>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-x-2 border-t px-4 py-2.5 text-muted-foreground">
+      <div className="flex flex-wrap items-center gap-x-2 border-t px-3 py-1.5 text-[11px]/4 text-muted-foreground">
         <span className="size-1.5 rounded-full bg-(--badge-success-fg)" />
         <span>
           {d.triggered} · 30 {d.days}
