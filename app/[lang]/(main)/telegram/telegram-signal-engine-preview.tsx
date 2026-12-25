@@ -49,7 +49,6 @@ export function TelegramSignalEnginePreview({
             ref={triggerRef}
             type="button"
             variant="outline"
-            size="sm"
             data-testid="signal-engine-preview-trigger"
           />
         }

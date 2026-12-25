@@ -97,6 +97,11 @@ import {
   UpdateTelegramScheduleDialog,
 } from "./telegram-schedule-form"
 import { TelegramSignalEnginePreview } from "./telegram-signal-engine-preview"
+import {
+  RouteDestination,
+  previewActions,
+  previewFields,
+} from "./telegram-route-controls"
 import { PriceAlertRoute } from "./price-alert-route"
 import type { PriceScope } from "./price-alert-action"
 import {
@@ -1242,7 +1247,6 @@ function FeatureRouteControls({
   const persistedDestinationId = route.setting?.destination?.id.toString() ?? ""
   const persistedLanguageIsoCode = route.setting?.outputLanguage?.isoCode ?? ""
   const [destinationId, setDestinationId] = useState(persistedDestinationId)
-  const [destinationQuery, setDestinationQuery] = useState<string | null>(null)
   const [outputLanguageIsoCode, setOutputLanguageIsoCode] = useState(
     persistedLanguageIsoCode
   )
@@ -1860,66 +1864,24 @@ function FeatureRouteControls({
       </span>
     ) : (
       <div className="flex min-w-0 items-center gap-2">
-        <Combobox
+        <RouteDestination
           items={destinationItems}
           value={selectedDestination}
-          isItemEqualToValue={(item, value) => item.value === value.value}
-          inputValue={destinationQuery ?? selectedDestination?.label ?? ""}
-          onInputValueChange={(query, details) => {
-            if (details.reason === "input-change") setDestinationQuery(query)
-          }}
-          onOpenChange={(open) => {
-            if (!open) setDestinationQuery(null)
-          }}
-          onValueChange={(item, details) => {
-            if (details.reason === "clear-press" && savedDestination) {
-              setDestinationQuery(null)
-              clearDestination()
-            } else if (item && details.reason === "item-press") {
-              setDestinationQuery(null)
-              handleDestinationChange(item.value)
-            }
-          }}
+          inputRef={setDestinationFocusTarget}
+          label={formatMessage(t.routing.destinationSelectorAria, {
+            route: route.label,
+          })}
+          clearLabel={clearDestinationLabel}
+          showClear={
+            isPersistedRoute &&
+            Boolean(savedDestination) &&
+            canChooseDestination
+          }
+          pending={isPending}
           disabled={destinationControlDisabled}
-        >
-          <ComboboxInput
-            ref={setDestinationFocusTarget}
-            aria-label={formatMessage(t.routing.destinationSelectorAria, {
-              route: route.label,
-            })}
-            aria-busy={isPending}
-            className="min-w-0 flex-1"
-            placeholder={t.destination.placeholder}
-            disabled={destinationControlDisabled}
-            onBlur={() => setDestinationQuery(null)}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setDestinationQuery(null)
-            }}
-            showClear={
-              isPersistedRoute &&
-              Boolean(savedDestination) &&
-              canChooseDestination
-            }
-            clearButtonProps={{
-              "aria-label": clearDestinationLabel,
-              tabIndex: 0,
-            }}
-          />
-          <ComboboxContent>
-            <ComboboxEmpty>{t.destination.noMatchingDestination}</ComboboxEmpty>
-            <ComboboxList>
-              {(item) => (
-                <ComboboxItem
-                  key={item.value}
-                  value={item}
-                  disabled={item.disabled}
-                >
-                  {item.label}
-                </ComboboxItem>
-              )}
-            </ComboboxList>
-          </ComboboxContent>
-        </Combobox>
+          onClear={clearDestination}
+          onChange={handleDestinationChange}
+        />
         {!canChooseDestination && clearDestinationButton}
       </div>
     )
@@ -2022,9 +1984,7 @@ function FeatureRouteControls({
       <div
         className={cn(
           "justify-self-end",
-          isSignalEngineRoute
-            ? "col-span-2 flex flex-wrap items-start justify-end gap-2 @lg:col-span-1 @lg:col-start-2 @lg:row-start-1"
-            : "col-start-2 row-start-1"
+          isSignalEngineRoute ? previewActions : "col-start-2 row-start-1"
         )}
       >
         {previewControl}
@@ -2034,7 +1994,7 @@ function FeatureRouteControls({
         className={cn(
           "col-span-2 grid gap-3",
           isSignalEngineRoute
-            ? "@lg:grid-cols-[minmax(0,2.5fr)_minmax(0,1fr)]"
+            ? previewFields
             : isEconomicCalendarRoute
               ? "md:grid-cols-[minmax(0,1fr)_12rem] @2xl:grid-cols-[minmax(0,1fr)_12rem_minmax(0,14rem)]"
               : "md:grid-cols-[minmax(0,1fr)_12rem]"
