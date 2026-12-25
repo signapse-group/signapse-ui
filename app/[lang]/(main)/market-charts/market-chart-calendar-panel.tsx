@@ -17,6 +17,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
+import { ResizableChartPane } from "./resizable-chart-pane"
 import {
   getMarketChartCalendarActualDirection,
   getMarketChartCalendarEventKey,
@@ -90,91 +91,15 @@ export function MarketChartCalendarPane({
   children: React.ReactNode
 }) {
   const { dictionary } = useLocalization()
-  const pane = useRef<HTMLDivElement>(null)
-  const drag = useRef<{ x: number; width: number } | null>(null)
-  const [width, setWidth] = useState<number | null>(null)
-  const [available, setAvailable] = useState(0)
-  const open = !!children
-  useEffect(() => {
-    const parent = pane.current?.parentElement
-    if (!parent) return
-    const measure = () => setAvailable(parent.clientWidth)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(parent)
-    return () => observer.disconnect()
-  }, [open])
-  if (!open) return null
-
-  const min = Math.min(300, Math.round(available * 0.46))
-  const max = Math.max(min, Math.min(720, available - 340))
-  const clamp = (value: number) =>
-    Math.min(max, Math.max(min, Math.round(value)))
-  const current = clamp(width ?? Math.min(380, available * 0.4))
-  const label = dictionary.marketCharts.calendar.resizePanel
   return (
-    <div
-      ref={pane}
+    <ResizableChartPane
+      controls="market-chart-calendar-panel"
+      label={dictionary.marketCharts.calendar.resizePanel}
+      defaultWidth={(available) => Math.min(380, available * 0.4)}
       className="relative h-[min(42vh,30rem)] min-h-64 shrink-0 bg-card max-md:w-full! md:h-full md:min-h-0 md:w-[min(23.75rem,40vw)]"
-      style={{ width: available ? current : undefined }}
     >
-      <div
-        role="separator"
-        tabIndex={0}
-        aria-orientation="vertical"
-        aria-controls="market-chart-calendar-panel"
-        aria-label={label}
-        title={label}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={current}
-        className="absolute inset-y-0 left-0 z-30 hidden w-3 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none select-none after:h-9 after:w-1 after:rounded-full after:bg-muted-foreground/40 hover:after:bg-sky-500 focus-visible:after:bg-sky-500 active:after:bg-sky-500 md:flex"
-        onPointerDown={(event) => {
-          if (event.button !== 0 || !event.isPrimary) return
-          event.preventDefault()
-          event.currentTarget.setPointerCapture(event.pointerId)
-          drag.current = { x: event.clientX, width: current }
-        }}
-        onPointerMove={(event) => {
-          if (
-            !drag.current ||
-            !event.currentTarget.hasPointerCapture(event.pointerId)
-          )
-            return
-          setWidth(clamp(drag.current.width + drag.current.x - event.clientX))
-        }}
-        onLostPointerCapture={() => {
-          drag.current = null
-        }}
-        onDoubleClick={() => setWidth(null)}
-        onKeyDown={(event) => {
-          let next: number | null
-          switch (event.key) {
-            case "ArrowLeft":
-              next = clamp(current + 16)
-              break
-            case "ArrowRight":
-              next = clamp(current - 16)
-              break
-            case "Home":
-              next = min
-              break
-            case "End":
-              next = max
-              break
-            case "Enter":
-              next = null
-              break
-            default:
-              return
-          }
-          event.preventDefault()
-          event.stopPropagation()
-          setWidth(next)
-        }}
-      />
       {children}
-    </div>
+    </ResizableChartPane>
   )
 }
 

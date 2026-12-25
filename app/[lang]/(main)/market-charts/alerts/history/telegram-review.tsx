@@ -162,7 +162,6 @@ function RouteRow({ index, lang }: { index: number; lang: AppLocale }) {
           </p>
           <AlertSelect
             disabled={!price}
-            className="text-sm"
             label={title + " · " + t.routing.destinationColumn}
             value={destination}
             options={[
@@ -182,7 +181,6 @@ function RouteRow({ index, lang }: { index: number; lang: AppLocale }) {
           </p>
           <AlertSelect
             disabled={!price}
-            className="text-sm"
             label={title + " · " + t.routing.languageColumn}
             value={language}
             options={[

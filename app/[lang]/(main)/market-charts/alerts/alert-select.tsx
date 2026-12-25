@@ -36,7 +36,7 @@ export function AlertSelect({
       <SelectTrigger
         aria-label={label}
         aria-invalid={invalid}
-        className={cn("w-full min-w-0 text-xs", className)}
+        className={cn("w-full min-w-0", className)}
       >
         <SelectValue className="min-w-0">
           <span className="truncate">
@@ -50,12 +50,7 @@ export function AlertSelect({
         className="w-max max-w-[calc(100vw-1rem)] min-w-(--anchor-width)"
       >
         {options.map((o) => (
-          <SelectItem
-            key={o.value}
-            value={o.value}
-            disabled={o.disabled}
-            className="text-xs"
-          >
+          <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
             {o.label}
           </SelectItem>
         ))}

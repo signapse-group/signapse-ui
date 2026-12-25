@@ -71,7 +71,6 @@ export function ConditionFields({
         <AlertSelect
           label={t.type}
           value={kind}
-          className="text-[13px]"
           options={(Object.keys(operators) as Kind[]).map((value) => ({
             value,
             label: t[value],
@@ -86,7 +85,6 @@ export function ConditionFields({
         <AlertSelect
           label={t.operator}
           value={op}
-          className="text-[13px]"
           options={operators[kind].map((value) => ({
             value,
             label: t[value],
@@ -95,7 +93,7 @@ export function ConditionFields({
           onChange={(next) => changeOperator(next as Operator)}
         />
       </div>
-      <div className="flex min-w-0 flex-wrap items-end gap-1.5 text-[13px] font-medium">
+      <div className="flex min-w-0 flex-wrap items-end gap-1.5 text-xs">
         {inputs.map((field) => {
           const error =
             fieldError(item, field) ??
@@ -103,7 +101,7 @@ export function ConditionFields({
           const fieldId = id + field
           return (
             <div key={field} className="grid min-w-20 flex-1 gap-1.5">
-              <label htmlFor={fieldId}>
+              <label htmlFor={fieldId} className="font-medium">
                 {t[field]}
                 {field === "price" ? " (" + currency + ")" : ""}
               </label>
@@ -118,7 +116,6 @@ export function ConditionFields({
                 autoComplete="off"
                 inputMode="decimal"
                 placeholder={lang === "vi" ? "0,00" : "0.00"}
-                className="px-2 text-[13px] font-normal md:text-[13px]"
                 value={
                   lang === "vi" ? item[field].replace(".", ",") : item[field]
                 }
@@ -137,7 +134,7 @@ export function ConditionFields({
         })}
         {kind === "movement" && (
           <div className="grid w-20 gap-1.5">
-            {t.unit}
+            <span className="font-medium">{t.unit}</span>
             <AlertSelect
               label={t.unit}
               value={item.unit}
@@ -153,7 +150,7 @@ export function ConditionFields({
         )}
         {(kind === "movement" || kind === "candle") && (
           <div className="grid w-20 gap-1.5">
-            {intervalLabel}
+            <span className="font-medium">{intervalLabel}</span>
             <AlertSelect
               label={intervalLabel}
               value={item.interval}

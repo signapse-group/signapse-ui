@@ -733,6 +733,7 @@ export function ReviewSession({
   )
   const slot: ChartAlertSlot = {
     panel: chart && pick ? null : panel,
+    formOpen: view === "form",
     live: chart
       ? {
           lang,

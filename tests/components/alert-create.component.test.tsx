@@ -173,13 +173,13 @@ it("rejects foreign scope, missing permissions, invalid bounds and extra request
   ])
 })
 const button = (name: string) => screen.getByRole("button", { name })
-async function start() {
+async function start(source: string | null = "Spot") {
   const user = userEvent.setup()
   render(
     <AlertSession
       workspaceId={5}
       symbol="SOL"
-      source="Spot"
+      source={source}
       assetId={8}
       price={12}
       precision={2}
@@ -348,6 +348,14 @@ it("reconciles an unknown write without issuing another POST", async () => {
   expect(screen.getByText("1 / 5")).toBeVisible()
   expect(post).toHaveBeenCalledTimes(1)
 })
+it("offers chart picking when a quote has no provider label", async () => {
+  const user = await start(null)
+  await user.click(button("Pick on chart"))
+  expect(screen.queryByLabelText(/Target price/)).toBeNull()
+  await user.keyboard("{Escape}")
+  expect(screen.getByLabelText(/Target price/)).toHaveValue("12.00")
+})
+
 it("restores a custom draft on Escape from picking and never posts on cancel", async () => {
   const user = await start()
   await user.click(button("Pick on chart"))

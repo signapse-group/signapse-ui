@@ -80,7 +80,7 @@ export function Expiration({
         <label className="block space-y-1 text-muted-foreground">
           {t("local")} · {zone}
           <Input
-            className="min-w-0 text-foreground md:text-xs"
+            className="text-foreground"
             type="datetime-local"
             aria-invalid={date === null}
             value={value.local}

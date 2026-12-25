@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { createPortal } from "react-dom"
 import type { Chart } from "klinecharts"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import type { AlertRow } from "./manager/model"
@@ -7,6 +8,7 @@ import {
   type PickTarget,
   setPickedPrice,
   leaves,
+  validRule,
 } from "./conditions"
 import { copy } from "./conditions/copy"
 import {
@@ -16,7 +18,7 @@ import {
 } from "./chart-alerts"
 import { alertCopy } from "./copy"
 import { Button } from "@/components/ui/button"
-import { Bell, Pencil } from "lucide-react"
+import { cn } from "@/lib/utils"
 
 export interface ChartAlerts {
   lang: AppLocale
@@ -27,7 +29,7 @@ export interface ChartAlerts {
   create?: (price: string) => void
   focus: (row: AlertRow) => void
   edit?: (row: AlertRow) => void
-  stage?: (row: AlertRow, rule: Rule) => void
+  commit?: (row: AlertRow, rule: Rule) => void
   change: (rule: Rule) => void
   cancelPick: () => void
 }
@@ -109,9 +111,31 @@ export function LiveChartAlerts({
 
   const [cursor, setCursor] = useState<number>()
   const [positions, setPositions] = useState<number[]>([])
+  const axis = chart.getDom?.(paneId, "yAxis")
+  const [drag, setDrag] = useState<{
+    pointer: number
+    row: AlertRow
+    start: number
+    price: number
+    next?: Rule
+  }>()
+  const cancelDrag = () => setDrag(undefined)
   const rows = draft ? [draft] : alerts.rows
+  if (
+    drag &&
+    !draft &&
+    (!alerts.commit ||
+      selected !== drag.row.id ||
+      !rows.some(
+        (row) => row.id === selected && row.version === drag.row.version
+      ))
+  ) {
+    setDrag(undefined)
+  }
   const marks = rows.flatMap((row) =>
-    priceMarks(row.rule).map((mark) => ({ ...mark, row }))
+    priceMarks(drag?.next && drag.row.id === row.id ? drag.next : row.rule).map(
+      (mark) => ({ ...mark, row })
+    )
   )
   const values = marks.map((mark) => mark.price).join(",")
   // KLineChart also rescales the Y axis on ticks and manual axis drags.
@@ -220,18 +244,12 @@ export function LiveChartAlerts({
       pane.removeEventListener("contextmenu", menu)
     }
   }, [chart, pane, precision])
-  const [drag, setDrag] = useState<null | {
-    rule: Rule
-    start: number
-    target: PickTarget
-    zone: boolean
-  }>(null)
   const t = alertCopy(lang)
   const price =
     cursor === undefined ? undefined : priceAt(chart, cursor, precision)
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-10 overflow-hidden"
+      className="@container/plot pointer-events-none absolute inset-0 z-10 overflow-hidden"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
@@ -252,40 +270,40 @@ export function LiveChartAlerts({
         const top = zone ? Math.min(y, positions[pair]) : y
         const bottom = zone ? Math.max(y, positions[pair]) : undefined
         const key = row.id + "-" + target.id + "-" + target.field
-        const staged =
-          !draft &&
-          selected === row.id &&
-          row.status !== "expired" &&
-          !!alerts.stage
-        if (!draft && !staged)
-          return target.field === "upper" ? null : (
-            <AlertPriceBand
-              key={key}
-              name={row.name}
-              selected={selected === row.id}
-              muted={!!selected && selected !== row.id}
-              top={top}
-              bottom={bottom}
-              onFocus={() => alerts.focus(row)}
-            />
-          )
+        const selectedRow = !draft && selected === row.id
+        const editable =
+          selectedRow && row.status !== "expired" && !!alerts.commit
+        const level = target.field === "price"
+        const color = level
+          ? "text-(color:--badge-warning-fg)"
+          : "text-(color:--badge-info-fg)"
         function handle(whole: boolean) {
+          const label = whole ? row.name : copy[lang][target.field]
+          const title = whole ? t("dragZone") : t("dragPrice") + " · " + label
           function adjust(rule: Rule) {
-            if (staged) alerts.stage?.(row, rule)
-            else moveMark(rule)
+            if (draft) moveMark(rule)
+            else if (validRule(rule)) alerts.commit?.(row, rule)
           }
           return (
             <button
               type="button"
-              aria-label={whole ? row.name : copy[lang][target.field]}
-              className="pointer-events-auto absolute max-w-[30%] -translate-y-1/2 cursor-ns-resize touch-none truncate rounded border bg-card px-2 py-1 text-xs focus-visible:ring-2 focus-visible:ring-ring max-md:min-h-9"
+              aria-label={label}
+              title={title}
+              className={cn(
+                "pointer-events-auto absolute z-20 flex size-7 -translate-1/2 cursor-ns-resize touch-none items-center justify-center rounded-full focus-visible:ring-2 focus-visible:ring-ring",
+                draft
+                  ? "left-1/2"
+                  : "left-[min(85%,calc(100%-44px))] @min-[640px]/plot:left-[58%]",
+                color
+              )}
               style={{
                 top: whole ? (y + positions[pair]) / 2 : y,
-                ...(whole
-                  ? { left: 4, maxWidth: "32%" }
-                  : { right: target.field === "lower" ? "34%" : "1%" }),
+                // Keep all three targets reachable when a zone is narrower than the hit area.
+                marginLeft:
+                  level || whole ? 0 : target.field === "lower" ? 28 : -28,
               }}
               onPointerDown={(e) => {
+                if (e.button !== 0 || e.isPrimary === false || !ready()) return
                 const start = priceAt(
                   chart,
                   e.clientY - pane.getBoundingClientRect().top,
@@ -294,39 +312,67 @@ export function LiveChartAlerts({
                 if (start === undefined) return
                 e.currentTarget.setPointerCapture(e.pointerId)
                 setDrag({
-                  rule: row.rule,
+                  pointer: e.pointerId,
+                  row,
                   start: Number(start),
-                  target,
-                  zone: whole,
+                  price: Number(marks[i].price),
                 })
               }}
               onPointerMove={(e) => {
                 const d = drag
-                if (!d || !e.currentTarget.hasPointerCapture(e.pointerId))
+                if (
+                  !d ||
+                  !e.currentTarget.hasPointerCapture(e.pointerId) ||
+                  d.pointer !== e.pointerId
+                )
                   return
                 const value = priceAt(
                   chart,
                   e.clientY - pane.getBoundingClientRect().top,
                   precision
                 )
-                if (value !== undefined)
-                  adjust(
-                    d.zone
-                      ? shiftZone(
-                          d.rule,
-                          d.target.id,
-                          Number(value) - d.start,
-                          precision
-                        )
-                      : setPickedPrice(d.rule, d.target, value)
-                  )
+                if (value === undefined) return
+                const delta = Number(value) - d.start
+                const rule = !delta
+                  ? d.row.rule
+                  : whole
+                    ? shiftZone(d.row.rule, target.id, delta, precision)
+                    : setPickedPrice(
+                        d.row.rule,
+                        target,
+                        (d.price + delta).toFixed(precision)
+                      )
+                if (draft) moveMark(rule)
+                else {
+                  setDrag({
+                    ...d,
+                    next: delta && validRule(rule) ? rule : undefined,
+                  })
+                }
               }}
-              onLostPointerCapture={() => {
-                setDrag(null)
+              onPointerUp={(e) => {
+                const d = drag
+                if (!d || e.pointerId !== d.pointer) return
+                cancelDrag()
+                if (
+                  !draft &&
+                  d.next &&
+                  d.row.version === row.version &&
+                  d.row.id === row.id &&
+                  ready()
+                )
+                  alerts.commit?.(d.row, d.next)
               }}
+              onPointerCancel={cancelDrag}
+              onLostPointerCapture={cancelDrag}
               onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  cancelDrag()
+                  return
+                }
                 if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return
                 e.preventDefault()
+                if (e.repeat && !draft) return
                 const delta = (e.key === "ArrowUp" ? 1 : -1) * 10 ** -precision
                 adjust(
                   whole
@@ -339,49 +385,70 @@ export function LiveChartAlerts({
                 )
               }}
             >
-              {whole ? row.name : marks[i].price}
+              <svg
+                aria-hidden="true"
+                className="size-3 fill-current"
+                viewBox="0 0 12 12"
+              >
+                <path d="M6 0 12 6 6 12 0 6Z" />
+              </svg>
             </button>
           )
         }
         return (
           <div key={key}>
-            <div
-              style={{
-                top,
-                height: bottom === undefined ? 0 : bottom - top,
-                borderBottomWidth: zone ? 1 : 0,
-              }}
-              className="absolute inset-x-0 border-t border-dashed border-(--badge-info-fg) bg-(--badge-info-bg)/25"
-            />
-            {handle(false)}
-            {zone && handle(true)}
-            {staged && target.field !== "upper" && (
+            {draft ? (
               <div
-                style={{ top, left: zone ? "34%" : "1%" }}
-                className="pointer-events-auto absolute flex max-w-[57%] -translate-y-1/2 items-center gap-1"
-              >
-                {!zone && (
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="min-w-0"
-                    aria-pressed
-                    onClick={() => alerts.focus(row)}
-                  >
-                    <Bell />
-                    <span className="truncate">{row.name}</span>
-                  </Button>
+                style={{
+                  top,
+                  height: bottom === undefined ? 0 : bottom - top,
+                  borderBottomWidth: zone ? 1 : 0,
+                }}
+                className={cn(
+                  "absolute inset-x-0 border-t border-dashed bg-(--badge-info-bg)/25",
+                  level
+                    ? "border-(--badge-warning-fg)"
+                    : "border-(--badge-info-fg)"
                 )}
-                <Button
-                  size="icon-sm"
-                  variant="outline"
-                  aria-label={t("edit") + " " + row.name}
-                  onClick={() => alerts.edit?.(row)}
-                >
-                  <Pencil />
-                </Button>
-              </div>
+              />
+            ) : (
+              target.field !== "upper" && (
+                <AlertPriceBand
+                  name={row.name}
+                  selected={selectedRow}
+                  muted={!!selected && !selectedRow}
+                  top={top}
+                  bottom={bottom}
+                  onFocus={() => alerts.focus(row)}
+                  edit={
+                    editable && alerts.edit
+                      ? {
+                          label: t("edit") + " " + row.name,
+                          run: () => alerts.edit?.(row),
+                        }
+                      : undefined
+                  }
+                />
+              )
             )}
+            {(draft || editable) && handle(false)}
+            {(draft || editable) && zone && handle(true)}
+            {(draft || selectedRow) &&
+              axis &&
+              createPortal(
+                <div className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+                  <span
+                    style={{ top: y }}
+                    className={cn(
+                      "absolute left-0 -translate-y-1/2 rounded-xs px-1 text-[10px]/[18px] whitespace-nowrap text-background",
+                      level ? "bg-(--badge-warning-fg)" : "bg-(--badge-info-fg)"
+                    )}
+                  >
+                    {marks[i].price}
+                  </span>
+                </div>,
+                axis
+              )}
           </div>
         )
       })}
