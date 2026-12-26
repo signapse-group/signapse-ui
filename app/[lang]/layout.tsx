@@ -54,7 +54,13 @@ export default async function RootLayout({
   const p0FixtureMode = isP0FixtureModeEnabled()
   const appProviders = (
     <Providers locale={lang} dictionary={dictionary}>
-      {children}
+      {p0FixtureMode ? (
+        children
+      ) : (
+        <CookieSettings locale={lang} copy={dictionary.cookies}>
+          {children}
+        </CookieSettings>
+      )}
     </Providers>
   )
 
@@ -77,9 +83,6 @@ export default async function RootLayout({
           <ClerkProvider localization={clerkLocalizations[lang]}>
             {appProviders}
           </ClerkProvider>
-        )}
-        {p0FixtureMode ? null : (
-          <CookieSettings locale={lang} copy={dictionary.cookies} />
         )}
       </body>
     </html>

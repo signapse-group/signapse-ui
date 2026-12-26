@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+// @vitest-environment-options {"url":"https://localhost/"}
 import {
   cleanup,
   fireEvent,
@@ -7,6 +8,7 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { CookieSettings } from "@/components/cookie-settings"
 import { AuthPanel } from "@/app/[lang]/(auth)/auth-panel"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 
@@ -75,7 +77,9 @@ function start(mode: "sign-in" | "sign-up" = "sign-in") {
 
 it("keeps the localized sign-up link and blocks finalization on invalid credentials", async () => {
   start()
-  expect(screen.getByRole("link").getAttribute("href")).toBe("/en/sign-up")
+  expect(
+    screen.getByRole("link", { name: t.signUp }).getAttribute("href")
+  ).toBe("/en/sign-up")
   signIn.password.mockResolvedValueOnce({
     error: { code: "form_password_incorrect" },
   })
@@ -169,4 +173,31 @@ it("provides local password feedback and links to the localized privacy policy",
   fill(t.password, "")
   expect(screen.queryByText(t.weakScore)).toBeNull()
   expect(signUp.password).not.toHaveBeenCalled()
+})
+
+it("opens cookie preferences from sign-in after dismissing the banner", async () => {
+  vi.stubGlobal("PointerEvent", MouseEvent)
+  const c = en.cookies
+  render(
+    <CookieSettings locale="en" copy={c}>
+      <AuthPanel mode="sign-in" dashboardHref="/en" />
+    </CookieSettings>
+  )
+  click(c.close)
+  click(c.title)
+  expect(await screen.findByRole("dialog", { name: c.title })).toBeVisible()
+  expect(screen.getByRole("switch", { name: c.essential })).toHaveAttribute(
+    "aria-disabled",
+    "true"
+  )
+  click(c.reject)
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  expect(screen.queryByRole("region", { name: c.title })).toBeNull()
+  click(c.title)
+  fireEvent.click(await screen.findByRole("switch", { name: c.prefs }))
+  click(c.save)
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  click(c.title)
+  expect(await screen.findByRole("switch", { name: c.prefs })).toBeChecked()
+  expect(screen.getByRole("switch", { name: c.analytics })).not.toBeChecked()
 })
