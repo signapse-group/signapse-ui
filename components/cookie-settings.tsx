@@ -1,7 +1,18 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
-import styles from "./consent.module.css"
-import { Cookie } from "lucide-react"
+import { XIcon } from "lucide-react"
+import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
+import { CookieSettingsContext } from "@/components/cookie-settings-context"
+import { Button } from "@/components/ui/button"
+import {
+  Dialog,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogContent,
+  DialogFooter,
+} from "@/components/ui/dialog"
+import { Switch } from "@/components/ui/switch"
 import { Analytics } from "@vercel/analytics/next"
 import { SpeedInsights } from "@vercel/speed-insights/next"
 import { applyChoice, analyticsAllowed, type Choice } from "@/lib/consent"
@@ -11,42 +22,29 @@ function beforeSend<T>(data: T) {
 }
 export function CookieSettings({
   locale,
+  children,
   copy: t,
 }: {
   locale: "vi" | "en"
-  copy: Record<
-    | "title"
-    | "body"
-    | "link"
-    | "record"
-    | "essential"
-    | "prefs"
-    | "analytics"
-    | "accept"
-    | "reject"
-    | "custom"
-    | "save"
-    | "close"
-    | "error",
-    string
-  >
+  children: React.ReactNode
+  copy: Dictionary["cookies"]
 }) {
   const [choice, setChoice] = useState<Choice | null | undefined>(undefined)
   const [closed, close] = useState(false)
   const [error, setError] = useState(false)
-  const dialog = useRef<HTMLDialogElement>(null)
+  const [isOpen, setOpen] = useState(false)
   const opener = useRef<HTMLElement | null>(null)
-  function open(from: HTMLElement) {
+  function open(from: HTMLElement | null) {
     opener.current = from
     setError(false)
-    dialog.current?.showModal()
+    setOpen(true)
   }
-  function receive(c: Choice | null, failed = false) {
+  function receive(c: Choice | null, failed = false, initial = false) {
     setChoice(c)
     setError(failed)
     if (!failed) {
       close(false)
-      dialog.current?.close()
+      if (!initial) setOpen(false)
     }
   }
   const frame = useRef<HTMLIFrameElement>(null)
@@ -61,9 +59,10 @@ export function CookieSettings({
       clearTimeout(pending.current)
       const key = JSON.stringify(c)
       if (!failed && last === key) return
+      const initial = !last
       last = key
       applyChoice(failed ? null : c)
-      receive(failed ? null : c, failed)
+      receive(failed ? null : c, failed, initial)
       // Never sample an earlier page load retroactively.
       measure((current) =>
         Boolean(
@@ -107,7 +106,7 @@ export function CookieSettings({
   function save(preferences: boolean, analytics: boolean) {
     if (location.origin !== "https://dev-dashboard.signapse.cloud") {
       if (!persist(preferences, analytics)) setError(true)
-      else dialog.current?.close()
+      else setOpen(false)
       return
     }
     clearTimeout(pending.current)
@@ -123,31 +122,40 @@ export function CookieSettings({
   }
   const actions = (
     <>
-      <button type="button" onClick={() => save(true, true)}>
+      <Button type="button" variant="outline" onClick={() => save(true, true)}>
         {t.accept}
-      </button>
-      <button type="button" onClick={() => save(false, false)}>
+      </Button>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => save(false, false)}
+      >
         {t.reject}
-      </button>
+      </Button>
     </>
   )
   const info = (
-    <p>
-      {t.body} <a href={host + "/" + locale + "/cookie-policy"}>{t.link}</a>
+    <>
+      {t.body}{" "}
+      <a
+        className="underline underline-offset-4 hover:text-foreground"
+        href={host + "/" + locale + "/cookie-policy"}
+      >
+        {t.link}
+      </a>
+    </>
+  )
+  const failure = error && (
+    <p className="text-sm text-destructive" role="alert">
+      {t.error}
     </p>
   )
-  const failure = error && <p role="alert">{t.error}</p>
   return (
     <>
+      <CookieSettingsContext.Provider value={open}>
+        {children}
+      </CookieSettingsContext.Provider>
       <iframe hidden ref={frame} title={t.title} />
-      <button
-        className={styles.trigger}
-        aria-label={t.title}
-        title={t.title}
-        onClick={(e) => open(e.currentTarget)}
-      >
-        <Cookie size={18} />
-      </button>
       {measuring && (
         <>
           <SpeedInsights beforeSend={beforeSend} />
@@ -155,73 +163,83 @@ export function CookieSettings({
         </>
       )}
       {choice === null && !closed && (
-        <section aria-label={t.title} className={styles.panel} data-consent="">
-          <header>
-            <h2>{t.title}</h2>
-            <button aria-label={t.close} onClick={() => close(true)}>
-              ×
-            </button>
+        <section
+          hidden={isOpen}
+          aria-label={t.title}
+          data-consent=""
+          className="fixed inset-x-4 bottom-4 z-50 ml-auto grid max-h-[75dvh] max-w-lg gap-3 overflow-y-auto rounded-xl border bg-popover p-4 text-sm text-popover-foreground shadow-lg [&[hidden]]:hidden"
+        >
+          <header className="flex items-center justify-between">
+            <h2 className="font-medium">{t.title}</h2>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label={t.close}
+              onClick={() => close(true)}
+            >
+              <XIcon />
+            </Button>
           </header>
-          {info}
+          <p className="text-muted-foreground">{info}</p>
           {failure}
-          <div className={styles.actions}>
+          <div className="flex flex-col gap-2 sm:flex-row sm:justify-end">
             {actions}
-            <button onClick={(e) => open(e.currentTarget)}>{t.custom}</button>
+            <Button variant="secondary" onClick={(e) => open(e.currentTarget)}>
+              {t.custom}
+            </Button>
           </div>
         </section>
       )}
-      <dialog
-        ref={dialog}
-        className={styles.panel}
-        aria-labelledby="consent-title"
-        onClose={() => {
-          dialog.current?.querySelector("form")?.reset()
-          opener.current?.focus()
-        }}
-      >
-        <header>
-          <h2 id="consent-title">{t.title}</h2>
-          <button aria-label={t.close} onClick={() => dialog.current?.close()}>
-            ×
-          </button>
-        </header>
-        {info}
-        <p className="break-words">{t.record}</p>
-        <form
-          key={choice?.time ?? 0}
-          onSubmit={(e) => {
-            e.preventDefault()
-            const data = new FormData(e.currentTarget)
-            save(data.has("preferences"), data.has("analytics"))
-          }}
+      <Dialog open={isOpen} onOpenChange={setOpen}>
+        <DialogContent
+          closeLabel={t.close}
+          finalFocus={opener}
+          className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
         >
-          <label>
-            <input type="checkbox" checked disabled />
-            {t.essential}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="preferences"
-              defaultChecked={choice?.preferences ?? false}
-            />
-            {t.prefs}
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              name="analytics"
-              defaultChecked={choice?.analytics ?? false}
-            />
-            {t.analytics}
-          </label>
-          {failure}
-          <div className={styles.actions}>
-            {actions}
-            <button type="submit">{t.save}</button>
-          </div>
-        </form>
-      </dialog>
+          <DialogHeader>
+            <DialogTitle>{t.title}</DialogTitle>
+            <DialogDescription>{info}</DialogDescription>
+          </DialogHeader>
+          <p className="text-sm text-muted-foreground">{t.record}</p>
+          <form
+            key={choice?.time ?? 0}
+            className="grid gap-4"
+            onSubmit={(e) => {
+              e.preventDefault()
+              const data = new FormData(e.currentTarget)
+              save(data.has("preferences"), data.has("analytics"))
+            }}
+          >
+            <div className="divide-y rounded-lg border px-3">
+              {(["essential", "preferences", "analytics"] as const).map(
+                (name) => {
+                  const label = name === "preferences" ? t.prefs : t[name]
+                  return (
+                    <label
+                      key={name}
+                      className="flex min-h-11 items-center justify-between gap-4 py-2"
+                    >
+                      {label}
+                      <Switch
+                        name={name}
+                        disabled={name === "essential"}
+                        defaultChecked={
+                          name === "essential" || (choice?.[name] ?? false)
+                        }
+                      />
+                    </label>
+                  )
+                }
+              )}
+            </div>
+            {failure}
+            <DialogFooter>
+              {actions}
+              <Button type="submit">{t.save}</Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
     </>
   )
 }

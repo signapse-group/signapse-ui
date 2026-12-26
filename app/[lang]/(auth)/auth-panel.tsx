@@ -5,6 +5,7 @@ import { isClerkAPIResponseError } from "@clerk/nextjs/errors"
 import { ArrowLeft, Eye, EyeOff } from "lucide-react"
 import { useEffect, useRef, useState, type FormEvent } from "react"
 
+import { useCookieSettings } from "@/components/cookie-settings-context"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { LocalizedLink } from "@/components/localized-link"
 import { LanguageSelector } from "@/components/language-selector"
@@ -69,9 +70,11 @@ export function AuthPanel({ mode, dashboardHref }: Props) {
     locale,
     dictionary: {
       auth: { access: t },
+      cookies,
       common,
     },
   } = useLocalization()
+  const openCookies = useCookieSettings()
   const { loaded } = useClerk()
   const { signIn } = useSignIn()
   const { signUp } = useSignUp()
@@ -418,16 +421,6 @@ export function AuthPanel({ mode, dashboardHref }: Props) {
                       action
                     )}
                   </Button>
-                  {step === "register" && (
-                    <a
-                      className="self-center text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
-                      href={`https://signapse.cloud/${locale}/privacy-policy`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {t.privacy}
-                    </a>
-                  )}
                 </FieldGroup>
               </FieldSet>
             </AppFormShellBody>
@@ -483,6 +476,25 @@ export function AuthPanel({ mode, dashboardHref }: Props) {
               </div>
             </AppFormShellFooter>
           </form>
+          <div className="flex flex-wrap items-center justify-center gap-x-4 text-xs text-muted-foreground">
+            <a
+              className="underline underline-offset-4 hover:text-foreground"
+              href={`https://signapse.cloud/${locale}/privacy-policy`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t.privacy}
+            </a>
+            {openCookies && (
+              <button
+                type="button"
+                className="min-h-9 cursor-pointer underline underline-offset-4 hover:text-foreground"
+                onClick={(e) => openCookies(e.currentTarget)}
+              >
+                {cookies.title}
+              </button>
+            )}
+          </div>
         </AppFormShell>
       </div>
     </div>

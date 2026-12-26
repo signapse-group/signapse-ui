@@ -9,6 +9,7 @@ import {
   ChevronRightIcon,
   ClipboardListIcon,
   ChevronsUpDownIcon,
+  CookieIcon,
   Gauge,
   LogOutIcon,
   MessageSquareText,
@@ -22,6 +23,7 @@ import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { withLocalePath } from "@/app/lib/i18n/routing"
+import { useCookieSettings } from "@/components/cookie-settings-context"
 import { FeedbackComposeDialog } from "@/components/feedback/feedback-compose-dialog"
 import { LocalizedLink as Link } from "@/components/localized-link"
 import { Badge } from "@/components/ui/badge"
@@ -68,6 +70,7 @@ export function ProfileMenu({
   isMobile,
 }: ProfileMenuProps) {
   const { dictionary, locale } = useLocalization()
+  const openCookies = useCookieSettings()
   const [menuOpen, setMenuOpen] = React.useState(false)
   const [usageExpanded, setUsageExpanded] = React.useState(false)
   const [usageState, setUsageState] = React.useState<UsageLoadState>({
@@ -183,6 +186,16 @@ export function ProfileMenu({
                 <BadgeCheckIcon aria-hidden="true" />
                 {dictionary.auth.account}
               </DropdownMenuLinkItem>
+              {openCookies && (
+                <DropdownMenuItem
+                  onClick={() =>
+                    openCookies(document.getElementById(USER_MENU_TRIGGER_ID))
+                  }
+                >
+                  <CookieIcon aria-hidden="true" />
+                  {dictionary.cookies.title}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem>
                 <BellIcon aria-hidden="true" />
                 {dictionary.auth.notifications}

@@ -30,6 +30,7 @@ import { en } from "@/app/lib/i18n/dictionaries/en"
 import { vi as viDictionary } from "@/app/lib/i18n/dictionaries/vi"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { UsageLimitsResponse } from "@/app/lib/usage-limits/definitions"
+import { CookieSettingsContext } from "@/components/cookie-settings-context"
 import { ProfileMenu } from "@/components/profile-menu"
 import { SidebarProvider } from "@/components/ui/sidebar"
 
@@ -56,18 +57,21 @@ const usageLimits: UsageLimitsResponse = {
   activeSchedules: { used: 2, limit: 0 },
 }
 
+const openCookies = vi.fn()
 function renderProfileMenu(locale: "en" | "vi" = "en") {
   const dictionary = locale === "en" ? en : viDictionary
 
   return render(
     <LocalizationProvider locale={locale} dictionary={dictionary}>
-      <SidebarProvider>
-        <ProfileMenu
-          isMobile={false}
-          isP0FixtureMode={false}
-          user={{ imageUrl: "", fullName: "Ada Lovelace", username: "ada" }}
-        />
-      </SidebarProvider>
+      <CookieSettingsContext.Provider value={openCookies}>
+        <SidebarProvider>
+          <ProfileMenu
+            isMobile={false}
+            isP0FixtureMode={false}
+            user={{ imageUrl: "", fullName: "Ada Lovelace", username: "ada" }}
+          />
+        </SidebarProvider>
+      </CookieSettingsContext.Provider>
     </LocalizationProvider>
   )
 }
@@ -326,5 +330,15 @@ describe("profile menu usage limits", () => {
       })
     )
     expect(screen.getByRole("dialog")).toHaveTextContent("Feedback form")
+  })
+  it("opens cookies from the profile menu with the avatar as the focus target", async () => {
+    const user = userEvent.setup()
+    renderProfileMenu("vi")
+    const trigger = screen.getByRole("button", { name: /Ada Lovelace/ })
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole("menuitem", { name: viDictionary.cookies.title })
+    )
+    expect(openCookies).toHaveBeenCalledWith(trigger)
   })
 })
