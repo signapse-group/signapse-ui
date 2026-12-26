@@ -214,6 +214,7 @@ export interface MarketChartOutcomeHoverRange {
   evaluationTime: string
 }
 
+import { syncAlertCrosshair } from "./alerts/crosshair"
 import { LiveChartAlerts, type ChartAlerts } from "./alerts/live-chart"
 interface MarketChartCanvasProps {
   chartAlerts?: ChartAlerts
@@ -3089,6 +3090,17 @@ export const MarketChartCanvas = forwardRef<
     publishLayout()
     return () => observer.disconnect()
   }, [candlePane, onCandlePaneLayoutChange])
+
+  const canCreateAtCrosshair = Boolean(
+    chartAlerts?.create &&
+    !chartAlerts.draft &&
+    !drawingToolActive &&
+    candles.length
+  )
+  useEffect(() => {
+    if (alertChart)
+      syncAlertCrosshair(alertChart, canCreateAtCrosshair, chartThemePalette)
+  }, [alertChart, canCreateAtCrosshair, chartThemePalette])
 
   // ── Sync: theme styles — klinecharts native ──
   useEffect(() => {

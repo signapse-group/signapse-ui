@@ -11,11 +11,8 @@ import {
   validRule,
 } from "./conditions"
 import { copy } from "./conditions/copy"
-import {
-  AlertPriceBand,
-  CrosshairAlertAction,
-  priceMarks,
-} from "./chart-alerts"
+import { AlertPriceBand, priceMarks } from "./chart-alerts"
+import { createAlertFeatureId } from "./crosshair"
 import { alertCopy } from "./copy"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -109,7 +106,6 @@ export function LiveChartAlerts({
     latest.current = { alerts, ready, draft }
   })
 
-  const [cursor, setCursor] = useState<number>()
   const [positions, setPositions] = useState<number[]>([])
   const axis = chart.getDom?.(paneId, "yAxis")
   const [drag, setDrag] = useState<{
@@ -175,7 +171,6 @@ export function LiveChartAlerts({
       if (alerts.pick && draft)
         alerts.change(setPickedPrice(draft.rule, alerts.pick, price))
       else if (!alerts.draft && Number(price) > 0) alerts.create?.(price)
-      setCursor(undefined)
     }
     function down(e: PointerEvent) {
       clear()
@@ -216,37 +211,43 @@ export function LiveChartAlerts({
       if (Date.now() > touchUntil)
         open(e.clientY - pane.getBoundingClientRect().top)
     }
-    function crosshair(value: unknown) {
-      const data = value as { paneId?: string; y?: number } | undefined
-      setCursor(
-        latest.current.ready() && data?.paneId === paneId ? data.y : undefined
+    function createFromCrosshair(value: unknown) {
+      const { feature, crosshair } =
+        (value as {
+          feature?: { id?: string }
+          crosshair?: { paneId?: string; y?: number }
+        }) ?? {}
+      if (
+        feature?.id !== createAlertFeatureId ||
+        crosshair?.paneId !== paneId ||
+        typeof crosshair.y !== "number" ||
+        !Number.isFinite(crosshair.y) ||
+        latest.current.alerts.draft ||
+        !latest.current.alerts.create
       )
-    }
-    function leave() {
+        return
       clear()
-      setCursor(undefined)
+      open(crosshair.y)
     }
-    chart.subscribeAction("onCrosshairChange", crosshair)
+    chart.subscribeAction("onCrosshairFeatureClick", createFromCrosshair)
     pane.addEventListener("pointerdown", down)
     pane.addEventListener("pointermove", move)
     pane.addEventListener("pointerup", up)
     pane.addEventListener("pointercancel", clear)
-    pane.addEventListener("pointerleave", leave)
+    pane.addEventListener("pointerleave", clear)
     pane.addEventListener("contextmenu", menu)
     return () => {
       clear()
-      chart.unsubscribeAction("onCrosshairChange", crosshair)
+      chart.unsubscribeAction("onCrosshairFeatureClick", createFromCrosshair)
       pane.removeEventListener("pointerdown", down)
       pane.removeEventListener("pointermove", move)
       pane.removeEventListener("pointerup", up)
       pane.removeEventListener("pointercancel", clear)
-      pane.removeEventListener("pointerleave", leave)
+      pane.removeEventListener("pointerleave", clear)
       pane.removeEventListener("contextmenu", menu)
     }
   }, [chart, pane, precision])
   const t = alertCopy(lang)
-  const price =
-    cursor === undefined ? undefined : priceAt(chart, cursor, precision)
   return (
     <div
       className="@container/plot pointer-events-none absolute inset-0 z-10 overflow-hidden"
@@ -462,18 +463,6 @@ export function LiveChartAlerts({
               {t("applyPrice")}
             </Button>
           )}
-        </div>
-      )}
-      {!draft && alerts.create && price && (
-        <div
-          className="pointer-events-auto absolute right-0 -translate-y-1/2"
-          style={{ top: "clamp(14px, " + cursor + "px, 100% - 14px)" }}
-        >
-          <CrosshairAlertAction
-            lang={lang}
-            price={price}
-            onCreate={alerts.create}
-          />
         </div>
       )}
     </div>

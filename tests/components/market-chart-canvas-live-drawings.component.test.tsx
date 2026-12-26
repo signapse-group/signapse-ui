@@ -58,6 +58,7 @@ const chartFixture = vi.hoisted(() => {
     ),
     getVisibleRange,
     getStyles: vi.fn(() => ({
+      crosshair: { horizontal: { features: [] } },
       separator: { size: 1 },
       indicator: { tooltip: { showRule: "always" } },
       yAxis: {

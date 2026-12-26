@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { render, fireEvent, act, cleanup, screen } from "@testing-library/react"
 import { vi, it, expect, afterEach } from "vitest"
-import type { Chart } from "klinecharts"
+import { syncAlertCrosshair } from "@/app/[lang]/(main)/market-charts/alerts/crosshair"
+import type { Chart, TooltipFeatureStyle } from "klinecharts"
 import {
   LiveChartAlerts,
   shiftZone,
@@ -183,11 +184,9 @@ it("projects crosshair, right-click and hold from the current candle pane and ig
   const pane = document.createElement("div")
   Object.defineProperty(pane, "clientHeight", { value: 300 })
   let scale = 1
-  let crosshair: (data: unknown) => void = () => {}
+  const subscribeAction = vi.fn()
   const chart = {
-    subscribeAction: (_: string, cb: typeof crosshair) => {
-      crosshair = cb
-    },
+    subscribeAction,
     unsubscribeAction: vi.fn(),
     convertFromPixel: ([{ y }]: { y: number }[]) => [
       { value: (200 - y) * scale },
@@ -211,8 +210,19 @@ it("projects crosshair, right-click and hold from the current candle pane and ig
       }}
     />
   )
-  act(() => crosshair({ paneId: "candle_pane", y: 40 }))
-  fireEvent.click(screen.getByRole("button", { name: /160.00/ }))
+  expect(subscribeAction).toHaveBeenCalledWith(
+    "onCrosshairFeatureClick",
+    expect.any(Function)
+  )
+  const click = subscribeAction.mock.calls[0][1]
+  const feature = { id: "create-price-alert" }
+  const crosshair = { paneId: "candle_pane", y: 40 }
+  act(() => {
+    click({ feature: { id: "other" }, crosshair })
+    click({ feature, crosshair: { ...crosshair, paneId: "volume" } })
+    click({ feature, crosshair })
+  })
+  expect(screen.queryByRole("button", { name: /160.00/ })).toBeNull()
   scale = 2
   fireEvent.contextMenu(pane, { clientY: 90 })
   fireEvent.contextMenu(pane, { clientY: 250 })
@@ -227,4 +237,24 @@ it("projects crosshair, right-click and hold from the current candle pane and ig
   touch("pointerdown", 60)
   act(() => vi.advanceTimersByTime(600))
   expect(create.mock.calls).toEqual([["160.00"], ["220.00"], ["280.00"]])
+})
+
+it("keeps one native create action and removes its hit target when disabled", () => {
+  const features: TooltipFeatureStyle[] = []
+  const chart = {
+    getStyles: () => ({ crosshair: { horizontal: { features } } }),
+    setStyles: (styles: {
+      crosshair: { horizontal: { features: TooltipFeatureStyle[] } }
+    }) => Object.assign(features, styles.crosshair.horizontal.features),
+  } as unknown as Chart
+  const palette = {
+    axis: "#888",
+    crosshairBackground: "#111",
+    crosshairText: "#fff",
+  }
+  syncAlertCrosshair(chart, true, palette)
+  syncAlertCrosshair(chart, true, palette)
+  expect(features.map((f) => f.id)).toEqual(["create-price-alert"])
+  syncAlertCrosshair(chart, false, palette)
+  expect(features).toEqual([])
 })
