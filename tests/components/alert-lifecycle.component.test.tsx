@@ -88,7 +88,7 @@ async function start(name = "Original") {
       }}
     />
   )
-  click("Price alerts")
+  click("Alerts")
   await screen.findByRole("button", { name })
 }
 beforeEach(() => {

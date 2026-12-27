@@ -2,6 +2,13 @@ import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatNumber } from "@/app/lib/i18n/format"
 import { copy } from "./copy"
 
+import {
+  signalOperators,
+  signalErrors,
+  usesDuration,
+  type impacts,
+  type scopes,
+} from "./signals"
 export const operators = {
   level: [
     "gt",
@@ -27,6 +34,7 @@ export const operators = {
     "lastInside",
     "lastOutside",
   ],
+  ...signalOperators,
 } as const
 export type Kind = keyof typeof operators
 export type Operator = (typeof operators)[Kind][number]
@@ -34,6 +42,12 @@ export const intervals = ["1m", "5m", "15m", "30m", "1h"] as const
 export type Leaf = {
   id: string
   operator: Operator
+  duration: string
+  beforeMinutes: string
+  afterMinutes: string
+  scope: (typeof scopes)[number]
+  currencies: string[]
+  impacts: (typeof impacts)[number][]
   price: string
   lower: string
   upper: string
@@ -76,12 +90,17 @@ export function conditionType(operator: Operator): Kind {
   if (operators.level.some((x) => x === operator)) return "level"
   if (operators.zone.some((x) => x === operator)) return "zone"
   if (operators.movement.some((x) => x === operator)) return "movement"
+  if (operators.marketEvent.some((x) => x === operator)) return "marketEvent"
+  if (operators.calendar.some((x) => x === operator)) return "calendar"
   return "candle"
 }
 export function isEvent(op: Operator) {
   return (
     op.startsWith("closes") ||
     [
+      "newEvent",
+      "beforeRelease",
+      "released",
       "reachBelow",
       "reachAbove",
       "touch",
@@ -93,7 +112,12 @@ export function isEvent(op: Operator) {
   )
 }
 export function fields(op: Operator) {
-  if (op === "closes") return [] as const
+  if (
+    op === "closes" ||
+    conditionType(op) === "marketEvent" ||
+    conditionType(op) === "calendar"
+  )
+    return [] as const
   if (conditionType(op) === "movement") return ["change"] as const
   if (
     conditionType(op) === "zone" ||
@@ -106,6 +130,12 @@ export function fields(op: Operator) {
 export function leaf(data: Partial<Leaf>): Leaf {
   return {
     id: "first",
+    duration: "15",
+    beforeMinutes: "15",
+    afterMinutes: "15",
+    scope: "RELATED_TO_ASSET",
+    currencies: [],
+    impacts: ["HIGH"],
     operator: "gt",
     price: "",
     lower: "",
@@ -216,6 +246,7 @@ export function validRule(rule: Rule, preview?: Preview) {
   return items.every(
     (x) =>
       operators[conditionType(x.operator)].some((op) => op === x.operator) &&
+      signalErrors(x).size === 0 &&
       fields(x.operator).every((field) => !fieldError(x, field))
   )
 }
@@ -224,6 +255,19 @@ export function signature(item: Leaf) {
   return [
     item.operator,
     item.not,
+    usesDuration(item.operator) ? Number(item.duration) : "",
+    ...(item.operator === "eventWindow"
+      ? [Number(item.beforeMinutes), Number(item.afterMinutes)]
+      : []),
+    ...(type === "calendar"
+      ? [
+          item.scope,
+          [...item.impacts].sort(),
+          item.scope === "SELECTED_CURRENCIES"
+            ? [...item.currencies].sort()
+            : "",
+        ]
+      : []),
     ...fields(item.operator).map((f) => Number(item[f])),
     type === "movement" ? item.unit : "",
     type === "movement" || type === "candle" ? item.interval : "",
@@ -237,6 +281,12 @@ export function priceText(price: number, lang: AppLocale) {
   })
 }
 export function conditionName(rule: Rule, asset: string, lang: AppLocale) {
+  const items = leaves(rule)
+  if (
+    items.length === 1 &&
+    ["calendar", "marketEvent"].includes(conditionType(items[0].operator))
+  )
+    return asset + " · 1 " + (lang === "en" ? "condition" : copy[lang].count)
   return asset + " · " + conditionSummary(rule, lang)
 }
 export function conditionSummary(rule: Rule, lang: AppLocale) {
@@ -269,7 +319,19 @@ export function conditionSummary(rule: Rule, lang: AppLocale) {
       )
       .trim(),
     t[x.operator],
-    amount,
+    usesDuration(x.operator)
+      ? x.duration + "m"
+      : x.operator === "eventWindow"
+        ? "−" + x.beforeMinutes + "m / +" + x.afterMinutes + "m"
+        : amount,
+    kind === "calendar"
+      ? [
+          x.scope === "SELECTED_CURRENCIES"
+            ? x.currencies.join(", ")
+            : t.relatedAsset,
+          x.impacts.map((i) => t[i]).join(", "),
+        ].join(" · ")
+      : "",
     kind === "movement"
       ? t.over + " " + x.interval
       : kind === "candle"

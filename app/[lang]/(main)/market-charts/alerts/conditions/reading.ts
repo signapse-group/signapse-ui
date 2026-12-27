@@ -7,6 +7,7 @@ import {
   type Rule,
   type Preview,
 } from "./model"
+import { timingSchema } from "../contract"
 import { copy } from "./copy"
 
 const instant = z.iso.datetime({ offset: true }).optional()
@@ -31,6 +32,7 @@ const node = z.object({
     ])
     .optional(),
   missingAt: instant,
+  timing: timingSchema.optional(),
 })
 const reading = z.object({
   sequence: z.number().int(),
@@ -84,6 +86,55 @@ export function previewFor(
     const n = values.get("C" + (i + 1))
     if (!n) return
     const kind = conditionType(leaf.operator)
+    if (kind === "calendar" || kind === "marketEvent") {
+      const timing = n.timing
+      const stamp = (value?: string) =>
+        value &&
+        new Date(value).toLocaleString(lang, {
+          month: "short",
+          day: "numeric",
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23",
+          timeZoneName: "shortOffset",
+        })
+      const detail = timing?.unavailable
+        ? t[timing.unavailable]
+        : [
+            timing?.title,
+            timing?.currency,
+            timing?.impact && t[timing.impact],
+            timing?.occurredAt && t.occurred + " " + stamp(timing.occurredAt),
+            timing?.detectedAt && t.detected + " " + stamp(timing.detectedAt),
+            timing?.scheduledAt &&
+              t.scheduled + " " + stamp(timing.scheduledAt),
+            timing?.firstActualSeenAt &&
+              t.actualSeen + " " + stamp(timing.firstActualSeenAt),
+            timing?.actual,
+            leaf.operator === "released" &&
+              timing?.scheduledAt &&
+              !timing.firstActualSeenAt &&
+              t.awaitActual,
+          ]
+            .filter(Boolean)
+            .join(" · ") ||
+          (n.beforeNot === "UNKNOWN"
+            ? t.waiting
+            : n.beforeNot === "FALSE" && leaf.operator === "upcoming"
+              ? t.noSchedule
+              : rule.event === leaf
+                ? t.waitingEvent
+                : n.beforeNot === "FALSE"
+                  ? t.emptyRange
+                  : t.yes)
+      rows[leaf.id] = {
+        result: result(n.value),
+        detail,
+        skippedDetail: timing?.unavailable ? detail : undefined,
+      }
+      return
+    }
     const amount = n.actual ?? n.current
     const interval =
       kind === "movement" || kind === "candle" ? leaf.interval : ""

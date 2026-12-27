@@ -63,8 +63,13 @@ describe("Condition editor", () => {
     expect(screen.queryByText("Live condition preview")).toBeNull()
     expect(screen.getByText("Closes")).toBeVisible()
   })
-  it("configures the right inputs and chart action for all 25 operators", () => {
-    const all = Object.values(operators).flat()
+  it("configures the right inputs and chart action for all 25 price operators", () => {
+    const all = [
+      ...operators.level,
+      ...operators.zone,
+      ...operators.movement,
+      ...operators.candle,
+    ]
     expect(new Set(all).size).toBe(25)
     for (const operator of all) {
       const value = singleRule({

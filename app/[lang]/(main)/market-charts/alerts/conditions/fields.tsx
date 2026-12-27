@@ -1,10 +1,23 @@
 import { useId, useState } from "react"
-import { Crosshair } from "lucide-react"
+import {
+  Calendar,
+  CandlestickChart,
+  Check,
+  Clock,
+  Crosshair,
+  Equal,
+  MoveHorizontal,
+  Newspaper,
+  Plus,
+  TrendingUp,
+} from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { AlertSelect } from "../alert-select"
 import { copy } from "./copy"
+import { SignalFields } from "./signal-fields"
+import { signalFieldCopy } from "./signal-field-copy"
 import {
   type Leaf,
   type Operator,
@@ -18,11 +31,30 @@ import {
   fieldError,
 } from "./model"
 
+const typeIcons = {
+  level: <Plus />,
+  zone: <Equal />,
+  movement: <TrendingUp />,
+  candle: <CandlestickChart />,
+  marketEvent: <Newspaper />,
+  calendar: <Calendar />,
+}
+const signalIcons = {
+  newEvent: <Newspaper />,
+  withinLast: <Clock />,
+  beforeRelease: <Clock />,
+  released: <Check />,
+  upcoming: <Calendar />,
+  recentlyReleased: <Clock />,
+  eventWindow: <MoveHorizontal />,
+}
+
 type Props = {
   item: Leaf
   lang: AppLocale
   currency: string
   allowEvent: boolean
+  hasEvent?: boolean
   simple: boolean
   onChange: (next: Leaf) => void
   serverField?: string
@@ -33,6 +65,7 @@ export function ConditionFields({
   lang,
   currency,
   allowEvent,
+  hasEvent,
   simple,
   onChange,
   serverField,
@@ -45,6 +78,15 @@ export function ConditionFields({
     inputs = fields(op)
   const changeOperator = (operator: Operator) =>
     onChange({ ...item, operator, not: !isEvent(operator) && item.not })
+  const signal = kind === "marketEvent" || kind === "calendar"
+  const s = signalFieldCopy[lang]
+  const note =
+    signal && !allowEvent
+      ? [
+          hasEvent ? s.eventLimit : s.stateOnly,
+          kind === "marketEvent" ? s.marketTip : s.calendarTip,
+        ].join(" ")
+      : undefined
   const hint =
     op === "touch"
       ? t.touchHint
@@ -65,34 +107,64 @@ export function ConditionFields({
     inputs[0] === "lower"
       ? (bound ?? (item.lower && !item.upper ? "upper" : "lower"))
       : inputs[0]
-  return (
-    <div className="@container grid gap-2">
-      <div className="grid min-w-0 gap-1.5 @min-[314px]:grid-cols-[42%_minmax(0,1fr)]">
-        <AlertSelect
-          label={t.type}
-          value={kind}
-          options={(Object.keys(operators) as Kind[]).map((value) => ({
-            value,
-            label: t[value],
-          }))}
-          onChange={(key) => {
-            const operator = operators[key as Kind].find(
-              (x) => allowEvent || !isEvent(x)
-            )
-            if (operator) changeOperator(operator)
-          }}
-        />
-        <AlertSelect
-          label={t.operator}
-          value={op}
-          options={operators[kind].map((value) => ({
-            value,
-            label: t[value],
-            disabled: !allowEvent && isEvent(value),
-          }))}
-          onChange={(next) => changeOperator(next as Operator)}
+  const selectors = (
+    <div
+      className={
+        signal
+          ? "grid min-w-0 gap-1.5 @min-[314px]:grid-cols-2"
+          : "grid min-w-0 gap-1.5 @min-[314px]:grid-cols-[42%_minmax(0,1fr)]"
+      }
+    >
+      <AlertSelect
+        label={t.type}
+        value={kind}
+        options={(Object.keys(operators) as Kind[]).map((value) => ({
+          value,
+          label: t[value],
+          icon: typeIcons[value],
+          separator: value === "marketEvent",
+        }))}
+        onChange={(key) => {
+          const operator = operators[key as Kind].find(
+            (x) => allowEvent || !isEvent(x)
+          )
+          if (operator) changeOperator(operator)
+        }}
+      />
+      <AlertSelect
+        label={t.operator}
+        note={note}
+        value={op}
+        options={operators[kind].map((value) => ({
+          value,
+          label: t[value],
+          disabled: !allowEvent && isEvent(value),
+          icon:
+            value in signalIcons
+              ? signalIcons[value as keyof typeof signalIcons]
+              : undefined,
+          separator: value === "upcoming" || value === "withinLast",
+        }))}
+        onChange={(next) => changeOperator(next as Operator)}
+      />
+    </div>
+  )
+  if (signal)
+    return (
+      <div className="@container grid min-w-0 gap-2">
+        {selectors}
+        <SignalFields
+          item={item}
+          lang={lang}
+          simple={simple}
+          serverField={serverField}
+          onChange={onChange}
         />
       </div>
+    )
+  return (
+    <div className="@container grid gap-2">
+      {selectors}
       <div className="flex min-w-0 flex-wrap items-end gap-1.5 text-xs">
         {inputs.map((field) => {
           const error =

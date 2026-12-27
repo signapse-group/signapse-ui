@@ -11,7 +11,7 @@ const labels = {
   showLines: ["Show alert lines", "Hiện đường cảnh báo"],
   dragPrice: ["Drag to change price", "Kéo để đổi giá"],
   dragZone: ["Drag to move price range", "Kéo để di chuyển vùng giá"],
-  title: ["Price alerts", "Cảnh báo giá"],
+  title: ["Alerts", "Cảnh báo"],
   alerts: ["Alerts", "Cảnh báo"],
   history: ["History", "Lịch sử"],
   create: ["Create alert", "Tạo cảnh báo"],

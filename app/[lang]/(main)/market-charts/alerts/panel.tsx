@@ -69,8 +69,8 @@ export function AlertPanel({
       className={cn(
         "flex min-h-0 min-w-0 shrink-0 flex-col overflow-hidden border-l bg-card text-card-foreground outline-none md:relative md:h-full md:w-full",
         view === "form"
-          ? "max-md:fixed max-md:inset-0 max-md:z-30 max-md:h-dvh"
-          : "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-20 max-md:h-[66svh] max-md:rounded-t-xl max-md:border-t"
+          ? "max-md:fixed max-md:inset-0 max-md:z-41 max-md:h-dvh"
+          : "max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-41 max-md:h-[66svh] max-md:rounded-t-xl max-md:border-t"
       )}
     >
       {view !== "form" && (

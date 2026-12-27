@@ -12,7 +12,21 @@ import {
 } from "./conditions/model"
 import type { AlertRow } from "./manager/model"
 
+import {
+  signalErrors,
+  currencyCodes,
+  impacts,
+  scopes,
+  usesDuration,
+} from "./conditions/signals"
 const codes = {
+  newEvent: "NEW_EVENT",
+  withinLast: "WITHIN_LAST",
+  beforeRelease: "BEFORE_RELEASE",
+  released: "RELEASED",
+  upcoming: "UPCOMING",
+  recentlyReleased: "RECENTLY_RELEASED",
+  eventWindow: "EVENT_WINDOW",
   gt: "GREATER_THAN",
   gte: "GREATER_THAN_OR_EQUAL",
   lt: "LESS_THAN",
@@ -44,10 +58,15 @@ const types = {
   zone: "PRICE_ZONE",
   movement: "PRICE_MOVEMENT",
   candle: "CANDLE_CLOSE",
+  marketEvent: "MARKET_EVENT",
+  calendar: "ECONOMIC_CALENDAR",
 } as const
 const intervals = { "1m": 1, "5m": 5, "15m": 15, "30m": 30, "1h": 60 } as const
 const id = z.number().int().positive()
 const positive = z.number().positive()
+function unique(values: string[]) {
+  return new Set(values).size === values.length
+}
 const condition = z
   .strictObject({
     type: z.enum(types),
@@ -56,13 +75,34 @@ const condition = z
     lower: positive.optional(),
     upper: positive.optional(),
     change: positive.optional(),
-    minutes: z.literal([1, 5, 15, 30, 60]).optional(),
+    minutes: z.int().min(1).max(1440).optional(),
+    beforeMinutes: z.int().min(0).max(1440).optional(),
+    afterMinutes: z.int().min(0).max(1440).optional(),
+    impacts: z.enum(impacts).array().min(1).refine(unique).optional(),
+    scope: z.enum(scopes).optional(),
+    currencies: z.enum(currencyCodes).array().min(1).refine(unique).optional(),
     unit: z.enum(["PERCENT", "QUOTE"]).optional(),
   })
   .refine((c) => {
     const op = operatorOf(c.operator)
     const kind = conditionType(op)
+    if (
+      (kind === "movement" || kind === "candle") &&
+      !Object.values(intervals).some((v) => v === c.minutes)
+    )
+      return false
+    if (op === "eventWindow" && !c.beforeMinutes && !c.afterMinutes)
+      return false
     const expected = [
+      ...(usesDuration(op) ? ["minutes"] : []),
+      ...(op === "eventWindow" ? ["beforeMinutes", "afterMinutes"] : []),
+      ...(kind === "calendar"
+        ? [
+            "scope",
+            "impacts",
+            ...(c.scope === "SELECTED_CURRENCIES" ? ["currencies"] : []),
+          ]
+        : []),
       "type",
       "operator",
       ...fields(op),
@@ -83,10 +123,27 @@ function operatorOf(code: string) {
   return (Object.keys(codes) as Operator[]).find((key) => codes[key] === code)!
 }
 export function encodeCondition(item: Leaf) {
+  if (signalErrors(item).size) throw new Error("Invalid alert condition")
   const kind = conditionType(item.operator)
   return condition.parse({
     type: types[kind],
     operator: codes[item.operator],
+    ...(usesDuration(item.operator) ? { minutes: Number(item.duration) } : {}),
+    ...(item.operator === "eventWindow"
+      ? {
+          beforeMinutes: Number(item.beforeMinutes),
+          afterMinutes: Number(item.afterMinutes),
+        }
+      : {}),
+    ...(kind === "calendar"
+      ? {
+          scope: item.scope,
+          impacts: item.impacts,
+          ...(item.scope === "SELECTED_CURRENCIES"
+            ? { currencies: item.currencies }
+            : {}),
+        }
+      : {}),
     ...Object.fromEntries(
       fields(item.operator).map((f) => [f, Number(item[f])])
     ),
@@ -170,6 +227,22 @@ const expiration = z.enum([
   "CUSTOM",
 ])
 const instant = z.iso.datetime({ offset: true })
+export const timingSchema = z.object({
+  title: z.string().optional(),
+  occurredAt: instant.optional(),
+  detectedAt: instant.optional(),
+  scheduledAt: instant.optional(),
+  firstActualSeenAt: instant.optional(),
+  currency: z.string().optional(),
+  impact: z.enum(impacts).optional(),
+  actual: z.string().optional(),
+  forecast: z.string().optional(),
+  previous: z.string().optional(),
+  startsAt: instant.optional(),
+  endsAt: instant.optional(),
+  nextEvaluationAt: instant.optional(),
+  unavailable: z.enum(["NO_COVERAGE", "INCOMPLETE", "STALE"]).optional(),
+})
 export const expirySchema = z
   .strictObject({ expiration, expiresAt: instant.optional() })
   .refine((r) => (r.expiration === "CUSTOM") === (r.expiresAt !== undefined))
@@ -288,7 +361,20 @@ function decodeLeaf(c: z.infer<typeof condition>, id: string, not = false) {
     id,
     not,
     operator: operatorOf(c.operator),
-    ...(interval ? { interval } : {}),
+    ...(usesDuration(operatorOf(c.operator))
+      ? { duration: String(c.minutes) }
+      : interval
+        ? { interval }
+        : {}),
+    ...(c.scope && c.impacts
+      ? { scope: c.scope, impacts: c.impacts, currencies: c.currencies ?? [] }
+      : {}),
+    ...(c.operator === "EVENT_WINDOW"
+      ? {
+          beforeMinutes: String(c.beforeMinutes),
+          afterMinutes: String(c.afterMinutes),
+        }
+      : {}),
     unit: c.unit === "QUOTE" ? "price" : "%",
     ...Object.fromEntries(
       fields(operatorOf(c.operator)).map((f) => [f, decimal(c[f]!)])

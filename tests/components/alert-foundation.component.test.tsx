@@ -89,7 +89,7 @@ describe("Alert Foundation navigation", () => {
       )
     }
     const { rerender } = render(session("SOL/USDT", 153.121234))
-    await user.click(button("Price alerts"))
+    await user.click(button("Alerts"))
     expect(screen.getByText(/Desk QA/)).toBeVisible()
     expect(
       screen.getAllByRole("button", { name: "Breakout confirmation" })

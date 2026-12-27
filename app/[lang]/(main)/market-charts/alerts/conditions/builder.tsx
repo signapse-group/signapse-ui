@@ -212,6 +212,7 @@ export function Conditions({
           lang={lang}
           currency={currency}
           simple={!advanced}
+          hasEvent={!!value.event}
           allowEvent={
             event ||
             (!group &&
@@ -223,7 +224,7 @@ export function Conditions({
           serverField={serverField}
           onPick={onPick}
         />
-        {advanced && result && (
+        {result && (
           <p className="text-xs text-muted-foreground">
             <span
               className={
@@ -241,7 +242,9 @@ export function Conditions({
                   : result.result
                     ? "✓ " + t.yes
                     : event
-                      ? t.event
+                      ? advanced
+                        ? t.event
+                        : t.waitingEvent
                       : "○ " + t.no}
             </span>{" "}
             · {skipped || result.detail}
