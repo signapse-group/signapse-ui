@@ -1,3 +1,5 @@
+import { formatDateTime } from "@/app/lib/i18n/format"
+import { getBrowserTimeZone } from "@/app/lib/i18n/time-zone"
 import { z } from "zod"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import {
@@ -90,7 +92,8 @@ export function previewFor(
       const timing = n.timing
       const stamp = (value?: string) =>
         value &&
-        new Date(value).toLocaleString(lang, {
+        formatDateTime(value, lang, {
+          timeZone: getBrowserTimeZone(),
           month: "short",
           day: "numeric",
           hour: "2-digit",
