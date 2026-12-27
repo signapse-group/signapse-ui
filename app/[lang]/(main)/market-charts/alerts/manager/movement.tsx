@@ -2,7 +2,12 @@ import type { AppLocale } from "@/app/lib/i18n/config"
 import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { formatMessage } from "@/app/lib/i18n/messages"
-import { leaves, priceText, type Leaf } from "../conditions/model"
+import {
+  conditionType,
+  leaves,
+  priceText,
+  type Leaf,
+} from "../conditions/model"
 import type { AlertRow } from "./model"
 import { managerCopy } from "./copy"
 
@@ -56,9 +61,16 @@ export function WaitingReason({
   const code = row.waitingReason
   const zone = useBrowserTimeZone()
   if (row.status !== "active" || !code) return null
-  const reason = Object.hasOwn(t.reasons, code)
-    ? t.reasons[code as keyof typeof t.reasons]
-    : t.unavailable
+  const signalBaseline =
+    code === "INITIAL" &&
+    leaves(row.rule).some((item) =>
+      ["calendar", "marketEvent"].includes(conditionType(item.operator))
+    )
+  const reason = signalBaseline
+    ? t.baseline
+    : Object.hasOwn(t.reasons, code)
+      ? t.reasons[code as keyof typeof t.reasons]
+      : t.unavailable
   return (
     <p role="status" className="mt-1 text-(color:--badge-info-fg)">
       <strong>{t.missing}</strong> · {reason}

@@ -54,6 +54,12 @@ describe("Alert Manager", () => {
       ],
     }
     row.version = 4
+    row.waitingReason = "INITIAL"
+    refresh()
+    expect(
+      screen.getByText(/Establishing the initial condition state/)
+    ).toBeVisible()
+    expect(screen.queryByText(/first reference price/)).toBeNull()
     row.waitingReason = "MISSING_DATA"
     row.cooldownUntil = new Date(Date.now() + 300000).toISOString()
     refresh()

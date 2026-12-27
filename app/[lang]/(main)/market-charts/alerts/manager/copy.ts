@@ -39,6 +39,7 @@ export const managerCopy = {
     movement: "Price movement",
     candle: "Candle close",
     advanced: "Multiple conditions",
+    baseline: "Establishing the initial condition state",
     reasons: {
       INITIAL: "Waiting for the first reference price",
       MISSING_DATA: "Event or calendar data is incomplete",
@@ -111,6 +112,7 @@ export const managerCopy = {
     movement: "Biến động giá",
     candle: "Đóng nến",
     advanced: "Nhiều điều kiện",
+    baseline: "Đang xác định trạng thái ban đầu của điều kiện",
     reasons: {
       INITIAL: "Chưa có giá tham chiếu đầu tiên",
       MISSING_DATA: "Thiếu dữ liệu sự kiện hoặc lịch kinh tế",
