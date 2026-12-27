@@ -16,6 +16,8 @@ type Snapshot = {
   rule: Rule
   assetId: number
   workspaceId: number
+  userId?: number
+  field?: string
   sample?: ReadingResponse
 }
 export function useConditionPreview(
@@ -26,6 +28,11 @@ export function useConditionPreview(
   onDenied?: () => void
 ) {
   const [snapshot, setSnapshot] = useState<Snapshot>()
+  const [dismissed, setDismissed] = useState<{
+    draftId: string
+    revision: number
+    sequence: number
+  }>()
   const identity = useRef({ id: "", revision: 0 })
   const assetId = draft?.assetId
   const rule = draft?.rule
@@ -49,6 +56,17 @@ export function useConditionPreview(
     let timer: ReturnType<typeof setTimeout>
     let current = -Infinity,
       event = -Infinity
+    const scope = { userId, workspaceId, assetId, rule }
+    function unavailable(old?: Snapshot) {
+      return old &&
+        old.rule === scope.rule &&
+        old.assetId === scope.assetId &&
+        old.userId === userId &&
+        old.workspaceId === workspaceId &&
+        old.sample?.errors.length
+        ? old
+        : scope
+    }
     async function poll() {
       let delay = 1000
       try {
@@ -61,7 +79,6 @@ export function useConditionPreview(
           userId
         )
         if (disposed) return
-        const scope = { workspaceId, assetId: assetId!, rule: rule! }
         if (response.kind === "permission" || response.kind === "unavailable") {
           setSnapshot(undefined)
           onDenied?.()
@@ -71,16 +88,21 @@ export function useConditionPreview(
           const { sample } = response
           const next = sample.current?.sequence ?? -Infinity
           const atEvent = sample.event?.sequence ?? -Infinity
-          if (next >= current && atEvent >= event) {
+          if (
+            next >= current &&
+            (atEvent >= event || (!sample.event && next > event))
+          ) {
             current = next
-            event = atEvent
+            event = Math.max(event, atEvent)
             setSnapshot({ ...scope, sample })
           }
           if (sample.event?.phase === "PENDING") delay = 200
-        } else setSnapshot(scope)
+        } else if (response.kind === "INVALID_FIELD") {
+          setSnapshot({ ...scope, field: response.field })
+          return
+        } else setSnapshot(unavailable)
       } catch {
-        if (!disposed)
-          setSnapshot({ workspaceId, assetId: assetId!, rule: rule! })
+        if (!disposed) setSnapshot(unavailable)
       }
       if (!disposed) timer = setTimeout(poll, delay)
     }
@@ -93,13 +115,44 @@ export function useConditionPreview(
   if (
     !rule ||
     snapshot?.rule !== rule ||
+    snapshot.userId !== userId ||
     snapshot.assetId !== assetId ||
     snapshot.workspaceId !== workspaceId
   )
-    return {}
+    return {
+      checking:
+        !!rule &&
+        isAdvanced(rule) &&
+        validRule(rule) &&
+        leaves(rule).some((x) =>
+          ["calendar", "marketEvent"].includes(conditionType(x.operator))
+        ),
+    }
+  const { sample, field } = snapshot
+  const event = sample?.event
+  const follow =
+    sample &&
+    event &&
+    dismissed?.draftId === sample.draftId &&
+    dismissed.revision === sample.revision &&
+    event.sequence <= dismissed.sequence
   return {
-    preview: snapshot.sample
-      ? previewFor(snapshot.sample, rule, lang)
+    field,
+    followLive:
+      sample && event && sample.current
+        ? () =>
+            setDismissed({
+              draftId: sample.draftId,
+              revision: sample.revision,
+              sequence: event.sequence,
+            })
+        : undefined,
+    preview: sample
+      ? previewFor(
+          follow ? { ...sample, event: undefined } : sample,
+          rule,
+          lang
+        )
       : undefined,
   }
 }

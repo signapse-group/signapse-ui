@@ -55,6 +55,8 @@ type Props = {
   live?: {
     message?: string
     field?: string
+    checking?: boolean
+    onFollowLive?: () => void
     check?: () => void
     onBack: () => void
   }
@@ -130,7 +132,10 @@ export function AlertForm({
     every = d.frequency === "every",
     advanced = isAdvanced(d.rule)
   const blocked =
-    !!live?.check || !!live?.field || !canSubmit(d, state, now, preview)
+    !!live?.checking ||
+    !!live?.check ||
+    !!live?.field ||
+    !canSubmit(d, state, now, preview)
   function update(patch: Partial<AlertDraft>) {
     const next = { ...d, ...patch }
     if (next.automatic) next.name = conditionName(next.rule, next.asset, lang)
@@ -191,7 +196,12 @@ export function AlertForm({
         >
           {advanced && (
             <div className="sticky top-0 z-10 bg-card [@media(max-height:560px)]:static">
-              <ConditionPreview {...conditionProps} currentPrice={price} />
+              <ConditionPreview
+                checking={live?.checking}
+                onFollowLive={live?.onFollowLive}
+                {...conditionProps}
+                currentPrice={price}
+              />
             </div>
           )}
           <div className="space-y-2.5 px-3 py-2 text-xs">

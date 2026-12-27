@@ -36,20 +36,44 @@ const node = z.object({
   missingAt: instant,
   timing: timingSchema.optional(),
 })
-const reading = z.object({
-  sequence: z.number().int(),
-  phase: z.enum(["LIVE", "PENDING", "DECIDED", "SKIPPED"]),
-  whenStatus: z.enum(["BASELINE", "WAITING", "OCCURRED", "UNKNOWN", "IGNORED"]),
-  result: truth,
-  trueLeaves: z.number().int().nonnegative(),
-  totalLeaves: z.number().int().min(1).max(5),
-  nodes: node.array(),
-  at: instant,
-  price: z.number().optional(),
-  previous: z.number().optional(),
-  previousAt: instant,
-  deadline: instant,
-})
+const reading = z
+  .object({
+    sequence: z.number().int(),
+    phase: z.enum(["LIVE", "PENDING", "DECIDED", "SKIPPED"]),
+    whenStatus: z.enum([
+      "BASELINE",
+      "WAITING",
+      "OCCURRED",
+      "UNKNOWN",
+      "IGNORED",
+    ]),
+    result: truth,
+    trueLeaves: z.number().int().nonnegative(),
+    totalLeaves: z.number().int().min(1).max(5),
+    nodes: node.array(),
+    at: instant,
+    price: z.number().optional(),
+    previous: z.number().optional(),
+    previousAt: instant,
+    deadline: instant,
+    evaluatedAt: instant.unwrap(),
+    nextEvaluationAt: instant,
+    reason: z.enum([
+      "BASELINE",
+      "WAITING",
+      "FILTER_FALSE",
+      "MISSING_DATA",
+      "IGNORED",
+      "MATCHED",
+      "EVENT_TIMEOUT",
+    ]),
+  })
+  .refine(
+    (r) =>
+      r.trueLeaves <= r.totalLeaves &&
+      (!(r.phase === "SKIPPED" || r.phase === "PENDING") || !!r.deadline) &&
+      (r.phase !== "SKIPPED" || r.reason === "EVENT_TIMEOUT")
+  )
 export const previewSchema = z.object({
   draftId: z.uuid(),
   revision: z.number().int(),
@@ -62,15 +86,24 @@ export type ReadingResponse = z.infer<typeof previewSchema>
 function result(value: z.infer<typeof truth>) {
   return value === "UNKNOWN" ? null : value === "TRUE"
 }
-function time(value?: string) {
-  return value ? new Date(value).toISOString().slice(11, 19) + " UTC" : ""
-}
 export function previewFor(
   data: ReadingResponse,
   rule: Rule,
   lang: AppLocale
 ): Preview {
   const t = copy[lang]
+  const zone = getBrowserTimeZone()
+  const time = (value?: string) =>
+    value
+      ? formatDateTime(value, lang, {
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hourCycle: "h23",
+          timeZone: zone,
+          timeZoneName: zone === "UTC" ? undefined : "shortOffset",
+        }) + (zone === "UTC" ? " UTC" : "")
+      : ""
   const sample = data.event ?? data.current
   const rows: Preview["rows"] = {},
     groups: Preview["groups"] = {}
@@ -93,7 +126,7 @@ export function previewFor(
       const stamp = (value?: string) =>
         value &&
         formatDateTime(value, lang, {
-          timeZone: getBrowserTimeZone(),
+          timeZone: zone,
           month: "short",
           day: "numeric",
           hour: "2-digit",
@@ -134,6 +167,15 @@ export function previewFor(
       rows[leaf.id] = {
         result: result(n.value),
         detail,
+        boundary:
+          timing?.unavailable || data.event
+            ? undefined
+            : (timing?.nextEvaluationAt ??
+              (timing?.startsAt &&
+              sample &&
+              Date.parse(timing.startsAt) > Date.parse(sample.evaluatedAt)
+                ? timing.startsAt
+                : timing?.endsAt)),
         skippedDetail: timing?.unavailable ? detail : undefined,
       }
       return
@@ -165,6 +207,7 @@ export function previewFor(
   const conflict = data.errors.some((x) => x.code !== "ALWAYS_TRUE")
   const idsFor = (paths: string[]) => {
     const ids: string[] = []
+    if (paths.includes("condition.state")) ids.push("root")
     if (rule.event && paths.some((p) => p.startsWith("condition.event")))
       ids.push(rule.event.id)
     rule.children.forEach((x, i) => {
@@ -176,6 +219,7 @@ export function previewFor(
             p === key ||
             p.startsWith(key + ".condition")
         )
+      if ("children" in x && paths.includes(path)) ids.push(x.id)
       if ("children" in x)
         x.children.forEach((item, j) => {
           if (match(path) || match(path + ".children[" + j + "]"))
@@ -192,7 +236,7 @@ export function previewFor(
         ? "skipped"
         : !sample || sample.result === "UNKNOWN"
           ? "waiting"
-          : sample.whenStatus === "OCCURRED" && sample.result === "TRUE"
+          : sample.reason === "MATCHED" && sample.result === "TRUE"
             ? "trigger"
             : rule.event && sample.whenStatus !== "OCCURRED"
               ? "event"
@@ -208,9 +252,13 @@ export function previewFor(
     ),
     latest:
       data.event && data.current && data.current.sequence > data.event.sequence
-        ? { time: time(data.current.at), price: data.current.price }
+        ? { time: time(data.current.evaluatedAt), price: data.current.price }
         : undefined,
-    time: time(sample?.at),
+    evaluatedAt: sample?.evaluatedAt,
+    matched: sample?.trueLeaves,
+    reason: sample?.reason,
+    deadline: sample?.deadline,
+    time: time(sample?.evaluatedAt),
     price: sample?.price,
     eventTime: !!data.event,
     status,
