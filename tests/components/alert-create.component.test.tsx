@@ -129,7 +129,30 @@ afterEach(() => {
   cleanup()
   vi.resetAllMocks()
 })
-it("round trips all 25 operators with only their applicable fields", () => {
+it("accepts reordered currency and impact sets without mistaking a different filter for the saved alert", async () => {
+  const condition = encodeCondition(
+    leaf({
+      operator: "released",
+      scope: "SELECTED_CURRENCIES",
+      currencies: ["USD", "EUR"],
+      impacts: ["HIGH", "MEDIUM"],
+    })
+  )
+  const save = (currencies: string[], status = 201) => {
+    request.mockResolvedValueOnce({
+      status,
+      data: {
+        ...record,
+        condition: { ...condition, currencies, impacts: ["MEDIUM", "HIGH"] },
+      },
+    })
+    return createAlert(5, { ...body, condition })
+  }
+  expect((await save(["USD", "EUR"])).kind).toBe("created")
+  expect((await save(["USD", "EUR"], 200)).kind).toBe("duplicate")
+  expect((await save(["USD", "GBP"])).kind).toBe("unknown")
+})
+it("round trips all 32 operators with only their applicable fields", () => {
   for (const operator of Object.values(operators).flat()) {
     const item = leaf({
       operator,
@@ -191,7 +214,7 @@ async function start(source: string | null = "Spot") {
       )}
     />
   )
-  await user.click(button("Price alerts"))
+  await user.click(button("Alerts"))
   await waitFor(() => expect(button("Create alert")).toBeEnabled())
   await user.click(button("Create alert"))
   fireEvent.change(screen.getByLabelText("Alert name"), {
@@ -613,7 +636,7 @@ it("recovers without losing focus, drops A on provider change and clears trackin
   rows = [movement]
   const view = render(manager())
   const user = userEvent.setup()
-  await user.click(button("Price alerts"))
+  await user.click(button("Alerts"))
   expect(await screen.findByText(/Confirmed close unavailable/)).toBeVisible()
   const item = button("Original")
   await user.click(item)
@@ -656,14 +679,14 @@ it("recovers without losing focus, drops A on provider change and clears trackin
   expect(screen.queryByText("Waiting for data")).toBeNull()
   expect(screen.queryByText("101.00")).toBeNull()
   view.rerender(manager(6))
-  await user.click(button("Price alerts"))
+  await user.click(button("Alerts"))
   expect(await screen.findByText(/You need permission/)).toBeVisible()
   expect(screen.queryByText("Original")).toBeNull()
 })
 it("clears an out-of-scope detail on 404", async () => {
   rows = [movement]
   render(manager())
-  fireEvent.click(button("Price alerts"))
+  fireEvent.click(button("Alerts"))
   const item = await screen.findByRole("button", { name: "Original" })
   request
     .mockResolvedValueOnce({ status: 200, data: rows })
@@ -688,7 +711,7 @@ it("creates without a quote, fills the fifth slot and restores the waiting row o
   })
   const view = render(manager())
   const user = userEvent.setup()
-  await user.click(button("Price alerts"))
+  await user.click(button("Alerts"))
   expect(await screen.findByText("4 / 5")).toBeVisible()
   await user.click(button("Create alert"))
   const input = screen.getByLabelText(/Target price/)
@@ -701,7 +724,7 @@ it("creates without a quote, fills the fifth slot and restores the waiting row o
   expect(post).toHaveBeenCalledTimes(1)
   view.unmount()
   render(manager())
-  await user.click(button("Price alerts"))
+  await user.click(button("Alerts"))
   expect(await screen.findByText("Original")).toBeVisible()
   expect(screen.getAllByText("Waiting for data")).toHaveLength(5)
 })

@@ -10,7 +10,8 @@ export function deliveryDetails(
   record: DeliveryRecord,
   processedAt: string,
   lang: AppLocale,
-  now: number
+  now: number,
+  zone = "UTC"
 ): Delivery {
   const d = historyCopy[lang]
   const first = record.attempts[0]
@@ -24,7 +25,7 @@ export function deliveryDetails(
       : undefined,
     queued: first ? ms(duration(processedAt, first.startedAt)) : undefined,
     attempts: record.attempts.map((a) => ({
-      timestamp: eventTime(a.startedAt, lang),
+      timestamp: eventTime(a.startedAt, lang, zone),
       duration: ms(duration(a.startedAt, a.finishedAt)),
       elapsedSeconds: duration(first.startedAt, a.startedAt) / 1000,
       error: a.error ? d[a.error] : undefined,

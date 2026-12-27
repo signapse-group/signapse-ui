@@ -36,7 +36,14 @@ export type ManagerFilter = {
   status: "all" | AlertRow["status"]
 }
 export type ManagerAction =
-  "edit" | "pause" | "resume" | "reactivate" | "renew" | "delete" | "dismiss"
+  | "clone"
+  | "edit"
+  | "pause"
+  | "resume"
+  | "reactivate"
+  | "renew"
+  | "delete"
+  | "dismiss"
 export type ManagerState =
   "ready" | "loading" | "error" | "unavailable" | "permission"
 export type Usage = { workspace: string; active: number; limit: number }

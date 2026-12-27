@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { AlertSelect } from "../alert-select"
-import { eventTime } from "./snapshot"
 import {
   historyCopy,
   eventPrices,
@@ -132,6 +131,8 @@ function HistoryRow({
 }) {
   const d = historyCopy[lang]
   const { telegram } = event
+  const summary = eventPrices(event, lang)
+  const suppressed = event.status === "suppressed"
   const retries = (telegram.attempts?.length ?? 1) - 1
   const row = useRef<HTMLElement>(null)
   useEffect(() => {
@@ -156,24 +157,35 @@ function HistoryRow({
           <strong className="text-[13px]">{event.name}</strong>
           <span className="text-muted-foreground">{event.time}</span>
         </span>
-        <span className="mt-1.5 block text-xs">{event.rule}</span>
-        <span className="mt-1 block text-muted-foreground">
-          {eventPrices(event, lang)}
+        <span className="mt-1.5 block text-xs">
+          {event.asset} · {event.rule}
         </span>
+        {summary && (
+          <span className="mt-1 block text-muted-foreground">{summary}</span>
+        )}
         <span className="mt-2 flex flex-wrap gap-1.5">
-          <Badge
-            variant={event.inApp === "delivered" ? "success" : "secondary"}
-            className="h-auto rounded px-1.5 text-[11px] leading-4"
-          >
-            In-app · {d[event.inApp]}
-          </Badge>
-          <Badge
-            variant={tone[telegram.status]}
-            className="h-auto max-w-full rounded px-1.5 text-[11px] leading-4 whitespace-normal"
-          >
-            Telegram · {d[telegram.status]}
-            {retries > 0 && " · " + d.retries(retries)}
-          </Badge>
+          {suppressed ? (
+            <>
+              <Badge variant="warning">{d.suppressed}</Badge>
+              <Badge variant="secondary">{d.noNotification}</Badge>
+            </>
+          ) : (
+            <>
+              <Badge
+                variant={event.inApp === "delivered" ? "success" : "secondary"}
+                className="h-auto rounded px-1.5 text-[11px] leading-4"
+              >
+                In-app · {d[event.inApp]}
+              </Badge>
+              <Badge
+                variant={tone[telegram.status]}
+                className="h-auto max-w-full rounded px-1.5 text-[11px] leading-4 whitespace-normal"
+              >
+                Telegram · {d[telegram.status]}
+                {retries > 0 && " · " + d.retries(retries)}
+              </Badge>
+            </>
+          )}
         </span>
         {telegram.newerTime && (
           <span className="mt-1.5 block text-(color:--badge-emerging-fg)">
@@ -192,31 +204,40 @@ function HistoryRow({
       </button>
       {expanded && (
         <div className="mt-1.5 rounded-lg border bg-muted/30 p-3.5 text-muted-foreground">
-          <p>{event.asset}</p>
           <p>{event.configuration}</p>
           {event.processedAt && (
             <p>
-              {d.decision} · {eventTime(event.processedAt, lang)}
-              {event.status === "triggered" && " · " + d.matched}
+              {suppressed ? d.suppressedAt : d.triggeredAt} ·{" "}
+              {event.processedAt}
             </p>
           )}
           {telegram.attempts?.length && !event.evidence.length ? (
             <p>
-              {event.basis} · {price(event.value, lang)} · {event.time}
+              {event.basis} · {summary} · {event.time}
             </p>
           ) : (
             <div className="my-2.5 space-y-1 border-t pt-2.5">
               <div className="flex flex-wrap items-center justify-between gap-1 text-foreground">
-                <strong className="text-sm">{d.time}</strong>
+                <strong className="text-sm">{d.decision}</strong>
                 {event.time}
               </div>
               <p>
-                {event.basis} · {price(event.value, lang)}
+                {event.basis}
+                {event.value !== undefined && " · " + price(event.value, lang)}
               </p>
-              {event.evidence.map((line, i) => (
-                <p key={i}>
-                  C{i + 1} · {line}
-                </p>
+              {event.expression && (
+                <p className="text-foreground">{event.expression}</p>
+              )}
+              {event.evidence.map(({ title, result, detail }, i) => (
+                <div key={i} className="mt-3 space-y-1 border-t pt-3">
+                  <div className="flex flex-wrap justify-between gap-x-2 text-foreground">
+                    <strong className="min-w-24 flex-1">
+                      C{i + 1} · {title}
+                    </strong>
+                    {result && <span>{result}</span>}
+                  </div>
+                  {detail && <p className="whitespace-pre-line">{detail}</p>}
+                </div>
               ))}
             </div>
           )}
@@ -296,9 +317,7 @@ function EventList({
         <div className="flex items-center justify-between gap-2 border-b px-3.5 py-2">
           <div className="wrap-anywhere">
             <strong>{d.route}</strong>
-            <p className="text-muted-foreground">
-              {d.priceAlerts} · {route.destination}
-            </p>
+            <p className="text-muted-foreground">{route.destination}</p>
           </div>
           <Badge
             variant={route.enabled ? "info" : "secondary"}

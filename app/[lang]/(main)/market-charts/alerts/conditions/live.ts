@@ -2,7 +2,13 @@ import { useEffect, useRef, useState } from "react"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { previewAlert } from "../action"
 import { encodeRule } from "../contract"
-import { isAdvanced, validRule, type Rule } from "./model"
+import {
+  isAdvanced,
+  conditionType,
+  leaves,
+  validRule,
+  type Rule,
+} from "./model"
 import { previewFor, type ReadingResponse } from "./reading"
 
 type Draft = { rule: Rule; assetId: number }
@@ -28,7 +34,14 @@ export function useConditionPreview(
       identity.current = { id: "", revision: 0 }
       return
     }
-    if (!isAdvanced(rule) || !validRule(rule)) return
+    if (!validRule(rule)) return
+    if (
+      !isAdvanced(rule) &&
+      !["marketEvent", "calendar"].includes(
+        conditionType(leaves(rule)[0].operator)
+      )
+    )
+      return
     const input = encodeRule(rule)
     const id = (identity.current.id ||= crypto.randomUUID())
     const revision = ++identity.current.revision

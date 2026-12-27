@@ -13,6 +13,7 @@ import {
 } from "./action"
 import {
   editDraft,
+  cloneDraft,
   expireRows,
   updateRequest,
   useAlertClock,
@@ -534,14 +535,15 @@ export function AlertSession({
       setPending(false)
     }
   }
-  function edit(row: SavedAlert) {
+  function edit(row: SavedAlert, clone = false) {
     if (row.status === "expired") return
     hideHistory()
     cancelNavigation()
     reset()
     setConflict(false)
     setActionError(undefined)
-    setDraft(editDraft(row))
+    setDraft(clone ? cloneDraft(row) : editDraft(row))
+    if (clone) select(null)
     setOpen(true)
     setCalendar(false)
     setTemporary(undefined)
@@ -571,7 +573,7 @@ export function AlertSession({
     setActivation(undefined)
     const row = rows.find((r) => r.id === item.id)
     if (!row) return
-    if (action === "edit") edit(row)
+    if (action === "edit" || action === "clone") edit(row, action === "clone")
     else if (action === "dismiss")
       setCompleted((list) => list.filter((id) => id !== row.id))
     else if (action === "delete" || action === "renew")

@@ -118,7 +118,7 @@ export function AlertNotifications({
       aria-live="polite"
       aria-relevant="additions"
       className={cn(
-        "fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(.75rem,env(safe-area-inset-right))] z-50 grid max-h-[70dvh] w-[min(350px,calc(100vw-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] gap-1 overflow-y-auto overscroll-contain rounded-xl shadow-xl empty:hidden md:top-[62px] md:right-[18px]",
+        "fixed top-[max(1rem,env(safe-area-inset-top))] right-[max(.75rem,env(safe-area-inset-right))] z-50 grid max-h-[70dvh] w-[min(350px,calc(100vw-1.5rem-env(safe-area-inset-left)-env(safe-area-inset-right)))] gap-1 overflow-y-auto overscroll-contain rounded-xl shadow-xl empty:hidden md:right-[18px]",
         besidePanel &&
           "max-md:max-h-[30dvh] md:right-[410px] md:max-w-[calc(100vw-426px)] lg:right-[468px]"
       )}
@@ -144,7 +144,7 @@ export function AlertNotifications({
             </span>
             <span className="mt-2 flex flex-wrap items-center justify-between gap-x-2 text-(color:--badge-info-fg)">
               <span className="text-[11px] text-muted-foreground">
-                {workspace} · {event.time}
+                {workspace} · {event.processedAt ?? event.time}
               </span>
               {d.view} →
             </span>

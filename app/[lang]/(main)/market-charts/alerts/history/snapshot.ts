@@ -2,12 +2,8 @@ import type { AppLocale } from "@/app/lib/i18n/config"
 import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { alertCopy } from "../copy"
 import { decodeRule } from "../contract"
-import {
-  conditionSummary,
-  singleRule,
-  type Leaf,
-  type Rule,
-} from "../conditions/model"
+import { conditionSummary, singleRule, leaves } from "../conditions/model"
+import { ruleSummary } from "../rule-summary"
 import { historyCopy, price, type AlertEvent } from "./model"
 import type { Evidence, HistoryRecord } from "./contract"
 
@@ -25,83 +21,108 @@ const inApp = {
   SUPPRESSED: "suppressed",
 } as const
 
-export function eventTime(iso: string, lang: AppLocale) {
+export function eventTime(
+  iso: string,
+  lang: AppLocale,
+  zone = "UTC",
+  sameDay = false
+) {
   return (
     formatDateTime(iso, lang, {
-      day: "2-digit",
-      month: "short",
+      day: sameDay ? undefined : "2-digit",
+      year: sameDay ? undefined : "numeric",
+      month: sameDay ? undefined : "short",
       hour: "2-digit",
       minute: "2-digit",
       second: "2-digit",
       hourCycle: "h23",
-      timeZone: "UTC",
-    }) + " UTC"
+      timeZone: zone,
+      timeZoneName: zone === "UTC" ? undefined : "shortOffset",
+    }) + (zone === "UTC" ? " UTC" : "")
   )
 }
 
-function formula(rule: Rule, lang: AppLocale) {
-  const label = (item: Leaf) => conditionSummary(singleRule(item), lang)
-  const group = (items: string[], logic: string, not: boolean) => {
-    const text = items.join(" " + logic + " ")
-    return not
-      ? "NOT (" + text + ")"
-      : items.length > 1
-        ? "(" + text + ")"
-        : text
-  }
+function timingDetails(
+  timing: HistoryRecord["timing"],
+  lang: AppLocale,
+  time: (iso: string) => string
+) {
+  if (!timing) return ""
+  const d = historyCopy[lang]
+  const join = (...parts: (string | undefined)[]) =>
+    parts.filter(Boolean).join(" · ")
   return [
-    rule.event && label(rule.event),
-    group(
-      rule.children.map((item) =>
-        "children" in item
-          ? group(item.children.map(label), item.logic, item.not)
-          : label(item)
-      ),
-      rule.logic,
-      rule.not
+    join(timing.title, timing.currency, timing.impact && d[timing.impact]),
+    timing.unavailable && d[timing.unavailable],
+    !timing.unavailable &&
+      !timing.detectedAt &&
+      !timing.scheduledAt &&
+      !timing.title &&
+      d.noMatch,
+    join(
+      timing.occurredAt && d.occurred + " " + time(timing.occurredAt),
+      timing.detectedAt && d.detected + " " + time(timing.detectedAt)
+    ),
+    join(
+      timing.scheduledAt && d.scheduled + " " + time(timing.scheduledAt),
+      timing.firstActualSeenAt &&
+        d.firstActual + " " + time(timing.firstActualSeenAt)
+    ),
+    join(
+      timing.actual && d.actual + " " + timing.actual,
+      timing.forecast && d.forecast + " " + timing.forecast,
+      timing.previous && d.previousResult + " " + timing.previous
+    ),
+    join(
+      timing.startsAt && d.starts + " " + time(timing.startsAt),
+      timing.endsAt && d.ends + " " + time(timing.endsAt)
     ),
   ]
     .filter(Boolean)
-    .join(" AND ")
+    .join("\n")
 }
 
-function evidence(state: Evidence, lang: AppLocale): string[] {
-  if (state.children.length)
-    return state.children.flatMap((child) => evidence(child, lang))
+function flatten(state: Evidence): Evidence[] {
+  return state.children.length ? state.children.flatMap(flatten) : [state]
+}
+
+function measurement(
+  state: Evidence,
+  lang: AppLocale,
+  time: (iso: string) => string
+) {
   const d = historyCopy[lang]
   const m = state.measurement
-  const value =
-    state.beforeNot === state.value
-      ? d[state.value]
-      : d[state.beforeNot] + " → NOT → " + d[state.value]
+  if (!m) return timingDetails(state.timing, lang, time)
   return [
-    [
-      value,
-      m?.base !== undefined && price(m.base, lang),
-      m?.baseAt && eventTime(m.baseAt, lang),
-      m?.current !== undefined && price(m.current, lang),
-      m?.at && eventTime(m.at, lang),
-      m?.actual !== undefined &&
-        (m.kind === "MOVEMENT" || m.current !== m.actual) &&
-        price(m.actual, lang) + (m.unit === "PERCENT" ? "%" : ""),
-      m?.missing && d[m.missing],
-      m?.missingAt && eventTime(m.missingAt, lang),
-    ]
-      .filter(Boolean)
-      .join(" · "),
+    m.base !== undefined && price(m.base, lang),
+    m.baseAt && time(m.baseAt),
+    m.current !== undefined && price(m.current, lang),
+    m.at && time(m.at),
+    m.actual !== undefined &&
+      (m.kind === "MOVEMENT" || m.current !== m.actual) &&
+      price(m.actual, lang) + (m.unit === "PERCENT" ? "%" : ""),
+    m.missing && d[m.missing],
+    m.missingAt && time(m.missingAt),
   ]
+    .filter(Boolean)
+    .join(" · ")
 }
 
 export function toEvent(
   record: HistoryRecord,
   workspace: string,
-  lang: AppLocale
+  lang: AppLocale,
+  zone = "UTC"
 ): AlertEvent {
   const d = historyCopy[lang]
   const t = alertCopy(lang)
   const rule = decodeRule(record.condition)
   const p = (n: number) => price(n, lang)
-  const time = (iso: string) => eventTime(iso, lang)
+  const day = new Intl.DateTimeFormat(lang, { timeZone: zone })
+  const evaluationDay = day.format(Date.parse(record.marketTime))
+  const time = (iso: string) =>
+    eventTime(iso, lang, zone, day.format(Date.parse(iso)) === evaluationDay)
   const expiry = {
     NEVER: "never",
     ONE_HOUR: "hour",
@@ -121,37 +142,56 @@ export function toEvent(
         " " +
         (record.cooldownMinutes ? record.cooldownMinutes + "m" : t("off")),
     t(expiry[record.expiration]),
-    record.expiresAt && time(record.expiresAt),
+    record.expiresAt && eventTime(record.expiresAt, lang, zone),
     "Telegram " + (record.telegram ? d.on : d.off),
     "v" + record.revision,
   ]
     .filter(Boolean)
     .join(" · ")
-  const basis = record.anchor === "TICK" ? d.tick : d.candle
-  const lines: string[] = []
-  if (rule.event)
-    lines.push(
-      [
-        d.matched,
-        conditionSummary(singleRule(rule.event), lang),
-        record.previous !== undefined && p(record.previous),
-        record.previousAt && time(record.previousAt),
-        p(record.current),
-        time(record.marketTime),
-      ]
-        .filter(Boolean)
-        .join(" · ")
-    )
-  if (record.filter) lines.push(...evidence(record.filter, lang))
+  const basis = {
+    TICK: d.tick,
+    CANDLE_CLOSE: d.candle,
+    MARKET_EVENT: d.marketEvent,
+    ECONOMIC_CALENDAR: d.calendar,
+    STATE: d.transition,
+  }[record.anchor]
+  const states = record.filter ? flatten(record.filter) : []
+  const lines = leaves(rule).map((item, i) => {
+    const title = conditionSummary(singleRule(item), lang)
+    if (i === 0 && rule.event) {
+      const detail = record.timing
+        ? timingDetails(record.timing, lang, time)
+        : [
+            record.previous !== undefined && p(record.previous),
+            record.previousAt && time(record.previousAt),
+            record.current !== undefined && p(record.current),
+            time(record.marketTime),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+      return { title, result: d.matched, detail }
+    }
+    const state = states[rule.event ? i - 1 : i]
+    if (!state) return { title }
+    const result =
+      state.beforeNot === state.value
+        ? d[state.value]
+        : d[state.beforeNot] + " → " + d[state.value]
+    return { title, result, detail: measurement(state, lang, time) }
+  })
   return {
     id: record.eventId,
     workspace,
     alertId: String(record.alertId),
     asset: record.symbol,
     name: record.name,
-    time: time(record.marketTime),
-    processedAt: record.processedAt,
-    rule: formula(rule, lang),
+    time: eventTime(record.marketTime, lang, zone),
+    processedAt: time(record.processedAt),
+    headline:
+      record.timing?.title ??
+      states.find((s) => s.timing?.title)?.timing?.title,
+    rule: ruleSummary(rule, lang),
+    expression: lines.length > 1 ? ruleSummary(rule, lang, true) : undefined,
     configuration,
     basis,
     before: record.previous,

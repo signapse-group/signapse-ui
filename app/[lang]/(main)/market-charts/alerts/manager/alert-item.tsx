@@ -3,6 +3,9 @@ import {
   ArrowDownRight,
   ArrowUpRight,
   ChartCandlestick,
+  CalendarDays,
+  Copy,
+  Newspaper,
   Clock,
   Group,
   Pause,
@@ -17,13 +20,9 @@ import { formatDateTime } from "@/app/lib/i18n/format"
 import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { cn } from "@/lib/utils"
-import {
-  conditionType,
-  conditionName,
-  conditionSummary,
-  leaves,
-} from "../conditions/model"
+import { conditionType, conditionName, leaves } from "../conditions/model"
 import type { AlertRow, ManagerAction } from "./model"
+import { ruleSummary } from "../rule-summary"
 import { managerCopy } from "./copy"
 import { MovementDetails, WaitingReason } from "./movement"
 
@@ -89,7 +88,11 @@ export function AlertItem({
             )
             ? ArrowDownRight
             : ArrowUpRight
-          : Group
+          : kind === "calendar"
+            ? CalendarDays
+            : kind === "marketEvent"
+              ? Newspaper
+              : Group
   const active = row.status === "active"
   const expired = row.status === "expired"
   const completed = row.status === "completed"
@@ -105,7 +108,7 @@ export function AlertItem({
           row.movement.latest === null)))
   const name = row.name || conditionName(row.rule, row.asset, lang)
   const status = t[row.status]
-  const summary = conditionSummary(row.rule, lang)
+  const summary = ruleSummary(row.rule, lang)
   const timing =
     row.frequency === "every"
       ? row.cooldown === "off"
@@ -198,6 +201,15 @@ export function AlertItem({
                 >
                   <Pencil className="text-(color:--badge-info-fg)" />
                 </Button>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  title={t.clone}
+                  aria-label={t.clone + " " + name}
+                  onClick={() => onAction("clone", row)}
+                >
+                  <Copy />
+                </Button>
               </>
             )}
           </div>
@@ -227,6 +239,7 @@ export function AlertItem({
           <p className="mt-1 text-(color:--badge-info-fg)">
             {t.missing}
             {onAction &&
+              kind === "movement" &&
               " · " + formatMessage(t.reason, { interval: items[0].interval })}
           </p>
         ))}

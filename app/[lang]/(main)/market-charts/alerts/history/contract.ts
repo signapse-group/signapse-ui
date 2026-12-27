@@ -1,5 +1,5 @@
 import { z } from "zod"
-import { conditionSchema } from "../contract"
+import { conditionSchema, timingSchema } from "../contract"
 
 const id = z.number().int().positive()
 const time = z.iso.datetime({ offset: true })
@@ -41,6 +41,7 @@ const state = z.object({
   beforeNot: result,
   value: result,
   measurement: measurement.optional(),
+  timing: timingSchema.optional(),
   get children(): z.ZodArray<typeof state> {
     return z.array(state)
   },
@@ -72,10 +73,17 @@ export const eventSchema = z
     outcome: z.enum(["TRIGGERED", "SUPPRESSED"]),
     reason: z.enum(["MATCHED", "COOLDOWN"]),
     remainingMicros: id.optional(),
-    anchor: z.enum(["TICK", "CANDLE_CLOSE"]),
+    anchor: z.enum([
+      "TICK",
+      "CANDLE_CLOSE",
+      "MARKET_EVENT",
+      "ECONOMIC_CALENDAR",
+      "STATE",
+    ]),
     previous: z.number().optional(),
     previousAt: time.optional(),
-    current: z.number(),
+    current: z.number().optional(),
+    timing: timingSchema.optional(),
     filter: state.optional(),
     inAppStatus: z.enum(["PENDING", "RECEIVED", "SUPPRESSED"]),
     telegramStatus: z.enum([
@@ -91,6 +99,28 @@ export const eventSchema = z
     const suppressed = e.outcome === "SUPPRESSED"
     const event =
       e.condition.type === "COMBINED" ? e.condition.event : e.condition
+    if (e.condition.type === "COMBINED" && !e.filter) return false
+    if (suppressed && e.telegramStatus !== "OFF") return false
+    const priced = e.anchor === "TICK" || e.anchor === "CANDLE_CLOSE"
+    if (priced !== (e.current !== undefined)) return false
+    switch (event?.operator) {
+      case "NEW_EVENT":
+        if (e.anchor !== "MARKET_EVENT" || !e.timing?.detectedAt) return false
+        break
+      case "RELEASED":
+      case "BEFORE_RELEASE":
+        if (e.anchor !== "ECONOMIC_CALENDAR" || !e.timing?.scheduledAt)
+          return false
+        if (
+          event.operator === "RELEASED" &&
+          (!e.timing.firstActualSeenAt || e.timing.actual === undefined)
+        )
+          return false
+        break
+      default:
+        if (e.timing || (!priced && (e.anchor !== "STATE" || !e.filter)))
+          return false
+    }
     return (
       suppressed === (e.reason === "COOLDOWN") &&
       suppressed === (e.remainingMicros !== undefined) &&
