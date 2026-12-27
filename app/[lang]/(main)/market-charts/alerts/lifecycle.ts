@@ -2,7 +2,39 @@ import { useEffect, useState } from "react"
 import type { AlertDraft } from "./alert-form"
 import { localInput, expiryRequest } from "./expiry"
 import { encodeFrequency, encodeRule, type SavedAlert } from "./contract"
-import type { Usage } from "./manager/model"
+import type { AlertRow, Usage } from "./manager/model"
+
+// A copy is a new alert. Do not inherit a revision, cooldown clock or live evidence.
+export function cloneDraft<T extends AlertRow>(row: T) {
+  const preset = {
+    NEVER: "never",
+    ONE_HOUR: "hour",
+    ONE_DAY: "day",
+    SEVEN_DAYS: "week",
+    CUSTOM: "custom",
+  } as const
+  return {
+    id: "new",
+    mode: "create",
+    assetId: row.assetId as T["assetId"],
+    asset: row.asset,
+    status: "active",
+    rule: row.rule,
+    name: row.name,
+    automatic: false,
+    frequency: row.frequency,
+    cooldown: row.frequency === "once" ? "5m" : row.cooldown,
+    telegram: row.telegram,
+    expiry: {
+      preset: row.expiration
+        ? preset[row.expiration]
+        : row.expiresAt
+          ? "custom"
+          : "never",
+      local: row.expiresAt ? localInput(new Date(row.expiresAt)) : "",
+    },
+  } satisfies AlertDraft
+}
 
 export function editDraft(row: SavedAlert) {
   return {

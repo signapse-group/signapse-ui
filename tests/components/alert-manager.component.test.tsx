@@ -8,7 +8,11 @@ import {
   filterRows,
 } from "@/app/[lang]/(main)/market-charts/alerts/manager"
 import { managerFixture } from "@/app/[lang]/(main)/market-charts/alerts/manager/fixtures"
-import { singleRule } from "@/app/[lang]/(main)/market-charts/alerts/conditions/model"
+import { cloneDraft } from "@/app/[lang]/(main)/market-charts/alerts/lifecycle"
+import {
+  singleRule,
+  leaf,
+} from "@/app/[lang]/(main)/market-charts/alerts/conditions/model"
 
 function setup(scenario: string) {
   const props = {
@@ -29,6 +33,53 @@ function setup(scenario: string) {
 
 describe("Alert Manager", () => {
   afterEach(cleanup)
+  it("keeps all conditions when cloning a mixed rule without reusing its revision or cooldown", async () => {
+    const { props, user, refresh } = setup("manager")
+    const row = props.rows[0]
+    row.rule = {
+      logic: "AND",
+      not: false,
+      event: leaf({ id: "C1", operator: "crossAbove", price: "4500" }),
+      children: [
+        {
+          id: "g",
+          logic: "OR",
+          not: false,
+          children: [
+            leaf({ id: "C2", operator: "withinLast" }),
+            leaf({ id: "C3", operator: "recentlyReleased", duration: "10" }),
+          ],
+        },
+        leaf({ id: "C4", operator: "upcoming", duration: "30", not: true }),
+      ],
+    }
+    row.version = 4
+    row.waitingReason = "MISSING_DATA"
+    row.cooldownUntil = new Date(Date.now() + 300000).toISOString()
+    refresh()
+    expect(
+      screen.getByText(
+        /AND \(Market Event · Within last 15m OR Recently released 10m .*\) AND NOT Upcoming 30m/
+      )
+    ).toBeVisible()
+    expect(
+      screen.getByText(/Event or calendar data is incomplete/)
+    ).toBeVisible()
+    await user.click(
+      screen.getByRole("button", { name: "Duplicate " + row.name })
+    )
+    expect(props.onAction).toHaveBeenCalledWith("clone", row)
+    expect(props.onFocus).not.toHaveBeenCalled()
+    const draft = cloneDraft(row)
+    expect(draft).toMatchObject({
+      mode: "create",
+      id: "new",
+      rule: row.rule,
+      asset: row.asset,
+    })
+    expect(draft).not.toHaveProperty("version")
+    expect(draft).not.toHaveProperty("cooldownUntil")
+  })
   it("filters independently of workspace quota and chart focus", async () => {
     const { props, user, refresh } = setup("manager")
     expect(screen.getByText("5 / 5")).toBeVisible()
@@ -173,7 +224,7 @@ describe("Alert Manager", () => {
           id: "g1",
           not: true,
           children: [
-            {
+            leaf({
               id: "x",
               operator: "up",
               not: false,
@@ -183,7 +234,7 @@ describe("Alert Manager", () => {
               price: "",
               lower: "",
               upper: "",
-            },
+            }),
           ],
         },
       ],

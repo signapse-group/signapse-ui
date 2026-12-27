@@ -39,8 +39,14 @@ export type AlertEvent = Readonly<{
   basis: string
   before?: number
   processedAt?: string
-  value: number
-  evidence: readonly string[]
+  value?: number
+  headline?: string
+  expression?: string
+  evidence: readonly {
+    title: string
+    result?: string
+    detail?: string
+  }[]
   reason?: string
   status: "triggered" | "suppressed"
   inApp: "delivered" | "off" | "pending" | "suppressed"
@@ -59,6 +65,7 @@ export function price(value: number, lang: AppLocale) {
 }
 
 export function eventPrices(event: AlertEvent, lang: AppLocale) {
+  if (event.value === undefined) return event.headline
   return (
     (event.before === undefined ? "" : price(event.before, lang) + " → ") +
     price(event.value, lang)
@@ -67,6 +74,28 @@ export function eventPrices(event: AlertEvent, lang: AppLocale) {
 
 export const historyCopy = {
   en: {
+    occurred: "Occurred at",
+    detected: "Detected at",
+    scheduled: "Scheduled",
+    firstActual: "First result",
+    actual: "Actual",
+    forecast: "Forecast",
+    previousResult: "Previous",
+    starts: "Starts at",
+    ends: "Ends at",
+    triggeredAt: "Triggered at",
+    suppressedAt: "Suppressed at",
+    noNotification: "No notifications sent",
+    marketEvent: "Market Event",
+    calendar: "Economic Calendar",
+    transition: "State changed from false to true",
+    NO_COVERAGE: "No data coverage",
+    INCOMPLETE: "Incomplete data",
+    STALE: "Stale data",
+    HIGH: "High",
+    MEDIUM: "Medium",
+    LOW: "Low",
+    noMatch: "No matching entries",
     deliveryError: "Could not load Telegram delivery history.",
     queue: "Time to first send",
     duration: "Response time",
@@ -143,6 +172,28 @@ export const historyCopy = {
     retries: (n: number) => (n === 1 ? "1 retry" : n + " retries"),
   },
   vi: {
+    occurred: "Xảy ra lúc",
+    detected: "Phát hiện lúc",
+    scheduled: "Dự kiến",
+    firstActual: "Nhận kết quả lần đầu",
+    actual: "Thực tế",
+    forecast: "Dự báo",
+    previousResult: "Kỳ trước",
+    starts: "Bắt đầu lúc",
+    ends: "Kết thúc lúc",
+    triggeredAt: "Kích hoạt lúc",
+    suppressedAt: "Bị chặn lúc",
+    noNotification: "Không gửi thông báo",
+    marketEvent: "Sự kiện thị trường",
+    calendar: "Lịch kinh tế",
+    transition: "Trạng thái chuyển từ sai sang đúng",
+    NO_COVERAGE: "Không có dữ liệu trong khoảng này",
+    INCOMPLETE: "Dữ liệu chưa đầy đủ",
+    STALE: "Dữ liệu đã cũ",
+    HIGH: "Cao",
+    MEDIUM: "Trung bình",
+    LOW: "Thấp",
+    noMatch: "Không có sự kiện phù hợp",
     deliveryError: "Không tải được lịch sử gửi Telegram.",
     queue: "Chờ gửi lần đầu",
     duration: "Thời gian phản hồi",

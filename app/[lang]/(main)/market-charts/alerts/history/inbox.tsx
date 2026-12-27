@@ -7,6 +7,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import type { AppLocale } from "@/app/lib/i18n/config"
+import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { readHistory } from "./action"
 import { pageSize, type HistoryRecord, type Owner } from "./contract"
 import type { Summary } from "./feed"
@@ -37,6 +38,7 @@ export function AlertInbox({
   const stream = useRef<ReturnType<typeof subscribe> | null>(null)
   const queue = useRef<string[]>([])
   const d = historyCopy[lang]
+  const zone = useBrowserTimeZone()
   useEffect(() => {
     const listener = subscribe(
       { userId, workspaceId },
@@ -60,6 +62,13 @@ export function AlertInbox({
           queue.current = []
           setActive(false)
           setState((old) => ({ ...old, singles: [] }))
+        },
+        unavailable(id) {
+          setState((old) => ({
+            ...old,
+            singles: old.singles.filter((e) => e.eventId !== id),
+            missed: old.missed?.summaryId === id ? undefined : old.missed,
+          }))
         },
         events(records) {
           queue.current.push(...records.map((r) => r.eventId))
@@ -150,7 +159,7 @@ export function AlertInbox({
         <AlertNotifications
           lang={lang}
           workspace={workspace}
-          events={state.singles.map((e) => toEvent(e, workspace, lang))}
+          events={state.singles.map((e) => toEvent(e, workspace, lang, zone))}
           live={{
             overflow: state.overflow,
             missed: missed ? { eventIds: missed.eventIds, assets } : undefined,

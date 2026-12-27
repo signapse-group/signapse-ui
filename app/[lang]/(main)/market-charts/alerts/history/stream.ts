@@ -7,6 +7,7 @@ type Listener = {
   missed: (summary: Summary) => void
   error: () => void
   denied: () => void
+  unavailable: (id: string) => void
   inactive: () => void
 }
 
@@ -75,7 +76,10 @@ export function subscribe(owner: Owner, listener: Listener) {
       }
     )
     if (signal.aborted) throw new Error()
-    if (response.status === 404 && body && !("through" in body)) return null
+    if (response.status === 404 && body && !("through" in body)) {
+      listener.unavailable("eventId" in body ? body.eventId : body.summaryId)
+      return null
+    }
     if ([401, 403, 404].includes(response.status)) {
       stop()
       listener.denied()

@@ -123,8 +123,10 @@ export function historyFixture(
       before: threshold,
       value,
       evidence: [
-        label("Matched · 5m close ", "Khớp · Đóng nến 5m ") + p(value),
-        label("Matched · Price ", "Khớp · Giá ") + p(value),
+        {
+          title: label("Matched · 5m close ", "Khớp · Đóng nến 5m ") + p(value),
+        },
+        { title: label("Matched · Price ", "Khớp · Giá ") + p(value) },
       ],
       telegram: { status: "off" },
     }
@@ -168,13 +170,16 @@ export function historyFixture(
       before: 101,
       value: 99,
       evidence: [
-        label(
-          "Matched · Previous non-equal tick ",
-          "Khớp · Giá trước khác ngưỡng "
-        ) +
-          p(101) +
-          " → " +
-          p(99),
+        {
+          title:
+            label(
+              "Matched · Previous non-equal tick ",
+              "Khớp · Giá trước khác ngưỡng "
+            ) +
+            p(101) +
+            " → " +
+            p(99),
+        },
       ],
       telegram: {
         status: "failed",

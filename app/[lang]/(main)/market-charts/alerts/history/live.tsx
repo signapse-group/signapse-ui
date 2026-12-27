@@ -1,6 +1,7 @@
 "use client"
 import { useEffect, useState } from "react"
 import type { AppLocale } from "@/app/lib/i18n/config"
+import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { AlertHistory } from "./history"
 import { readHistory } from "./action"
 import { pageSize, type Owner, type HistoryQuery } from "./contract"
@@ -62,6 +63,7 @@ function ScopedHistory({
     detail: target?.eventId,
   })
   const [result, setResult] = useState<Read>()
+  const zone = useBrowserTimeZone()
   const [expanded, setExpanded] = useState(target?.eventId)
   const selectedEvent =
     result?.kind === "ready"
@@ -169,24 +171,31 @@ function ScopedHistory({
       target={target}
       events={
         !denied && result?.kind === "ready"
-          ? result.records.map((e) => {
-              const event = toEvent(e, workspace, lang)
-              const status = delivery.response
-              if (
-                status?.kind !== "ready" ||
-                status.record.eventId !== event.id
+          ? result.records
+              .filter(
+                (e) =>
+                  delivery.response?.kind !== "unavailable" ||
+                  e.eventId !== expanded
               )
-                return event
-              return {
-                ...event,
-                telegram: deliveryDetails(
-                  status.record,
-                  e.processedAt,
-                  lang,
-                  delivery.now
-                ),
-              }
-            })
+              .map((e) => {
+                const event = toEvent(e, workspace, lang, zone)
+                const status = delivery.response
+                if (
+                  status?.kind !== "ready" ||
+                  status.record.eventId !== event.id
+                )
+                  return event
+                return {
+                  ...event,
+                  telegram: deliveryDetails(
+                    status.record,
+                    e.processedAt,
+                    lang,
+                    delivery.now,
+                    zone
+                  ),
+                }
+              })
           : []
       }
       state={

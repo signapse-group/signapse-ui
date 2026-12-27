@@ -9,6 +9,7 @@ import { AssetCategoryBadge } from "@/components/asset-category-badge"
 import { AppHeader } from "@/components/app-header"
 import { Button } from "@/components/ui/button"
 import { AlertSelect } from "./alert-select"
+import { cloneDraft } from "./lifecycle"
 import { AlertDialog, type DialogRequest } from "./alert-dialog"
 import {
   AlertForm,
@@ -364,8 +365,8 @@ export function ReviewSession({
     else if (row) setSymbol(row.asset)
   }
   function action(kind: ManagerAction, row: AlertRow) {
-    if (kind === "edit") {
-      setDraft(draftFor(row))
+    if (kind === "edit" || kind === "clone") {
+      setDraft(kind === "clone" ? cloneDraft(row) : draftFor(row))
       setFormState("ready")
       setView("form")
       return

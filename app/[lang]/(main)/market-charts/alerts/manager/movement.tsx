@@ -1,4 +1,5 @@
 import type { AppLocale } from "@/app/lib/i18n/config"
+import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { formatDateTime, formatNumber } from "@/app/lib/i18n/format"
 import { formatMessage } from "@/app/lib/i18n/messages"
 import { leaves, priceText, type Leaf } from "../conditions/model"
@@ -29,7 +30,7 @@ function reachesTarget(reference: number, latest: number, leaf: Leaf) {
     : delta >= threshold
 }
 
-function closeTime(value: string, lang: AppLocale) {
+function closeTime(value: string, lang: AppLocale, timeZone = "UTC") {
   if (!/^\d{4}-/.test(value)) return value
   return (
     formatDateTime(value, lang, {
@@ -38,8 +39,9 @@ function closeTime(value: string, lang: AppLocale) {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-      timeZone: "UTC",
-    }) + " UTC"
+      timeZone,
+      timeZoneName: timeZone === "UTC" ? undefined : "shortOffset",
+    }) + (timeZone === "UTC" ? " UTC" : "")
   )
 }
 
@@ -52,6 +54,7 @@ export function WaitingReason({
 }) {
   const t = managerCopy[lang]
   const code = row.waitingReason
+  const zone = useBrowserTimeZone()
   if (row.status !== "active" || !code) return null
   const reason = Object.hasOwn(t.reasons, code)
     ? t.reasons[code as keyof typeof t.reasons]
@@ -59,7 +62,7 @@ export function WaitingReason({
   return (
     <p role="status" className="mt-1 text-(color:--badge-info-fg)">
       <strong>{t.missing}</strong> · {reason}
-      {row.missingAt && " · " + closeTime(row.missingAt, lang)}
+      {row.missingAt && " · " + closeTime(row.missingAt, lang, zone)}
     </p>
   )
 }
