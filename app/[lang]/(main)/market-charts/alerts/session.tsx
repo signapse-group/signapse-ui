@@ -854,7 +854,9 @@ export function AlertSession({
           }
           live={{
             message: uncertain ? (message ?? t("uncertain")) : message,
-            field,
+            field: field ?? livePreview.field,
+            checking: livePreview.checking,
+            onFollowLive: livePreview.followLive,
             check: uncertain ? reconcile : undefined,
             onBack: reset,
           }}

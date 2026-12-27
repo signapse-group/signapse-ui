@@ -62,6 +62,10 @@ export type Rule = Logic & { event?: Leaf; children: (Leaf | Group)[] }
 export type PickTarget = { id: string; field: "price" | "lower" | "upper" }
 export type Result = boolean | null
 export type Preview = {
+  matched?: number
+  evaluatedAt?: string
+  deadline?: string
+  reason?: string
   time: string
   price?: number
   source?: string
@@ -80,7 +84,12 @@ export type Preview = {
   eventTime?: boolean
   rows: Record<
     string,
-    { result: Result; detail: string; skippedDetail?: string }
+    {
+      result: Result
+      detail: string
+      skippedDetail?: string
+      boundary?: string
+    }
   >
   groups: Record<string, { before: Result; after: Result }>
   issue?: "contradictory" | "always"
@@ -189,6 +198,15 @@ export function compact(rule: Rule) {
 export function updateLeaf(rule: Rule, item: Leaf): Rule {
   const wasEvent = rule.event?.id === item.id
   if (isEvent(item.operator)) {
+    if (
+      !wasEvent &&
+      (rule.event ||
+        item.not ||
+        rule.not ||
+        (rule.logic === "OR" && rule.children.length > 1) ||
+        !rule.children.some((x) => !("children" in x) && x.id === item.id))
+    )
+      return rule
     return {
       ...rule,
       event: { ...item, not: false },

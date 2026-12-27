@@ -1,4 +1,7 @@
 const en = {
+  checkNews: "Check filters at detection",
+  checkRelease: "Check filters when the first Actual arrives",
+  checkReminder: "Check filters at the reminder time",
   noSchedule: "No upcoming releases",
   emptyRange: "No matching events in this window",
   scheduled: "Scheduled",
@@ -115,6 +118,9 @@ const en = {
   notReady: "Preview unavailable for this configuration.",
 }
 const vi: typeof en = {
+  checkNews: "Kiểm tra bộ lọc khi phát hiện sự kiện",
+  checkRelease: "Kiểm tra bộ lọc khi nhận số liệu thực tế đầu tiên",
+  checkReminder: "Kiểm tra bộ lọc tại thời điểm nhắc",
   noSchedule: "Không có kỳ công bố sắp tới",
   emptyRange: "Không có sự kiện phù hợp trong khoảng này",
   scheduled: "Dự kiến",

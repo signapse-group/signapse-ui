@@ -1,10 +1,12 @@
 import { Check, Plus, X } from "lucide-react"
-import { useLayoutEffect, useRef } from "react"
+import { useId, useLayoutEffect, useRef } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { AlertSelect } from "../alert-select"
 import { copy } from "./copy"
 import { ConditionFields } from "./fields"
+import { BoundaryTime } from "./boundary-time"
+import { signalErrors } from "./signals"
 import type { ConditionProps } from "./preview"
 import {
   type Rule,
@@ -66,12 +68,27 @@ export function Conditions({
     items = leaves(value),
     advanced = isAdvanced(value)
   const full = items.length >= 5
+  const issueId = useId()
   const { section, requestFocus } = useConditionFocus(value)
   const currency = asset.split("/")[1] || "USD"
   const blocked =
     preview?.issue === "contradictory" ||
     (preview?.issue === "always" && !value.event)
   const label = (item: Leaf) => "C" + (items.indexOf(item) + 1)
+  function eventHint(event: Leaf) {
+    switch (event.operator) {
+      case "newEvent":
+        return t.checkNews
+      case "beforeRelease":
+        return t.checkReminder
+      case "released":
+        return t.checkRelease
+      default:
+        return conditionType(event.operator) === "candle"
+          ? t.checkClose(event.interval)
+          : t.checkTick
+    }
+  }
   function changeGroup(group: Group | null, next: Group["children"]) {
     if (!group) return
     onChange(
@@ -153,34 +170,58 @@ export function Conditions({
       </Button>
     )
   }
-  function row(item: Leaf, group: Group | null) {
+  function row(item: Leaf, group: Group | null, path: string) {
     const index = items.indexOf(item)
     const event = item === value.event
     const result = preview?.rows[item.id]
     const skipped = preview?.status === "skipped" && result?.skippedDetail
+    const detail = skipped || result?.detail
+    const status = skipped
+      ? t.unavailable
+      : result?.result === null
+        ? t.waiting
+        : result?.result
+          ? t.yes
+          : event
+            ? advanced
+              ? t.event
+              : t.waitingEvent
+            : t.no
+    const field = serverField?.startsWith(path + ".")
+      ? "condition" + serverField.slice(path.length)
+      : undefined
+    const invalid =
+      serverField === path ||
+      !!field ||
+      (blocked &&
+        (preview?.invalidIds?.length
+          ? preview.invalidIds.includes(item.id)
+          : !event))
     const duplicate =
-      preview?.duplicateIds?.includes(item.id) ||
-      (fields(item.operator).every((f) => !fieldError(item, f)) &&
+      (preview?.duplicateIds?.includes(item.id) &&
+        !preview.duplicateIds.includes(group?.id ?? "root")) ||
+      (signalErrors(item).size === 0 &&
+        fields(item.operator).every((f) => !fieldError(item, f)) &&
         (group ?? value).children.some(
           (other) =>
             !("children" in other) &&
             items.indexOf(other) < index &&
             signature(other) === signature(item)
         ))
-    const change = (next: Leaf) => onChange(updateLeaf(value, next))
+    const change = (next: Leaf) =>
+      onChange(updateLeaf(advanced ? value : compact(value), next))
     return (
       <div
         key={item.id}
         data-condition-id={item.id}
+        role="group"
+        aria-label={label(item)}
+        aria-describedby={invalid && blocked ? issueId : undefined}
         className={cn(
           "grid gap-1.5",
           advanced ? "px-2.5 py-2" : "rounded-xl border bg-muted/50 p-3",
-          blocked &&
-            (preview?.invalidIds?.length
-              ? preview.invalidIds.includes(item.id)
-              : !event) &&
-            "bg-destructive/10",
-          duplicate && "bg-[var(--badge-warning-bg)]/50"
+          invalid && "bg-destructive/10",
+          !invalid && duplicate && "bg-[var(--badge-warning-bg)]/50"
         )}
       >
         {advanced && (
@@ -218,10 +259,11 @@ export function Conditions({
             (!group &&
               !value.event &&
               !item.not &&
-              !(value.not && items.length === 1))
+              !value.not &&
+              (value.logic === "AND" || items.length === 1))
           }
           onChange={change}
-          serverField={serverField}
+          serverField={field}
           onPick={onPick}
         />
         {result && (
@@ -235,19 +277,20 @@ export function Conditions({
                     : undefined
               }
             >
-              {skipped
-                ? t.unavailable
-                : result.result === null
-                  ? t.waiting
-                  : result.result
-                    ? "✓ " + t.yes
-                    : event
-                      ? advanced
-                        ? t.event
-                        : t.waitingEvent
-                      : "○ " + t.no}
-            </span>{" "}
-            · {skipped || result.detail}
+              {item.not && result.result !== null
+                ? "NOT · " +
+                  (result.result ? t.false : t.true) +
+                  " → " +
+                  (result.result ? t.true : t.false)
+                : status}
+            </span>
+            {detail &&
+              detail !== status &&
+              !(event && detail === t.waitingEvent) &&
+              " · " + detail}
+            {result.boundary && !skipped && (
+              <BoundaryTime lang={lang} at={result.boundary} />
+            )}
           </p>
         )}
         {duplicate && (
@@ -258,12 +301,19 @@ export function Conditions({
       </div>
     )
   }
-  function groupView(group: Group | null) {
+  function groupView(group: Group | null, path: string) {
     const current = group ?? value
     const name = group
       ? t.group + " " + group.children.map(label).join(", ")
       : t.group
-    const result = preview?.groups[group?.id ?? "root"]
+    const id = group?.id ?? "root"
+    const result = preview?.groups[id]
+    const invalid =
+      serverField === path ||
+      serverField === path + ".logic" ||
+      serverField === path + ".negated" ||
+      serverField === path + ".children" ||
+      (blocked && preview?.invalidIds?.includes(id))
     const resultText = (x: Result) =>
       x === null ? t.unknown : x ? t.true : t.false
     function change(patch: Partial<Pick<Group, "logic" | "not">>) {
@@ -280,8 +330,12 @@ export function Conditions({
     }
     return (
       <div
+        role="group"
+        aria-label={name}
+        aria-describedby={invalid && blocked ? issueId : undefined}
         className={cn(
           "divide-y rounded-xl border bg-muted/25",
+          invalid && "border-destructive",
           group && "mx-2 my-1.5"
         )}
       >
@@ -289,6 +343,7 @@ export function Conditions({
           <AlertSelect
             className="w-fit"
             label={t.logic + " " + name}
+            invalid={!!invalid}
             value={current.logic}
             options={["AND", "OR"].map((value) => ({ value, label: value }))}
             onChange={(logic) => change({ logic: logic as Group["logic"] })}
@@ -317,9 +372,22 @@ export function Conditions({
               changeGroup(group, [])
             })}
         </div>
-        {current.children.map((x) =>
-          "children" in x ? <div key={x.id}>{groupView(x)}</div> : row(x, group)
+        {preview?.duplicateIds?.includes(id) && (
+          <p
+            role="status"
+            className="px-2.5 py-1 text-xs text-[var(--badge-warning-fg)]"
+          >
+            {t.duplicate}
+          </p>
         )}
+        {current.children.map((x, i) => {
+          const child = path + ".children[" + i + "]"
+          return "children" in x ? (
+            <div key={x.id}>{groupView(x, child)}</div>
+          ) : (
+            row(x, group, child + ".condition")
+          )
+        })}
         {advancedEnabled && (
           <div className="flex flex-wrap items-center gap-1 px-2 py-1">
             <Button
@@ -369,6 +437,7 @@ export function Conditions({
       {preview?.issue && (
         <p
           role="alert"
+          id={issueId}
           className={cn(
             "text-xs",
             blocked ? "text-destructive" : "text-[var(--badge-warning-fg)]"
@@ -384,32 +453,48 @@ export function Conditions({
           {value.event && (
             <>
               <div className="rounded-xl border bg-muted/25">
-                {row(value.event, null)}
+                {row(value.event, null, "condition.event")}
               </div>
               <p className="text-xs text-muted-foreground">
                 <strong className="mr-2 text-foreground">AND</strong>
-                {conditionType(value.event.operator) === "candle"
-                  ? t.checkClose(value.event.interval)
-                  : t.checkTick}
+                {eventHint(value.event)}
               </p>
             </>
           )}
-          {groupView(null)}
+          {groupView(null, "condition.state")}
         </>
       ) : (
         <>
-          {row(items[0], null)}
+          {row(items[0], null, "condition")}
           {advancedEnabled && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="xs"
-              className="justify-self-start px-1.5 text-(color:--badge-info-fg) hover:text-(color:--badge-info-fg)"
-              onClick={() => add(null)}
-            >
-              <Plus />
-              {t.add}
-            </Button>
+            <div className="flex flex-wrap items-center gap-1">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="justify-self-start px-1.5 text-(color:--badge-info-fg) hover:text-(color:--badge-info-fg)"
+                onClick={() => add(null)}
+              >
+                <Plus />
+                {t.add}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                className="text-(color:--badge-info-fg)"
+                onClick={() => add(null, true)}
+              >
+                <Plus />
+                {t.group}
+              </Button>
+              {!value.event &&
+                negate(false, "C1", () =>
+                  onChange(
+                    updateLeaf(compact(value), { ...items[0], not: true })
+                  )
+                )}
+            </div>
           )}
         </>
       )}
