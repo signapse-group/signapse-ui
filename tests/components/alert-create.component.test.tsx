@@ -129,6 +129,29 @@ afterEach(() => {
   cleanup()
   vi.resetAllMocks()
 })
+it("accepts reordered currency and impact sets without mistaking a different filter for the saved alert", async () => {
+  const condition = encodeCondition(
+    leaf({
+      operator: "released",
+      scope: "SELECTED_CURRENCIES",
+      currencies: ["USD", "EUR"],
+      impacts: ["HIGH", "MEDIUM"],
+    })
+  )
+  const save = (currencies: string[], status = 201) => {
+    request.mockResolvedValueOnce({
+      status,
+      data: {
+        ...record,
+        condition: { ...condition, currencies, impacts: ["MEDIUM", "HIGH"] },
+      },
+    })
+    return createAlert(5, { ...body, condition })
+  }
+  expect((await save(["USD", "EUR"])).kind).toBe("created")
+  expect((await save(["USD", "EUR"], 200)).kind).toBe("duplicate")
+  expect((await save(["USD", "GBP"])).kind).toBe("unknown")
+})
 it("round trips all 32 operators with only their applicable fields", () => {
   for (const operator of Object.values(operators).flat()) {
     const item = leaf({

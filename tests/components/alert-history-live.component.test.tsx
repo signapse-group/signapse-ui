@@ -216,6 +216,11 @@ it("retains state windows and unknown evidence in the saved order for a non-pric
   expect(event.value).toBeUndefined()
 })
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({
+    matches: false,
+    addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
+  }))
   me.mockResolvedValue({
     id: 10,
     currentWorkspace: { id: 2 },

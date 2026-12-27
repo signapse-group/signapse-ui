@@ -78,9 +78,22 @@ const condition = z
     minutes: z.int().min(1).max(1440).optional(),
     beforeMinutes: z.int().min(0).max(1440).optional(),
     afterMinutes: z.int().min(0).max(1440).optional(),
-    impacts: z.enum(impacts).array().min(1).refine(unique).optional(),
+    // Normalize unordered filters on both sides of the write and reconciliation checks.
+    impacts: z
+      .enum(impacts)
+      .array()
+      .min(1)
+      .refine(unique)
+      .transform((values) => impacts.filter((i) => values.includes(i)))
+      .optional(),
     scope: z.enum(scopes).optional(),
-    currencies: z.enum(currencyCodes).array().min(1).refine(unique).optional(),
+    currencies: z
+      .enum(currencyCodes)
+      .array()
+      .min(1)
+      .refine(unique)
+      .transform((values) => values.sort())
+      .optional(),
     unit: z.enum(["PERCENT", "QUOTE"]).optional(),
   })
   .refine((c) => {
