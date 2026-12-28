@@ -7,9 +7,6 @@ import type {
 
 export const HISTORY_PAGE_SIZE = 10
 export type DemoConversationLabels = Dictionary["demoConversation"]
-const RESPONSE_REVEAL_MIN_DURATION_MS = 600
-const RESPONSE_REVEAL_MAX_DURATION_MS = 4_000
-const RESPONSE_REVEAL_MS_PER_GRAPHEME = 12
 
 export function shouldLoadConversationHistory({
   query,
@@ -67,14 +64,9 @@ export function getMessageText(message: MarketChatMessageResponse) {
 }
 
 export function shouldRenderAssistantMarkdown(
-  message: MarketChatMessageResponse,
-  isRevealing: boolean
+  message: MarketChatMessageResponse
 ) {
-  return (
-    message.role === "ASSISTANT" &&
-    message.status === "COMPLETED" &&
-    !isRevealing
-  )
+  return message.role === "ASSISTANT" && message.status === "COMPLETED"
 }
 
 export function getRenderableConversationMessages(
@@ -94,38 +86,33 @@ export function getMessagePreviewText(
   return getMessageText(message).trim() || failureFallback
 }
 
-export function splitResponseIntoGraphemes(text: string) {
-  return Array.from(
-    new Intl.Segmenter(undefined, { granularity: "grapheme" }).segment(text),
-    ({ segment }) => segment
-  )
+const answerMotion = {
+  duration: 250,
+  stagger: 120,
+  maxGroups: 7,
+  offset: 4,
+  easing: "ease-out",
 }
 
-export function getResponseRevealDuration(graphemeCount: number) {
-  if (graphemeCount <= 0) return 0
-
-  return Math.min(
-    RESPONSE_REVEAL_MAX_DURATION_MS,
-    Math.max(
-      RESPONSE_REVEAL_MIN_DURATION_MS,
-      graphemeCount * RESPONSE_REVEAL_MS_PER_GRAPHEME
+export function revealAnswerBlocks(markdown: HTMLElement) {
+  const blocks = Array.from(markdown.children)
+  const isHeading = (block: Element) => block.matches("h1,h2,h3,h4,h5,h6")
+  // Consecutive headings share the next body block's start time.
+  const units = Math.max(1, blocks.filter((block) => !isHeading(block)).length)
+  const { duration, stagger, maxGroups, offset, easing } = answerMotion
+  const groups = Math.min(units, maxGroups)
+  let index = 0
+  for (const block of blocks) {
+    const group = Math.min(groups - 1, Math.floor((index * groups) / units))
+    block.animate(
+      [
+        { opacity: 0, transform: `translateY(${offset}px)` },
+        { opacity: 1, transform: "translateY(0)" },
+      ],
+      { duration, delay: group * stagger, easing, fill: "backwards" }
     )
-  )
-}
-
-export function getResponseRevealCount(
-  elapsedMs: number,
-  graphemeCount: number
-) {
-  if (graphemeCount <= 0) return 0
-
-  const duration = getResponseRevealDuration(graphemeCount)
-  const progress = Math.min(1, Math.max(0, elapsedMs) / duration)
-
-  return Math.min(
-    graphemeCount,
-    Math.max(1, Math.ceil(graphemeCount * progress))
-  )
+    if (!isHeading(block)) index++
+  }
 }
 
 export function getTrackingRailState({

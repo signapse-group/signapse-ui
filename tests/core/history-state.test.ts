@@ -8,13 +8,10 @@ import {
   buildConversationHistorySearchParams,
   getMessagePreviewText,
   getRenderableConversationMessages,
-  getResponseRevealCount,
-  getResponseRevealDuration,
   getTrackingRailState,
   mergeConversationHistory,
   shouldLoadConversationHistory,
   shouldRenderAssistantMarkdown,
-  splitResponseIntoGraphemes,
 } from "@/components/market-conversation-assistant/history-state"
 import { FIXED_ISO_DATE } from "@/tests/support/fixtures"
 
@@ -87,7 +84,7 @@ describe("conversation history behavior", () => {
     })
   })
 
-  it("renders only meaningful messages and reveals assistant responses deterministically", () => {
+  it("renders meaningful messages and formats completed responses immediately", () => {
     const failed = message(
       3,
       "ASSISTANT",
@@ -127,23 +124,9 @@ describe("conversation history behavior", () => {
     expect(
       getMessagePreviewText(message(5, "ASSISTANT", null, "FAILED"), "Fallback")
     ).toBe("Fallback")
-    expect(shouldRenderAssistantMarkdown(messages[0], false)).toBe(false)
-    expect(shouldRenderAssistantMarkdown(messages[1], true)).toBe(false)
-    expect(shouldRenderAssistantMarkdown(messages[1], false)).toBe(true)
-    expect(shouldRenderAssistantMarkdown(failed, false)).toBe(false)
-
-    expect(splitResponseIntoGraphemes("A\u0301 👨‍👩‍👧‍👦")).toEqual([
-      "A\u0301",
-      " ",
-      "👨‍👩‍👧‍👦",
-    ])
-    expect(getResponseRevealDuration(0)).toBe(0)
-    expect(getResponseRevealDuration(10)).toBe(600)
-    expect(getResponseRevealDuration(100)).toBe(1_200)
-    expect(getResponseRevealDuration(1_000)).toBe(4_000)
-    expect(getResponseRevealCount(0, 100)).toBe(1)
-    expect(getResponseRevealCount(600, 100)).toBe(50)
-    expect(getResponseRevealCount(1_200, 100)).toBe(100)
+    expect(shouldRenderAssistantMarkdown(messages[0])).toBe(false)
+    expect(shouldRenderAssistantMarkdown(messages[1])).toBe(true)
+    expect(shouldRenderAssistantMarkdown(failed)).toBe(false)
   })
 
   it("decides when history loads and exposes tracking rail states", () => {
