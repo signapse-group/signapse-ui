@@ -12,6 +12,10 @@ import { CookieSettings } from "@/components/cookie-settings"
 import { AuthPanel } from "@/app/[lang]/(auth)/auth-panel"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 
+// input-otp checks for a password manager badge on a timer. jsdom has no
+// layout engine, so report the unobstructed OTP input while it is mounted.
+document.elementFromPoint ??= () => document.querySelector("[data-input-otp]")
+
 const ok = { error: null }
 const method = () => vi.fn(async (): Promise<{ error: unknown }> => ok)
 const signIn = {
