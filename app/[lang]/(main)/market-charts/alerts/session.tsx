@@ -115,6 +115,8 @@ export function AlertSession({
   const [pending, setPending] = useState(false)
   const locked = useRef(false)
   const writeGeneration = useRef(0)
+  // Closing a stale draft must not count as reviewing the newer configuration.
+  const staleDeletes = useRef(new Map<string, number>())
   const [conflict, setConflict] = useState(false)
   const [completed, setCompleted] = useState<string[]>([])
   const [prompt, setPrompt] = useState<{
@@ -545,7 +547,10 @@ export function AlertSession({
     hideHistory()
     cancelNavigation()
     reset()
-    setConflict(false)
+    const staleVersion = staleDeletes.current.get(row.id)
+    if (!clone && staleVersion !== undefined && row.version > staleVersion)
+      staleDeletes.current.delete(row.id)
+    setConflict(!clone && staleDeletes.current.has(row.id))
     setActionError(undefined)
     setDraft(clone ? cloneDraft(row) : editDraft(row))
     if (clone) select(null)
@@ -579,6 +584,12 @@ export function AlertSession({
     const row = rows.find((r) => r.id === item.id)
     if (!row) return
     if (action === "edit" || action === "clone") edit(row, action === "clone")
+    else if (
+      action === "delete" &&
+      staleDeletes.current.has(row.id) &&
+      row.status !== "expired"
+    )
+      edit(row)
     else if (action === "dismiss")
       setCompleted((list) => list.filter((id) => id !== row.id))
     else if (action === "delete" || action === "renew")
@@ -631,6 +642,7 @@ export function AlertSession({
           denyAccess(result.kind)
           return
         case "STALE_REVISION":
+          if (action === "delete") staleDeletes.current.set(row.id, row.version)
           if (
             action === "delete" &&
             !editing &&
@@ -659,6 +671,7 @@ export function AlertSession({
         }
         case "deleted":
         case "saved": {
+          if (result.kind === "deleted") staleDeletes.current.delete(row.id)
           const saved = result.kind === "saved" ? result.row : undefined
           const changed =
             action === "edit" &&

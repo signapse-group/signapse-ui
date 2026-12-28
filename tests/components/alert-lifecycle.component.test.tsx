@@ -371,6 +371,26 @@ it("cancels by button or Escape and pins the entire chart alert through a remote
   expect(btn("Delete alert")).toBeEnabled()
   expect(transition).toHaveBeenCalledTimes(1)
 })
+it("requires review after dismissing a stale delete even when polling already picked up the new version", async () => {
+  await start()
+  const dialog = await requestDeletion()
+  row = { ...seed, version: 2, name: "Remote" }
+  await act(async () => {
+    fireEvent(window, new Event("online"))
+  })
+  transition.mockResolvedValueOnce({ kind: "STALE_REVISION" })
+  fireEvent.keyDown(dialog, { key: "Enter" })
+  await screen.findByText("This alert was updated elsewhere.")
+  fireEvent.keyDown(document, { key: "Escape" })
+  await screen.findByRole("button", { name: "Remote" })
+  act(() => slot.live!.remove!(row!))
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(screen.getByLabelText("Alert name")).toHaveValue("Remote")
+  expect(transition).toHaveBeenCalledTimes(1)
+  click("Delete alert")
+  expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(/Remote/)
+  expect(transition).toHaveBeenCalledTimes(1)
+})
 it("retains the chart on network failure and reports permission loss", async () => {
   await start()
   vi.stubGlobal("matchMedia", () => ({ matches: true }))
