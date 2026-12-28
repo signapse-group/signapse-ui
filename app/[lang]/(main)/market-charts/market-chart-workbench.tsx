@@ -2910,6 +2910,7 @@ function ChartSurface({
                             onAnnotationClose={handleAnnotationClose}
                             onVisibleRangeChange={handleVisibleRangeChange}
                             onDrawingSelectionChange={(selection) => {
+                              if (selection) alerts?.onClearFocus()
                               setSelectedDrawing(selection)
                               setDrawingState((current) => ({
                                 ...current,

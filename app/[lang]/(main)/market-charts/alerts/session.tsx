@@ -155,6 +155,7 @@ export function AlertSession({
   const denyAccess = useCallback(
     (kind: "permission" | "unavailable" = "permission") => {
       writeGeneration.current++
+      if (prompt?.kind === "delete") setOpen(true)
       setFilter(all)
       setUncertain(false)
       setPrompt(undefined)
@@ -177,6 +178,8 @@ export function AlertSession({
       setSavedRefreshFailed(false)
     },
     [
+      prompt?.kind,
+      setOpen,
       setTemporary,
       setPick,
       setFilter,
@@ -320,7 +323,9 @@ export function AlertSession({
         e.key !== "Escape" ||
         pending ||
         details ||
-        document.querySelector('[role="listbox"],[role="dialog"],[role="menu"]')
+        document.querySelector(
+          '[role="listbox"],[role="dialog"],[role="alertdialog"],[role="menu"]'
+        )
       )
         return
       cancelNavigation()
@@ -600,6 +605,7 @@ export function AlertSession({
     setMessage(undefined)
     setActionError(undefined)
     setActivation(undefined)
+    const failure = t(action === "delete" ? "deleteUnknown" : "uncertain")
     const args = [workspaceId, Number(row.id), row.version] as const
     if (moved) setTemporary(moved)
     const editing = moved ?? draft
@@ -625,7 +631,16 @@ export function AlertSession({
           denyAccess(result.kind)
           return
         case "STALE_REVISION":
-          if (editing) {
+          if (
+            action === "delete" &&
+            !editing &&
+            prompt &&
+            prompt.row.status !== "expired"
+          ) {
+            edit(prompt.row)
+            setConflict(true)
+            setPrompt(undefined)
+          } else if (editing) {
             if (moved) setDraft(moved)
             setConflict(true)
             setPrompt(undefined)
@@ -707,10 +722,10 @@ export function AlertSession({
           report(t(action === "renew" ? "invalid" : "invalidField"))
           return
         default:
-          report(t("uncertain"))
+          report(failure)
       }
     } catch {
-      report(t("uncertain"))
+      report(failure)
     } finally {
       if (moved) setTemporary(undefined)
       locked.current = false
@@ -744,6 +759,25 @@ export function AlertSession({
   }
 
   const existing = duplicate ?? activation?.duplicate
+  const confirmation = data && prompt && (
+    <AlertDialog
+      request={prompt}
+      rows={rows}
+      usage={data.usage}
+      lang={lang}
+      now={now}
+      pending={pending}
+      error={actionError}
+      onClose={() => {
+        setPrompt(undefined)
+        setActionError(undefined)
+      }}
+      onConfirm={() => {
+        if (prompt.kind === "delete") void mutate("delete", prompt.row)
+      }}
+      onRenew={(expiry) => void mutate("renew", prompt.row, expiry)}
+    />
+  )
   const panel = open && !picking && (
     <AlertPanel
       lang={lang}
@@ -922,25 +956,7 @@ export function AlertSession({
           onConfirm={(id) => void submit(id ? Number(id) : "paused")}
         />
       )}
-      {data && prompt && (
-        <AlertDialog
-          request={prompt}
-          rows={rows}
-          usage={data.usage}
-          lang={lang}
-          now={now}
-          pending={pending}
-          error={actionError}
-          onClose={() => {
-            setPrompt(undefined)
-            setActionError(undefined)
-          }}
-          onConfirm={() => {
-            if (prompt.kind === "delete") void mutate("delete", prompt.row)
-          }}
-          onRenew={(expiry) => void mutate("renew", prompt.row, expiry)}
-        />
-      )}
+      {confirmation}
       {data && existing && details && (
         <AlertDialog
           lang={lang}
@@ -954,9 +970,12 @@ export function AlertSession({
       )}
     </AlertPanel>
   )
+  const canActOnChart =
+    !pending && !draft && !prompt && !activation && !linesHidden
   const slotProps: ChartAlertSlot = {
     drawingGuard: navigation.drawingGuard,
     panel,
+    overlay: !open && confirmation,
     formOpen: !!draft && !!data && !history,
     calendarOpen: calendar,
     onCalendarChange(value) {
@@ -989,6 +1008,7 @@ export function AlertSession({
       </Button>
     ),
     onClearFocus: () => {
+      if (prompt) return
       cancelNavigation()
       select(null)
     },
@@ -1010,10 +1030,17 @@ export function AlertSession({
                 ? temporary
                 : row
             ),
-      commit:
-        !pending && !draft && !prompt && !activation && !linesHidden
-          ? commitMove
-          : undefined,
+      commit: canActOnChart ? commitMove : undefined,
+      remove: (item) => {
+        if (
+          canActOnChart &&
+          item.id === selected &&
+          item.assetId === assetId &&
+          item.status !== "expired" &&
+          rows.some((r) => r.id === item.id && r.version === item.version)
+        )
+          act("delete", item)
+      },
       edit: (item) => {
         const row = rows.find((r) => r.id === item.id)
         if (!pending && row) edit(row)
@@ -1033,7 +1060,8 @@ export function AlertSession({
             !filterRows(rows, filter).some((item) => item.id === row.id)
           )
             setFilter(chartFilter)
-          setOpen(true)
+          // The mobile sheet would cover the selected band and its actions.
+          setOpen(!window.matchMedia("(max-width: 767px)").matches)
           setCalendar(false)
           if (row.id !== selected) select(row.id)
         }

@@ -894,9 +894,19 @@ it("checks revisions, expiry query, duplicate confirmation and stale rejections"
   expect(await transitionAlert(5, 100, 2, "delete")).toEqual({
     kind: "deleted",
   })
+  expect(request.mock.calls[4][0]).toMatch(
+    /market-charts\/workspaces\/5\/alerts\/100\?revision=2$/
+  )
   expect(request.mock.calls[4][1].method).toBe("DELETE")
+  request.mockResolvedValueOnce({
+    status: 422,
+    data: { code: "STALE_REVISION", field: "revision" },
+  })
+  expect(await transitionAlert(5, 100, 2, "delete")).toMatchObject({
+    kind: "STALE_REVISION",
+  })
   expect((await transitionAlert(6, 100, 2, "delete")).kind).toBe("permission")
-  expect(request).toHaveBeenCalledTimes(5)
+  expect(request).toHaveBeenCalledTimes(6)
 })
 it("never displays another draft's preview or a stale revision", async () => {
   const id = crypto.randomUUID()

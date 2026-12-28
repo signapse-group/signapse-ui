@@ -1,4 +1,4 @@
-import { Bell, Pencil, Plus } from "lucide-react"
+import { Bell, Pencil, Plus, Trash2 } from "lucide-react"
 import type { AppLocale } from "@/app/lib/i18n/config"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
@@ -53,6 +53,7 @@ export function AlertPriceBand({
   bottom,
   onFocus,
   edit,
+  remove,
 }: {
   name: string
   selected: boolean
@@ -61,6 +62,7 @@ export function AlertPriceBand({
   bottom?: number
   onFocus: () => void
   edit?: { label: string; run: () => void }
+  remove?: { label: string; run: () => void }
 }) {
   const zone = bottom !== undefined
   return (
@@ -76,10 +78,19 @@ export function AlertPriceBand({
         muted && "opacity-40"
       )}
     >
-      <div className="pointer-events-auto absolute top-0 left-2 flex max-w-[min(65%,calc(82%-88px))] -translate-y-1/2 items-center @min-[640px]/plot:max-w-[calc(50%-88px)]">
+      <div
+        className="pointer-events-auto absolute left-2 flex max-w-[calc(min(85%,100%-44px)-56px)] -translate-y-1/2 items-center gap-2 @min-[640px]/plot:max-w-[50%]"
+        style={{
+          top: edit ? `clamp(16px, ${top}px, 100cqh - 16px)` : undefined,
+          marginTop: edit ? -top : undefined,
+        }}
+      >
         <button
           type="button"
-          onClick={onFocus}
+          onClick={(e) => {
+            e.currentTarget.focus({ preventScroll: true })
+            onFocus()
+          }}
           aria-pressed={selected}
           className={cn(alertLabel, selected && selectedAlertRing)}
         >
@@ -94,11 +105,26 @@ export function AlertPriceBand({
             className={cn(
               alertLabel,
               selectedAlertRing,
-              "absolute left-full ml-2 size-6 justify-center px-0"
+              "size-6 shrink-0 justify-center px-0"
             )}
             onClick={edit.run}
           >
             <Pencil className="size-3" />
+          </button>
+        )}
+        {edit && remove && (
+          <button
+            type="button"
+            aria-label={remove.label}
+            title={remove.label}
+            className={cn(
+              alertLabel,
+              selectedAlertRing,
+              "size-6 shrink-0 justify-center px-0 hover:text-destructive"
+            )}
+            onClick={remove.run}
+          >
+            <Trash2 className="size-3" />
           </button>
         )}
       </div>

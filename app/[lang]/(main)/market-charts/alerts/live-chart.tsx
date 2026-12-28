@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react"
 import { createPortal } from "react-dom"
 import type { Chart } from "klinecharts"
 import type { AppLocale } from "@/app/lib/i18n/config"
@@ -25,6 +31,7 @@ export interface ChartAlerts {
   pick?: PickTarget
   create?: (price: string) => void
   focus: (row: AlertRow) => void
+  remove?: (row: AlertRow) => void
   edit?: (row: AlertRow) => void
   commit?: (row: AlertRow, rule: Rule) => void
   change: (rule: Rule) => void
@@ -86,12 +93,14 @@ export function LiveChartAlerts({
   alerts,
   precision,
   ready,
+  drawingSelected,
 }: {
   pane: HTMLElement
   chart: Chart
   alerts: ChartAlerts
   precision: number
   ready: () => boolean
+  drawingSelected?: () => boolean
 }) {
   // The picker is remounted on entry and exit. Cancel discards this local preview.
   const [preview, setPreview] = useState<Rule>()
@@ -133,6 +142,79 @@ export function LiveChartAlerts({
       (mark) => ({ ...mark, row })
     )
   )
+  const overlay = useRef<HTMLDivElement>(null)
+  const [anchor, setAnchor] = useState<string>()
+  function selectMark(row: AlertRow, id: string) {
+    setAnchor(id)
+    alerts.focus(row)
+  }
+  const selectAt = useEffectEvent((y: number) => {
+    if (draft || pick || drag || !ready() || drawingSelected?.()) return
+    // Let the chart handle drawing hits and pans before considering price bands.
+    const hit = marks.findIndex((_, i) => Math.abs(y - positions[i]) <= 5)
+    const mark =
+      hit >= 0
+        ? marks[hit]
+        : marks.find(
+            ({ row, target }, i) =>
+              target.field === "lower" &&
+              marks.some(
+                (other, j) =>
+                  other.row === row &&
+                  other.target.id === target.id &&
+                  other.target.field === "upper" &&
+                  y >= Math.min(positions[i], positions[j]) &&
+                  y <= Math.max(positions[i], positions[j])
+              )
+          )
+    if (!mark) return
+    pane
+      .closest<HTMLElement>('[role="application"]')
+      ?.focus({ preventScroll: true })
+    selectMark(mark.row, mark.target.id)
+  })
+  const onDelete = useEffectEvent((e: KeyboardEvent) => {
+    if (
+      e.key !== "Delete" ||
+      e.defaultPrevented ||
+      e.repeat ||
+      e.isComposing ||
+      e.altKey ||
+      e.ctrlKey ||
+      e.metaKey ||
+      e.shiftKey ||
+      draft ||
+      pick ||
+      drag ||
+      !ready() ||
+      drawingSelected?.() ||
+      !alerts.edit ||
+      !alerts.commit ||
+      !alerts.remove ||
+      !(e.target instanceof HTMLElement) ||
+      document.activeElement !== e.target ||
+      (e.target !== e.currentTarget &&
+        (!overlay.current?.contains(e.target) ||
+          e.target.closest<HTMLElement>("[data-alert-id]")?.dataset.alertId !==
+            selected)) ||
+      e.target.closest(
+        'input,textarea,select,[contenteditable],[role="textbox"]'
+      ) ||
+      document.querySelector(
+        'dialog[open],[role="dialog"],[role="alertdialog"],[role="menu"],[role="listbox"]'
+      )
+    )
+      return
+    const row = marks.find((m) => m.row.id === selected)?.row
+    if (!row || row.status === "expired") return
+    e.preventDefault()
+    alerts.remove(row)
+  })
+  const selectedMarks = marks.filter(
+    (m) => m.row.id === selected && m.target.field !== "upper"
+  )
+  const actions =
+    selectedMarks.find((m) => m.target.id === anchor) ?? selectedMarks[0]
   const values = marks.map((mark) => mark.price).join(",")
   // KLineChart also rescales the Y axis on ticks and manual axis drags.
   useEffect(() => {
@@ -158,6 +240,7 @@ export function LiveChartAlerts({
   useEffect(() => {
     let press: { x: number; y: number; id: number } | undefined
     let timer: ReturnType<typeof setTimeout> | undefined
+    let selectionFrame = 0
     let touchUntil = 0
     function clear() {
       clearTimeout(timer)
@@ -173,6 +256,7 @@ export function LiveChartAlerts({
       else if (!alerts.draft && Number(price) > 0) alerts.create?.(price)
     }
     function down(e: PointerEvent) {
+      cancelAnimationFrame(selectionFrame)
       clear()
       if (
         e.isPrimary === false ||
@@ -196,8 +280,12 @@ export function LiveChartAlerts({
     }
     function up(e: PointerEvent) {
       move(e)
-      if (press?.id === e.pointerId && latest.current.alerts.pick)
-        open(e.clientY - pane.getBoundingClientRect().top)
+      if (press && press.id === e.pointerId) {
+        const y = e.clientY - pane.getBoundingClientRect().top
+        if (latest.current.alerts.pick) open(y)
+        // KLineChart consumes touchend without a click. Wait for drawing selection.
+        else selectionFrame = requestAnimationFrame(() => selectAt(y))
+      }
       clear()
     }
     function menu(e: MouseEvent) {
@@ -230,6 +318,8 @@ export function LiveChartAlerts({
       open(crosshair.y)
     }
     chart.subscribeAction("onCrosshairFeatureClick", createFromCrosshair)
+    const region = pane.closest<HTMLElement>('[role="application"]')
+    region?.addEventListener("keydown", onDelete)
     pane.addEventListener("pointerdown", down)
     pane.addEventListener("pointermove", move)
     pane.addEventListener("pointerup", up)
@@ -239,6 +329,8 @@ export function LiveChartAlerts({
     return () => {
       clear()
       chart.unsubscribeAction("onCrosshairFeatureClick", createFromCrosshair)
+      region?.removeEventListener("keydown", onDelete)
+      cancelAnimationFrame(selectionFrame)
       pane.removeEventListener("pointerdown", down)
       pane.removeEventListener("pointermove", move)
       pane.removeEventListener("pointerup", up)
@@ -250,7 +342,8 @@ export function LiveChartAlerts({
   const t = alertCopy(lang)
   return (
     <div
-      className="@container/plot pointer-events-none absolute inset-0 z-10 overflow-hidden"
+      ref={overlay}
+      className="@container-size/plot pointer-events-none absolute inset-0 z-10 overflow-hidden"
       onPointerDown={(e) => e.stopPropagation()}
       onMouseDown={(e) => e.stopPropagation()}
       onTouchStart={(e) => e.stopPropagation()}
@@ -397,7 +490,7 @@ export function LiveChartAlerts({
           )
         }
         return (
-          <div key={key}>
+          <div key={key} data-alert-id={row.id}>
             {draft ? (
               <div
                 style={{
@@ -420,9 +513,17 @@ export function LiveChartAlerts({
                   muted={!!selected && !selectedRow}
                   top={top}
                   bottom={bottom}
-                  onFocus={() => alerts.focus(row)}
+                  onFocus={() => selectMark(row, target.id)}
+                  remove={
+                    alerts.remove && !drag
+                      ? {
+                          label: t("delete"),
+                          run: () => alerts.remove?.(row),
+                        }
+                      : undefined
+                  }
                   edit={
-                    editable && alerts.edit
+                    editable && alerts.edit && marks[i] === actions
                       ? {
                           label: t("edit") + " " + row.name,
                           run: () => alerts.edit?.(row),

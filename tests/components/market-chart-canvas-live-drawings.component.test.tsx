@@ -9,6 +9,8 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react"
+import type { ChartAlerts } from "@/app/[lang]/(main)/market-charts/alerts/live-chart"
+import { levelRule } from "@/app/[lang]/(main)/market-charts/alerts/conditions/model"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import {
@@ -179,6 +181,7 @@ class TestResizeObserver {
 }
 
 interface CanvasTestOptions {
+  chartAlerts?: ChartAlerts
   assetId?: number
   candles?: MarketChartCandleItemResponse[]
   drawingToolActive?: boolean
@@ -237,6 +240,7 @@ function renderCanvas(
         liveQuoteIsLive={false}
         calendarLayerEnabled={false}
         annotationLayerEnabled={false}
+        chartAlerts={options.chartAlerts}
         drawingToolActive={options.drawingToolActive ?? false}
         timeframe={timeframe}
         symbol={options.symbol ?? "MARKET"}
@@ -655,6 +659,71 @@ describe("MarketChartCanvas saved drawing sync", () => {
     expect(onDrawingChange).not.toHaveBeenCalled()
     expect(onDrawingToolComplete).toHaveBeenCalledOnce()
     expect(candles).toEqual(originalCandles)
+  })
+
+  it("clears a drawing on alert selection and allows reselecting the same drawing without deleting it", async () => {
+    vi.stubGlobal("ResizeObserver", TestResizeObserver)
+    const pane = document.createElement("div")
+    chartFixture.getDom.mockImplementation((id) =>
+      id ? pane : chartFixture.root
+    )
+    const ref = createRef<MarketChartCanvasHandle>()
+    const selection = vi.fn()
+    const focus = vi.fn()
+    const chartAlerts: ChartAlerts = {
+      lang: "vi",
+      rows: [
+        {
+          id: "1",
+          name: "BTC",
+          asset: "BTC",
+          status: "active",
+          rule: levelRule("20", "touch"),
+          frequency: "once",
+          cooldown: "off",
+          telegram: false,
+        },
+      ],
+      selected: null,
+      focus,
+      change: vi.fn(),
+      cancelPick: vi.fn(),
+    }
+    const canvas = (drawingToolActive: boolean) =>
+      renderCanvas(ref, [], 0, vi.fn(), vi.fn(), "1h", selection, {
+        chartAlerts,
+        drawingToolActive,
+      })
+    try {
+      const { rerender } = render(canvas(false))
+      await waitFor(() =>
+        expect(pane.querySelector("button[aria-pressed]")).not.toBeNull()
+      )
+      act(() => ref.current!.syncSavedDrawings([savedDrawing]))
+      const overlay = chartFixture.overlays.find((o) => o.onSelected) as {
+        id: string
+        onSelected: (e: unknown) => void
+        onClick: (e: unknown) => void
+      }
+      act(() => overlay.onSelected({ overlay }))
+      expect(selection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: overlay.id })
+      )
+      fireEvent.click(pane.querySelector("button[aria-pressed]")!)
+      expect(selection).toHaveBeenLastCalledWith(null)
+      expect(focus).toHaveBeenCalledWith(chartAlerts.rows[0])
+      act(() => overlay.onClick({ overlay }))
+      expect(selection).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: overlay.id })
+      )
+      expect(chartFixture.overlays).toContain(overlay)
+      rerender(canvas(true))
+      expect(pane.querySelector("button[aria-pressed]")).toBeNull()
+    } finally {
+      chartFixture.getDom.mockImplementation((id) =>
+        id ? null : chartFixture.root
+      )
+    }
   })
 
   it("keeps the current selection when another saved drawing changes remotely", async () => {

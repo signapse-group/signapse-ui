@@ -1897,6 +1897,12 @@ export const MarketChartCanvas = forwardRef<
       isLocked: isDraft ? false : drawingLockedRef.current,
       isMagnetEnabled: drawingMagnetRef.current,
       isVisible: drawingVisibleRef.current,
+      onClick(event) {
+        // A label click clears our selection outside KLineChart's canvas.
+        // Clicking the same overlay again may not emit another onSelected.
+        if (!selectedDrawingIdRef.current)
+          emitDrawingSelection(event.overlay.id)
+      },
       onDeselected(event) {
         if (selectedDrawingIdRef.current === event.overlay.id) {
           clearDrawingSelection()
@@ -3760,7 +3766,14 @@ export const MarketChartCanvas = forwardRef<
             key={chartLoadId + ":" + (chartAlerts.pick?.field ?? "view")}
             pane={candlePane}
             chart={alertChart}
-            alerts={chartAlerts}
+            drawingSelected={() => !!selectedDrawingIdRef.current}
+            alerts={{
+              ...chartAlerts,
+              focus(row) {
+                if (selectedDrawingIdRef.current) clearDrawingSelection()
+                chartAlerts.focus(row)
+              },
+            }}
             precision={pricePrecision ?? 4}
             ready={() => chartContextReadyRef.current}
           />,
