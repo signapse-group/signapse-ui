@@ -180,6 +180,7 @@ export function createMarketChartDrawingOverlay({
   style = DEFAULT_MARKET_CHART_DRAWING_STYLE,
   tool,
   points = [],
+  onClick,
   onDeselected,
   onDrawEnd,
   onPressedMoveStart,
@@ -198,6 +199,7 @@ export function createMarketChartDrawingOverlay({
   style?: MarketChartDrawingStyle
   tool: MarketChartDrawingTool
   points?: OverlayCreate["points"]
+  onClick?: OverlayCreate["onClick"]
   onDeselected: NonNullable<OverlayCreate["onDeselected"]>
   onDrawEnd: NonNullable<OverlayCreate["onDrawEnd"]>
   onPressedMoveStart?: OverlayCreate["onPressedMoveStart"]
@@ -218,6 +220,7 @@ export function createMarketChartDrawingOverlay({
     name: MARKET_CHART_DRAWING_TOOL_OVERLAYS[tool],
     needDefaultXAxisFigure: false,
     needDefaultYAxisFigure: isPriceLevelDrawingTool(tool),
+    onClick,
     onDeselected,
     onDrawEnd,
     onPressedMoveStart,

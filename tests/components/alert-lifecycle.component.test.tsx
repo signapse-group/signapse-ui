@@ -83,6 +83,7 @@ async function start(name = "Original") {
           <>
             {value.toggle}
             {value.panel}
+            {value.overlay}
           </>
         )
       }}
@@ -92,10 +93,12 @@ async function start(name = "Original") {
   await screen.findByRole("button", { name })
 }
 beforeEach(() => {
+  vi.stubGlobal("matchMedia", () => ({ matches: false }))
   row = seed
   read.mockImplementation(async () => snapshot())
 })
 afterEach(() => {
+  vi.unstubAllGlobals()
   cleanup()
   vi.resetAllMocks()
 })
@@ -165,8 +168,8 @@ it("only shows the completed notice for a trigger during edit, keeps completed o
     return { kind: "deleted" }
   })
   fireEvent.click(
-    within(screen.getByRole("dialog")).getByRole("button", {
-      name: "Delete alert",
+    within(screen.getByRole("alertdialog")).getByRole("button", {
+      name: "Delete",
     })
   )
   expect(await screen.findByText("No alerts yet")).toBeVisible()
@@ -311,4 +314,120 @@ it("preserves absolute expiration on unrelated edits, delegates presets and drop
   expect(expired.rows.every((r) => r.status === "expired" && !r.movement)).toBe(
     true
   )
+})
+
+async function requestDeletion() {
+  await act(async () => slot.live!.focus(row!))
+  act(() => slot.live!.remove!(row!))
+  return screen.getByRole("alertdialog", { name: "Delete this alert?" })
+}
+it("cancels by button or Escape and pins the entire chart alert through a remote update", async () => {
+  row = {
+    ...seed,
+    rule: {
+      ...seed.rule,
+      children: [
+        ...seed.rule.children,
+        ...singleRule({
+          id: "zone",
+          operator: "inside",
+          lower: "10",
+          upper: "20",
+        }).children,
+      ],
+    },
+  }
+  await start()
+  const dialog = await requestDeletion()
+  expect(dialog).toHaveAttribute("data-size", "sm")
+  expect(dialog).toHaveAccessibleDescription(/can’t undo/)
+  expect(within(dialog).getByText("Original")).toBeVisible()
+  expect(within(dialog).getByText("BTC")).toBeVisible()
+  expect(within(dialog).getByText(/entire alert/)).toBeVisible()
+  fireEvent.keyDown(dialog, { key: "Escape" })
+  await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull())
+  await requestDeletion()
+  click("Cancel")
+  const confirmation = await requestDeletion()
+  fireEvent.keyDown(confirmation, { key: "Enter", repeat: true })
+  expect(transition).not.toHaveBeenCalled()
+  row = { ...seed, version: 2, name: "Remote" }
+  await act(async () => {
+    fireEvent(window, new Event("online"))
+  })
+  transition.mockResolvedValueOnce({ kind: "STALE_REVISION" })
+  fireEvent.keyDown(confirmation, { key: "Enter" })
+  expect(
+    await screen.findByText("This alert was updated elsewhere.")
+  ).toBeVisible()
+  expect(btn("Delete alert")).toBeDisabled()
+  expect(transition.mock.calls).toEqual([
+    [7, 71, 1, "delete", false, undefined],
+  ])
+  click("Reload latest")
+  await waitFor(() =>
+    expect(screen.getByLabelText("Alert name")).toHaveValue("Remote")
+  )
+  expect(btn("Delete alert")).toBeEnabled()
+  expect(transition).toHaveBeenCalledTimes(1)
+})
+it("requires review after dismissing a stale delete even when polling already picked up the new version", async () => {
+  await start()
+  const dialog = await requestDeletion()
+  row = { ...seed, version: 2, name: "Remote" }
+  await act(async () => {
+    fireEvent(window, new Event("online"))
+  })
+  transition.mockResolvedValueOnce({ kind: "STALE_REVISION" })
+  fireEvent.keyDown(dialog, { key: "Enter" })
+  await screen.findByText("This alert was updated elsewhere.")
+  fireEvent.keyDown(document, { key: "Escape" })
+  await screen.findByRole("button", { name: "Remote" })
+  act(() => slot.live!.remove!(row!))
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(screen.getByLabelText("Alert name")).toHaveValue("Remote")
+  expect(transition).toHaveBeenCalledTimes(1)
+  click("Delete alert")
+  expect(screen.getByRole("alertdialog")).toHaveAccessibleDescription(/Remote/)
+  expect(transition).toHaveBeenCalledTimes(1)
+})
+it("retains the chart on network failure and reports permission loss", async () => {
+  await start()
+  vi.stubGlobal("matchMedia", () => ({ matches: true }))
+  const dialog = await requestDeletion()
+  expect(slot.panel).toBeFalsy()
+  transition.mockRejectedValueOnce(new Error("offline"))
+  fireEvent.click(within(dialog).getByRole("button", { name: "Delete" }))
+  expect(await within(dialog).findByRole("alert")).toHaveTextContent(
+    /confirm deletion/
+  )
+  expect(slot.live!.rows[0].id).toBe("71")
+  transition.mockResolvedValueOnce({ kind: "permission" })
+  fireEvent.keyDown(dialog, { key: "Enter" })
+  expect(await screen.findByText(/You need permission/)).toBeVisible()
+  expect(screen.queryByRole("alertdialog")).toBeNull()
+  expect(transition).toHaveBeenCalledTimes(2)
+})
+it("removes only the confirmed row and its chart marks once", async () => {
+  const other = { ...seed, id: "72", name: "Other" }
+  read.mockImplementation(async () => ({
+    ...snapshot(),
+    rows: [...snapshot().rows, other],
+  }))
+  await start()
+  const dialog = await requestDeletion()
+  transition.mockImplementationOnce(async () => {
+    row = undefined
+    return { kind: "deleted" }
+  })
+  fireEvent.keyDown(dialog, { key: "Enter" })
+  expect(within(dialog).getByRole("button", { name: "Cancel" })).toBeDisabled()
+  expect(within(dialog).getByRole("button", { name: /Delete/ })).toBeDisabled()
+  expect(within(dialog).getByRole("status")).toBeVisible()
+  fireEvent.keyDown(dialog, { key: "Enter" })
+  await waitFor(() => expect(slot.live!.rows.map((r) => r.id)).toEqual(["72"]))
+  expect(slot.live!.selected).toBeNull()
+  expect(btn("Other")).toBeVisible()
+  expect(screen.queryByText("Original")).toBeNull()
+  expect(transition).toHaveBeenCalledTimes(1)
 })

@@ -138,9 +138,20 @@ const labels = {
   ],
   newExpiry: ["New expiry", "Hạn mới"],
   expired: ["Expired", "Đã hết hạn"],
+  deleteTitle: ["Delete this alert?", "Xóa cảnh báo này?"],
+  deleteAction: ["Delete", "Xóa"],
+  deleting: ["Deleting…", "Đang xóa…"],
+  deleteEntire: [
+    "This deletes the entire alert and all its conditions, even if you selected only one threshold.",
+    "Thao tác này xóa toàn bộ cảnh báo và mọi điều kiện, kể cả khi bạn chỉ chọn một ngưỡng.",
+  ],
+  deleteUnknown: [
+    "Could not confirm deletion. Check your alerts before trying again.",
+    "Chưa thể xác nhận kết quả xóa. Hãy kiểm tra cảnh báo trước khi thử lại.",
+  ],
   deleteHelp: [
-    "Monitoring will stop. Previous events remain in History.",
-    "Việc theo dõi sẽ dừng. Các sự kiện trước đó vẫn còn trong Lịch sử.",
+    "Monitoring will stop. Previous events will remain in History. You can’t undo this action.",
+    "Việc theo dõi sẽ dừng. Các sự kiện trước đó vẫn còn trong Lịch sử. Bạn không thể hoàn tác thao tác này.",
   ],
   full: ["Active alert limit reached", "Đã hết chỗ cho cảnh báo"],
   active: ["active alerts", "cảnh báo đang bật"],

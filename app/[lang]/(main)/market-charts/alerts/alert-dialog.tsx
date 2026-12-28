@@ -1,4 +1,17 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
+import { Trash2Icon } from "lucide-react"
+import {
+  AlertDialog as DeleteDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogMedia,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog"
+import { Spinner } from "@/components/ui/spinner"
 import {
   Dialog,
   DialogContent,
@@ -13,7 +26,7 @@ import { useBrowserTimeZone } from "@/app/lib/i18n/browser-time-zone"
 import { MovementDetails, WaitingReason } from "./manager/movement"
 import { managerCopy } from "./manager/copy"
 import { alertCopy } from "./copy"
-import { conditionSummary } from "./conditions"
+import { conditionSummary, leaves } from "./conditions"
 import type { AlertRow, Usage } from "./manager/model"
 import { Expiration, expiryAt, localInput, type Expiry } from "./expiry"
 
@@ -66,7 +79,77 @@ export function AlertDialog({
   const quota = kind === "quota",
     swap = quota && usage.active === usage.limit
   const title = quota ? "full" : kind === "removed" ? "watch" : kind
+  const popup = useRef<HTMLDivElement>(null)
   const portal = useOverlayPortalContainer()
+  if (kind === "delete") {
+    return (
+      <DeleteDialog
+        open
+        onOpenChange={(open) => {
+          if (!open && !pending) onClose()
+        }}
+      >
+        <AlertDialogContent
+          size="sm"
+          portalContainer={portal}
+          ref={popup}
+          initialFocus={popup}
+          className="max-h-[90dvh] overflow-y-auto"
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return
+            if (e.repeat || e.nativeEvent.isComposing) {
+              e.preventDefault()
+              return
+            }
+            if (e.target === e.currentTarget && !pending) {
+              e.preventDefault()
+              onConfirm()
+            }
+          }}
+        >
+          <AlertDialogHeader>
+            <AlertDialogMedia className="bg-destructive/10 text-destructive">
+              <Trash2Icon />
+            </AlertDialogMedia>
+            <AlertDialogTitle>{t("deleteTitle")}</AlertDialogTitle>
+            <AlertDialogDescription className="min-w-0 wrap-anywhere">
+              <strong className="mb-2 block text-foreground">
+                <span>{row.name}</span> · <span>{row.asset}</span>
+              </strong>
+              <span className="mb-2 block">
+                {conditionSummary(row.rule, lang)}
+              </span>
+              {leaves(row.rule).length > 1 && (
+                <span className="mb-2 block">{t("deleteEntire")}</span>
+              )}
+              {t("deleteHelp")}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {error && (
+            <p role="alert" className="text-sm text-destructive">
+              {error}
+            </p>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel variant="outline" disabled={pending}>
+              {t("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={pending}
+              onClick={(e) => {
+                e.preventDefault()
+                onConfirm()
+              }}
+            >
+              {pending && <Spinner aria-label={t("deleting")} />}
+              {t("deleteAction")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </DeleteDialog>
+    )
+  }
   return (
     <Dialog
       open
@@ -144,7 +227,6 @@ export function AlertDialog({
             <p>{t("renewHelp")}</p>
           </>
         )}
-        {kind === "delete" && <p>{t("deleteHelp")}</p>}
         {kind === "removed" && <p>{t("removed")}</p>}
         {(quota || kind === "full") && <p>{t(swap ? "quotaHelp" : "free")}</p>}
         {swap && (
@@ -211,11 +293,6 @@ export function AlertDialog({
               }
             >
               {t("renewPaused")}
-            </Button>
-          )}
-          {kind === "delete" && (
-            <Button variant="destructive" onClick={() => onConfirm()}>
-              {t("delete")}
             </Button>
           )}
           {kind === "removed" && (

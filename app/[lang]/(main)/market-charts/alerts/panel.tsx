@@ -38,6 +38,11 @@ export function AlertPanel({
   const toggleLabel = t(linesHidden ? "showLines" : "hideLines")
   const ref = useRef<HTMLElement>(null)
   useEffect(() => {
+    if (
+      view === "alerts" &&
+      document.activeElement?.closest('[role="application"]')
+    )
+      return
     ref.current?.focus({ preventScroll: true })
   }, [view])
   useEffect(() => {

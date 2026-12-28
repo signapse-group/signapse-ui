@@ -258,3 +258,141 @@ it("keeps one native create action and removes its hit target when disabled", ()
   syncAlertCrosshair(chart, false, palette)
   expect(features).toEqual([])
 })
+
+it.each(["en", "vi"] as const)(
+  "selects a line or zone, isolates Delete and keeps separate edit and delete targets (%s)",
+  async (lang) => {
+    const pane = document.createElement("div")
+    pane.setAttribute("role", "application")
+    pane.tabIndex = 0
+    document.body.appendChild(pane)
+    const chart = {
+      subscribeAction: vi.fn(),
+      unsubscribeAction: vi.fn(),
+      convertToPixel: () => [{ y: 2 }, { y: 150 }, { y: 90 }, { y: 60 }],
+      convertFromPixel: () => [{ value: 20 }],
+    } as unknown as Chart
+    const a = {
+      id: "1",
+      version: 1,
+      name: "A",
+      asset: "BTC",
+      status: "active",
+      rule: singleRule({ operator: "touch", price: "40" }),
+      frequency: "once",
+      cooldown: "off",
+      telegram: false,
+    } as const
+    const b = {
+      ...a,
+      id: "2",
+      name: "B",
+      rule: {
+        logic: "AND" as const,
+        not: false,
+        children: [
+          ...singleRule({
+            id: "zone",
+            operator: "inside",
+            lower: "10",
+            upper: "20",
+          }).children,
+          ...singleRule({ id: "line", operator: "gt", price: "25" }).children,
+        ],
+      },
+    }
+    const remove = vi.fn(),
+      edit = vi.fn(),
+      focus = vi.fn()
+    let drawing = false
+    const view = (selected: string | null) => (
+      <LiveChartAlerts
+        chart={chart}
+        pane={pane}
+        precision={2}
+        ready={() => true}
+        drawingSelected={() => drawing}
+        alerts={{
+          lang,
+          rows: [a, b],
+          selected,
+          focus,
+          edit,
+          remove,
+          commit: vi.fn(),
+          change: vi.fn(),
+          cancelPick: vi.fn(),
+        }}
+      />
+    )
+    const { rerender } = render(view(null), { container: pane })
+    const label = await screen.findByRole("button", { name: "A" })
+    const trash = () =>
+      screen.queryByRole("button", {
+        name: lang === "vi" ? "Xóa cảnh báo" : "Delete alert",
+      })
+    async function tap(y: number, end = y) {
+      for (const [type, clientY] of [
+        ["pointerdown", y],
+        ["pointerup", end],
+      ] as const)
+        fireEvent(pane, new MouseEvent(type, { bubbles: true, clientY }))
+      await act(async () => {
+        await new Promise(requestAnimationFrame)
+      })
+    }
+    const del = (target: HTMLElement, repeat = false) =>
+      fireEvent.keyDown(target, { key: "Delete", repeat })
+    pane.focus()
+    fireEvent.mouseOver(label)
+    del(pane)
+    expect(trash()).toBeNull()
+    await tap(2, 120)
+    expect(focus).not.toHaveBeenCalled()
+    await tap(2)
+    expect(focus).toHaveBeenCalledWith(a)
+    rerender(view(a.id))
+    fireEvent.click(label)
+    expect(label).toHaveFocus()
+    del(label, true)
+    const input = document.createElement("input")
+    pane.appendChild(input)
+    input.focus()
+    del(input)
+    del(pane)
+    input.remove()
+    const dialog = document.createElement("div")
+    dialog.setAttribute("role", "dialog")
+    document.body.appendChild(dialog)
+    pane.focus()
+    del(pane)
+    dialog.remove()
+    drawing = true
+    del(pane)
+    await tap(120)
+    expect(focus).not.toHaveBeenCalledWith(b)
+    drawing = false
+    const grip = pane.querySelector<HTMLButtonElement>(
+      "button[title].cursor-ns-resize"
+    )!
+    Object.assign(grip, { setPointerCapture: vi.fn() })
+    fireEvent(grip, new MouseEvent("pointerdown", { bubbles: true }))
+    grip.focus()
+    del(grip)
+    fireEvent.pointerCancel(grip)
+    expect(remove).not.toHaveBeenCalled()
+    pane.focus()
+    del(pane)
+    expect(remove).toHaveBeenCalledExactlyOnceWith(a)
+    await tap(120)
+    expect(focus).toHaveBeenLastCalledWith(b)
+    rerender(view(b.id))
+    fireEvent.click(trash()!)
+    expect(remove).toHaveBeenLastCalledWith(b)
+    expect(edit).not.toHaveBeenCalled()
+    fireEvent.click(trash()!.previousElementSibling!)
+    expect(edit).toHaveBeenCalledExactlyOnceWith(b)
+    rerender(view(null))
+    expect(trash()).toBeNull()
+  }
+)

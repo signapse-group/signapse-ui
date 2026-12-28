@@ -176,6 +176,8 @@ export function AlertForm({
               size="icon-sm"
               variant="ghost"
               aria-label={t("delete")}
+              title={t("delete")}
+              disabled={state === "conflict"}
               onClick={onDelete}
             >
               <Trash2 />
