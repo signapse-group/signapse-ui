@@ -238,6 +238,7 @@ async function openAndSubmit(message: string, locale: "en" | "vi" = "vi") {
 
 describe("MarketConversationAssistant submission contract", () => {
   let mobileViewport = false
+  let reducedMotion = true
 
   beforeAll(() => {
     Object.defineProperty(window, "PointerEvent", {
@@ -250,7 +251,7 @@ describe("MarketConversationAssistant submission contract", () => {
         (media: string) =>
           ({
             matches:
-              media.includes("prefers-reduced-motion") ||
+              (reducedMotion && media.includes("prefers-reduced-motion")) ||
               (!mobileViewport && media === "(min-width: 768px)"),
             media,
             onchange: null,
@@ -296,6 +297,7 @@ describe("MarketConversationAssistant submission contract", () => {
   afterEach(() => {
     cleanup()
     mobileViewport = false
+    reducedMotion = true
     window.localStorage.removeItem("signapse.assistant-launcher-side")
     window.localStorage.removeItem("signapse.assistant-launcher-position")
     vi.unstubAllGlobals()
@@ -1648,7 +1650,7 @@ describe("MarketConversationAssistant submission contract", () => {
 
     const restoredUnderstanding = await screen.findByText(
       /I will check the market context first/,
-      { selector: "span[aria-hidden=true]" }
+      { selector: "p" }
     )
     expect(restoredUnderstanding).toBeVisible()
     expect(restoredUnderstanding.textContent).toBe(understanding.publicMessage)
@@ -2338,6 +2340,78 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(getMarketConversationMessages).not.toHaveBeenCalled()
   })
 
+  it.each([false, true])(
+    "renders the entire answer once with reduced motion %s",
+    async (reduce) => {
+      reducedMotion = reduce
+      const animate = vi.fn(function (
+        this: Element,
+        _frames: Keyframe[],
+        options: KeyframeAnimationOptions
+      ) {
+        return { block: this, delay: options.delay }
+      })
+      Object.defineProperty(HTMLElement.prototype, "animate", {
+        configurable: true,
+        value: animate,
+      })
+      try {
+        submitMarketConversationMessage.mockResolvedValue({
+          success: true,
+          data: acceptedTurn,
+        })
+        const content = [
+          "# CPI",
+          "**Intro**",
+          "| A | B |\n|---|---|\n| 1 | 2 |",
+          "- First\n- Second",
+          "> Quote",
+          "    code",
+          ...Array.from({ length: 9 }, (_, i) => "Paragraph " + i),
+        ].join("\n\n")
+        streamMarketConversationTurn.mockResolvedValue({
+          ...successfulTurn,
+          assistantMessage: { ...successfulTurn.assistantMessage, content },
+        })
+        const view = renderAssistant()
+        const { composer, user } = await openAndSubmit(
+          acceptedTurn.userMessage.content
+        )
+        const markdown = (
+          await screen.findByText("Intro", { selector: "strong" })
+        ).closest(".typeset")!
+        expect(markdown.querySelector(".typeset-scroll > table")).toBeVisible()
+        expect(markdown.lastElementChild).toHaveTextContent("Paragraph 8")
+        const delays = () =>
+          animate.mock.results.flatMap(({ value }) =>
+            value.block.parentElement === markdown ? [value.delay] : []
+          )
+        const expected = reduce
+          ? []
+          : [
+              0, 0, 0, 120, 120, 240, 240, 360, 360, 480, 480, 600, 600, 720,
+              720,
+            ]
+        expect(delays()).toEqual(expected)
+        const copy = within(
+          markdown.closest('[data-slot="message-scroller-item"]') as HTMLElement
+        ).getByRole("button", { name: viDictionary.demoConversation.copy })
+        await user.click(copy)
+        expect(await navigator.clipboard.readText()).toBe(content)
+        await user.type(composer, "Next")
+        expect(
+          screen.getByRole("button", {
+            name: viDictionary.demoConversation.send,
+          })
+        ).toBeEnabled()
+        view.rerender(assistantTree("vi", [], 7))
+        expect(delays()).toEqual(expected)
+      } finally {
+        Reflect.deleteProperty(HTMLElement.prototype, "animate")
+      }
+    }
+  )
+
   it("discloses understanding before ordered tool steps and the saved Markdown answer", async () => {
     let resolveAcceptance!: (result: {
       success: true
@@ -2367,6 +2441,11 @@ describe("MarketConversationAssistant submission contract", () => {
       "muted"
     )
     expect((await screen.findAllByText("Đang gửi"))[0]).toBeVisible()
+    const pendingRow = question.closest('[data-slot="message-scroller-item"]')
+    expect(pendingRow).toHaveAttribute(
+      "data-message-id",
+      "pending-user-message"
+    )
     const runningLabel = viDictionary.demoConversation.understandingRequest
     const completedLabel = viDictionary.demoConversation.requestUnderstood
     expect(screen.queryByText(runningLabel)).toBeNull()
@@ -2377,6 +2456,11 @@ describe("MarketConversationAssistant submission contract", () => {
     expect(
       await screen.findByText("Đã nhận", { selector: "[role=status]" })
     ).toBeVisible()
+    expect(pendingRow).toBeInTheDocument()
+    expect(pendingRow).toHaveAttribute(
+      "data-message-id",
+      String(acceptedTurn.userMessage.id)
+    )
     expect(
       screen.getByText(runningLabel).closest("[data-status=running]")
     ).toBeTruthy()
@@ -2404,9 +2488,7 @@ describe("MarketConversationAssistant submission contract", () => {
       name: runningLabel,
     })
     expect(runningUnderstanding).toHaveAttribute("aria-expanded", "true")
-    expect(
-      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
-    ).toBeVisible()
+    expect(screen.getByText(publicMessage, { selector: "p" })).toBeVisible()
 
     streamOptions.onProgress({
       ...understandingStep,
@@ -3048,9 +3130,7 @@ describe("MarketConversationAssistant submission contract", () => {
     })
     expect(trigger).toHaveAccessibleName(runningLabel)
     expect(trigger).toHaveAttribute("aria-expanded", "false")
-    expect(
-      screen.getByText(publicMessage, { selector: "span[aria-hidden=true]" })
-    ).not.toBeVisible()
+    expect(screen.getByText(publicMessage, { selector: "p" })).not.toBeVisible()
   })
 
   it("uses the English progress labels for the same turn pattern", async () => {
