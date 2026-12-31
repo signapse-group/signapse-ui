@@ -20,15 +20,15 @@ const base = {
   templateKey: "template",
   canView: true,
   initial,
+  sameContent: (a: string, b: string) => a === b,
   dictionary: en,
   latest: async () => ({ value: "latest", revision: 9 }),
   save: vi.fn<
     (
       value: string,
       revision: number
-    ) => Promise<{ conflict: true } | { conflict: false; result: number }>
+    ) => Promise<{ errorCode: string } | { result: number }>
   >(async () => ({
-    conflict: false as const,
     result: 2,
   })),
 }
@@ -38,7 +38,7 @@ function view(
     copy?: (v: string) => Promise<void>
     discard?: (
       revision: number
-    ) => Promise<{ conflict: false; result: typeof initial }>
+    ) => Promise<{ result: typeof initial } | { errorCode: string }>
   } = {}
 ) {
   return (
@@ -87,7 +87,7 @@ describe("Telegram draft session", () => {
   })
 
   it("serializes saves and never acknowledges changes made in flight", async () => {
-    let resolve!: (outcome: { conflict: false; result: number }) => void
+    let resolve!: (outcome: { result: number }) => void
     base.save.mockImplementationOnce(
       () =>
         new Promise((done) => {
@@ -101,7 +101,7 @@ describe("Telegram draft session", () => {
     edit("x".repeat(4001))
     await tick()
     expect(base.save).toHaveBeenCalledTimes(1)
-    await act(async () => resolve({ conflict: false, result: 3 }))
+    await act(async () => resolve({ result: 3 }))
     expect(warned()).toBe(true)
     expect(screen.getByRole("textbox")).toHaveAttribute("data-saved", "false")
     await tick()
@@ -112,7 +112,8 @@ describe("Telegram draft session", () => {
 
   it("retries the newest offline edit and preserves content after failure", async () => {
     base.save.mockRejectedValueOnce(new Error())
-    render(view())
+    const latest = vi.fn(async () => initial)
+    render(view({ latest }))
     fireEvent(window, new Event("offline"))
     edit("first")
     edit("second")
@@ -126,12 +127,130 @@ describe("Telegram draft session", () => {
     expect(warned()).toBe(true)
     fireEvent.click(screen.getByRole("button", { name: t.retry }))
     await tick()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(base.save).toHaveBeenCalledOnce()
+    await tick()
     expect(base.save).toHaveBeenCalledTimes(2)
     expect(warned()).toBe(false)
   })
 
+  it("accepts a lost acknowledgement only after checking the saved content", async () => {
+    base.save.mockRejectedValueOnce(new Error())
+    const latest = vi.fn(async () => ({ value: "mine", revision: 4 }))
+    render(view({ latest }))
+    edit("mine")
+    await tick()
+    reconnect()
+    await tick()
+    await tick()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(base.save).toHaveBeenCalledOnce()
+    expect(warned()).toBe(false)
+    expect(screen.getByText(t.saved)).toBeVisible()
+  })
+
+  it("reports saved after a manual check confirms the current draft", async () => {
+    base.save.mockRejectedValueOnce(new Error())
+    const discard = vi.fn(async () => ({ result: initial }))
+    const latest = vi.fn(async () => ({ value: "mine", revision: 4 }))
+    render(view({ latest, discard }))
+    edit("mine")
+    await tick()
+    fireEvent.click(screen.getByRole("button", { name: t.check }))
+    await tick()
+    expect(screen.getByText(t.saved)).toBeVisible()
+    expect(screen.queryByText(t.paused)).toBeNull()
+    expect(warned()).toBe(false)
+    expect(discard).not.toHaveBeenCalled()
+    expect(base.save).toHaveBeenCalledOnce()
+  })
+
+  it("stops if content changed without a corresponding revision change", async () => {
+    base.save.mockRejectedValueOnce(new Error())
+    render(view({ latest: async () => ({ value: "different", revision: 1 }) }))
+    edit("local")
+    await tick()
+    reconnect()
+    await tick()
+    expect(screen.getByText(t.conflict)).toBeVisible()
+    expect(screen.getByRole("textbox")).toHaveValue("local")
+    expect(base.save).toHaveBeenCalledOnce()
+  })
+
+  it("preserves edits made during readback and uses the recovered revision", async () => {
+    base.save.mockRejectedValueOnce(new Error())
+    let resolve!: (snapshot: typeof initial) => void
+    const latest = () =>
+      new Promise<typeof initial>((done) => {
+        resolve = done
+      })
+    render(view({ latest }))
+    edit("sent")
+    await tick()
+    edit("second")
+    await tick()
+    edit("third")
+    await act(async () => resolve({ value: "sent", revision: 4 }))
+    expect(warned()).toBe(true)
+    expect(screen.getByRole("textbox")).toHaveValue("third")
+    await tick()
+    expect(base.save.mock.calls).toEqual([
+      ["sent", 1],
+      ["third", 4],
+    ])
+  })
+
+  it("never retries a write after readback failure or divergent remote data", async () => {
+    base.save.mockRejectedValueOnce(new Error())
+    const latest = vi.fn(base.latest).mockRejectedValueOnce(new Error())
+    render(view({ latest }))
+    edit("mine")
+    await tick()
+    reconnect()
+    await tick()
+    expect(screen.getByText(t.failed)).toBeVisible()
+    fireEvent.click(screen.getByRole("button", { name: t.retry }))
+    await tick()
+    expect(screen.getByText(t.conflict)).toBeVisible()
+    expect(screen.getByRole("textbox")).toHaveValue("mine")
+    expect(warned()).toBe(true)
+    expect(base.save).toHaveBeenCalledOnce()
+    expect(latest).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not infer a revision conflict from a generic 409", async () => {
+    base.save.mockResolvedValueOnce({ errorCode: "409" })
+    render(view())
+    edit("mine")
+    await tick()
+    expect(screen.getByText(t.failed)).toBeVisible()
+    expect(screen.queryByText(t.latest)).toBeNull()
+    expect(warned()).toBe(true)
+  })
+
+  it("does not auto-save or replay an unacknowledged discard", async () => {
+    const discard = vi.fn(async () => {
+      throw new Error()
+    })
+    const latest = vi.fn(base.latest)
+    render(view({ discard, latest }))
+    edit("local")
+    await confirm(t.discard)
+    reconnect()
+    await tick()
+    expect(screen.getByText(t.discardFailed)).toBeVisible()
+    expect(screen.queryByText(t.discard)).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: t.check }))
+    await tick()
+    expect(latest).toHaveBeenCalledOnce()
+    expect(discard).toHaveBeenCalledOnce()
+    expect(screen.getByText(t.conflict)).toBeVisible()
+    expect(screen.getByRole("textbox")).toHaveValue("local")
+    expect(base.save).not.toHaveBeenCalled()
+  })
+
   it("halts on conflict through reconnect and loads the latest only after confirmation", async () => {
-    base.save.mockResolvedValueOnce({ conflict: true })
+    base.save.mockResolvedValueOnce({ errorCode: "TEMPLATE_REVISION_CONFLICT" })
     render(view())
     edit("mine")
     await tick()
@@ -150,7 +269,7 @@ describe("Telegram draft session", () => {
 
   it("copies current editor content without writing to the conflicting source", async () => {
     const copy = vi.fn(async () => {})
-    base.save.mockResolvedValueOnce({ conflict: true })
+    base.save.mockResolvedValueOnce({ errorCode: "TEMPLATE_REVISION_CONFLICT" })
     render(view({ copy }))
     edit("local")
     await tick()
@@ -166,7 +285,6 @@ describe("Telegram draft session", () => {
 
   it("restores applied content using the acknowledged draft revision", async () => {
     const discard = vi.fn(async () => ({
-      conflict: false as const,
       result: { value: "applied", revision: 7 },
     }))
     render(view({ discard }))
@@ -179,7 +297,7 @@ describe("Telegram draft session", () => {
   })
 
   it("keeps the local draft after unsuccessful conflict recovery", async () => {
-    base.save.mockResolvedValueOnce({ conflict: true })
+    base.save.mockResolvedValueOnce({ errorCode: "TEMPLATE_REVISION_CONFLICT" })
     const fail = async () => {
       throw new Error()
     }

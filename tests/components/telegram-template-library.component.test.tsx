@@ -13,7 +13,7 @@ afterEach(cleanup)
 const row: PersonalTemplate = {
   key: "1",
   name: "Gold",
-  language: "en",
+  language: { key: "en", label: "English" },
   status: "changed",
   updatedAt: new Date(2026, 11, 30),
   schedules: 2,
@@ -22,6 +22,12 @@ const library = {
   accountKey: "owner",
   rows: [
     row,
+    {
+      ...row,
+      key: "3",
+      name: "Tokyo",
+      language: { key: "ja", label: "Japanese" },
+    },
     { ...row, key: "2", name: null, language: null, status: "draft" as const },
   ],
   starters: [],
@@ -53,7 +59,7 @@ it("combines name, status and language filters and resets on account change", as
   expect(screen.queryByText(t.untitled)).toBeNull()
   for (const [name, option] of [
     [t.status, t.changed],
-    [t.language, t.vi],
+    [t.language, "Japanese"],
   ]) {
     await user.click(screen.getByRole("combobox", { name }))
     await user.click(await screen.findByRole("option", { name: option }))
@@ -61,6 +67,14 @@ it("combines name, status and language filters and resets on account change", as
   expect(screen.getByText(t.noResults)).toBeTruthy()
   await clickButton(user, t.clear)
   expect(screen.getByText("Gold")).toBeTruthy()
+  await user.click(screen.getByRole("combobox", { name: t.language }))
+  await user.click(await screen.findByRole("option", { name: "Japanese" }))
+  expect(screen.getByText("Tokyo")).toBeTruthy()
+  expect(screen.queryByText("Gold")).toBeNull()
+  await user.click(screen.getByRole("combobox", { name: t.language }))
+  await user.click(await screen.findByRole("option", { name: t.unset }))
+  expect(screen.getByText(t.untitled)).toBeTruthy()
+  expect(screen.queryByText("Tokyo")).toBeNull()
   await user.type(screen.getByRole("searchbox"), "Gold")
   rerender(
     <TemplateLibrary

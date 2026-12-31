@@ -62,7 +62,7 @@ type Status = "draft" | "changed" | "applied"
 export type PersonalTemplate = {
   key: string
   name: string | null
-  language: AppLocale | null
+  language: { key: string; label: string } | null
   status: Status
   schedules: number
   updatedAt: Date
@@ -301,13 +301,22 @@ function Library({
   const starterTab = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState("")
   const [status, setStatus] = useState<Status | "all">("all")
-  const [language, setLanguage] = useState<AppLocale | "all">("all")
+  const [language, setLanguage] = useState("all")
   const { rows, starters, createBlank, openSchedules } = access
+  const languages = new Map([["all", t.allLanguages]])
+  for (const row of rows) {
+    if (row.language)
+      languages.set("lang:" + row.language.key, row.language.label)
+    else languages.set("unset", t.unset)
+  }
+  const selectedLanguage = languages.has(language) ? language : "all"
   const term = query.trim().toLocaleLowerCase(locale)
   const matching = rows.filter(
     (row) =>
       (status === "all" || row.status === status) &&
-      (language === "all" || row.language === language) &&
+      (selectedLanguage === "all" ||
+        selectedLanguage ===
+          (row.language ? "lang:" + row.language.key : "unset")) &&
       (row.name?.trim() || t.untitled).toLocaleLowerCase(locale).includes(term)
   )
   function explore() {
@@ -384,9 +393,9 @@ function Library({
               />
               <Choice
                 label={t.language}
-                value={language}
-                options={["all", ...SUPPORTED_APP_LOCALES] as const}
-                labelFor={(l) => (l === "all" ? t.allLanguages : t[l])}
+                value={selectedLanguage}
+                options={[...languages.keys()]}
+                labelFor={(key) => languages.get(key) ?? t.allLanguages}
                 onChange={setLanguage}
                 className="w-full sm:w-auto sm:min-w-32"
               />
@@ -431,9 +440,7 @@ function Library({
                           {name}
                         </div>
                       </TableCell>
-                      <TableCell>
-                        {row.language ? t[row.language] : t.unset}
-                      </TableCell>
+                      <TableCell>{row.language?.label ?? t.unset}</TableCell>
                       <TableCell>
                         <Badge
                           variant={

@@ -22,16 +22,18 @@ import {
 } from "@/components/ui/alert-dialog"
 
 type Snapshot<T, Revision> = { value: T; revision: Revision }
-type Write<Result> = { conflict: true } | { conflict: false; result: Result }
+type Write<Result> = { errorCode: string } | { result: Result }
 
 // The editor supplies immutable content. Only bind actions granted to the
-// viewer. The integration owns revision checks and maps failures to rejections.
+// viewer. Report definitive failures by domain code, never by HTTP status.
+// Reject the promise when delivery is uncertain. Compare all editable content.
 type Props<T, Revision> = {
   dictionary: Pick<Dictionary, "telegramDraft">
   accountKey: string
   templateKey: string
   canView: boolean
   initial: Snapshot<T, Revision>
+  sameContent: (a: T, b: T) => boolean
   save?: (value: T, revision: Revision) => Promise<Write<Revision>>
   discard?: (revision: Revision) => Promise<Write<Snapshot<T, Revision>>>
   latest: () => Promise<Snapshot<T, Revision>>
@@ -59,6 +61,7 @@ export function TelegramDraftSession<T, Revision>(props: Props<T, Revision>) {
 function Session<T, Revision>({
   dictionary,
   initial,
+  sameContent,
   save,
   latest,
   copy,
@@ -74,19 +77,34 @@ function Session<T, Revision>({
     "save" | "latest" | "discard" | "copy" | null
   >(null)
   const [failed, setFailed] = useState(false)
+  const [uncertain, setUncertain] = useState<
+    { sent: typeof draft } | "discard" | null
+  >(null)
+  const [discardFailed, setDiscardFailed] = useState(false)
   const [conflict, setConflict] = useState(false)
   const [confirmation, setConfirmation] = useState<"latest" | "discard" | null>(
     null
   )
   const [notice, setNotice] = useState<
-    "latestFailed" | "discardFailed" | "copyFailed" | "copied" | null
+    | "latestFailed"
+    | "discardFailed"
+    | "copyFailed"
+    | "copied"
+    | "checked"
+    | null
   >(null)
   const dirty = saved.draft !== draft
   const [copiedDraft, setCopiedDraft] = useState<typeof draft | null>(null)
-  const unsaved = dirty && !(conflict && copiedDraft === draft)
+  const unsaved = (dirty || !!uncertain) && !(conflict && copiedDraft === draft)
   const readOnly = !save || pending === "latest" || pending === "discard"
   const canSave = Boolean(
-    save && dirty && online && !conflict && !pending && !failed
+    save &&
+    dirty &&
+    online &&
+    !conflict &&
+    !pending &&
+    !failed &&
+    !discardFailed
   )
 
   useEffect(() => {
@@ -150,16 +168,44 @@ function Session<T, Revision>({
     }
   }, [unsaved, t.unsaved])
 
+  // Never chain another write from a read. The editor, permissions or even
+  // the mounted account may have changed while the read was in flight.
+  async function reconcile() {
+    if (!uncertain) return
+    const remote = await latest()
+    if (
+      uncertain !== "discard" &&
+      sameContent(remote.value, uncertain.sent.value)
+    ) {
+      setSaved({ draft: uncertain.sent, revision: remote.revision })
+    } else if (
+      !Object.is(remote.revision, saved.revision) ||
+      !sameContent(remote.value, saved.draft.value)
+    ) {
+      setConflict(true)
+    }
+    setUncertain(null)
+  }
+
   const autosave = useEffectEvent(async () => {
     if (!save || !canSave) return
     const attempt = reconnects.current
     setPending("save")
     try {
+      if (uncertain) {
+        await reconcile()
+        return
+      }
       const outcome = await save(draft.value, saved.revision)
-      if (outcome.conflict) setConflict(true)
+      if ("errorCode" in outcome) {
+        if (outcome.errorCode === "TEMPLATE_REVISION_CONFLICT")
+          setConflict(true)
+        else setFailed(true)
+      }
       // A later edit stays dirty but must build on this acknowledged revision.
       else setSaved({ draft, revision: outcome.result })
     } catch {
+      if (!uncertain) setUncertain({ sent: draft })
       setFailed(attempt === reconnects.current)
     } finally {
       setPending(null)
@@ -169,7 +215,23 @@ function Session<T, Revision>({
     if (!canSave) return
     const timer = window.setTimeout(() => void autosave(), 500)
     return () => window.clearTimeout(timer)
-  }, [canSave, draft])
+  }, [canSave, draft, uncertain])
+
+  async function checkUncertainWrite() {
+    if (pending || !online || !uncertain) return
+    setPending("discard")
+    setNotice(null)
+    try {
+      await reconcile()
+      setFailed(false)
+      setDiscardFailed(true)
+      setNotice("checked")
+    } catch {
+      setNotice("latestFailed")
+    } finally {
+      setPending(null)
+    }
+  }
 
   async function replace(action: "latest" | "discard") {
     if (pending || !online) return
@@ -179,10 +241,15 @@ function Session<T, Revision>({
     try {
       let next: Snapshot<T, Revision>
       if (action === "discard") {
-        if (!discard || !save || conflict) return
+        if (!discard || !save || conflict || uncertain) return
         const outcome = await discard(saved.revision)
-        if (outcome.conflict) {
-          setConflict(true)
+        if ("errorCode" in outcome) {
+          if (outcome.errorCode === "TEMPLATE_REVISION_CONFLICT")
+            setConflict(true)
+          else {
+            setDiscardFailed(true)
+            setNotice("discardFailed")
+          }
           return
         }
         next = outcome.result
@@ -192,9 +259,15 @@ function Session<T, Revision>({
       const replacement = { value: next.value }
       setDraft(replacement)
       setSaved({ draft: replacement, revision: next.revision })
+      setUncertain(null)
+      setDiscardFailed(false)
       setFailed(false)
       setConflict(false)
     } catch {
+      if (action === "discard") {
+        if (!uncertain) setUncertain("discard")
+        setDiscardFailed(true)
+      }
       setNotice(action === "latest" ? "latestFailed" : "discardFailed")
     } finally {
       setPending(null)
@@ -220,13 +293,15 @@ function Session<T, Revision>({
     ? t.conflict
     : !save
       ? t.readOnly
-      : !dirty
-        ? t.saved
-        : !online
-          ? t.offline
-          : failed
-            ? t.failed
-            : t.saving
+      : discardFailed && (dirty || uncertain)
+        ? t.paused
+        : !dirty
+          ? t.saved
+          : !online
+            ? t.offline
+            : failed
+              ? t.failed
+              : t.saving
   return (
     <>
       <div className="flex flex-wrap items-center gap-2">
@@ -236,16 +311,23 @@ function Session<T, Revision>({
         >
           {status}
         </p>
-        {failed && online && !conflict && save && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!!pending}
-            onClick={() => setFailed(false)}
-          >
-            {t.retry}
-          </Button>
-        )}
+        {(failed || (discardFailed && dirty)) &&
+          online &&
+          !conflict &&
+          save && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!!pending}
+              onClick={() => {
+                setFailed(false)
+                setDiscardFailed(false)
+                setNotice(null)
+              }}
+            >
+              {t.retry}
+            </Button>
+          )}
         {copy && (
           <Button
             type="button"
@@ -256,7 +338,17 @@ function Session<T, Revision>({
             {t.copy}
           </Button>
         )}
-        {(conflict || (discard && save)) && (
+        {uncertain && discard && save && (failed || discardFailed) && (
+          <Button
+            type="button"
+            variant="outline"
+            disabled={!online || !!pending}
+            onClick={checkUncertainWrite}
+          >
+            {t.check}
+          </Button>
+        )}
+        {(conflict || (!uncertain && discard && save)) && (
           <AlertDialog
             open={confirmation === action}
             onOpenChange={(open) => setConfirmation(open ? action : null)}
@@ -291,9 +383,11 @@ function Session<T, Revision>({
             </AlertDialogContent>
           </AlertDialog>
         )}
-        {notice && (
+        {notice && !(notice === "checked" && conflict) && (
           <p
-            role={notice === "copied" ? "status" : "alert"}
+            role={
+              notice === "copied" || notice === "checked" ? "status" : "alert"
+            }
             className="text-sm"
           >
             {t[notice]}
@@ -303,11 +397,12 @@ function Session<T, Revision>({
       {children({
         value: draft.value,
         readOnly,
-        isDraftSaved: !dirty && !pending && !conflict,
+        isDraftSaved: !dirty && !pending && !conflict && !uncertain,
         unsaved,
         onChange(next) {
           if (readOnly) return
           setDraft({ value: next })
+          setDiscardFailed(false)
           setFailed(false)
           setNotice(null)
         },

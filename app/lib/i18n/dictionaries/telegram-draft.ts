@@ -4,6 +4,10 @@ export const telegramDraftVi = {
   offline: "Đang chờ kết nối để lưu nháp",
   failed: "Không thể lưu nháp.",
   retry: "Thử lưu lại",
+  check: "Kiểm tra bản nháp",
+  checked: "Đã kiểm tra bản nháp. Bạn có thể chọn hủy thay đổi.",
+  paused:
+    "Đã tạm dừng tự động lưu. Bạn có thể tiếp tục chỉnh sửa hoặc hủy thay đổi.",
   conflict:
     "Phiên khác đã cập nhật bản nháp. Các thay đổi tại đây chưa được lưu vào mẫu gốc.",
   latest: "Mở bản mới nhất",
@@ -28,6 +32,9 @@ export const telegramDraftEn: typeof telegramDraftVi = {
   offline: "Waiting for a connection to save the draft",
   failed: "Unable to save draft.",
   retry: "Retry save",
+  check: "Check draft",
+  checked: "Draft checked. You can choose to discard changes.",
+  paused: "Autosave paused. Continue editing or discard your changes.",
   conflict:
     "Another session updated this draft. Your changes here have not been saved to the original template.",
   latest: "Open latest draft",
