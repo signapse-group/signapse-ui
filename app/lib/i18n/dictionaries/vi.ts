@@ -1,3 +1,6 @@
+import { telegramDraftVi } from "./telegram-draft"
+import { telegramTemplatesVi } from "./telegram-templates"
+
 export const vi = {
   cookies: {
     title: "Cài đặt cookie",
@@ -2959,6 +2962,8 @@ export const vi = {
       invalidUrl: "Hãy nhập URL media hợp lệ.",
     },
   },
+  telegramDraft: telegramDraftVi,
+  telegramTemplates: telegramTemplatesVi,
   telegram: {
     readDenied: "Bạn không có quyền truy cập khu vực cấu hình Telegram.",
     validationInvalid: "Dữ liệu Telegram không hợp lệ.",

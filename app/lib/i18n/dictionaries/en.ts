@@ -1,3 +1,6 @@
+import { telegramDraftEn } from "./telegram-draft"
+import { telegramTemplatesEn } from "./telegram-templates"
+
 import type { Dictionary } from "../dictionary-types"
 
 export const en: Dictionary = {
@@ -2983,6 +2986,8 @@ export const en: Dictionary = {
       invalidUrl: "Enter a valid media URL.",
     },
   },
+  telegramDraft: telegramDraftEn,
+  telegramTemplates: telegramTemplatesEn,
   telegram: {
     readDenied: "You do not have permission to access Telegram settings.",
     validationInvalid: "Telegram data is invalid.",

@@ -15,6 +15,7 @@ import {
   Activity,
   CalendarClock,
   GlobeIcon,
+  Library,
   Newspaper,
   Trash2,
   X,
@@ -46,7 +47,8 @@ import {
   AppListTableHead,
   AppListTableHeaderRow,
 } from "@/components/app-list-table"
-import { Button } from "@/components/ui/button"
+import { LocalizedLink } from "@/components/localized-link"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
   Combobox,
   ComboboxCollection,
@@ -218,8 +220,10 @@ function isCompleteSignalEngineSetting(
 export function TelegramConfigurationPage({
   priceScope,
   data,
+  templateLibraryHref,
   canCreateBotConnections = false,
 }: {
+  templateLibraryHref?: string
   priceScope?: (PriceScope & { name: string }) | null
   data: TelegramConfigurationData
   canCreateBotConnections?: boolean
@@ -441,6 +445,7 @@ export function TelegramConfigurationPage({
       />
       {canShowSchedulePanel ? (
         <MarketAnalysisSchedulePanel
+          templateLibraryHref={templateLibraryHref}
           schedules={schedules}
           activeDestinations={activeDestinations}
           currentWorkspace={data.currentWorkspace}
@@ -459,6 +464,10 @@ export function TelegramConfigurationPage({
           canReadSchedules={data.sectionAccess.schedules}
           scheduleActions={data.scheduleActions}
         />
+      ) : templateLibraryHref ? (
+        <div className="min-[1024px]:col-span-2 min-[1024px]:row-start-2">
+          <TemplateLibraryLink href={templateLibraryHref} />
+        </div>
       ) : null}
       <div className="flex min-w-0 flex-col gap-8 min-[1024px]:col-start-2 min-[1024px]:row-start-1">
         <BotConnectionsCard
@@ -739,7 +748,21 @@ function FeatureRoutingSection({
   )
 }
 
+function TemplateLibraryLink({ href }: { href: string }) {
+  const { dictionary } = useLocalization()
+  return (
+    <LocalizedLink
+      href={href}
+      className={buttonVariants({ variant: "outline" })}
+    >
+      <Library aria-hidden="true" />
+      {dictionary.telegramTemplates.entry}
+    </LocalizedLink>
+  )
+}
+
 function MarketAnalysisSchedulePanel({
+  templateLibraryHref,
   schedules,
   activeDestinations,
   currentWorkspace,
@@ -753,6 +776,7 @@ function MarketAnalysisSchedulePanel({
   scheduleActions,
 }: {
   schedules: TelegramMarketAnalysisScheduleResponse[]
+  templateLibraryHref?: string
   activeDestinations: TelegramDestinationResponse[]
   currentWorkspace: TelegramConfigurationData["currentWorkspace"]
   watchlistAssets: TelegramConfigurationData["watchlistAssets"]
@@ -984,7 +1008,10 @@ function MarketAnalysisSchedulePanel({
             {t.schedule.panelDescription}
           </p>
         </div>
-        <div className="flex flex-col items-start gap-1 md:ms-auto md:items-end">
+        <div className="flex flex-wrap items-center gap-2 md:ms-auto md:justify-end">
+          {templateLibraryHref && (
+            <TemplateLibraryLink href={templateLibraryHref} />
+          )}
           {scheduleActions.create ? (
             <CreateTelegramScheduleDialog
               activeDestinations={activeDestinations}
