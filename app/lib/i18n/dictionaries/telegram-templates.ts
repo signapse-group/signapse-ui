@@ -41,6 +41,19 @@ export const telegramTemplatesEn = {
   retry: "Retry",
   loading: "Loading templates…",
   noStarters: "No starter templates available.",
+  startersError: "Some starter templates couldn’t be loaded.",
+  reload: "Refresh library",
+  openFailed: "Couldn’t open this template. Refresh the library and try again.",
+  createFailed: "Couldn’t create a template. Please try again.",
+  uncertain:
+    "Creation could not be confirmed. Check the library before creating another copy.",
+  starterNames: {
+    MORNING_BRIEF: "Morning Brief",
+    PROFESSIONAL_ANALYSIS: "Professional Analysis",
+    SCALPING_UPDATE: "Scalping Update",
+    TECHNICAL_OUTLOOK: "Technical Outlook",
+    TRADER_COMMUNITY: "Trader Community",
+  },
 }
 
 export const telegramTemplatesVi = {
@@ -86,4 +99,17 @@ export const telegramTemplatesVi = {
   retry: "Thử lại",
   loading: "Đang tải template…",
   noStarters: "Chưa có mẫu dựng sẵn.",
+  startersError: "Không tải được một số mẫu dựng sẵn.",
+  reload: "Tải lại thư viện",
+  openFailed: "Không mở được template này. Hãy tải lại thư viện và thử lại.",
+  createFailed: "Không tạo được template. Vui lòng thử lại.",
+  uncertain:
+    "Chưa xác nhận được kết quả tạo template. Hãy kiểm tra thư viện trước khi tạo thêm bản sao.",
+  starterNames: {
+    MORNING_BRIEF: "Bản tin đầu ngày",
+    PROFESSIONAL_ANALYSIS: "Phân tích chuyên sâu",
+    SCALPING_UPDATE: "Cập nhật ngắn hạn",
+    TECHNICAL_OUTLOOK: "Phân tích kỹ thuật",
+    TRADER_COMMUNITY: "Cộng đồng giao dịch",
+  },
 }

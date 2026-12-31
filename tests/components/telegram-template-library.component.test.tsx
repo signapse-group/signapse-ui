@@ -1,5 +1,12 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from "@testing-library/react"
+import {
+  cleanup,
+  render,
+  screen,
+  within,
+  waitFor,
+  fireEvent,
+} from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, expect, it, vi } from "vitest"
 import { en } from "@/app/lib/i18n/dictionaries/en"
@@ -41,7 +48,7 @@ it("keeps access, loading and retry separate from empty content", async () => {
   const retry = vi.fn()
   const { rerender } = render(<TemplateLibrary {...props} access={null} />)
   expect(screen.getByRole("alert").textContent).toBe(t.denied)
-  rerender(<TemplateLibrary {...props} access="loading" />)
+  rerender(<TemplateLibrary dictionary={en} access="loading" />)
   expect(screen.getByRole("status").textContent).toBe(t.loading)
   rerender(<TemplateLibrary {...props} access={{ retry }} />)
   await clickButton(userEvent.setup(), t.retry)
@@ -56,7 +63,7 @@ it("combines name, status and language filters and resets on account change", as
   expect(screen.getByText(t.unset)).toBeTruthy()
   expect(screen.queryByRole("button")).toBeNull()
   await user.type(screen.getByRole("searchbox"), " GoLD ")
-  expect(screen.queryByText(t.untitled)).toBeNull()
+  await waitFor(() => expect(screen.queryByText(t.untitled)).toBeNull())
   for (const [name, option] of [
     [t.status, t.changed],
     [t.language, "Japanese"],
@@ -85,6 +92,43 @@ it("combines name, status and language filters and resets on account change", as
   expect(screen.getByText(t.empty)).toBeTruthy()
   expect((screen.getByRole("searchbox") as HTMLInputElement).value).toBe("")
   expect(screen.queryByText(t.blank)).toBeNull()
+})
+
+it("restores search, language, status and tab from the URL without losing unrelated parameters", async () => {
+  const user = userEvent.setup()
+  const original = window.location.href
+  try {
+    window.history.replaceState(
+      null,
+      "",
+      "/en/telegram/templates?status=changed&language=en&q=Gold&other=1&page=9"
+    )
+    render(
+      <TemplateLibrary
+        {...props}
+        access={{ ...library, search: window.location.search }}
+      />
+    )
+    expect(screen.getByRole("searchbox")).toHaveValue("Gold")
+    expect(screen.queryByText("Tokyo")).toBeNull()
+    await user.clear(screen.getByRole("searchbox"))
+    await user.type(screen.getByRole("searchbox"), "x &+")
+    await waitFor(() =>
+      expect(new URLSearchParams(location.search).get("q")).toBe("x &+")
+    )
+    expect(location.search).toContain("other=1")
+    expect(location.search).not.toContain("page=")
+    const prior = location.href
+    await user.click(screen.getByRole("tab", { name: t.starters }))
+    expect(location.search).toContain("tab=starters")
+    window.history.replaceState(null, "", prior)
+    fireEvent(window, new PopStateEvent("popstate"))
+    expect(screen.getByRole("searchbox")).toHaveValue("x &+")
+    await clickButton(user, t.clear)
+    expect(location.search).toBe("?other=1")
+  } finally {
+    window.history.replaceState(null, "", original)
+  }
 })
 
 it.each([

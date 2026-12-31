@@ -17,6 +17,17 @@ import { PermissionProvider } from "@/components/permission-provider"
 
 afterEach(cleanup)
 
+it("keeps the library under Telegram without a generic detail crumb", () => {
+  mocks.pathname = "/vi/telegram/templates"
+  render(
+    <LocalizationProvider locale="vi" dictionary={viDictionary}>
+      <AppBreadcrumb />
+    </LocalizationProvider>
+  )
+  expect(screen.getByText("Telegram")).toHaveAttribute("aria-current", "page")
+  expect(screen.queryByText(viDictionary.common.detail)).toBeNull()
+})
+
 describe("role route breadcrumbs", () => {
   it.each([
     {

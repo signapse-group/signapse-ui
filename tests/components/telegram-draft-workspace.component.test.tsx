@@ -1,0 +1,193 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import type { TemplateDetail } from "@/app/lib/telegram/templates"
+import {
+  getTemplate,
+  copyContent,
+  saveDraft,
+} from "@/app/api/telegram/templates"
+import { TemplateDraftWorkspace } from "@/app/[lang]/(main)/telegram/templates/draft-workspace"
+
+vi.mock("@/app/api/telegram/templates", () => ({
+  getTemplate: vi.fn(),
+  copyContent: vi.fn(),
+  saveDraft: vi.fn(),
+  discardDraft: vi.fn(),
+}))
+
+const t = en.telegramDraft
+const blocks: Record<string, string>[] = [
+  { type: "TEXT", text: "<img src=x>" },
+  { type: "AI", instruction: "Summary" },
+  { type: "DATA", field: "asset.symbol" },
+]
+const configuration = { blocks, publication: { linkPrevious: true } }
+const initial: TemplateDetail = {
+  id: 10,
+  revision: 3,
+  status: "DRAFT",
+  content: { name: null, language: null, configuration },
+  lastModifiedDate: "2026-12-31T00:00:00Z",
+  schedules: [],
+}
+const props = {
+  initial,
+  accountId: 7,
+  mode: "edit" as const,
+  canUpdate: true,
+  canCreate: true,
+  onClose: vi.fn(),
+  onCopy: vi.fn(),
+}
+function view(
+  overrides: Partial<React.ComponentProps<typeof TemplateDraftWorkspace>> = {}
+) {
+  return (
+    <LocalizationProvider locale="en" dictionary={en}>
+      <TemplateDraftWorkspace {...props} {...overrides} />
+    </LocalizationProvider>
+  )
+}
+function edit(label: string, value: string) {
+  fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+async function tick() {
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(600)
+  })
+}
+describe("Telegram template workspace", () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+  afterEach(() => {
+    cleanup()
+    vi.useRealTimers()
+  })
+  it("preserves the complete snapshot, checks a lost response and guards exit", async () => {
+    const content = { ...initial.content, name: "Gold", language: "incomplete" }
+    vi.mocked(saveDraft).mockResolvedValueOnce({
+      errorCode: "REQUEST_FAILED",
+      uncertain: true,
+    })
+    vi.mocked(getTemplate).mockResolvedValueOnce({
+      data: {
+        ...initial,
+        revision: 4,
+        content: {
+          ...content,
+          configuration: { publication: configuration.publication, blocks },
+        },
+      },
+    })
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false)
+    render(view())
+    edit(t.name, "Gold")
+    edit(t.language, "incomplete")
+    fireEvent.click(screen.getByText(en.telegramTemplates.mine))
+    expect(confirm).toHaveBeenCalledWith(t.unsaved)
+    expect(props.onClose).not.toHaveBeenCalled()
+    await tick()
+    expect(saveDraft).toHaveBeenCalledWith(7, 10, 3, content)
+    fireEvent.click(screen.getByText(t.retry))
+    await tick()
+    expect(getTemplate).toHaveBeenCalledWith(7, 10)
+    expect(screen.getByText(t.saved)).toBeVisible()
+    await tick()
+    expect(saveDraft).toHaveBeenCalledTimes(1)
+    fireEvent.click(screen.getByText(en.telegramTemplates.mine))
+    expect(props.onClose).toHaveBeenCalledOnce()
+  })
+  it("keeps a mismatched acknowledgement dirty until a read confirms the edit", async () => {
+    vi.mocked(saveDraft).mockResolvedValueOnce({ data: initial })
+    vi.mocked(getTemplate).mockResolvedValueOnce({
+      data: {
+        ...initial,
+        revision: 4,
+        content: { ...initial.content, name: "Gold" },
+      },
+    })
+    render(view())
+    edit(t.name, "Gold")
+    await tick()
+    expect(screen.getByText(t.failed)).toBeVisible()
+    fireEvent.click(screen.getByText(t.retry))
+    await tick()
+    expect(getTemplate).toHaveBeenCalledOnce()
+    expect(screen.getByText(t.saved)).toBeVisible()
+    expect(saveDraft).toHaveBeenCalledOnce()
+  })
+
+  it("copies conflicting content without switching away automatically", async () => {
+    vi.mocked(saveDraft).mockResolvedValueOnce({
+      errorCode: "TEMPLATE_REVISION_CONFLICT",
+    })
+    const created = {
+      ...initial,
+      id: 12,
+      content: { ...initial.content, name: "Copy" },
+    }
+    vi.mocked(copyContent).mockResolvedValueOnce({ data: created })
+    render(view())
+    edit(t.name, "Mine")
+    await tick()
+    fireEvent.click(screen.getByText(t.copy))
+    await tick()
+    expect(copyContent).toHaveBeenCalledWith(7, {
+      ...initial.content,
+      name: "Mine",
+    })
+    expect(props.onCopy).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByText(t.openCopy))
+    expect(props.onCopy).toHaveBeenCalledWith(created)
+  })
+  it("does not automatically retry an unconfirmed creation", async () => {
+    vi.mocked(copyContent).mockResolvedValueOnce({
+      errorCode: "REQUEST_FAILED",
+      uncertain: true,
+    })
+    render(view({ canUpdate: false }))
+    expect(screen.getByLabelText(t.name)).toHaveAttribute("readonly")
+    fireEvent.click(screen.getByText(t.copy))
+    await tick()
+    expect(screen.getByText(t.copyUncertain)).toBeVisible()
+    fireEvent(window, new Event("online"))
+    await tick()
+    expect(copyContent).toHaveBeenCalledTimes(1)
+  })
+  it.each(["ACCOUNT_CHANGED", "UNAUTHORIZED", "FORBIDDEN"])(
+    "hides stale content after %s",
+    async (errorCode) => {
+      vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode })
+      render(view())
+      edit(t.name, "private")
+      await tick()
+      expect(screen.getByText(t.noAccess)).toBeVisible()
+      expect(screen.queryByRole("textbox")).toBeNull()
+      expect(screen.queryByText(/Summary/)).toBeNull()
+    }
+  )
+  it("renders escaped blocks and only the supplied schedules", () => {
+    const { rerender } = render(view({ mode: "preview" }))
+    expect(screen.getByText("<img src=x>")).toBeVisible()
+    expect(screen.queryByRole("img")).toBeNull()
+    expect(screen.getByText(/Summary/)).toBeVisible()
+    expect(screen.getByText(/asset.symbol/)).toBeVisible()
+    expect(screen.queryByRole("textbox")).toBeNull()
+    rerender(
+      view({
+        mode: "schedules",
+        initial: {
+          ...initial,
+          schedules: [{ id: 2, name: "Market", workspaceId: 5 }],
+        },
+      })
+    )
+    expect(screen.getByText("Market")).toBeVisible()
+    expect(screen.getByText("Workspace #5")).toBeVisible()
+    expect(screen.queryByText(t.copy)).toBeNull()
+  })
+})

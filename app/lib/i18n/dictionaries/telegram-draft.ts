@@ -1,4 +1,18 @@
 export const telegramDraftVi = {
+  name: "Tên template",
+  nameHint: "Đặt tên template",
+  language: "Mã ngôn ngữ",
+  languageHint: "Ví dụ vi, en",
+  blocks: "Nội dung template",
+  noBlocks: "Chưa có nội dung.",
+  unknown: "Không thể xem trước khối này.",
+  ai: "Hướng dẫn AI",
+  data: "Dữ liệu",
+  workspace: "Workspace",
+  noSchedules: "Không có lịch liên quan mà bạn có thể xem.",
+  openCopy: "Mở bản sao",
+  copyUncertain:
+    "Chưa xác nhận được bản sao. Hãy kiểm tra thư viện trước khi tạo lại.",
   saved: "Đã lưu nháp",
   saving: "Đang lưu nháp…",
   offline: "Đang chờ kết nối để lưu nháp",
@@ -27,6 +41,20 @@ export const telegramDraftVi = {
 }
 
 export const telegramDraftEn: typeof telegramDraftVi = {
+  name: "Template name",
+  nameHint: "Enter a template name",
+  language: "Language code",
+  languageHint: "For example, vi or en",
+  blocks: "Template content",
+  noBlocks: "No content yet.",
+  unknown: "Preview unavailable for this block.",
+  ai: "AI instructions",
+  data: "Data",
+  workspace: "Workspace",
+  noSchedules: "No related schedules available to view.",
+  openCopy: "Open copy",
+  copyUncertain:
+    "Copy not confirmed. Check the library before creating another copy.",
   saved: "Draft saved",
   saving: "Saving draft…",
   offline: "Waiting for a connection to save the draft",

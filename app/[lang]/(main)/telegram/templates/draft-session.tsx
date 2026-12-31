@@ -37,7 +37,7 @@ type Props<T, Revision> = {
   save?: (value: T, revision: Revision) => Promise<Write<Revision>>
   discard?: (revision: Revision) => Promise<Write<Snapshot<T, Revision>>>
   latest: () => Promise<Snapshot<T, Revision>>
-  copy?: (value: T) => Promise<void>
+  copy?: (value: T) => Promise<void | "uncertain">
   children: (editor: {
     value: T
     onChange: (next: T) => void
@@ -89,6 +89,7 @@ function Session<T, Revision>({
     | "latestFailed"
     | "discardFailed"
     | "copyFailed"
+    | "copyUncertain"
     | "copied"
     | "checked"
     | null
@@ -279,7 +280,10 @@ function Session<T, Revision>({
     setPending("copy")
     setNotice(null)
     try {
-      await copy(draft.value)
+      if ((await copy(draft.value)) === "uncertain") {
+        setNotice("copyUncertain")
+        return
+      }
       setCopiedDraft(draft)
       setNotice("copied")
     } catch {

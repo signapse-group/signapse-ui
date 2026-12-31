@@ -18,6 +18,7 @@ vi.mock("@/app/lib/workspaces/current", () => ({
   getActiveWorkspaceForCurrentUser: mocks.getActiveWorkspaceForCurrentUser,
 }))
 vi.mock("@/app/lib/i18n/server", () => ({
+  getRequestLocale: vi.fn(async () => "vi"),
   getServerDictionary: vi.fn(async () => ({})),
 }))
 vi.mock("@/app/api/languages/action", () => ({
@@ -49,6 +50,30 @@ async function loadConfiguration() {
   ) => Promise<ReactElement<{ data: TelegramConfigurationData }>>
   return (await load(child.props)).props.data
 }
+
+describe("Telegram template entry", () => {
+  it("redirects template-only readers to their localized library before loading configuration", async () => {
+    mocks.getCurrentPermissions.mockResolvedValue(["telegram-template:read"])
+    await expect(TelegramPage()).rejects.toMatchObject({
+      digest: expect.stringContaining("/vi/telegram/templates;"),
+    })
+    expect(mocks.getLanguages).not.toHaveBeenCalled()
+  })
+
+  it.each([true, false])(
+    "gates the schedule panel entry by template read (%s)",
+    async (allowed) => {
+      mocks.getCurrentPermissions.mockResolvedValue([
+        "telegram-market-analysis-schedule:read",
+        ...(allowed ? ["telegram-template:read"] : []),
+      ])
+      const page = await TelegramPage()
+      expect(page.props.children.props.templateLibraryHref).toBe(
+        allowed ? "/telegram/templates" : undefined
+      )
+    }
+  )
+})
 
 describe("Signal Engine workspace loading", () => {
   beforeEach(() => {

@@ -53,17 +53,17 @@ import {
 } from "@/components/ui/table"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useTemplateView, type TemplateStatus } from "./use-template-view"
 
 type Labels = Dictionary["telegramTemplates"]
 type Action = () => void
-type Status = "draft" | "changed" | "applied"
 
 // Display data and allowed user actions only. Never infer permissions from schedule access.
 export type PersonalTemplate = {
   key: string
   name: string | null
   language: { key: string; label: string } | null
-  status: Status
+  status: TemplateStatus
   schedules: number
   updatedAt: Date
   edit?: Action
@@ -79,6 +79,8 @@ export type StarterTemplate = {
   copy?: (language: AppLocale) => void
 }
 type LibraryAccess = {
+  search?: string
+  retryStarters?: Action
   accountKey: string
   rows: readonly PersonalTemplate[]
   starters: readonly StarterTemplate[]
@@ -87,9 +89,10 @@ type LibraryAccess = {
 }
 type Props = {
   dictionary: Pick<Dictionary, "telegramTemplates">
-  locale: AppLocale
-  access: LibraryAccess | "loading" | { retry: Action } | null
-}
+} & (
+  | { locale: AppLocale; access: LibraryAccess | { retry: Action } | null }
+  | { access: "loading"; locale?: never }
+)
 
 export function TemplateLibrary({ dictionary, locale, access }: Props) {
   const t = dictionary.telegramTemplates
@@ -253,8 +256,7 @@ function Actions({
               />
             }
           >
-            {" "}
-            <Ellipsis />{" "}
+            <Ellipsis />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto">
             {duplicate && (
@@ -297,11 +299,11 @@ function Library({
   t: Labels
   locale: AppLocale
 }) {
-  const [tab, setTab] = useState("mine")
+  const { view, input, searchFor, change, clear } = useTemplateView(
+    access.search
+  )
+  const { tab, q: query, status, language } = view
   const starterTab = useRef<HTMLButtonElement>(null)
-  const [query, setQuery] = useState("")
-  const [status, setStatus] = useState<Status | "all">("all")
-  const [language, setLanguage] = useState("all")
   const { rows, starters, createBlank, openSchedules } = access
   const languages = new Map([["all", t.allLanguages]])
   for (const row of rows) {
@@ -309,18 +311,18 @@ function Library({
       languages.set("lang:" + row.language.key, row.language.label)
     else languages.set("unset", t.unset)
   }
-  const selectedLanguage = languages.has(language) ? language : "all"
+  if (!languages.has(language))
+    languages.set(language, language === "unset" ? t.unset : language.slice(5))
   const term = query.trim().toLocaleLowerCase(locale)
   const matching = rows.filter(
     (row) =>
       (status === "all" || row.status === status) &&
-      (selectedLanguage === "all" ||
-        selectedLanguage ===
-          (row.language ? "lang:" + row.language.key : "unset")) &&
+      (language === "all" ||
+        language === (row.language ? "lang:" + row.language.key : "unset")) &&
       (row.name?.trim() || t.untitled).toLocaleLowerCase(locale).includes(term)
   )
   function explore() {
-    setTab("starters")
+    change({ tab: "starters" })
     starterTab.current?.focus()
   }
   return (
@@ -357,7 +359,9 @@ function Library({
       </header>
       <Tabs
         value={tab}
-        onValueChange={(v) => setTab(String(v))}
+        onValueChange={(v) =>
+          change({ tab: v === "starters" ? "starters" : "mine" })
+        }
         className="gap-4"
       >
         <div className="border-b">
@@ -376,8 +380,8 @@ function Library({
                   type="search"
                   aria-label={t.search}
                   placeholder={t.search}
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
+                  value={input}
+                  onChange={(event) => searchFor(event.target.value)}
                 />
                 <InputGroupAddon>
                   <Search />
@@ -388,15 +392,15 @@ function Library({
                 value={status}
                 options={["all", "draft", "applied", "changed"] as const}
                 labelFor={(s) => (s === "all" ? t.allStatuses : t[s])}
-                onChange={setStatus}
+                onChange={(status) => change({ status })}
                 className="w-full sm:w-auto sm:min-w-45"
               />
               <Choice
                 label={t.language}
-                value={selectedLanguage}
+                value={language}
                 options={[...languages.keys()]}
                 labelFor={(key) => languages.get(key) ?? t.allLanguages}
-                onChange={setLanguage}
+                onChange={(language) => change({ language })}
                 className="w-full sm:w-auto sm:min-w-32"
               />
             </AppListToolbarLeading>
@@ -496,14 +500,7 @@ function Library({
                   >
                     <p role="status">{rows.length ? t.noResults : t.empty}</p>
                     {rows.length ? (
-                      <Button
-                        variant="outline"
-                        onClick={() => {
-                          setQuery("")
-                          setStatus("all")
-                          setLanguage("all")
-                        }}
-                      >
+                      <Button variant="outline" onClick={clear}>
                         {t.clear}
                       </Button>
                     ) : (
@@ -532,7 +529,16 @@ function Library({
                 locale={locale}
               />
             ))}
-            {!starters.length && <p role="status">{t.noStarters}</p>}
+            {access.retryStarters ? (
+              <div role="alert" className="flex items-center gap-2">
+                <span>{t.startersError}</span>
+                <Button variant="outline" onClick={access.retryStarters}>
+                  {t.retry}
+                </Button>
+              </div>
+            ) : (
+              !starters.length && <p role="status">{t.noStarters}</p>
+            )}
           </div>
         </TabsContent>
       </Tabs>

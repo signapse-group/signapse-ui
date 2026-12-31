@@ -144,11 +144,16 @@ export function AppBreadcrumb() {
     segments.length === 1 &&
     (segments[0] === "graph-view" || segments[0] === "email-delivery")
   )
-  const visibleSegments = isSystemPromptDetailRoute
-    ? segments.slice(0, 1)
-    : isSystemPromptViewRoute
-      ? segments.filter((_, index) => index !== 1)
-      : segments
+  const isTemplateLibrary =
+    segments.length === 2 &&
+    segments[0] === "telegram" &&
+    segments[1] === "templates"
+  const visibleSegments =
+    isSystemPromptDetailRoute || isTemplateLibrary
+      ? segments.slice(0, 1)
+      : isSystemPromptViewRoute
+        ? segments.filter((_, index) => index !== 1)
+        : segments
 
   return (
     <Breadcrumb

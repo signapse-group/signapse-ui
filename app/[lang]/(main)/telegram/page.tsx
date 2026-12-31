@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation"
 import { Suspense } from "react"
 
 import {
@@ -11,7 +12,8 @@ import {
   getTelegramMarketAnalysisSchedules,
 } from "@/app/api/telegram/action"
 import { getAllWorkspaceWatchlistAssets } from "@/app/api/watchlists/action"
-import { getServerDictionary } from "@/app/lib/i18n/server"
+import { withLocalePath } from "@/app/lib/i18n/routing"
+import { getRequestLocale, getServerDictionary } from "@/app/lib/i18n/server"
 import { hasPermission } from "@/app/lib/permissions"
 import { canAccessMarketChartWorkbench } from "@/app/lib/market-charts/permissions"
 import type { PriceScope } from "./price-alert-action"
@@ -26,6 +28,7 @@ import {
   getTelegramManageAccess,
   getTelegramScheduleActionAccess,
   getTelegramSectionAccess,
+  getTelegramTemplateAccess,
 } from "@/app/lib/telegram/permissions"
 import { getActiveWorkspaceForCurrentUser } from "@/app/lib/workspaces/current"
 import { AccessDenied } from "@/components/access-denied"
@@ -66,7 +69,13 @@ export default async function TelegramPage() {
     TELEGRAM_BOT_CONNECTION_CREATE_PERMISSION
   )
 
+  const templateLibraryHref = getTelegramTemplateAccess(permissions).read
+    ? "/telegram/templates"
+    : undefined
   if (!canAccessTelegramConfiguration(permissions)) {
+    if (templateLibraryHref) {
+      redirect(withLocalePath(templateLibraryHref, await getRequestLocale()))
+    }
     return (
       <AccessDenied
         description={dictionary.telegram.readDenied}
@@ -98,6 +107,7 @@ export default async function TelegramPage() {
       }
     >
       <TelegramConfigurationContent
+        templateLibraryHref={templateLibraryHref}
         priceScope={priceScope}
         sectionAccess={sectionAccess}
         manageAccess={manageAccess}
@@ -110,6 +120,7 @@ export default async function TelegramPage() {
 }
 
 async function TelegramConfigurationContent({
+  templateLibraryHref,
   priceScope,
   sectionAccess,
   manageAccess,
@@ -118,6 +129,7 @@ async function TelegramConfigurationContent({
   canCreateBotConnections,
 }: {
   priceScope?: (PriceScope & { name: string }) | null
+  templateLibraryHref?: string
   sectionAccess: ReturnType<typeof getTelegramSectionAccess>
   manageAccess: ReturnType<typeof getTelegramManageAccess>
   scheduleActions: ReturnType<typeof getTelegramScheduleActionAccess>
@@ -273,6 +285,7 @@ async function TelegramConfigurationContent({
 
   return (
     <TelegramConfigurationPage
+      templateLibraryHref={templateLibraryHref}
       priceScope={priceScope}
       data={{
         botConnections: botConnectionsResult.data,

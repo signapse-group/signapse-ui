@@ -1,0 +1,266 @@
+"use client"
+
+import { useEffect, useRef, useState, useTransition } from "react"
+import { useRouter, useSearchParams } from "next/navigation"
+import {
+  copyStarter,
+  createTemplate,
+  duplicateTemplate,
+  getTemplate,
+} from "@/app/api/telegram/templates"
+import { useLocalization } from "@/app/lib/i18n/provider"
+import type { AppLocale } from "@/app/lib/i18n/config"
+import type {
+  Starter,
+  TemplateDetail,
+  TemplateResult,
+  TemplateSummary,
+} from "@/app/lib/telegram/templates"
+import { useLocalizedPath } from "@/components/localized-link"
+import { Button } from "@/components/ui/button"
+import { TemplateDraftWorkspace } from "./draft-workspace"
+import {
+  TemplateLibrary,
+  type PersonalTemplate,
+  type StarterTemplate,
+} from "./template-library"
+
+type Props = {
+  accountId: number
+  canCreate: boolean
+  canUpdate: boolean
+  canReadSchedules: boolean
+  list: TemplateResult<TemplateSummary[]>
+  examples: Record<AppLocale, Pick<Starter, "key" | "illustration">[] | null>
+}
+type Mode = "edit" | "preview" | "schedules"
+type Operation = () => Promise<TemplateResult<TemplateDetail>>
+
+const statuses = {
+  DRAFT: "draft",
+  APPLIED: "applied",
+  UNPUBLISHED_CHANGES: "changed",
+} as const
+function denied(code: string) {
+  return [
+    "ACCOUNT_CHANGED",
+    "UNAUTHORIZED",
+    "FORBIDDEN",
+    "USER_PROVISIONING_REJECTED",
+  ].includes(code)
+}
+
+export function TemplateDashboard({
+  accountId,
+  canCreate,
+  canUpdate,
+  canReadSchedules,
+  list,
+  examples,
+}: Props) {
+  const { dictionary, locale } = useLocalization()
+  const t = dictionary.telegramTemplates
+  const router = useRouter()
+  const search = useSearchParams()
+  const schedules = useLocalizedPath("/telegram")
+  const [workspace, setWorkspace] = useState<{
+    detail: TemplateDetail
+    mode: Mode
+  } | null>(null)
+  const [error, setError] = useState<
+    "denied" | "uncertain" | "openFailed" | "createFailed" | null
+  >(null)
+  const busy = useRef(false)
+  const [pending, start] = useTransition()
+  const opener = useRef<HTMLElement | null>(null)
+  const workspaceRoot = useRef<HTMLDivElement>(null)
+  const libraryRoot = useRef<HTMLDivElement>(null)
+  const restoreFocus = useRef(false)
+  useEffect(() => {
+    if (pending) return
+    if (workspace) {
+      workspaceRoot.current?.focus()
+    } else if (restoreFocus.current) {
+      restoreFocus.current = false
+      const target = opener.current
+      if (target?.isConnected) target.focus()
+      else libraryRoot.current?.focus()
+    }
+  }, [workspace, pending])
+  function refresh() {
+    setError(null)
+    start(() => router.refresh())
+  }
+  function open(mode: Mode, operation: Operation, creating = false) {
+    if (busy.current || pending) return
+    busy.current = true
+    setError(null)
+    start(async () => {
+      try {
+        const result = await operation()
+        if ("data" in result) {
+          setWorkspace({ detail: result.data, mode })
+        } else if (denied(result.errorCode)) {
+          setError("denied")
+        } else {
+          setError(
+            creating
+              ? result.uncertain
+                ? "uncertain"
+                : "createFailed"
+              : "openFailed"
+          )
+        }
+      } catch {
+        setError(creating ? "uncertain" : "openFailed")
+      } finally {
+        busy.current = false
+      }
+    })
+  }
+  if (error === "denied" || ("errorCode" in list && denied(list.errorCode)))
+    return (
+      <TemplateLibrary locale={locale} dictionary={dictionary} access={null} />
+    )
+  if ("errorCode" in list && !workspace)
+    return (
+      <TemplateLibrary
+        locale={locale}
+        dictionary={dictionary}
+        access={{ retry: refresh }}
+      />
+    )
+  const rows = ("data" in list ? list.data : []).map(
+    (item): PersonalTemplate => {
+      const detail = () => getTemplate(accountId, item.id)
+      const label = item.language?.trim() ?? ""
+      const key = label.toLowerCase()
+      return {
+        key: String(item.id),
+        name: item.name,
+        language: key
+          ? {
+              key,
+              label: key === "vi" || key === "en" ? t[key] : label,
+            }
+          : null,
+        status: statuses[item.status],
+        updatedAt: new Date(item.lastModifiedDate),
+        schedules: canReadSchedules ? item.scheduleCount : 0,
+        edit: canUpdate ? () => open("edit", detail) : undefined,
+        preview: () => open("preview", detail),
+        showSchedules:
+          canReadSchedules && item.scheduleCount > 0
+            ? () => open("schedules", detail)
+            : undefined,
+        duplicate: canCreate
+          ? (source) =>
+              open(
+                "edit",
+                () => duplicateTemplate(accountId, item.id, source === "draft"),
+                true
+              )
+          : undefined,
+      }
+    }
+  )
+  const starters = new Map<Starter["key"], StarterTemplate["examples"]>()
+  for (const lang of ["vi", "en"] as const) {
+    for (const { key, illustration } of examples[lang] ?? []) {
+      const variants = starters.get(key) ?? {}
+      const [title, ...lines] = illustration.split(/\r?\n/)
+      variants[lang] = { title, body: lines.join("\n") }
+      starters.set(key, variants)
+    }
+  }
+  return (
+    <>
+      {workspace && (
+        <div
+          ref={workspaceRoot}
+          tabIndex={-1}
+          aria-label={t.name}
+          role="region"
+        >
+          <TemplateDraftWorkspace
+            accountId={accountId}
+            initial={workspace.detail}
+            mode={workspace.mode}
+            canUpdate={canUpdate}
+            canCreate={canCreate}
+            onClose={() => {
+              restoreFocus.current = true
+              start(() => {
+                setWorkspace(null)
+                router.refresh()
+              })
+            }}
+            onCopy={(detail) => setWorkspace({ detail, mode: "edit" })}
+          />
+        </div>
+      )}
+      {error && (
+        <div
+          className="mb-3 flex flex-wrap items-center gap-2 text-sm"
+          role="alert"
+        >
+          {t[error]}
+          <Button variant="outline" onClick={refresh}>
+            {t.reload}
+          </Button>
+        </div>
+      )}
+      {pending && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {t.loading}
+        </p>
+      )}
+      <div
+        hidden={!!workspace}
+        ref={libraryRoot}
+        tabIndex={-1}
+        onFocusCapture={(event) => {
+          if (event.currentTarget.contains(event.target))
+            opener.current = event.target
+        }}
+        inert={pending}
+        aria-busy={pending}
+      >
+        <TemplateLibrary
+          locale={locale}
+          dictionary={dictionary}
+          access={{
+            accountKey: String(accountId),
+            search: search.toString(),
+            rows,
+            starters: [...starters].map(([key, variants]): StarterTemplate => ({
+              key,
+              name: t.starterNames[key],
+              examples: variants,
+              copy: canCreate
+                ? (language) =>
+                    open(
+                      "edit",
+                      () =>
+                        copyStarter(
+                          accountId,
+                          key,
+                          language === "vi" ? "VI" : "EN"
+                        ),
+                      true
+                    )
+                : undefined,
+            })),
+            createBlank: canCreate
+              ? () => open("edit", () => createTemplate(accountId), true)
+              : undefined,
+            openSchedules: canReadSchedules
+              ? () => router.push(schedules + "#telegram-schedule-heading")
+              : undefined,
+            retryStarters: !examples.vi || !examples.en ? refresh : undefined,
+          }}
+        />
+      </div>
+    </>
+  )
+}
