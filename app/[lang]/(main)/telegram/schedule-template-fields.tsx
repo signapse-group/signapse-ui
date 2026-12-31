@@ -239,6 +239,21 @@ export function ScheduleTemplateFields({
   )
 }
 
+// Completion handlers may outlive their render. Each period of access gets
+// its own guard so restoring permission never revives an old callback.
+function createGrant() {
+  let active = false
+  return {
+    valid: () => active,
+    activate: () => {
+      active = true
+      return () => {
+        active = false
+      }
+    },
+  }
+}
+
 function ActiveEditor({
   editor,
   context,
@@ -257,15 +272,8 @@ function ActiveEditor({
   // must not repeat a create or copy operation for this same journey.
   if (!access.read && !revoked) setRevoked(true)
   const allowed = canApply && access.read && !revoked
-  const grant = useRef<symbol | null>(null)
-  const sessionGrant = useMemo(() => (allowed ? Symbol() : null), [allowed])
-  useLayoutEffect(() => {
-    if (!allowed) return
-    grant.current = sessionGrant
-    return () => {
-      grant.current = null
-    }
-  }, [allowed, sessionGrant])
+  const grant = useMemo(() => (allowed ? createGrant() : null), [allowed])
+  useLayoutEffect(() => grant?.activate(), [grant])
   if (!access.read || revoked)
     return (
       <div className="grid justify-items-start gap-2">
@@ -286,12 +294,12 @@ function ActiveEditor({
           if (!unsaved || window.confirm(d.unsaved)) editor.onBack()
         },
         onApplied: (id) => {
-          if (allowed && grant.current === sessionGrant) editor.onApplied(id)
+          if (grant?.valid()) editor.onApplied(id)
         },
         onOpenCopy:
           allowed && editor.onOpenCopy
             ? (id) => {
-                if (grant.current === sessionGrant) editor.onOpenCopy?.(id)
+                if (grant?.valid()) editor.onOpenCopy?.(id)
               }
             : undefined,
       })}

@@ -1,6 +1,7 @@
 "use client"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
+import type { Starter } from "@/app/lib/telegram/templates"
 import { telegramSampleFormat } from "@/app/lib/i18n/dictionaries/telegram-sample-format"
 import type { Block } from "./composer-value"
 import { formatSample, type TemplateSample } from "./sample-format"
@@ -67,6 +68,7 @@ type Props = Pick<
   | "footer"
 > & {
   samples: readonly TemplateSample[]
+  starters?: readonly Starter[]
   language: string | null
   blocks: Block[]
   includeChart?: boolean
@@ -74,6 +76,7 @@ type Props = Pick<
 
 export function useSampleMessage({
   samples,
+  starters,
   blocks,
   language,
   includeChart = true,
@@ -91,7 +94,7 @@ export function useSampleMessage({
     (item) => item.asset === asset && item.scenario === scenario
   )
   if (!sample) return samplePreview({ ...props, error: true })
-  const input = formatSample(sample, blocks, locale)
+  const input = formatSample(sample, blocks, locale, starters)
   const { runs, length, reason, pending } = sampleMarkup(
     blocks,
     input,

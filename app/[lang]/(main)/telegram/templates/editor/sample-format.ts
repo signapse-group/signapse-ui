@@ -1,3 +1,4 @@
+import type { Starter } from "@/app/lib/telegram/templates"
 import { telegramSampleFormat as labels } from "@/app/lib/i18n/dictionaries/telegram-sample-format"
 import { contentKey, legacySources } from "./ai-model"
 import { record, type Block } from "./composer-value"
@@ -284,7 +285,8 @@ const presetSources: Record<string, string> = {
 function illustration(
   block: Options,
   sample: TemplateSample,
-  data: Record<string, SampleValue>
+  data: Record<string, SampleValue>,
+  starters: readonly Starter[]
 ): SampleValue | undefined {
   const field = variableFor(block.field)
   const legacy = legacySources(block)
@@ -301,7 +303,26 @@ function illustration(
     !restricted || legacy || !!(id && restricted.includes(presetSources[id]))
   if (allowed && (value?.state === "NO_SIGNAL" || value?.state === "NO_EVENT"))
     return value
-  if (legacy) return value
+  if (legacy) {
+    // Source aliases outlive instruction edits. Only a trusted starter
+    // catalog can identify the original copy in either output language.
+    const original = starters.some(({ content }) => {
+      const blocks = content.configuration?.blocks
+      return (
+        Array.isArray(blocks) &&
+        blocks.some(
+          (item) =>
+            record(item) &&
+            item.type === "AI" &&
+            item.id === block.id &&
+            legacySources(item) &&
+            typeof item.instruction === "string" &&
+            item.instruction === block.instruction
+        )
+      )
+    })
+    return original ? value : undefined
+  }
   const references = Array.isArray(block.references) ? block.references : []
   if (
     restricted?.length &&
@@ -329,7 +350,8 @@ function illustration(
 export function formatSample(
   sample: TemplateSample,
   blocks: Block[],
-  language: string
+  language: string,
+  starters: readonly Starter[] = []
 ): SimulationSample {
   const lang = language.toLowerCase() === "vi" ? "vi" : "en"
   const data: Record<string, SampleValue> = Object.create(null)
@@ -359,7 +381,7 @@ export function formatSample(
       } else if (block.type === "AI") {
         const key = contentKey(block)
         if (!key) continue
-        const value = illustration(block, sample, data)
+        const value = illustration(block, sample, data, starters)
         if (value) {
           ai[key] = value
           unresolvedAi.delete(key)

@@ -1,4 +1,6 @@
 import { expect, it } from "vitest"
+import { starterCatalogSchema } from "@/app/lib/telegram/templates"
+import originals from "../fixtures/telegram-template-starters.json"
 import {
   formatSample,
   type TemplateSample,
@@ -260,6 +262,37 @@ it("distinguishes classified negatives, missing data and AI that has no illustra
   expect(result.ai?.shared.state).toBe("NO_SIGNAL")
   expect(result.ai?.c.state).toBe("MISSING")
   expect(result.data.quickView.state).toBe("AVAILABLE")
-  expect(result.ai?.overview.text).toBe("Summary")
-  expect(result.unresolvedAi).toEqual(new Set(["d", "conversation"]))
+  expect(result.unresolvedAi).toEqual(
+    new Set(["d", "overview", "conversation"])
+  )
+})
+it("checks legacy instructions against the original catalog before showing an illustration", () => {
+  const starters = starterCatalogSchema.parse(
+    originals.filter((item) => item.content.language === "EN")
+  )
+  const blocks = starters.find((item) => item.key === "MORNING_BRIEF")!.content
+    .configuration?.blocks
+  if (!Array.isArray(blocks)) throw new Error("Missing starter")
+  const original = blocks.find(
+    (item) =>
+      typeof item === "object" &&
+      item !== null &&
+      "id" in item &&
+      item.id === "overview"
+  )!
+  expect(
+    formatSample(sample, [original], "en", starters).ai?.overview.text
+  ).toBe("Summary")
+  expect(
+    formatSample(sample, [original], "en").unresolvedAi?.has("overview")
+  ).toBe(true)
+  const edited: Block = {
+    id: "overview",
+    type: "AI",
+    sources: ["quickView", "calendar"],
+    instruction: "Only discuss the Fed",
+  }
+  expect(
+    formatSample(sample, [edited], "en", starters).unresolvedAi?.has("overview")
+  ).toBe(true)
 })
