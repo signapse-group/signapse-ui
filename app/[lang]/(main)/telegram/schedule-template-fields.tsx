@@ -3,13 +3,16 @@
 import {
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
+  useState,
   type ComponentProps,
   type ReactNode,
 } from "react"
 import { Pencil, Plus } from "lucide-react"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import type { LanguageResponse } from "@/app/lib/languages/definitions"
+import { getTelegramTemplateAccess } from "@/app/lib/telegram/permissions"
 import { Button } from "@/components/ui/button"
 import {
   Field,
@@ -33,6 +36,7 @@ import {
 
 type Journey = ComponentProps<typeof ScheduleEditorJourney>
 type Form = Parameters<Journey["renderForm"]>[0]
+type Session = Parameters<Journey["renderEditor"]>[0]
 
 export type ScheduleTemplateJourneyProps = {
   context: ScheduleTemplateContext
@@ -46,7 +50,13 @@ export type ScheduleTemplateJourneyProps = {
   error?: string
   shared: (id: number) => boolean
   onRefreshApplied: () => void
-  renderEditor: Journey["renderEditor"]
+  renderEditor: (
+    editor: Omit<Session, "onBack"> & {
+      readOnly: boolean
+      canApply: boolean
+      onBack: (unsaved: boolean) => void
+    }
+  ) => ReactNode
   renderForm: (form: {
     suspended: boolean
     fields: ReactNode
@@ -229,6 +239,66 @@ export function ScheduleTemplateFields({
   )
 }
 
+function ActiveEditor({
+  editor,
+  context,
+  canApply,
+  renderEditor,
+}: Pick<ScheduleTemplateJourneyProps, "context" | "renderEditor"> & {
+  editor: Session
+  canApply: boolean
+}) {
+  const {
+    dictionary: { telegramScheduleTemplate: t, telegramDraft: d },
+  } = useLocalization()
+  const access = getTelegramTemplateAccess(context.permissions)
+  const [revoked, setRevoked] = useState(false)
+  // Once the editor has been removed for privacy, a later permission grant
+  // must not repeat a create or copy operation for this same journey.
+  if (!access.read && !revoked) setRevoked(true)
+  const allowed = canApply && access.read && !revoked
+  const grant = useRef<symbol | null>(null)
+  const sessionGrant = useMemo(() => (allowed ? Symbol() : null), [allowed])
+  useLayoutEffect(() => {
+    if (!allowed) return
+    grant.current = sessionGrant
+    return () => {
+      grant.current = null
+    }
+  }, [allowed, sessionGrant])
+  if (!access.read || revoked)
+    return (
+      <div className="grid justify-items-start gap-2">
+        <p role="alert">{t.unavailable}</p>
+        <Button type="button" onClick={editor.onBack}>
+          {t.back}
+        </Button>
+      </div>
+    )
+  return (
+    <>
+      {!allowed && <p role="alert">{t.applyUnavailable}</p>}
+      {renderEditor({
+        source: editor.source,
+        readOnly: !access.update,
+        canApply: allowed,
+        onBack: (unsaved) => {
+          if (!unsaved || window.confirm(d.unsaved)) editor.onBack()
+        },
+        onApplied: (id) => {
+          if (allowed && grant.current === sessionGrant) editor.onApplied(id)
+        },
+        onOpenCopy:
+          allowed && editor.onOpenCopy
+            ? (id) => {
+                if (grant.current === sessionGrant) editor.onOpenCopy?.(id)
+              }
+            : undefined,
+      })}
+    </>
+  )
+}
+
 // The dialog owner keeps all field values mounted. Suspend only presentation
 // during editing, never run the dialog's discard, reset or submit handlers.
 export function ScheduleTemplateJourney(props: ScheduleTemplateJourneyProps) {
@@ -242,9 +312,6 @@ export function ScheduleTemplateJourney(props: ScheduleTemplateJourneyProps) {
     onChange,
     onRefreshApplied,
   } = props
-  const {
-    dictionary: { telegramScheduleTemplate: t },
-  } = useLocalization()
   const selection = scheduleTemplateSelection(context, value)
   const { canCreate, canUpdate } = selection
   const current = useRef(props)
@@ -286,15 +353,13 @@ export function ScheduleTemplateJourney(props: ScheduleTemplateJourneyProps) {
       renderEditor={(editor) => {
         const allowed =
           editor.source.kind === "original" ? canUpdate : canCreate
-        return allowed ? (
-          renderEditor(editor)
-        ) : (
-          <div className="grid justify-items-start gap-2">
-            <p role="alert">{t.unavailable}</p>
-            <Button type="button" onClick={editor.onBack}>
-              {t.back}
-            </Button>
-          </div>
+        return (
+          <ActiveEditor
+            editor={editor}
+            context={context}
+            canApply={allowed && !props.disabled}
+            renderEditor={renderEditor}
+          />
         )
       }}
     />

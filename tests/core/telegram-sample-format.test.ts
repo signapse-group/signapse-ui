@@ -196,6 +196,33 @@ it("formats every alternative without reordering source bands or mixing projecti
   expect(data["@down"].text).toBe("↘ " + below)
   expect(data["@both"].text).toBe("• " + above + "\n• " + below)
 })
+it("never uses a preset outside the chosen sources or for a new instruction", () => {
+  const input: TemplateSample = {
+    ...sample,
+    evidence: { S08: ["PMI"] },
+    variables: {
+      ...sample.variables,
+      V28: value("H4"),
+      V29: { ...missing, state: "NO_SIGNAL" },
+    },
+  }
+  const result = formatSample(
+    input,
+    [
+      { type: "AI", id: "plain", field: "V28" },
+      { type: "AI", id: "macro", field: "V28", sources: ["S08"] },
+      { type: "AI", id: "custom", field: "V28", instruction: "Fed only" },
+      { type: "AI", id: "absent", field: "V28", sources: ["S04"] },
+      { type: "AI", id: "masked", field: "V29", sources: ["S08"] },
+      { type: "AI", id: "negative", field: "V29", sources: ["S09"] },
+    ],
+    "en"
+  )
+  expect(result.unresolvedAi).toEqual(new Set(["macro", "custom", "masked"]))
+  expect(result.ai?.plain.text).toBe("H4")
+  expect(result.ai?.absent.state).toBe("MISSING")
+  expect(result.ai?.negative.state).toBe("NO_SIGNAL")
+})
 it("distinguishes classified negatives, missing data and AI that has no illustration", () => {
   const blocks: Block[] = [
     { id: "a", type: "AI", contentId: "shared" },

@@ -1,6 +1,7 @@
 "use client"
 
 import { useLocalization } from "@/app/lib/i18n/provider"
+import { telegramSampleFormat } from "@/app/lib/i18n/dictionaries/telegram-sample-format"
 import type { Block } from "./composer-value"
 import { formatSample, type TemplateSample } from "./sample-format"
 import { sampleMarkup, SampleText } from "./sample-markup"
@@ -8,12 +9,14 @@ import { samplePreview, type SamplePreviewProps } from "./sample-preview"
 
 // The sample snapshot has price ranges, not candles. Show only supplied
 // levels and keep their original precision, including trailing zeroes.
-function SampleLevels({ sample }: { sample: TemplateSample }) {
-  const {
-    dictionary: {
-      telegramCatalog: { names },
-    },
-  } = useLocalization()
+function SampleLevels({
+  sample,
+  locale,
+}: {
+  sample: TemplateSample
+  locale: "en" | "vi"
+}) {
+  const { names } = telegramSampleFormat[locale]
   const price = sample.variables.V07
   if (price?.state !== "AVAILABLE" || !price.raw) return null
   const band = (field: "V17" | "V18") => {
@@ -89,7 +92,11 @@ export function useSampleMessage({
   )
   if (!sample) return samplePreview({ ...props, error: true })
   const input = formatSample(sample, blocks, locale)
-  const { runs, length, reason, pending } = sampleMarkup(blocks, input, t.ai)
+  const { runs, length, reason, pending } = sampleMarkup(
+    blocks,
+    input,
+    telegramSampleFormat[locale].ai
+  )
   if (reason === "INVALID_DOCUMENT")
     return samplePreview({ ...props, body: <p role="alert">{t.incomplete}</p> })
   if (reason === "GENERATION_FAILED")
@@ -101,7 +108,7 @@ export function useSampleMessage({
     skipped,
     image:
       includeChart && !skipped && reason === "MARKET_CONTENT" ? (
-        <SampleLevels sample={sample} />
+        <SampleLevels sample={sample} locale={locale} />
       ) : undefined,
     time: runs.length ? sample.analysisTime.slice(11, 16) : undefined,
     body: runs.length ? (

@@ -67,9 +67,17 @@ function view(props: Parameters<typeof Harness>[0]) {
   )
 }
 it("uses the template language, mirrors edits and never substitutes a different output language", () => {
-  const stance = { type: "DATA", id: "v", field: "V10" }
+  const stance = {
+    type: "DATA",
+    id: "v",
+    field: "V10",
+    options: { display: "LABEL" },
+  }
+  const code = { type: "DATA", id: "v", field: "V10" }
   const { rerender } = render(view({ blocks: [stance] }))
   expect(screen.getByText("Chờ")).toBeVisible()
+  rerender(view({ blocks: [code] }))
+  expect(screen.getByText("WAIT")).toBeVisible()
   expect(screen.getByText("3400.00–3425.00")).toBeVisible()
   rerender(view({ blocks: [price], includeChart: false }))
   expect(screen.getByText("3600.32")).toBeVisible()
@@ -86,6 +94,7 @@ it("distinguishes placeholder AI, skipped static text and incomplete conditions"
     view({ blocks: [{ id: "a", type: "AI", instruction: "Custom" }] })
   )
   expect(screen.getByText(en.telegramIllustration.pending)).toBeVisible()
+  expect(screen.getByText("[Nội dung AI minh họa]")).toBeVisible()
   expect(screen.queryByText(en.telegramPreview.skipped)).toBeNull()
   rerender(view({ blocks: [{ id: "a", type: "TEXT", text: "Title" }] }))
   expect(screen.getByText("Title")).toBeVisible()

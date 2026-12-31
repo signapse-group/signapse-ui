@@ -1,7 +1,10 @@
+import { telegramCatalogEn, telegramCatalogVi } from "./telegram-catalog"
 import { telegramConditionEn, telegramConditionVi } from "./telegram-condition"
 
 export const telegramSampleFormat = {
   en: {
+    ai: "[AI content preview]",
+    names: telegramCatalogEn.names,
     stance: telegramConditionEn.codes,
     defaults: {
       MISSING: "Insufficient data.",
@@ -12,6 +15,8 @@ export const telegramSampleFormat = {
     RANGE_BOUNDARY_FALLBACK: "20-candle boundary",
   },
   vi: {
+    ai: "[Nội dung AI minh họa]",
+    names: telegramCatalogVi.names,
     stance: telegramConditionVi.codes,
     defaults: {
       MISSING: "Chưa đủ dữ liệu.",

@@ -151,11 +151,13 @@ function Harness({
         )}
         renderEditor={
           editor ??
-          (({ source, onBack, onApplied }) => (
+          (({ source, onBack, onApplied, canApply }) => (
             <section>
               <h1>{source.kind}</h1>
-              <button onClick={onBack}>Cancel</button>
-              <button onClick={() => onApplied(12)}>Apply</button>
+              <button onClick={() => onBack(false)}>Cancel</button>
+              <button disabled={!canApply} onClick={() => onApplied(12)}>
+                Apply
+              </button>
             </section>
           ))
         }
@@ -240,7 +242,72 @@ it("does not offer dead-end editor actions without template update permission", 
   expect(screen.queryByText(t.edit)).toBeNull()
   expect(screen.getByRole("combobox")).toHaveTextContent(gold.name)
 })
-it("ignores an Apply callback after template use is revoked", async () => {
+it.each([use, "telegram-template:create", "telegram-template:update"])(
+  "preserves a dirty editor while %s is revoked",
+  async (permission) => {
+    const user = userEvent.setup()
+    const confirm = vi
+      .spyOn(window, "confirm")
+      .mockReturnValueOnce(false)
+      .mockReturnValueOnce(true)
+    const mounted = vi.fn()
+    type Editor = Parameters<ScheduleTemplateJourneyProps["renderEditor"]>[0]
+    let stale: Editor["onApplied"] | undefined
+    function Draft({ onApplied, onBack, canApply, readOnly }: Editor) {
+      const [draft, setDraft] = useState(() => {
+        mounted()
+        return ""
+      })
+      return (
+        <section>
+          <input
+            aria-label="Draft"
+            readOnly={readOnly}
+            value={draft}
+            onChange={(event) => setDraft(event.target.value)}
+          />
+          <button disabled={!canApply} onClick={() => onApplied(12)}>
+            Apply
+          </button>
+          <button onClick={() => onBack(!!draft)}>Cancel</button>
+        </section>
+      )
+    }
+    const editor: ScheduleTemplateJourneyProps["renderEditor"] = (props) => {
+      stale ??= props.onApplied
+      return <Draft {...props} />
+    }
+    const view = (scope: ScheduleTemplateContext) => (
+      <Harness scope={scope} editor={editor} />
+    )
+    const revoked = {
+      ...context,
+      permissions: permissions.filter((p) => p !== permission),
+    }
+    const { rerender } = render(view(context))
+    await user.click(screen.getByText(t.create))
+    await user.type(screen.getByLabelText("Draft"), "Unsaved")
+    rerender(view(revoked))
+    expect(screen.getByText(t.applyUnavailable)).toBeVisible()
+    expect(screen.getByText("Apply")).toBeDisabled()
+    expect(screen.getByLabelText("Draft")).toHaveValue("Unsaved")
+    await act(async () => stale?.(12))
+    await user.click(screen.getByText("Cancel"))
+    expect(confirm).toHaveBeenCalledWith(en.telegramDraft.unsaved)
+    rerender(view(context))
+    await act(async () => stale?.(12))
+    expect(screen.getByLabelText("Draft")).toHaveValue("Unsaved")
+    expect(screen.getByText("Apply")).toBeEnabled()
+    expect(mounted).toHaveBeenCalledOnce()
+    rerender(view(revoked))
+    await user.click(screen.getByText("Cancel"))
+    rerender(view(context))
+    expect(screen.getByRole("combobox")).toHaveTextContent(gold.name)
+    expect(refresh).not.toHaveBeenCalled()
+    expect(submit).not.toHaveBeenCalled()
+  }
+)
+it("ignores an Apply callback after template read is revoked", async () => {
   const user = userEvent.setup()
   let complete: ((id: number) => void) | undefined
   const { rerender } = render(
@@ -257,6 +324,7 @@ it("ignores an Apply callback after template use is revoked", async () => {
   await act(async () => complete?.(12))
   expect(refresh).not.toHaveBeenCalled()
   rerender(<Harness />)
+  await user.click(screen.getByText(t.back))
   expect(screen.getByRole("combobox")).toHaveTextContent(gold.name)
 })
 it("shows readback metadata while reloading, and blocks unavailable new IDs", async () => {

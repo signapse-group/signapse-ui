@@ -1,4 +1,6 @@
 export const telegramScheduleTemplateVi = {
+  applyUnavailable:
+    "Bạn không thể áp dụng template vào lịch này lúc này. Nội dung đang soạn vẫn được giữ trong phiên.",
   label: "Template phân tích",
   signapse: "Signapse",
   create: "Tạo template",
@@ -15,6 +17,8 @@ export const telegramScheduleTemplateVi = {
   back: "Quay lại lịch",
 }
 export const telegramScheduleTemplateEn: typeof telegramScheduleTemplateVi = {
+  applyUnavailable:
+    "You can’t apply a template to this schedule right now. Your edits are still in this session.",
   label: "Analysis template",
   signapse: "Signapse",
   create: "New template",

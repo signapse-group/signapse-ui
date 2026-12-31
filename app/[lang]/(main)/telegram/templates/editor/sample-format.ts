@@ -271,6 +271,61 @@ const starterOutputs = new Map([
   ["risk", "V30"],
 ])
 
+const presetSources: Record<string, string> = {
+  V26: "S02",
+  V27: "S03",
+  V28: "S04",
+  V29: "S09",
+  V30: "S11",
+}
+
+// A sample for the standard field is not evidence for a custom instruction.
+// A classified negative is authoritative only for an allowed source.
+function illustration(
+  block: Options,
+  sample: TemplateSample,
+  data: Record<string, SampleValue>
+): SampleValue | undefined {
+  const field = variableFor(block.field)
+  const legacy = legacySources(block)
+  const id =
+    field && isAiVariable(field)
+      ? field
+      : legacy
+        ? starterOutputs.get(String(block.id))
+        : undefined
+  const value = id ? data[id] : undefined
+  if (value?.state === "FAILED") return value
+  const restricted = Array.isArray(block.sources) ? block.sources : null
+  const allowed =
+    !restricted || legacy || !!(id && restricted.includes(presetSources[id]))
+  if (allowed && (value?.state === "NO_SIGNAL" || value?.state === "NO_EVENT"))
+    return value
+  if (legacy) return value
+  const references = Array.isArray(block.references) ? block.references : []
+  if (
+    restricted?.length &&
+    !restricted.some(
+      (key) =>
+        typeof key === "string" &&
+        Object.hasOwn(sample.evidence, key) &&
+        sample.evidence[key].some((fact) => fact.trim())
+    ) &&
+    !references.some(
+      (ref) =>
+        typeof ref === "string" && data[ref] && data[ref].state !== "MISSING"
+    )
+  )
+    return missing
+  if (
+    !allowed ||
+    references.length ||
+    (typeof block.instruction === "string" && block.instruction.trim())
+  )
+    return undefined
+  return value
+}
+
 export function formatSample(
   sample: TemplateSample,
   blocks: Block[],
@@ -304,14 +359,9 @@ export function formatSample(
       } else if (block.type === "AI") {
         const key = contentKey(block)
         if (!key) continue
-        const source =
-          field && isAiVariable(field)
-            ? field
-            : legacySources(block)
-              ? starterOutputs.get(String(block.id))
-              : undefined
-        if (source) {
-          ai[key] = data[source] ?? missing
+        const value = illustration(block, sample, data)
+        if (value) {
+          ai[key] = value
           unresolvedAi.delete(key)
         } else if (!Object.hasOwn(ai, key)) unresolvedAi.add(key)
       } else if (block.type === "GROUP") {
