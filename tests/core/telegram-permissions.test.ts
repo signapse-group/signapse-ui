@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest"
+import { createSiteConfig, filterNavItemsByPermissions } from "@/config/site"
+import { en } from "@/app/lib/i18n/dictionaries/en"
 
 import {
   canAccessTelegramConfiguration,
   getTelegramManageAccess,
+  getTelegramTemplateAccess,
   getTelegramScheduleActionAccess,
   getTelegramSectionAccess,
   TELEGRAM_BOT_CONNECTION_CREATE_PERMISSION,
@@ -22,6 +25,58 @@ import {
   TELEGRAM_NAV_PERMISSIONS,
   TELEGRAM_SIGNAL_ENGINE_ROUTING_PERMISSION,
 } from "@/app/lib/telegram/permissions"
+
+describe("Telegram template permissions", () => {
+  it("shows Telegram to template readers without granting schedule access", () => {
+    const permissions = ["telegram-template:read"]
+    const sections = filterNavItemsByPermissions(
+      createSiteConfig(en).navMain,
+      permissions
+    )
+    expect(
+      sections
+        .flatMap((section) => section.items.flatMap((item) => item.items ?? []))
+        .map((item) => item.url)
+    ).toContain("/telegram")
+    expect(canAccessTelegramConfiguration(permissions)).toBe(false)
+    expect(getTelegramSectionAccess(permissions).schedules).toBe(false)
+    expect(getTelegramTemplateAccess(permissions)).toEqual({
+      read: true,
+      create: false,
+      update: false,
+      delete: false,
+    })
+  })
+
+  it("requires template read for every template action", () => {
+    expect(
+      getTelegramTemplateAccess([
+        "telegram-template:create",
+        "telegram-template:update",
+        "telegram-template:delete",
+        TELEGRAM_MARKET_ANALYSIS_SCHEDULE_READ_PERMISSION,
+      ])
+    ).toEqual({ read: false, create: false, update: false, delete: false })
+  })
+
+  it.each(["create", "update", "delete"])(
+    "allows %s independently",
+    (action) => {
+      expect(
+        getTelegramTemplateAccess([
+          "telegram-template:read",
+          "telegram-template:" + action,
+        ])
+      ).toEqual({
+        read: true,
+        create: false,
+        update: false,
+        delete: false,
+        [action]: true,
+      })
+    }
+  )
+})
 
 describe("Telegram configuration permissions", () => {
   it("allows create-only users into the page without granting list reads", () => {

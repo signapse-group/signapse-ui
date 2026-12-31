@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, waitFor } from "@testing-library/react"
+import userEvent from "@testing-library/user-event"
+import { afterEach, expect, it, vi } from "vitest"
+import { TemplateDashboard } from "@/app/[lang]/(main)/telegram/templates/template-dashboard"
+import { en } from "@/app/lib/i18n/dictionaries/en"
+import { LocalizationProvider } from "@/app/lib/i18n/provider"
+import {
+  getTemplate,
+  createTemplate,
+  copyStarter,
+  duplicateTemplate,
+  saveDraft,
+} from "@/app/api/telegram/templates"
+import type { TemplateDetail } from "@/app/lib/telegram/templates"
+
+const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }))
+vi.mock("next/navigation", () => ({
+  useRouter: () => router,
+  useSearchParams: () => new URLSearchParams(location.search),
+}))
+vi.mock("@/app/api/telegram/templates", () => ({
+  getTemplate: vi.fn(),
+  createTemplate: vi.fn(),
+  copyStarter: vi.fn(),
+  duplicateTemplate: vi.fn(),
+  saveDraft: vi.fn(),
+  discardDraft: vi.fn(),
+  copyContent: vi.fn(),
+}))
+afterEach(() => {
+  cleanup()
+  history.replaceState(null, "", "/")
+})
+const t = en.telegramTemplates
+const detail: TemplateDetail = {
+  id: 4,
+  status: "UNPUBLISHED_CHANGES",
+  revision: 5,
+  lastModifiedDate: "2026-12-31T01:00:00Z",
+  content: { name: "Tokyo", language: "ja", configuration: null },
+  schedules: [{ id: 13, workspaceId: 1, name: "Monday" }],
+}
+const props = {
+  accountId: 7,
+  canCreate: true,
+  canUpdate: true,
+  canReadSchedules: true,
+  list: { data: [{ ...detail, ...detail.content, scheduleCount: 1 }] },
+  examples: {
+    vi: [{ key: "MORNING_BRIEF" as const, illustration: "Vàng\nBản tin" }],
+    en: [{ key: "MORNING_BRIEF" as const, illustration: "Gold\nMorning news" }],
+  },
+}
+function show(
+  overrides: Partial<React.ComponentProps<typeof TemplateDashboard>> = {}
+) {
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <TemplateDashboard {...props} {...overrides} />
+    </LocalizationProvider>
+  )
+  return userEvent.setup()
+}
+it("keeps read access independent and opens the account snapshot without edit or schedule permissions", async () => {
+  vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
+  const user = show({
+    canCreate: false,
+    canUpdate: false,
+    canReadSchedules: false,
+  })
+  expect(screen.queryByText(t.newTemplate)).toBeNull()
+  expect(
+    screen.queryByRole("button", { name: /Edit|Actions|Scheduled analysis/ })
+  ).toBeNull()
+  const opener = screen.getByRole("button", { name: "Preview · Tokyo" })
+  await user.click(opener)
+  expect(await screen.findByText(en.telegramDraft.noBlocks)).toBeVisible()
+  expect(getTemplate).toHaveBeenCalledWith(7, 4)
+  expect(screen.queryByText("Monday")).toBeNull()
+  await user.click(screen.getByRole("button", { name: t.mine }))
+  await waitFor(() => expect(opener).toHaveFocus())
+  expect(router.refresh).toHaveBeenCalledOnce()
+})
+it("loads related schedules and restores the library before editing", async () => {
+  vi.mocked(getTemplate).mockResolvedValue({ data: detail })
+  const user = show()
+  await user.click(screen.getByRole("button", { name: "1 schedule" }))
+  expect(await screen.findByText("Monday")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: t.mine }))
+  await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
+  expect(await screen.findByLabelText(en.telegramDraft.language)).toHaveValue(
+    "ja"
+  )
+})
+it("removes the underlying library as well as the editor when the account changes", async () => {
+  vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
+  vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode: "ACCOUNT_CHANGED" })
+  const user = show()
+  await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
+  await user.type(
+    await screen.findByLabelText(en.telegramDraft.name),
+    " private"
+  )
+  await waitFor(
+    () => expect(screen.getByRole("alert")).toHaveTextContent(t.denied),
+    { timeout: 3500 }
+  )
+  expect(screen.queryByText("Tokyo")).toBeNull()
+  expect(screen.queryByDisplayValue("Tokyo private")).toBeNull()
+})
+
+it("copies the selected starter variant and opens the returned draft", async () => {
+  vi.mocked(copyStarter).mockResolvedValueOnce({
+    data: { ...detail, id: 9, status: "DRAFT", schedules: [] },
+  })
+  const user = show()
+  await user.click(screen.getByRole("tab", { name: t.starters }))
+  expect(screen.getByText("Gold")).toBeVisible()
+  await user.click(screen.getByRole("combobox"))
+  await user.click(await screen.findByRole("option", { name: t.vi }))
+  expect(screen.getByText("Vàng")).toBeVisible()
+  await user.click(screen.getByRole("button", { name: /Use template/ }))
+  expect(copyStarter).toHaveBeenCalledWith(7, "MORNING_BRIEF", "VI")
+  expect(await screen.findByLabelText(en.telegramDraft.name)).toHaveValue(
+    "Tokyo"
+  )
+})
+it("does not replay an uncertain create and refreshes the list on request", async () => {
+  vi.mocked(createTemplate).mockResolvedValueOnce({
+    errorCode: "REQUEST_FAILED",
+    uncertain: true,
+  })
+  const user = show({ list: { data: [] } })
+  await user.click(screen.getByRole("button", { name: t.blank }))
+  expect(await screen.findByRole("alert")).toHaveTextContent(t.uncertain)
+  await user.click(screen.getByRole("button", { name: t.reload }))
+  expect(createTemplate).toHaveBeenCalledOnce()
+  expect(router.refresh).toHaveBeenCalledOnce()
+})
+it("passes the chosen source and hides the library on account mismatch", async () => {
+  vi.mocked(duplicateTemplate).mockResolvedValueOnce({
+    errorCode: "ACCOUNT_CHANGED",
+  })
+  const user = show()
+  await user.click(screen.getByRole("button", { name: "Actions · Tokyo" }))
+  await user.click(await screen.findByRole("menuitem", { name: t.copyDraft }))
+  expect(duplicateTemplate).toHaveBeenCalledWith(7, 4, true)
+  expect(await screen.findByRole("alert")).toHaveTextContent(t.denied)
+  expect(screen.queryByText("Tokyo")).toBeNull()
+})

@@ -55,7 +55,7 @@ export const TELEGRAM_READ_PERMISSIONS = [
   TELEGRAM_MARKET_ANALYSIS_SCHEDULE_READ_PERMISSION,
 ] as const
 
-export const TELEGRAM_NAV_PERMISSIONS = [
+const TELEGRAM_CONFIGURATION_PERMISSIONS = [
   ...TELEGRAM_READ_PERMISSIONS,
   TELEGRAM_BOT_CONNECTION_CREATE_PERMISSION,
   TELEGRAM_MARKET_ANALYSIS_SCHEDULE_CREATE_PERMISSION,
@@ -63,11 +63,28 @@ export const TELEGRAM_NAV_PERMISSIONS = [
   TELEGRAM_MARKET_ANALYSIS_SCHEDULE_DELETE_PERMISSION,
 ] as const
 
+export const TELEGRAM_TEMPLATE_READ_PERMISSION = "telegram-template:read"
+
+export const TELEGRAM_NAV_PERMISSIONS = [
+  ...TELEGRAM_CONFIGURATION_PERMISSIONS,
+  TELEGRAM_TEMPLATE_READ_PERMISSION,
+] as const
+
+export function getTelegramTemplateAccess(permissions: PermissionCollection) {
+  const read = hasPermission(permissions, TELEGRAM_TEMPLATE_READ_PERMISSION)
+  return {
+    read,
+    create: read && hasPermission(permissions, "telegram-template:create"),
+    update: read && hasPermission(permissions, "telegram-template:update"),
+    delete: read && hasPermission(permissions, "telegram-template:delete"),
+  }
+}
+
 export function canAccessTelegramConfiguration(
   permissions: PermissionCollection
 ): boolean {
   return (
-    hasAnyPermission(permissions, TELEGRAM_NAV_PERMISSIONS) ||
+    hasAnyPermission(permissions, TELEGRAM_CONFIGURATION_PERMISSIONS) ||
     canAccessMarketChartWorkbench(permissions)
   )
 }

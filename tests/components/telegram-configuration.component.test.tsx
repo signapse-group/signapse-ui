@@ -194,6 +194,7 @@ function renderConfiguration(
   configurationData: TelegramConfigurationData = data,
   access: {
     canCreateBotConnections?: boolean
+    templateLibraryHref?: string
   } = {},
   locale: "vi" | "en" = "vi"
 ) {
@@ -277,6 +278,17 @@ function signalEngineData(
     ...overrides,
   }
 }
+
+it("only links to the localized template library when explicitly available", () => {
+  const href = "/telegram/templates"
+  const view = renderConfiguration(data, {}, "en")
+  const link = { name: enDictionary.telegramTemplates.entry }
+  expect(screen.queryByRole("link", link)).toBeNull()
+  view.unmount()
+  const allowed = renderConfiguration(data, { templateLibraryHref: href }, "en")
+  expect(screen.getByRole("link", link).getAttribute("href")).toBe("/en" + href)
+  allowed.unmount()
+})
 
 describe("Signal Engine routing", () => {
   function destinationInput(row: HTMLElement) {

@@ -23,6 +23,7 @@ import { AI_TASK_CONFIGURATION_NAV_PERMISSIONS } from "@/app/lib/ai-task-configu
 import { SMTP_CONFIGURATION_NAV_PERMISSIONS } from "@/app/lib/smtp-configuration/permissions"
 import {
   canAccessTelegramConfiguration,
+  getTelegramTemplateAccess,
   TELEGRAM_NAV_PERMISSIONS,
 } from "@/app/lib/telegram/permissions"
 import { FEEDBACK_READ_PERMISSION } from "@/app/lib/feedback/permissions"
@@ -258,7 +259,8 @@ export function filterNavItemsByPermissions(
       )
       const filteredSubItems = item.items?.filter((subItem) =>
         subItem.id === "telegram"
-          ? canAccessTelegramConfiguration(permissions)
+          ? canAccessTelegramConfiguration(permissions) ||
+            getTelegramTemplateAccess(permissions).read
           : hasPermissionMatch(permissions, subItem.permission)
       )
 
