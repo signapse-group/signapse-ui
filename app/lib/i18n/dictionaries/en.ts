@@ -1,4 +1,6 @@
 import { telegramApplyEn } from "./telegram-apply"
+import { telegramAiEn } from "./telegram-ai"
+import { telegramConditionEn } from "./telegram-condition"
 import { telegramCatalogEn } from "./telegram-catalog"
 import { telegramComposerEn } from "./telegram-composer"
 import { telegramContractEn } from "./telegram-contract"
@@ -2992,6 +2994,15 @@ export const en: Dictionary = {
     },
   },
   telegramApply: telegramApplyEn,
+  telegramAi: telegramAiEn,
+  telegramScope: {
+    item: "Selection",
+    line: "Line",
+    paragraph: "Paragraph",
+    empty: "Select some content or place the cursor on a line first.",
+    stale: "The draft has changed. Reopen this panel to edit the latest version.",
+  },
+  telegramCondition: telegramConditionEn,
   telegramCatalog: telegramCatalogEn,
   telegramComposer: telegramComposerEn,
   telegramContract: telegramContractEn,

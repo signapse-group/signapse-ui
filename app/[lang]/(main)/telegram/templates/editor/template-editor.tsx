@@ -2,6 +2,7 @@
 
 import {
   useId,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -81,8 +82,22 @@ export type TemplateEditorProps = {
     length?: number
     footer?: ReactNode
   }
-  composer?: Pick<ComposerProps, "onInsertAI" | "onInsertCondition" | "options">
-  renderProperties?: (index: number) => ReactNode
+  composer?: Pick<
+    ComposerProps,
+    | "onInsertAI"
+    | "onInsertCondition"
+    | "options"
+    | "inspectLabel"
+    | "tokenLabel"
+  >
+  authoring?: {
+    title: string
+    body: ReactNode
+    hideDone?: boolean
+    onClose: () => void
+    index?: number
+  }
+  renderProperties?: (index: number, close: () => void) => ReactNode
 }
 
 function Preview({ preview }: { preview: TemplateEditorProps["preview"] }) {
@@ -138,6 +153,7 @@ export function TemplateEditor({
   preview,
   composer,
   renderProperties,
+  authoring,
 }: TemplateEditorProps) {
   const { dictionary, formatMessage, formatNumber } = useLocalization()
   const t = dictionary.telegramEditor
@@ -146,6 +162,18 @@ export function TemplateEditor({
   const nameInput = useRef<HTMLInputElement>(null)
   const languageInput = useRef<HTMLButtonElement>(null)
   const advanced = useRef<HTMLButtonElement>(null)
+  const styleTrigger = useRef<HTMLButtonElement>(null)
+  const lastAuthoring = useRef(authoring)
+  useEffect(() => {
+    const previous = lastAuthoring.current
+    lastAuthoring.current = authoring
+    if (!previous || authoring) return
+    const frame = requestAnimationFrame(() => {
+      if (previous.title === t.style) styleTrigger.current?.focus()
+      else focusBlock(previous.index ?? -1)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [authoring, t.style])
   const [tab, setTab] = useState("write")
   const [languageChanged, setLanguageChanged] = useState(false)
   const [panel, setPanel] = useState<"advanced" | { id: string } | null>(null)
@@ -234,10 +262,19 @@ export function TemplateEditor({
           change({ blocks })
         }}
       >
-        {renderProperties?.(activeIndex)}
+        {renderProperties?.(activeIndex, () => setPanel(null))}
       </BlockSettings>
     ) : null
-  const settings = properties ? (
+  const settings = authoring ? (
+    <SettingsPanel
+      wide={wide}
+      title={authoring.title}
+      hideDone={authoring.hideDone}
+      onClose={authoring.onClose}
+    >
+      {authoring.body}
+    </SettingsPanel>
+  ) : properties ? (
     <SettingsPanel
       wide={wide}
       title={panel === "advanced" ? t.advancedTitle : t.properties}
@@ -257,7 +294,10 @@ export function TemplateEditor({
       ref={root}
       className="flex min-w-0 flex-col gap-3 min-[1440px]:h-[calc(100dvh-7rem)] min-[1440px]:min-h-[32rem]"
     >
-      <header className="flex min-w-0 flex-wrap items-center gap-2">
+      <header
+        inert={!!authoring}
+        className="flex min-w-0 flex-wrap items-center gap-2"
+      >
         <div className="flex min-w-0 flex-1 basis-full items-center gap-2 md:basis-52">
           <Button
             type="button"
@@ -390,7 +430,10 @@ export function TemplateEditor({
           {t.reviewLanguage}
         </p>
       )}
-      <div className="flex flex-wrap items-center justify-between gap-1">
+      <div
+        inert={!!authoring}
+        className="flex flex-wrap items-center justify-between gap-1"
+      >
         {scheduleCount > 0 && (
           <p className="text-xs text-muted-foreground">
             {scheduleCount === 1
@@ -405,6 +448,7 @@ export function TemplateEditor({
               variant="ghost"
               size="sm"
               onClick={onWritingStyle}
+              ref={styleTrigger}
             >
               <WandSparkles />
               {t.style}
@@ -443,7 +487,7 @@ export function TemplateEditor({
             value="write"
             keepMounted
             hidden={!wide && tab !== "write"}
-            inert={!wide && tab !== "write"}
+            inert={!!authoring || (!wide && tab !== "write")}
             role={wide ? "region" : "tabpanel"}
             aria-label={t.write}
             className="min-h-0 min-w-0"
@@ -454,7 +498,9 @@ export function TemplateEditor({
               onChange={(blocks) => change({ blocks })}
               readOnly={readOnly}
               issues={blockIssues}
-              activeIndex={activeIndex >= 0 ? activeIndex : undefined}
+              activeIndex={
+                authoring?.index ?? (activeIndex >= 0 ? activeIndex : undefined)
+              }
               onInspect={(index) => {
                 const item = value.blocks[index]
                 if (record(item) && typeof item.id === "string")

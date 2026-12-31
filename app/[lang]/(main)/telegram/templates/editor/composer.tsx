@@ -45,7 +45,6 @@ import { cn } from "@/lib/utils"
 import { InsertMenu } from "./insert-menu"
 import { VariableOptions } from "./variable-options"
 import {
-  isVariableId,
   isAiVariable,
   type VariableId,
   type VariableOptionsModel,
@@ -60,6 +59,9 @@ import {
   type Block,
 } from "./composer-value"
 
+import { selectedRange, type Span } from "./content-range"
+import { variableFor } from "./condition-model"
+export { variableFor }
 type Insert = (insert: (block: Block) => void) => void
 export type ComposerProps = {
   blocks: Block[]
@@ -70,22 +72,11 @@ export type ComposerProps = {
   issues?: Readonly<Record<number, string>>
   options?: Partial<Record<VariableId, VariableOptionsModel>>
   onInsertAI?: Insert
-  onInsertCondition?: Insert
+  onInsertCondition?: (insert: Parameters<Insert>[0], span: Span | null) => void
+  inspectLabel?: string
+  tokenLabel?: (block: Block) => string
 }
 const Context = createContext<ComposerProps | null>(null)
-const aliases: Record<string, VariableId> = {
-  "asset.symbol": "V01",
-  analysisTime: "V05",
-  "price.requestedPrice": "V07",
-  "reactionZones.support": "V17",
-}
-
-export function variableFor(field: unknown): VariableId | null {
-  if (isVariableId(field)) return field
-  return typeof field === "string" && Object.hasOwn(aliases, field)
-    ? aliases[field]
-    : null
-}
 
 function position(editor: PlateEditor, node: unknown) {
   let index = 0
@@ -104,26 +95,46 @@ function Token(props: PlateElementProps) {
   const { dictionary } = useLocalization()
   const { telegramComposer: t, telegramCatalog: labels } = dictionary
   const { editor, element } = props
-  const { activeIndex, onInspect, options, readOnly, issues } =
-    useContext(Context)!
+  const {
+    activeIndex,
+    onInspect,
+    inspectLabel,
+    tokenLabel,
+    options,
+    readOnly,
+    issues,
+  } = useContext(Context)!
   const index = position(editor, element)
   const block = record(element.source) ? element.source : {}
   const field = variableFor(block.field)
-  const inline = block.type === "DATA"
+  const child =
+    tokenLabel &&
+    block.type === "GROUP" &&
+    Array.isArray(block.blocks) &&
+    block.blocks.length === 1
+      ? block.blocks[0]
+      : null
+  const inline =
+    block.type === "DATA" || (record(child) && child.type === "DATA")
   const Icon = inline ? Hash : block.type === "GROUP" ? Split : Sparkles
-  const label = field
-    ? labels.names[field]
-    : typeof block.name === "string"
-      ? block.name
-      : inline
-        ? t.data
-        : block.type === "AI"
-          ? labels.ai
-          : block.type === "GROUP"
-            ? labels.condition
-            : t.unknown
+  const label =
+    tokenLabel && (block.type === "GROUP" || block.type === "AI")
+      ? tokenLabel(block)
+      : field
+        ? labels.names[field]
+        : typeof block.name === "string"
+          ? block.name
+          : inline
+            ? t.data
+            : block.type === "AI"
+              ? labels.ai
+              : block.type === "GROUP"
+                ? labels.condition
+                : t.unknown
   const simple =
-    inline && field && !["V17", "V18", "V19", "V25"].includes(field)
+    block.type === "DATA" &&
+    field &&
+    !["V17", "V18", "V19", "V25"].includes(field)
   const current = record(block.options) ? block.options : {}
   const value = Object.fromEntries(
     Object.entries(current).filter(
@@ -192,6 +203,19 @@ function Token(props: PlateElementProps) {
                 editor.tf.setNodes({ source }, { at })
               }}
             />
+            {inspectLabel && (
+              <PopoverClose
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => onInspect(index)}
+                  />
+                }
+              >
+                {inspectLabel}
+              </PopoverClose>
+            )}
             <PopoverClose render={<Button type="button" variant="outline" />}>
               {labels.close}
             </PopoverClose>
@@ -364,7 +388,16 @@ export function TemplateComposer(props: ComposerProps) {
               returnFocus={focus}
               onCustomAI={onInsertAI ? () => onInsertAI(insert) : undefined}
               onCondition={
-                onInsertCondition ? () => onInsertCondition(insert) : undefined
+                onInsertCondition
+                  ? () =>
+                      onInsertCondition(
+                        insert,
+                        selectedRange(
+                          editor.children,
+                          editor.selection ?? selection.current
+                        )
+                      )
+                  : undefined
               }
             />
             {(Object.keys(tools) as (keyof typeof tools)[]).map((key) => {
@@ -509,7 +542,15 @@ export function TemplateComposer(props: ComposerProps) {
                 size="icon-sm"
                 aria-label={t.condition}
                 disabled={readOnly}
-                onClick={() => onInsertCondition(insert)}
+                onClick={() =>
+                  onInsertCondition(
+                    insert,
+                    selectedRange(
+                      editor.children,
+                      editor.selection ?? selection.current
+                    )
+                  )
+                }
               >
                 <Split />
               </Button>
@@ -606,7 +647,15 @@ export function TemplateComposer(props: ComposerProps) {
                 variant="ghost"
                 size="sm"
                 disabled={readOnly}
-                onClick={() => onInsertCondition(insert)}
+                onClick={() =>
+                  onInsertCondition(
+                    insert,
+                    selectedRange(
+                      editor.children,
+                      editor.selection ?? selection.current
+                    )
+                  )
+                }
               >
                 <Split />
                 {t.condition}
