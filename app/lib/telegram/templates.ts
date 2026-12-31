@@ -64,6 +64,54 @@ export const starterCatalogSchema = z
     (items) => new Set(items.map((item) => item.key)).size === items.length
   )
 
+const variableSchema = z
+  .object({
+    id: z.string().regex(/^V(0[1-9]|[12][0-9]|30)$/),
+    type: z.enum(["DATA", "AI"]),
+    source: z.string().regex(/^S(0[1-9]|1[0-2])$/),
+    market: z.boolean(),
+    options: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)),
+  })
+  .refine((item) => item.type === (item.id >= "V26" ? "AI" : "DATA"))
+
+export const templateVariablesSchema = z
+  .array(variableSchema)
+  .length(30)
+  .refine(
+    (items) => new Set(items.map((item) => item.id)).size === items.length
+  )
+
+const issueSchema = z.object({ code: z.string().min(1), path: z.string() })
+export const templateApplyResultSchema = z
+  .object({
+    revision: z.int().nonnegative(),
+    scheduleCount: z.int().nonnegative(),
+    workspaceCount: z.int().nonnegative(),
+    errors: z.array(issueSchema),
+    warnings: z.array(issueSchema),
+    confirmation: z
+      .string()
+      .refine((token) => token.trim().length > 0)
+      .optional(),
+    applied: z
+      .object({
+        name: z.string().min(1),
+        language: z.string().min(1),
+        configuration: z
+          .record(z.string(), z.json())
+          .refine((config) => Array.isArray(config.blocks)),
+      })
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      data.workspaceCount <= data.scheduleCount &&
+      (data.scheduleCount === 0) === (data.workspaceCount === 0)
+  )
+
+export type TemplateVariable = z.infer<typeof variableSchema>
+export type TemplateIssue = z.infer<typeof issueSchema>
+export type TemplateApplyResult = z.infer<typeof templateApplyResultSchema>
 export type TemplateContent = z.infer<typeof templateContentSchema>
 export type TemplateSummary = z.infer<typeof templateSummarySchema>
 export type TemplateDetail = z.infer<typeof templateDetailSchema>

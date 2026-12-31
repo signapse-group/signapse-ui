@@ -9,6 +9,9 @@ import {
 } from "@/app/lib/telegram/templates"
 import {
   copyContent,
+  getTemplateVariables,
+  validateTemplate,
+  applyTemplate,
   copyStarter,
   createTemplate,
   discardDraft,
@@ -82,6 +85,171 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.unstubAllGlobals()
   fetchMock.mockReset()
+})
+
+const impact = {
+  revision: 2,
+  scheduleCount: 2,
+  workspaceCount: 1,
+  errors: [],
+  warnings: [{ code: "MISSING_RISK", path: "configuration.blocks" }],
+}
+const applied = {
+  name: "Gold",
+  language: "vi",
+  configuration: { blocks: [{ id: "price", type: "DATA", field: "V07" }] },
+}
+const confirmation = "opaque+token &=/?"
+
+it("loads the complete variable catalog with read access and preserves option order", async () => {
+  vi.mocked(getCurrentMe).mockResolvedValue({ ...profile, permissions: [read] })
+  const variables = Array.from({ length: 30 }, (_, i) => ({
+    id: "V" + String(i + 1).padStart(2, "0"),
+    type: i < 25 ? "DATA" : "AI",
+    source: "S01",
+    market: false,
+    options: i === 6 ? { unit: ["OFF", "ON"] } : {},
+  }))
+  respond(variables)
+  expect(await getTemplateVariables(8)).toEqual({ data: variables })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/variables",
+    expect.objectContaining({ method: "GET" })
+  )
+  respond([...variables.slice(1), variables[1]])
+  expect(await getTemplateVariables(8)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+  respond([{ ...variables[0], options: { unit: [] } }, ...variables.slice(1)])
+  expect(await getTemplateVariables(8)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+})
+
+it("requires template update instead of create and does not submit invalid confirmations", async () => {
+  vi.mocked(getCurrentMe).mockResolvedValue({
+    ...profile,
+    permissions: [read, create],
+  })
+  expect(await validateTemplate(8, 13, 0)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  expect(await applyTemplate(8, 13, 0, confirmation)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  expect(await applyTemplate(8, 13, 0, " ")).toEqual({
+    errorCode: "INVALID_INPUT",
+  })
+  expect(await validateTemplate(8, 13, -1)).toEqual({
+    errorCode: "INVALID_INPUT",
+  })
+  expect(await applyTemplate(9, 13, 0, confirmation)).toEqual({
+    errorCode: "ACCOUNT_CHANGED",
+  })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+
+it("submits the reviewed revision and opaque confirmation unchanged, without a document or schedule writes", async () => {
+  vi.mocked(getCurrentMe).mockResolvedValue({
+    ...profile,
+    permissions: [
+      read,
+      update,
+      schedules,
+      "telegram-template:use",
+      "telegram-market-analysis-schedule:update",
+    ],
+  })
+  const reviewed = { ...impact, confirmation, applied }
+  respond(reviewed)
+  expect(await validateTemplate(8, 13, 2)).toEqual({ data: reviewed })
+  const result = { ...impact, revision: 3, applied }
+  respond(result)
+  expect(await applyTemplate(8, 13, 2, confirmation)).toEqual({ data: result })
+  expect(
+    fetchMock.mock.calls.map(([url, options]) => [
+      url,
+      options?.method,
+      options?.body,
+    ])
+  ).toEqual([
+    [root + "/13/validate?revision=2", "POST", undefined],
+    [
+      root + "/13/apply?revision=2&confirmation=opaque%2Btoken+%26%3D%2F%3F",
+      "POST",
+      undefined,
+    ],
+  ])
+})
+
+it("retains issues and previous snapshot when validation or apply is rejected", async () => {
+  const rejected = {
+    ...impact,
+    errors: [{ code: "NAME_TAKEN", path: "name" }],
+    applied,
+  }
+  respond(rejected)
+  expect(await validateTemplate(8, 13, 2)).toEqual({ data: rejected })
+  respond(rejected, 422)
+  expect(await applyTemplate(8, 13, 2, confirmation)).toEqual({
+    data: rejected,
+  })
+})
+
+it("rejects stale or inconsistent receipts including a previous effective version on 422", async () => {
+  respond({ ...impact, revision: 1, confirmation })
+  expect(await validateTemplate(8, 13, 2)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+  respond(impact)
+  expect(await validateTemplate(8, 13, 2)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+  for (const [status, result] of [
+    [200, { ...impact, applied }],
+    [200, { ...impact, revision: 3 }],
+    [422, { ...impact, applied, revision: 3 }],
+  ] as const) {
+    respond(result, status)
+    expect(await applyTemplate(8, 13, 2, confirmation)).toEqual({
+      errorCode: "INVALID_RESPONSE",
+      uncertain: true,
+    })
+  }
+})
+
+it.each([
+  "TEMPLATE_IMPACT_CHANGED",
+  "TEMPLATE_REVISION_CONFLICT",
+  "USER_PROVISIONING_REJECTED",
+])(
+  "identifies %s without logging confirmation or replaying apply",
+  async (code) => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {})
+    respond({ code }, 409)
+    expect(await applyTemplate(8, 13, 2, confirmation)).toEqual({
+      errorCode: code,
+    })
+    expect(fetchMock).toHaveBeenCalledOnce()
+    expect(JSON.stringify(log.mock.calls)).not.toContain("opaque")
+  }
+)
+
+it("treats lost apply responses as uncertain and keeps scope denials distinct", async () => {
+  respond({}, 403)
+  expect(await validateTemplate(8, 13, 2)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  respond({ code: "TEMPLATE_REVISION_CONFLICT" }, 409)
+  expect(await validateTemplate(8, 13, 2)).toEqual({
+    errorCode: "TEMPLATE_REVISION_CONFLICT",
+  })
+  fetchMock.mockRejectedValueOnce(new TypeError("lost"))
+  expect(await applyTemplate(8, 13, 2, confirmation)).toEqual({
+    errorCode: "REQUEST_FAILED",
+    uncertain: true,
+  })
+  expect(fetchMock).toHaveBeenCalledTimes(3)
 })
 
 it("authenticates and sends only declared filters with literal punctuation and no workspace", async () => {

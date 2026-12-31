@@ -1,3 +1,8 @@
+import { telegramApplyVi } from "./telegram-apply"
+import { telegramCatalogVi } from "./telegram-catalog"
+import { telegramComposerVi } from "./telegram-composer"
+import { telegramContractVi } from "./telegram-contract"
+import { telegramEditorVi } from "./telegram-editor"
 import { telegramDraftVi } from "./telegram-draft"
 import { telegramTemplatesVi } from "./telegram-templates"
 
@@ -2962,6 +2967,11 @@ export const vi = {
       invalidUrl: "Hãy nhập URL media hợp lệ.",
     },
   },
+  telegramApply: telegramApplyVi,
+  telegramCatalog: telegramCatalogVi,
+  telegramComposer: telegramComposerVi,
+  telegramContract: telegramContractVi,
+  telegramEditor: telegramEditorVi,
   telegramDraft: telegramDraftVi,
   telegramTemplates: telegramTemplatesVi,
   telegram: {

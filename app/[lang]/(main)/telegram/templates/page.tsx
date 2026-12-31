@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { getStarters, listTemplates } from "@/app/api/telegram/templates"
+import { loadEditorCatalog } from "./editor/load-catalog"
 import { getServerDictionary } from "@/app/lib/i18n/server"
 import { getCurrentMe } from "@/app/lib/permissions-server"
 import {
@@ -54,10 +55,13 @@ async function LibraryContent({
   canUpdate: boolean
   canReadSchedules: boolean
 }) {
-  const [list, vi, en] = await Promise.all([
+  const [list, vi, en, editorCatalog] = await Promise.all([
     listTemplates(accountId, {}),
     getStarters(accountId, "VI"),
     getStarters(accountId, "EN"),
+    access.canUpdate
+      ? loadEditorCatalog(accountId)
+      : { variables: null, languages: null },
   ])
   // Keep starter configurations on the server. Copying uses only the key and language.
   const illustrations = (result: typeof vi) =>
@@ -70,6 +74,7 @@ async function LibraryContent({
       accountId={accountId}
       {...access}
       list={list}
+      editorCatalog={editorCatalog}
       examples={{ vi: illustrations(vi), en: illustrations(en) }}
     />
   )

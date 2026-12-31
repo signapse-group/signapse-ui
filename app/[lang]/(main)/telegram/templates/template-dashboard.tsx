@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useLayoutEffect, useRef, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   copyStarter,
@@ -18,7 +18,8 @@ import type {
 } from "@/app/lib/telegram/templates"
 import { useLocalizedPath } from "@/components/localized-link"
 import { Button } from "@/components/ui/button"
-import { TemplateDraftWorkspace } from "./draft-workspace"
+import { TemplateDraftWorkspace, type EditorCatalog } from "./draft-workspace"
+import { loadEditorCatalog } from "./editor/load-catalog"
 import {
   TemplateLibrary,
   type PersonalTemplate,
@@ -26,6 +27,7 @@ import {
 } from "./template-library"
 
 type Props = {
+  editorCatalog: EditorCatalog
   accountId: number
   canCreate: boolean
   canUpdate: boolean
@@ -51,6 +53,7 @@ function denied(code: string) {
 }
 
 export function TemplateDashboard({
+  editorCatalog,
   accountId,
   canCreate,
   canUpdate,
@@ -71,12 +74,22 @@ export function TemplateDashboard({
     "denied" | "uncertain" | "openFailed" | "createFailed" | null
   >(null)
   const [pending, start] = useTransition()
+  const [reloaded, setReloaded] = useState<EditorCatalog | null>(null)
+  function reloadCatalog() {
+    if (pending) return
+    start(async () => {
+      const result = await loadEditorCatalog(accountId).catch(() => null)
+      if (!result) return
+      if (result.errorCode && denied(result.errorCode)) setError("denied")
+      else setReloaded(result)
+    })
+  }
   const opener = useRef<HTMLElement | null>(null)
   const workspaceRoot = useRef<HTMLDivElement>(null)
   const libraryRoot = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
-  useEffect(() => {
-    if (pending) return
+  useLayoutEffect(() => {
+    // Focus once when changing views, never after a delayed catalog read.
     if (workspace) {
       workspaceRoot.current?.focus()
     } else if (restoreFocus.current) {
@@ -85,7 +98,7 @@ export function TemplateDashboard({
       if (target?.isConnected) target.focus()
       else libraryRoot.current?.focus()
     }
-  }, [workspace, pending])
+  }, [workspace])
   function refresh() {
     setError(null)
     start(() => router.refresh())
@@ -179,6 +192,8 @@ export function TemplateDashboard({
           role="region"
         >
           <TemplateDraftWorkspace
+            catalog={reloaded ?? editorCatalog}
+            onReloadCatalog={reloadCatalog}
             accountId={accountId}
             initial={workspace.detail}
             mode={workspace.mode}
@@ -189,6 +204,7 @@ export function TemplateDashboard({
               restoreFocus.current = true
               start(() => {
                 setWorkspace(null)
+                setReloaded(null)
                 router.refresh()
               })
             }}

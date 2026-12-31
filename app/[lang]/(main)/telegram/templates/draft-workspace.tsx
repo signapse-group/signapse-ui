@@ -1,6 +1,6 @@
 "use client"
 
-import { useState, type ReactNode } from "react"
+import { useMemo, useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import {
   copyContent,
@@ -12,13 +12,25 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import type {
   TemplateContent,
   TemplateDetail,
+  TemplateVariable,
 } from "@/app/lib/telegram/templates"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
+import { TemplateEditor } from "./editor/template-editor"
+import { variableOptions } from "./editor/contract-labels"
+import { reviewTemplate } from "./editor/review-template"
+import { editorValue, editContent, fixedLength } from "./editor/editor-content"
+import { variableFor } from "./editor/composer"
 import { TelegramDraftSession } from "./draft-session"
 
+export type EditorCatalog = {
+  variables: TemplateVariable[] | null
+  languages: { key: string; label: string }[] | null
+}
 type Props = {
+  catalog: EditorCatalog
+  onReloadCatalog: () => void
+  onCreateSchedule?: (id: number) => void
+  onReturnToSchedule?: (id: number) => void
   accountId: number
   initial: TemplateDetail
   mode: "edit" | "preview" | "schedules"
@@ -27,12 +39,6 @@ type Props = {
   onClose: () => void
   onAccessLost?: () => void
   onCopy: (detail: TemplateDetail) => void
-  renderEditor?: (editor: {
-    value: TemplateContent
-    onChange: (next: TemplateContent) => void
-    readOnly: boolean
-    isDraftSaved: boolean
-  }) => ReactNode
 }
 
 // PostgreSQL JSONB can reorder object keys. Block array order is significant.
@@ -64,7 +70,7 @@ function ContentPreview({
   configuration,
 }: Pick<TemplateContent, "configuration">) {
   const {
-    dictionary: { telegramDraft: t },
+    dictionary: { telegramDraft: t, telegramCatalog },
   } = useLocalization()
   const blocks = configuration?.blocks
   return (
@@ -74,24 +80,29 @@ function ContentPreview({
         {Array.isArray(blocks) && blocks.length
           ? blocks.map((block, i) => {
               if (block && typeof block === "object" && !Array.isArray(block)) {
+                const variable = variableFor(block.field)
                 if (block.type === "TEXT" && typeof block.text === "string")
                   return block.text
                 if (block.type === "DATA" && typeof block.field === "string")
                   return (
                     <span key={i} className="rounded bg-muted px-1">
-                      {t.data} · {block.field}
+                      {t.data} ·{" "}
+                      {variable ? telegramCatalog.names[variable] : t.unknown}
                     </span>
                   )
                 if (
                   block.type === "AI" &&
-                  typeof block.instruction === "string"
+                  (typeof block.instruction === "string" || variable)
                 )
                   return (
                     <p
                       key={i}
                       className="mt-3 border-l-2 pl-3 text-muted-foreground"
                     >
-                      {t.ai} · {block.instruction}
+                      {t.ai} ·{" "}
+                      {variable
+                        ? telegramCatalog.names[variable]
+                        : String(block.instruction)}
                     </p>
                   )
               }
@@ -122,9 +133,17 @@ function Workspace({
   onClose,
   onAccessLost,
   onCopy,
-  renderEditor,
+  catalog,
+  onReloadCatalog,
+  onReturnToSchedule,
+  onCreateSchedule,
 }: Props) {
-  const { dictionary } = useLocalization()
+  const { dictionary, formatMessage, formatNumber } = useLocalization()
+  const options = useMemo(
+    () => variableOptions(catalog.variables ?? [], dictionary),
+    [catalog.variables, dictionary]
+  )
+  const [scheduleCount, setScheduleCount] = useState(initial.schedules.length)
   const { telegramDraft: t, telegramTemplates: library } = dictionary
   const [created, setCreated] = useState<TemplateDetail | null>(null)
   const [status, setStatus] = useState(initial.status)
@@ -207,6 +226,7 @@ function Workspace({
       throw new Error(response.errorCode)
     }
     setStatus(response.data.status)
+    setScheduleCount(response.data.schedules.length)
     return snapshot(response.data)
   }
   async function save(value: TemplateContent, revision: number) {
@@ -247,6 +267,7 @@ function Workspace({
   return (
     <section className="grid min-w-0 gap-4">
       <TelegramDraftSession<TemplateContent, number>
+        embedded
         dictionary={dictionary}
         accountKey={String(accountId)}
         templateKey={String(id)}
@@ -259,53 +280,106 @@ function Workspace({
         copy={canCreate ? copy : undefined}
       >
         {(editor) => {
-          const { value, onChange, readOnly, unsaved } = editor
+          const { value, revision, unsaved } = editor
+          const model = editorValue(value)
+          const fixed = fixedLength(model.blocks)
+          const missing =
+            editable && (!catalog.variables || !catalog.languages?.length)
+          const labels = dictionary.telegramEditor
           return (
-            <>
-              <div className="flex flex-wrap gap-2">
-                {back(unsaved)}
-                {created && canCreate && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => {
-                      if (!unsaved || window.confirm(t.unsaved)) onCopy(created)
-                    }}
-                  >
-                    {t.openCopy}
-                  </Button>
-                )}
-              </div>
-              <div className="grid min-w-0 gap-4 md:grid-cols-[minmax(0,1fr)_14rem]">
-                <Label className="grid gap-2">
-                  {t.name}
-                  <Input
-                    readOnly={readOnly}
-                    placeholder={t.nameHint}
-                    value={value.name ?? ""}
-                    onChange={(e) =>
-                      onChange({ ...value, name: e.target.value || null })
-                    }
-                  />
-                </Label>
-                <Label className="grid gap-2">
-                  {t.language}
-                  <Input
-                    readOnly={readOnly}
-                    placeholder={t.languageHint}
-                    value={value.language ?? ""}
-                    onChange={(e) =>
-                      onChange({ ...value, language: e.target.value || null })
-                    }
-                  />
-                </Label>
-              </div>
-              {renderEditor ? (
-                renderEditor(editor)
-              ) : (
-                <ContentPreview configuration={value.configuration} />
-              )}
-            </>
+            <TemplateEditor
+              value={model}
+              languages={catalog.languages ?? []}
+              readOnly={editor.readOnly}
+              unsaved={unsaved}
+              scheduleCount={scheduleCount}
+              onBack={onClose}
+              onCopy={editor.onCopy}
+              onDiscard={editor.onDiscard}
+              onChange={(patch) =>
+                editor.patch((current) => editContent(current, patch))
+              }
+              composer={{ options }}
+              saveStatus={
+                <>
+                  {editor.controls}
+                  {created && canCreate && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      onClick={() => {
+                        if (!unsaved || window.confirm(t.unsaved))
+                          onCopy(created)
+                      }}
+                    >
+                      {t.openCopy}
+                    </Button>
+                  )}
+                  {missing && (
+                    <div role="alert">
+                      {labels.loadError}{" "}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={onReloadCatalog}
+                      >
+                        {library.retry}
+                      </Button>
+                    </div>
+                  )}
+                </>
+              }
+              preview={{
+                controls: (
+                  <p className="text-xs text-muted-foreground">
+                    {labels.previewHint}
+                  </p>
+                ),
+                body: <ContentPreview configuration={value.configuration} />,
+                footer:
+                  fixed >= 3200 ? (
+                    <p
+                      role={fixed > 4000 ? "alert" : "status"}
+                      className="text-sm"
+                    >
+                      {fixed > 4000
+                        ? formatMessage(labels.fixedOver, {
+                            count: formatNumber(fixed - 4000),
+                          })
+                        : labels.fixedNear}
+                    </p>
+                  ) : undefined,
+              }}
+              apply={{
+                saved: editor.isDraftSaved,
+                draftKey: [accountId, id, revision].join(":"),
+                onLibrary: onClose,
+                onReturnToSchedule: onReturnToSchedule
+                  ? () => onReturnToSchedule(id)
+                  : undefined,
+                onCreateSchedule: onCreateSchedule
+                  ? () => onCreateSchedule(id)
+                  : undefined,
+                validate:
+                  editable && !missing
+                    ? (signal) =>
+                        reviewTemplate({
+                          signal,
+                          accountId,
+                          id,
+                          revision,
+                          dictionary,
+                          onConflict: editor.onConflict,
+                          onAccessError: checkAccess,
+                          onApplied: (next, revision, count) => {
+                            editor.onApplied({ value: next, revision })
+                            setStatus("APPLIED")
+                            setScheduleCount(count)
+                          },
+                        })
+                    : undefined,
+              }}
+            />
           )
         }}
       </TelegramDraftSession>

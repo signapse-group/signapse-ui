@@ -38,9 +38,17 @@ type Props<T, Revision> = {
   discard?: (revision: Revision) => Promise<Write<Snapshot<T, Revision>>>
   latest: () => Promise<Snapshot<T, Revision>>
   copy?: (value: T) => Promise<void | "uncertain">
+  embedded?: boolean
   children: (editor: {
+    controls: ReactNode
+    revision: Revision
+    onCopy?: () => void
+    onDiscard?: () => void
+    onApplied: (snapshot: Snapshot<T, Revision>) => void
+    onConflict: () => void
     value: T
     onChange: (next: T) => void
+    patch: (update: (value: T) => T) => void
     readOnly: boolean
     isDraftSaved: boolean
     unsaved: boolean
@@ -66,6 +74,7 @@ function Session<T, Revision>({
   latest,
   copy,
   discard,
+  embedded,
   children,
 }: Props<T, Revision>) {
   const t = dictionary.telegramDraft
@@ -306,57 +315,61 @@ function Session<T, Revision>({
             : failed
               ? t.failed
               : t.saving
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <p
-          role={conflict || failed ? "alert" : "status"}
-          className="text-sm text-muted-foreground"
+  function patch(update: (value: T) => T) {
+    if (readOnly) return
+    setDraft((current) => ({ value: update(current.value) }))
+    setDiscardFailed(false)
+    setFailed(false)
+    setNotice(null)
+  }
+  const controls = (
+    <div className="flex flex-wrap items-center gap-2">
+      <p
+        role={conflict || failed ? "alert" : "status"}
+        className="text-sm text-muted-foreground"
+      >
+        {status}
+      </p>
+      {(failed || (discardFailed && dirty)) && online && !conflict && save && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!!pending}
+          onClick={() => {
+            setFailed(false)
+            setDiscardFailed(false)
+            setNotice(null)
+          }}
         >
-          {status}
-        </p>
-        {(failed || (discardFailed && dirty)) &&
-          online &&
-          !conflict &&
-          save && (
-            <Button
-              type="button"
-              variant="outline"
-              disabled={!!pending}
-              onClick={() => {
-                setFailed(false)
-                setDiscardFailed(false)
-                setNotice(null)
-              }}
-            >
-              {t.retry}
-            </Button>
-          )}
-        {copy && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!online || !!pending}
-            onClick={saveCopy}
-          >
-            {t.copy}
-          </Button>
-        )}
-        {uncertain && discard && save && (failed || discardFailed) && (
-          <Button
-            type="button"
-            variant="outline"
-            disabled={!online || !!pending}
-            onClick={checkUncertainWrite}
-          >
-            {t.check}
-          </Button>
-        )}
-        {(conflict || (!uncertain && discard && save)) && (
-          <AlertDialog
-            open={confirmation === action}
-            onOpenChange={(open) => setConfirmation(open ? action : null)}
-          >
+          {t.retry}
+        </Button>
+      )}
+      {copy && (!embedded || conflict) && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!online || !!pending}
+          onClick={saveCopy}
+        >
+          {t.copy}
+        </Button>
+      )}
+      {uncertain && discard && save && (failed || discardFailed) && (
+        <Button
+          type="button"
+          variant="outline"
+          disabled={!online || !!pending}
+          onClick={checkUncertainWrite}
+        >
+          {t.check}
+        </Button>
+      )}
+      {(conflict || (!uncertain && discard && save)) && (
+        <AlertDialog
+          open={confirmation === action}
+          onOpenChange={(open) => setConfirmation(open ? action : null)}
+        >
+          {(!embedded || conflict) && (
             <AlertDialogTrigger
               render={
                 <Button
@@ -368,48 +381,63 @@ function Session<T, Revision>({
             >
               {t[action]}
             </AlertDialogTrigger>
-            <AlertDialogContent>
-              <AlertDialogHeader>
-                <AlertDialogTitle>{t[action]}</AlertDialogTitle>
-                <AlertDialogDescription>
-                  {conflict ? t.latestHint : t.discardHint}
-                </AlertDialogDescription>
-              </AlertDialogHeader>
-              <AlertDialogFooter>
-                <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
-                <AlertDialogAction
-                  disabled={!online || !!pending}
-                  onClick={() => void replace(action)}
-                >
-                  {t[action]}
-                </AlertDialogAction>
-              </AlertDialogFooter>
-            </AlertDialogContent>
-          </AlertDialog>
-        )}
-        {notice && !(notice === "checked" && conflict) && (
-          <p
-            role={
-              notice === "copied" || notice === "checked" ? "status" : "alert"
-            }
-            className="text-sm"
-          >
-            {t[notice]}
-          </p>
-        )}
-      </div>
+          )}
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>{t[action]}</AlertDialogTitle>
+              <AlertDialogDescription>
+                {conflict ? t.latestHint : t.discardHint}
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>{t.cancel}</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={!online || !!pending}
+                onClick={() => void replace(action)}
+              >
+                {t[action]}
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+      )}
+      {notice && !(notice === "checked" && conflict) && (
+        <p
+          role={
+            notice === "copied" || notice === "checked" ? "status" : "alert"
+          }
+          className="text-sm"
+        >
+          {t[notice]}
+        </p>
+      )}
+    </div>
+  )
+  return (
+    <>
+      {!embedded && controls}
       {children({
+        controls,
+        revision: saved.revision,
+        onCopy: copy && online && !pending && !conflict ? saveCopy : undefined,
+        onDiscard:
+          discard && save && online && !pending && !uncertain && !conflict
+            ? () => setConfirmation("discard")
+            : undefined,
+        onConflict: () => setConflict(true),
+        onApplied(next) {
+          const replacement = { value: next.value }
+          setSaved({ draft: replacement, revision: next.revision })
+          // Preserve anything entered after the confirmation was issued.
+          setDraft((current) => (current === draft ? replacement : current))
+          setNotice(null)
+        },
         value: draft.value,
         readOnly,
         isDraftSaved: !dirty && !pending && !conflict && !uncertain,
         unsaved,
-        onChange(next) {
-          if (readOnly) return
-          setDraft({ value: next })
-          setDiscardFailed(false)
-          setFailed(false)
-          setNotice(null)
-        },
+        onChange: (next) => patch(() => next),
+        patch,
       })}
     </>
   )

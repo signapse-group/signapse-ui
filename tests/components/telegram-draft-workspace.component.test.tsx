@@ -34,6 +34,8 @@ const initial: TemplateDetail = {
   schedules: [],
 }
 const props = {
+  catalog: { variables: [], languages: [{ key: "en", label: "English" }] },
+  onReloadCatalog: vi.fn(),
   initial,
   accountId: 7,
   mode: "edit" as const,
@@ -61,10 +63,19 @@ async function tick() {
 }
 describe("Telegram template workspace", () => {
   beforeEach(() => {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    )
     vi.useFakeTimers()
   })
   afterEach(() => {
     cleanup()
+    vi.unstubAllGlobals()
     vi.useRealTimers()
   })
   it("preserves the complete snapshot, checks a lost response and guards exit", async () => {
@@ -84,11 +95,20 @@ describe("Telegram template workspace", () => {
       },
     })
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false)
-    render(view())
+    render(
+      view({
+        initial: {
+          ...initial,
+          content: { ...initial.content, language: "incomplete" },
+        },
+      })
+    )
     edit(t.name, "Gold")
-    edit(t.language, "incomplete")
-    fireEvent.click(screen.getByText(en.telegramTemplates.mine))
-    expect(confirm).toHaveBeenCalledWith(t.unsaved)
+    expect(screen.getByLabelText(en.telegramEditor.language)).toHaveTextContent(
+      "incomplete"
+    )
+    fireEvent.click(screen.getByLabelText(en.telegramEditor.back))
+    expect(confirm).toHaveBeenCalledWith(en.telegramEditor.unsaved)
     expect(props.onClose).not.toHaveBeenCalled()
     await tick()
     expect(saveDraft).toHaveBeenCalledWith(7, 10, 3, content)
@@ -98,7 +118,7 @@ describe("Telegram template workspace", () => {
     expect(screen.getByText(t.saved)).toBeVisible()
     await tick()
     expect(saveDraft).toHaveBeenCalledTimes(1)
-    fireEvent.click(screen.getByText(en.telegramTemplates.mine))
+    fireEvent.click(screen.getByLabelText(en.telegramEditor.back))
     expect(props.onClose).toHaveBeenCalledOnce()
   })
   it("keeps a mismatched acknowledgement dirty until a read confirms the edit", async () => {
@@ -130,6 +150,8 @@ describe("Telegram template workspace", () => {
     edit(t.name, "Unsaved")
     await tick()
     expect(screen.getByText(t.failed)).toBeVisible()
+    fireEvent.click(screen.getByLabelText(en.telegramEditor.more))
+    await tick()
     fireEvent.click(screen.getByText(t.copy))
     await tick()
     expect(screen.getByText(t.copyFailed)).toBeVisible()
@@ -167,6 +189,8 @@ describe("Telegram template workspace", () => {
     })
     render(view({ canUpdate: false }))
     expect(screen.getByLabelText(t.name)).toHaveAttribute("readonly")
+    fireEvent.click(screen.getByLabelText(en.telegramEditor.more))
+    await tick()
     fireEvent.click(screen.getByText(t.copy))
     await tick()
     expect(screen.getByText(t.copyUncertain)).toBeVisible()
@@ -191,7 +215,7 @@ describe("Telegram template workspace", () => {
     expect(screen.getByText("<img src=x>")).toBeVisible()
     expect(screen.queryByRole("img")).toBeNull()
     expect(screen.getByText(/Summary/)).toBeVisible()
-    expect(screen.getByText(/asset.symbol/)).toBeVisible()
+    expect(screen.getByText(/Asset symbol/)).toBeVisible()
     expect(screen.queryByRole("textbox")).toBeNull()
     rerender(
       view({
