@@ -2,6 +2,7 @@
 
 import {
   useId,
+  useEffect,
   useRef,
   useState,
   useSyncExternalStore,
@@ -161,6 +162,18 @@ export function TemplateEditor({
   const nameInput = useRef<HTMLInputElement>(null)
   const languageInput = useRef<HTMLButtonElement>(null)
   const advanced = useRef<HTMLButtonElement>(null)
+  const styleTrigger = useRef<HTMLButtonElement>(null)
+  const lastAuthoring = useRef(authoring)
+  useEffect(() => {
+    const previous = lastAuthoring.current
+    lastAuthoring.current = authoring
+    if (!previous || authoring) return
+    const frame = requestAnimationFrame(() => {
+      if (previous.title === t.style) styleTrigger.current?.focus()
+      else focusBlock(previous.index ?? -1)
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [authoring, t.style])
   const [tab, setTab] = useState("write")
   const [languageChanged, setLanguageChanged] = useState(false)
   const [panel, setPanel] = useState<"advanced" | { id: string } | null>(null)
@@ -435,6 +448,7 @@ export function TemplateEditor({
               variant="ghost"
               size="sm"
               onClick={onWritingStyle}
+              ref={styleTrigger}
             >
               <WandSparkles />
               {t.style}

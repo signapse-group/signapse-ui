@@ -20,6 +20,19 @@ const lead = {
 const tail = { id: "tail", type: "TEXT", text: "!\n" }
 const last = { id: "end", type: "TEXT", text: "\nEnd" }
 const blocks = [lead, tag, tail, last]
+it.each(["\r", "\r\n", "\u2028", "\u2029", "\u0085"])(
+  "isolates a line separated by %j",
+  (separator) => {
+    const input = [
+      { ...lead, text: "A" + separator },
+      tag,
+      { ...tail, text: separator + "B" },
+    ]
+    expect(partition(input, tokenRange(input, 1), "line")?.selected).toEqual([
+      tag,
+    ])
+  }
+)
 it("keeps line and paragraph boundaries across runs, including links and blank lines", () => {
   const range = tokenRange(blocks, 1)
   expect(partition(blocks, range, "item")?.selected).toEqual([tag])

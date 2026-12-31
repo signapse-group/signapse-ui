@@ -59,11 +59,41 @@ export function aiSources(blocks: Block[]) {
   return sources
 }
 
+export function starterOperand(block: NodeFields) {
+  const field = record(block.condition) ? block.condition.field : null
+  return block.type === "AI" &&
+    block.contentId == null &&
+    typeof field === "string" &&
+    !variableFor(field) &&
+    !/^S\d\d$/.test(field) &&
+    Array.isArray(block.sources) &&
+    block.sources.includes(field)
+    ? field
+    : null
+}
+
+export function dailyField(block: NodeFields) {
+  return (block.field === "V12" || block.field === "V13") &&
+    record(block.options) &&
+    block.options.timeframe === "D1"
+    ? block.field
+    : null
+}
+
 export function conditionDraft(
   selected: Block[],
   missingOnly: boolean
 ): NodeFields {
   const item = selected[0]
+  if (
+    selected.length === 1 &&
+    record(item) &&
+    !missingOnly &&
+    dailyField(item) &&
+    item.condition == null
+  ) {
+    return { ...item, condition: { field: item.field, operator: "PRESENT" } }
+  }
   if (
     selected.length === 1 &&
     record(item) &&
@@ -78,30 +108,49 @@ export function conditionDraft(
   }
 }
 
-export function replacement(draft: NodeFields, missingOnly: boolean): Block[] {
+export function replacement(
+  draft: NodeFields,
+  missingOnly: boolean,
+  original: NodeFields | null = null
+): Block[] {
   const result = { ...draft }
   if (missingOnly) return [result]
   if (result.type === "GROUP") {
     if (!result.id) result.id = crypto.randomUUID()
     return [result]
   }
-  // Older single-position conditions only need a group when adding alternatives.
-  if (!result.branches && !result.otherwise) return [result]
+  // Direct comparisons read the token's own timeframe. A GROUP cannot
+  // represent a D1 operand, so the panel keeps such conditions inline.
+  const daily = dailyField(result)
+  if (
+    starterOperand(result) ||
+    (daily && record(result.condition) && result.condition.field === daily)
+  )
+    return [result]
+  const separatePolicy =
+    original &&
+    (original.type === "DATA" || original.type === "AI") &&
+    (original.onMissing !== result.onMissing ||
+      original.fallback !== result.fallback)
+  if (!result.branches && !result.otherwise && !separatePolicy) return [result]
   const group: NodeFields = {
     type: "GROUP",
     id: crypto.randomUUID(),
     blocks: [result],
   }
-  for (const key of [
-    "condition",
-    "branches",
-    "otherwise",
-    "onMissing",
-    "fallback",
-  ]) {
+  for (const key of ["condition", "branches", "otherwise"]) {
     if (Object.hasOwn(result, key)) {
       group[key] = result[key]
       delete result[key]
+    }
+  }
+  // Preserve the token policy when the condition matches but the token
+  // itself has no value. Changes here affect the comparison only.
+  for (const key of ["onMissing", "fallback"]) {
+    if (Object.hasOwn(draft, key)) group[key] = draft[key]
+    if (original) {
+      if (Object.hasOwn(original, key)) result[key] = original[key]
+      else delete result[key]
     }
   }
   return [group]

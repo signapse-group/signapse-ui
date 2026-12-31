@@ -212,19 +212,74 @@ export function reuseAi(blocks: Block[], id: string) {
       : [node]
   )
 }
-export function detachAi(blocks: Block[], id: string) {
+// A starter can omit its name and use raw sources only at its original id.
+// Transfer definition fields only, retaining the new owner's own guard and format.
+function portableDefinition(owner: AiNode, legacyName: string) {
+  const fields = definition(owner)
+  const sources = legacySources(owner)
+  if (sources) {
+    fields.sources = sources
+    if (typeof fields.name !== "string" || !fields.name.trim())
+      fields.name = legacyName
+  }
+  return fields
+}
+
+export function transferAiOwners(
+  previous: Block[],
+  next: Block[],
+  legacyName: string
+): Block[] {
+  const { byKey } = indexAi(next)
+  const orphaned = Array.from(byKey).filter(
+    ([, group]) => !group.some(isDefinition)
+  )
+  if (!orphaned.length) return next
+  const before = indexAi(previous)
+  const promote = new Map<AiNode, AiNode>()
+  for (const [key, group] of orphaned) {
+    const owner = before.owners.get(key)
+    if (!owner) continue
+    const survivor = group.find(
+      (node) =>
+        typeof node.id === "string" &&
+        contentKey(before.positions.get(node.id) ?? null) === key
+    )
+    if (survivor) promote.set(survivor, portableDefinition(owner, legacyName))
+  }
+  if (!promote.size) return next
+  return transform(next, (node) => [
+    promote.has(node) ? { ...node, ...promote.get(node) } : node,
+  ])
+}
+
+export function detachAi(blocks: Block[], id: string, legacyName = id) {
   const target = aiPosition(blocks, id)
   if (!target || target.shared.length < 2) return blocks
   // When detaching the defining position, promote a remaining reference so
   // all old uses still resolve without copying placement-specific formatting.
   const remaining = target.shared.filter((n) => n !== target.position)
   const promote = remaining.some(isDefinition) ? null : remaining[0]
-  const fields = definition(target.owner)
-  const legacy = legacySources(target.owner)
-  if (legacy) fields.sources = legacy
+  const fields = portableDefinition(target.owner, legacyName)
+  const independentKey = crypto.randomUUID()
+  // The old guard is only valid on the original, implicit starter definition.
+  // Leave that position intact and reunite the other uses under their own key.
+  if (target.owner === target.position && legacySources(target.owner)) {
+    return transform(blocks, (node) => {
+      if (node === target.owner || contentKey(node) !== target.key)
+        return [node]
+      return [
+        {
+          ...node,
+          ...(node === promote ? fields : {}),
+          contentId: independentKey,
+        },
+      ]
+    })
+  }
   return transform(blocks, (node) => {
     if (node === target.position)
-      return [{ ...node, ...fields, contentId: crypto.randomUUID() }]
+      return [{ ...node, ...fields, contentId: independentKey }]
     if (node === promote) return [{ ...node, ...fields }]
     return [node]
   })

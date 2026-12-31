@@ -5,8 +5,13 @@ import { useLocalization } from "@/app/lib/i18n/provider"
 import type { TemplateVariable } from "@/app/lib/telegram/templates"
 import { Button } from "@/components/ui/button"
 import { TemplateEditor, type TemplateEditorProps } from "./template-editor"
-import { AiFields, NewAiFields, WritingStyleFields } from "./ai-fields"
-import { aiPosition, type AiState } from "./ai-model"
+import {
+  AiFields,
+  NewAiFields,
+  WritingStyleFields,
+  type AiDraft,
+} from "./ai-fields"
+import { aiPosition, transferAiOwners, type AiState } from "./ai-model"
 import { ConditionPanel } from "./condition-panel"
 import { variableFor } from "./condition-model"
 import { record, type Block } from "./composer-value"
@@ -24,9 +29,10 @@ type Props = Omit<
 type Panel =
   | { kind: "style" }
   | ({ snapshot: string } & (
-      | { kind: "ai"; insert: (block: Block) => void }
+      | { kind: "ai"; insert: (block: Block) => void; draft?: AiDraft }
       | {
           kind: "condition"
+          draft?: Record<string, Block>
           key: string
           scope: Scope
           parts: ReturnType<typeof partition>
@@ -52,8 +58,18 @@ export function TemplateAuthoring({
   const {
     value: { blocks },
     readOnly,
-    onChange,
   } = props
+  const onChange: TemplateEditorProps["onChange"] = (patch) => {
+    if (readOnly) return
+    props.onChange(
+      patch.blocks
+        ? {
+            ...patch,
+            blocks: transferAiOwners(blocks, patch.blocks, catalog.ai),
+          }
+        : patch
+    )
+  }
   const close = () => setPanel(null)
   const common = { blocks, readOnly, variables }
   function show(
@@ -90,17 +106,24 @@ export function TemplateAuthoring({
   function properties(index: number, dismiss: () => void) {
     const block = blocks[index]
     if (!record(block) || typeof block.id !== "string") return null
+    const child =
+      block.type === "GROUP" &&
+      Array.isArray(block.blocks) &&
+      block.blocks.length === 1
+        ? block.blocks[0]
+        : null
+    const item = record(child) ? child : block
     function open(scope: Scope, missing = false) {
       dismiss()
       show(tokenRange(blocks, index), scope, index, missing)
     }
     return (
       <div className="grid min-w-0 gap-4">
-        {block.type === "AI" && (
+        {item.type === "AI" && typeof item.id === "string" && (
           <AiFields
             {...common}
-            key={block.id}
-            positionId={block.id}
+            key={item.id}
+            positionId={item.id}
             states={states}
             onChange={(next) => {
               if (!readOnly) onChange({ blocks: next })
@@ -128,7 +151,7 @@ export function TemplateAuthoring({
             </Button>
           ))}
         </div>
-        {(block.type === "AI" || block.type === "DATA") && (
+        {(item.type === "AI" || item.type === "DATA") && (
           <Button
             type="button"
             variant="outline"
@@ -171,6 +194,8 @@ export function TemplateAuthoring({
           <>
             {warning}
             <NewAiFields
+              value={panel.draft}
+              onDraft={(draft) => setPanel({ ...panel, draft })}
               {...common}
               readOnly={disabled}
               onInsert={(block) => {
@@ -185,6 +210,14 @@ export function TemplateAuthoring({
     const { parts, index, scope, missingOnly } = panel
     const title = missingOnly ? t.missingTitle : t.title
     if (!parts) return { title, onClose: close, body: <p>{s.empty}</p> }
+    const outer = parts.selected[0]
+    const group =
+      missingOnly &&
+      record(outer) &&
+      outer.type === "GROUP" &&
+      Array.isArray(outer.blocks)
+        ? outer
+        : null
     return {
       title,
       onClose: close,
@@ -197,11 +230,17 @@ export function TemplateAuthoring({
             {parts.selected.map(label).join("")}
           </mark>
           <ConditionPanel
+            value={panel.draft}
+            onDraft={(draft) => setPanel({ ...panel, draft })}
             key={panel.key}
             hideHeader
             dictionary={dictionary}
             blocks={blocks}
-            selected={parts.selected}
+            selected={
+              group && Array.isArray(group.blocks)
+                ? group.blocks
+                : parts.selected
+            }
             scope={scope}
             missingOnly={missingOnly}
             disabled={disabled}
@@ -209,7 +248,13 @@ export function TemplateAuthoring({
             onSave={(replacement) => {
               if (disabled) return
               onChange({
-                blocks: [...parts.before, ...replacement, ...parts.after],
+                blocks: [
+                  ...parts.before,
+                  ...(group
+                    ? [{ ...group, blocks: replacement }]
+                    : replacement),
+                  ...parts.after,
+                ],
               })
               close()
             }}
@@ -221,6 +266,7 @@ export function TemplateAuthoring({
   return (
     <TemplateEditor
       {...props}
+      onChange={onChange}
       authoring={settings()}
       onWritingStyle={() => setPanel({ kind: "style" })}
       renderProperties={properties}

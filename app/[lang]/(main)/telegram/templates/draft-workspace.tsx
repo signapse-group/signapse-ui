@@ -15,7 +15,7 @@ import type {
   TemplateVariable,
 } from "@/app/lib/telegram/templates"
 import { Button } from "@/components/ui/button"
-import { TemplateEditor } from "./editor/template-editor"
+import { TemplateAuthoring } from "./editor/template-authoring"
 import { variableOptions } from "./editor/contract-labels"
 import { reviewTemplate } from "./editor/review-template"
 import { editorValue, editContent, fixedLength } from "./editor/editor-content"
@@ -287,7 +287,19 @@ function Workspace({
             editable && (!catalog.variables || !catalog.languages?.length)
           const labels = dictionary.telegramEditor
           return (
-            <TemplateEditor
+            <TemplateAuthoring
+              variables={catalog.variables ?? []}
+              style={
+                typeof value.configuration?.style === "string"
+                  ? value.configuration.style
+                  : ""
+              }
+              onStyle={(style) =>
+                editor.patch((current) => ({
+                  ...current,
+                  configuration: { ...current.configuration, style },
+                }))
+              }
               value={model}
               languages={catalog.languages ?? []}
               readOnly={editor.readOnly}

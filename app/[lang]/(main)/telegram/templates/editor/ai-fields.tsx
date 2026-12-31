@@ -245,22 +245,33 @@ function DefinitionFields({
   )
 }
 
+export type AiDraft = { reuse: string; node: AiNode }
 export function NewAiFields({
   blocks,
   variables,
   readOnly,
   onInsert,
-}: Common & { onInsert: (block: Block) => void }) {
+  value,
+  onDraft,
+}: Common & {
+  onInsert: (block: Block) => void
+  value?: AiDraft
+  onDraft?: (next: AiDraft) => void
+}) {
   const {
     dictionary: { telegramAi: t, telegramCatalog: catalog },
   } = useLocalization()
   const existing = reusableAi(blocks)
-  const [reuse, setReuse] = useState("")
-  const [node, setNode] = useState<AiNode>({
-    type: "AI",
-    name: "",
-    instruction: "",
+  const [local, setLocal] = useState<AiDraft>({
+    reuse: "",
+    node: {
+      type: "AI",
+      name: "",
+      instruction: "",
+    },
   })
+  const { node, reuse } = value ?? local
+  const update = onDraft ?? setLocal
   return (
     <div className="grid gap-4">
       {existing.size > 0 && (
@@ -283,7 +294,9 @@ export function NewAiFields({
                     : text(owner.instruction) || catalog.ai)),
             })),
           ]}
-          onChange={(choice) => setReuse(choice === "new" ? "" : choice)}
+          onChange={(choice) =>
+            update({ node, reuse: choice === "new" ? "" : choice })
+          }
         />
       )}
       {!reuse && (
@@ -298,7 +311,7 @@ export function NewAiFields({
               if (value === undefined) delete next[key]
               else next[key] = value
             }
-            setNode(next)
+            update({ node: next, reuse })
           }}
         />
       )}
@@ -336,7 +349,11 @@ export function AiFields({
   states?: Readonly<Record<string, AiState>>
 }) {
   const {
-    dictionary: { telegramAi: t, telegramComposer: composer },
+    dictionary: {
+      telegramAi: t,
+      telegramComposer: composer,
+      telegramCatalog: catalog,
+    },
   } = useLocalization()
   const target = aiPosition(blocks, positionId)
   if (!target) return <p role="alert">{t.definition}</p>
@@ -395,7 +412,7 @@ export function AiFields({
             type="button"
             variant="outline"
             disabled={readOnly}
-            onClick={() => onChange(detachAi(blocks, positionId))}
+            onClick={() => onChange(detachAi(blocks, positionId, catalog.ai))}
           >
             {t.detach}
           </Button>

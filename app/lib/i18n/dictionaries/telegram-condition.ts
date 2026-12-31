@@ -33,6 +33,11 @@ export const telegramConditionEn = {
     "Hides the paragraph containing this item, up to the surrounding blank lines.",
   incomplete:
     "Complete the condition before applying. You can still save a draft.",
+  daily:
+    "Daily comparisons are available on this item only. Branches use H4. Choose another source to add branches.",
+  starterSource: "Original starter source",
+  starterHint:
+    "Only this item can check the original starter source. Choose another source to add branches.",
   hideGroup: "Hide the selected content",
   lose: "Removing this condition keeps the original content and removes the alternative branches.",
   codes: {
@@ -102,6 +107,11 @@ export const telegramConditionVi = {
   hideParagraph: "Ẩn đoạn chứa thẻ này, giới hạn bởi các dòng trống.",
   incomplete:
     "Hãy hoàn tất điều kiện trước khi áp dụng. Bạn vẫn có thể lưu nháp.",
+  daily:
+    "Chỉ thẻ này hỗ trợ so sánh D1. Các nhánh dùng H4. Hãy chọn nguồn khác để thêm nhánh.",
+  starterSource: "Nguồn gốc của mẫu dựng sẵn",
+  starterHint:
+    "Chỉ thẻ này kiểm tra được nguồn gốc của mẫu dựng sẵn. Hãy chọn nguồn khác để thêm nhánh.",
   hideGroup: "Ẩn nội dung đã chọn",
   lose: "Gỡ điều kiện sẽ giữ nội dung gốc và xóa các nhánh thay thế.",
   codes: {

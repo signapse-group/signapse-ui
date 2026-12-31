@@ -20,6 +20,7 @@ import {
   formatAi,
   reuseAi,
   sourceSelection,
+  transferAiOwners,
   type AiState,
 } from "@/app/[lang]/(main)/telegram/templates/editor/ai-model"
 import type { Block } from "@/app/[lang]/(main)/telegram/templates/editor/composer-value"
@@ -126,6 +127,91 @@ it("recognizes only exact starter aliases and preserves them when changing wordi
   expect(editAi([starter], "trend", { references: ["V12"] })).toEqual([
     { ...starter, sources: ["S04"], references: ["V12"] },
   ])
+})
+const legacyOwner = {
+  id: "trend",
+  type: "AI",
+  instruction: "Technical note",
+  condition: { field: "technical.observations", operator: "PRESENT" },
+  sources: ["technical.observations"],
+  format: "BOLD",
+}
+const legacyRef = { ...copy, contentId: "trend" }
+const legacyThird = { id: "c", type: "AI", contentId: "trend" }
+const legacyGroup = [legacyOwner, legacyRef, legacyThird]
+
+it.each(["trend", "b"])(
+  "keeps legacy conditions valid when detaching %s",
+  (id) => {
+    const result = detachAi(legacyGroup, id, en.telegramCatalog.ai)
+    expect(result[0]).toEqual(legacyOwner)
+    const detached = aiPosition(result, id)!
+    const remaining = aiPosition(result, "c")!
+    expect(detached.key).not.toBe(remaining.key)
+    expect(remaining.shared).toHaveLength(2)
+    expect(aiPosition(result, "b")?.owner).toMatchObject({
+      id: "b",
+      name: en.telegramCatalog.ai,
+      instruction: "Technical note",
+      sources: ["S04"],
+      format: "QUOTE",
+    })
+    expect(aiPosition(result, "b")?.owner).not.toHaveProperty("condition")
+    expect(aiIssues(result, variables)).toEqual([])
+  }
+)
+
+it("promotes one surviving reference after deleting the starter, even inside a group", () => {
+  const branch = {
+    id: "group",
+    type: "GROUP",
+    blocks: [],
+    otherwise: [legacyRef, legacyThird],
+  }
+  const result = transferAiOwners(
+    [legacyOwner, branch],
+    [branch],
+    en.telegramCatalog.ai
+  )
+  expect(aiPosition(result, "c")?.owner).toEqual({
+    ...legacyRef,
+    name: en.telegramCatalog.ai,
+    instruction: "Technical note",
+    sources: ["S04"],
+  })
+  expect(aiPosition(result, "c")?.position).toEqual(legacyThird)
+  expect(aiIssues(result, variables)).toEqual([])
+  const unrelated = [{ ...legacyRef, id: "new" }]
+  expect(transferAiOwners(legacyGroup, unrelated, en.telegramCatalog.ai)).toBe(
+    unrelated
+  )
+})
+it("only moves the shared definition, never the deleted position's presentation or condition", () => {
+  const result = transferAiOwners([main, copy], [copy], en.telegramCatalog.ai)
+  expect(result).toEqual([
+    {
+      ...copy,
+      field: "V28",
+      instruction: "H4",
+      sources: ["S04"],
+      references: ["V12"],
+    },
+  ])
+})
+it("warns about reviewing names and conditions before detaching a legacy reference", () => {
+  render(
+    <LocalizationProvider locale="en" dictionary={en}>
+      <AiFields
+        blocks={legacyGroup}
+        positionId="b"
+        variables={variables}
+        onChange={vi.fn()}
+        readOnly={false}
+      />
+    </LocalizationProvider>
+  )
+  expect(screen.getByText(t.legacy)).toBeVisible()
+  expect(screen.getByText(t.detach)).toBeEnabled()
 })
 function panel(state: AiState, readOnly = false) {
   return (

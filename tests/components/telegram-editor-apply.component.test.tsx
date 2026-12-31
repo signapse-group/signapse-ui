@@ -106,6 +106,24 @@ async function confirm(user: ReturnType<typeof setup>) {
   expect(applyTemplate).toHaveBeenCalledWith(18, 9, 4, "first")
   return dialog
 }
+it("autosaves writing style without regenerating or replacing any content", async () => {
+  const user = setup()
+  await user.click(
+    screen.getByRole("button", { name: en.telegramEditor.style })
+  )
+  const input = await screen.findByPlaceholderText(en.telegramAi.styleHint)
+  expect(input).toHaveValue("Keep me")
+  fireEvent.change(input, { target: { value: "Neutral" } })
+  await waitFor(
+    () =>
+      expect(saveDraft).toHaveBeenCalledWith(18, 9, 4, {
+        ...content,
+        configuration: { ...content.configuration, style: "Neutral" },
+      }),
+    { timeout: 4000 }
+  )
+  expect(validateTemplate).not.toHaveBeenCalled()
+})
 it("matches starter language codes without changing their saved representation", () => {
   setup({ initial: { ...initial, content: { ...content, language: "EN" } } })
   expect(screen.getByLabelText(en.telegramEditor.language)).toHaveTextContent(

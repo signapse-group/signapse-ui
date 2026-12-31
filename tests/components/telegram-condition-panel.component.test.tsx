@@ -41,6 +41,109 @@ async function choose(
   await user.click(await screen.findByRole("option", { name: option }))
 }
 
+it("preserves a token's missing policy independently of a new group fallback", async () => {
+  const user = userEvent.setup()
+  render(
+    <ConditionPanel {...props} selected={[{ ...price, condition: rule }]} />
+  )
+  await user.type(screen.getByRole("textbox", { name: t.otherwise }), "Else")
+  await user.click(screen.getByText(t.advanced))
+  await choose(user, t.missing, t.codes.TEXT)
+  await user.type(screen.getByRole("textbox", { name: t.fallback }), "No trend")
+  await user.click(screen.getByRole("button", { name: t.save }))
+  expect(props.onSave).toHaveBeenCalledWith([
+    expect.objectContaining({
+      type: "GROUP",
+      blocks: [price],
+      condition: rule,
+      onMissing: "TEXT",
+      fallback: "No trend",
+    }),
+  ])
+})
+
+it("displays implicit starter fallbacks and retains a private source until explicitly changed", async () => {
+  const user = userEvent.setup()
+  const ai = {
+    id: "overview",
+    type: "AI",
+    sources: ["quickView", "calendar"],
+    condition: { field: "quickView", operator: "PRESENT" },
+    fallback: "No overview",
+  }
+  render(<ConditionPanel {...props} selected={[ai]} blocks={[ai]} />)
+  expect(screen.getByRole("combobox", { name: t.field })).toHaveTextContent(
+    t.starterSource
+  )
+  expect(screen.getByRole("button", { name: t.branch })).toBeDisabled()
+  await user.click(screen.getByText(t.advanced))
+  expect(screen.getByRole("combobox", { name: t.missing })).toHaveTextContent(
+    t.codes.TEXT
+  )
+  expect(screen.getByRole("textbox", { name: t.fallback })).toHaveValue(
+    ai.fallback
+  )
+  await choose(user, t.field, names.V10)
+  await user.type(
+    screen.getByRole("textbox", { name: t.otherwise }),
+    "Alternative"
+  )
+  await user.click(screen.getByRole("button", { name: t.save }))
+  const { condition, ...token } = ai
+  expect(props.onSave).toHaveBeenCalledWith([
+    expect.objectContaining({
+      blocks: [token],
+      condition: { field: "V10", operator: condition.operator },
+    }),
+  ])
+})
+
+it.each(["V12", "V13"])(
+  "never converts a direct daily %s check to an H4 group",
+  async (field) => {
+    const user = userEvent.setup()
+    const daily = {
+      id: "day",
+      type: "DATA",
+      field,
+      options: { timeframe: "D1" },
+      condition: {
+        ...rule,
+        field,
+        value: field === "V12" ? "BEARISH" : "FLAT",
+      },
+    }
+    render(<ConditionPanel {...props} selected={[daily]} />)
+    expect(screen.getByRole("combobox", { name: t.field })).toHaveTextContent(
+      "D1"
+    )
+    expect(screen.getByRole("button", { name: t.branch })).toBeDisabled()
+    expect(screen.getByRole("textbox", { name: t.otherwise })).toBeDisabled()
+    await user.click(screen.getByText(t.advanced))
+    expect(screen.getByRole("combobox", { name: t.missing })).toHaveTextContent(
+      t.codes.HIDE
+    )
+    await user.click(screen.getByRole("button", { name: t.save }))
+    expect(props.onSave).toHaveBeenCalledWith([daily])
+  }
+)
+
+it("keeps existing line and paragraph breaks in alternative text", async () => {
+  const user = userEvent.setup()
+  const multiline = { ...text, text: "First\nSecond\n\nLast" }
+  render(
+    <ConditionPanel
+      {...props}
+      selected={[{ ...group, otherwise: [multiline] }]}
+    />
+  )
+  await user.type(screen.getByRole("textbox", { name: t.otherwise }), "!")
+  await user.click(screen.getByRole("button", { name: t.save }))
+  expect(props.onSave).toHaveBeenCalledWith([
+    { ...group, otherwise: [{ ...multiline, text: multiline.text + "!" }] },
+  ])
+})
+
 it("limits comparisons to the source vocabulary and normalizes starter aliases", () => {
   expect(conditionField("asset.symbol")).toBe("V01")
   expect(conditionField("analysisTime")).toBe("V05")

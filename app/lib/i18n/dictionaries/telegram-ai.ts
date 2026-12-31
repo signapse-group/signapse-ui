@@ -33,7 +33,7 @@ export const telegramAiVi = {
   failed: "Tạo nội dung thất bại. Không dùng nội dung thay thế.",
   available: "Đã có kết quả.",
   legacy:
-    "Mẫu cũ dùng nguồn riêng. Nếu thay nguồn hoặc thêm tham chiếu, hãy kiểm tra lại tên và điều kiện trước khi áp dụng.",
+    "Mẫu cũ dùng nguồn riêng. Nếu tách nội dung, thay nguồn hoặc thêm tham chiếu, hãy kiểm tra lại tên và điều kiện trước khi áp dụng.",
   sourceNames: {
     S01: "Giá và thông tin tài sản",
     S02: "Nhận định tổng quan",
@@ -85,7 +85,7 @@ export const telegramAiEn: typeof telegramAiVi = {
   failed: "Content generation failed. Fallback text cannot be used.",
   available: "Result available.",
   legacy:
-    "This starter uses legacy sources. Review its name and condition before applying changes to sources or references.",
+    "This starter uses legacy sources. Review names and conditions after making content independent or changing sources or references.",
   sourceNames: {
     S01: "Price and asset details",
     S02: "Market overview",

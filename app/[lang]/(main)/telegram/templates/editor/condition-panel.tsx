@@ -22,6 +22,8 @@ import {
   completeRule,
   variableFor,
   conditionDraft,
+  dailyField,
+  starterOperand,
   replacement,
   changeFallback,
   type NodeFields,
@@ -39,6 +41,8 @@ type Props = {
   disabled?: boolean
   scope?: "item" | "line" | "paragraph"
   hideHeader?: boolean
+  value?: NodeFields
+  onDraft?: (draft: NodeFields) => void
 }
 
 function options(t: Labels, codes: readonly string[]) {
@@ -188,7 +192,9 @@ function BranchText({
     return <p className="text-xs text-muted-foreground">{t.rich}</p>
   const original = record(first) ? first : null
   return (
-    <Input
+    <Textarea
+      rows={1}
+      className="min-h-8"
       aria-label={label}
       placeholder={t.empty}
       value={typeof original?.text === "string" ? original.text : ""}
@@ -220,14 +226,25 @@ export function ConditionPanel({
   disabled = false,
   scope = "item",
   hideHeader = false,
+  value,
+  onDraft,
 }: Props) {
   const { telegramCondition: t, telegramCatalog: catalog } = dictionary
-  const [draft, setDraft] = useState(() =>
+  const [local, setLocal] = useState(() =>
     conditionDraft(selected, missingOnly)
   )
+  const draft = value ?? local
+  const setDraft = onDraft ?? setLocal
   const original =
     selected.length === 1 && record(selected[0]) ? selected[0] : null
   const group = draft.type === "GROUP"
+  const daily = dailyField(draft)
+  const privateSource = starterOperand(draft)
+  const directDaily =
+    !!daily && record(draft.condition) && draft.condition.field === daily
+  const inlineOnly = directDaily || !!privateSource
+  const branches = Array.isArray(draft.branches) ? draft.branches : []
+  const hasAlternatives = branches.length > 0 || !!draft.otherwise
   const sources: Option[] = variableIds.map((id) => ({
     value: id,
     label: catalog.names[id] + (id === "V12" || id === "V13" ? " · H4" : ""),
@@ -245,7 +262,20 @@ export function ConditionPanel({
       label: name + " · " + (sources.length - variableIds.length + 1),
     })
   }
-  const branches = Array.isArray(draft.branches) ? draft.branches : []
+  const primarySources = privateSource
+    ? [
+        { value: privateSource, label: t.starterSource },
+        ...sources.filter((source) => source.value !== privateSource),
+      ]
+    : daily
+      ? sources.flatMap((source) =>
+          source.value === daily
+            ? hasAlternatives
+              ? []
+              : [{ value: daily, label: catalog.names[daily] + " · D1" }]
+            : [source]
+        )
+      : sources
   function updateBranches(next: Block[]) {
     const changed = { ...draft }
     if (next.length) changed.branches = next
@@ -258,7 +288,9 @@ export function ConditionPanel({
     next.splice(index + delta, 0, branch)
     updateBranches(next)
   }
-  const missing = draft.onMissing ?? (group ? "HIDE" : "DEFAULT")
+  const missing =
+    draft.onMissing ??
+    (draft.fallback != null ? "TEXT" : missingOnly ? "DEFAULT" : "HIDE")
   const missingOptions = options(
     t,
     group
@@ -269,7 +301,7 @@ export function ConditionPanel({
   const valid = (condition: Block | undefined) =>
     record(condition) &&
     completeRule(condition) &&
-    sources.some(
+    primarySources.some(
       (source) =>
         typeof condition.field === "string" &&
         source.value === conditionField(condition.field)
@@ -314,7 +346,7 @@ export function ConditionPanel({
             <div className="grid min-w-0 gap-3 rounded-lg bg-muted p-4">
               <Rule
                 t={t}
-                sources={sources}
+                sources={primarySources}
                 condition={draft.condition}
                 disabled={disabled}
                 onChange={(condition) => setDraft({ ...draft, condition })}
@@ -391,11 +423,16 @@ export function ConditionPanel({
                 </div>
               )
             })}
+            {inlineOnly && (
+              <p className="text-xs text-muted-foreground">
+                {privateSource ? t.starterHint : t.daily}
+              </p>
+            )}
             <Button
               type="button"
               variant="outline"
               className="w-full"
-              disabled={disabled}
+              disabled={disabled || inlineOnly}
               onClick={() =>
                 updateBranches([
                   ...branches,
@@ -414,7 +451,7 @@ export function ConditionPanel({
                 t={t}
                 blocks={draft.otherwise}
                 label={t.otherwise}
-                disabled={disabled}
+                disabled={disabled || inlineOnly}
                 onChange={(otherwise) => {
                   const next = { ...draft }
                   if (otherwise.length) next.otherwise = otherwise
@@ -489,8 +526,8 @@ export function ConditionPanel({
         )}
         <Button
           type="button"
-          disabled={!canSave}
-          onClick={() => onSave(replacement(draft, missingOnly))}
+          disabled={!canSave || (inlineOnly && hasAlternatives)}
+          onClick={() => onSave(replacement(draft, missingOnly, original))}
         >
           <Check />
           {missingOnly ? t.saveMissing : t.save}

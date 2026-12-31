@@ -40,12 +40,16 @@ export function tokenRange(blocks: Block[], index: number) {
   const start = blocks.slice(0, index).map(run).join("").length
   return { start, end: start + run(blocks[index]).length }
 }
+export const breaks = {
+  line: /\r\n|[\r\n\v\f\u0085\u2028\u2029]/g,
+  paragraph: /(?:\r\n|\r(?!\n)|[\n\v\f\u0085\u2028\u2029]){2,}/g,
+}
 export function partition(blocks: Block[], span: Span, scope: Scope) {
   let { start, end } = span
   const text = blocks.map(run).join("")
   if (start < 0 || end > text.length || start > end) return null
   if (scope !== "item") {
-    const separator = scope === "line" ? /\r?\n/g : /(?:\r?\n){2,}/g
+    const separator = breaks[scope]
     let before = 0,
       after = text.length
     for (const match of text.matchAll(separator)) {

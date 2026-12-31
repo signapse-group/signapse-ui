@@ -1,6 +1,7 @@
 import { isAiVariable, isVariableId } from "./catalog"
 import { record, type Block } from "./composer-value"
 import { completeRule, conditionField } from "./condition-model"
+import { breaks } from "./content-range"
 
 export type SampleValue = {
   state: "AVAILABLE" | "NO_SIGNAL" | "NO_EVENT" | "MISSING" | "FAILED"
@@ -225,13 +226,8 @@ export function simulateTemplate(
   const error = visit(blocks)
   if (error) return failed(error)
   const hidden = new Uint8Array(layout.length)
-  hideScopes(layout, lines, /\r\n|[\r\n\v\f\u0085\u2028\u2029]/g, hidden)
-  hideScopes(
-    layout,
-    paragraphs,
-    /(?:\r\n|\r(?!\n)|[\n\v\f\u0085\u2028\u2029]){2,}/g,
-    hidden
-  )
+  hideScopes(layout, lines, breaks.line, hidden)
+  hideScopes(layout, paragraphs, breaks.paragraph, hidden)
   const segments: Segment[] = []
   let publish = false,
     length = 0

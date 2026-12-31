@@ -59,7 +59,7 @@ it.each([
   }
 )
 it("orders branches and stops on absent operands before the next condition or otherwise", () => {
-  const rule = {
+  const rule: Block = {
     ...group,
     branches: [
       {
@@ -135,9 +135,9 @@ it("resolves a child guard and keeps legacy evidence and custom AI namespaces se
     blocks: [item],
   }
   const starter = {
-    id: "a",
+    id: "overview",
     type: "AI",
-    sources: ["quickView"],
+    sources: ["quickView", "calendar"],
     condition: { field: "quickView", operator: "PRESENT" },
   }
   const unrelated = {
@@ -150,7 +150,7 @@ it("resolves a child guard and keeps legacy evidence and custom AI namespaces se
   expect(
     output(
       simulate([child, starter, unrelated], data, {
-        a: value("AI"),
+        overview: value("AI"),
         risk: value("Risk "),
       })
     )
@@ -160,7 +160,7 @@ it.each(["NO_SIGNAL", "NO_EVENT"] as const)(
   "publishes explicit %s but never a fallback alone",
   (state) => {
     const field = state === "NO_SIGNAL" ? "V25" : "V20"
-    const blocks = [
+    const blocks: Block[] = [
       { id: "asset", type: "DATA", field: "asset.symbol" },
       {
         type: "DATA",
