@@ -1,4 +1,6 @@
 import { telegramApplyVi } from "./telegram-apply"
+import { telegramAiVi } from "./telegram-ai"
+import { telegramConditionVi } from "./telegram-condition"
 import { telegramCatalogVi } from "./telegram-catalog"
 import { telegramComposerVi } from "./telegram-composer"
 import { telegramContractVi } from "./telegram-contract"
@@ -2968,6 +2970,15 @@ export const vi = {
     },
   },
   telegramApply: telegramApplyVi,
+  telegramAi: telegramAiVi,
+  telegramScope: {
+    item: "Vùng chọn",
+    line: "Dòng",
+    paragraph: "Đoạn",
+    empty: "Hãy chọn nội dung hoặc đặt con trỏ trên một dòng.",
+    stale: "Bản nháp đã thay đổi. Mở lại bảng này để sửa phiên bản mới nhất.",
+  },
+  telegramCondition: telegramConditionVi,
   telegramCatalog: telegramCatalogVi,
   telegramComposer: telegramComposerVi,
   telegramContract: telegramContractVi,

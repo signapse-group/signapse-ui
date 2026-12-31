@@ -112,10 +112,12 @@ export function BlockSettings({
 
 export function SettingsPanel({
   wide,
+  hideDone,
   title,
   onClose,
   children,
 }: {
+  hideDone?: boolean
   wide: boolean
   title: string
   onClose: () => void
@@ -143,10 +145,12 @@ export function SettingsPanel({
         </Button>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto p-1">{children}</div>
-      <Button type="button" className="self-end" onClick={onClose}>
-        <Check />
-        {t.done}
-      </Button>
+      {!hideDone && (
+        <Button type="button" className="self-end" onClick={onClose}>
+          <Check />
+          {t.done}
+        </Button>
+      )}
     </>
   )
   if (wide)
