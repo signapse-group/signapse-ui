@@ -37,7 +37,7 @@ export type ApplyCheck =
 export type ApplyProps = {
   saved: boolean
   draftKey: string
-  validate?: () => Promise<ApplyCheck>
+  validate?: (signal: AbortSignal) => Promise<ApplyCheck>
   onIssues?: (issues: ApplyIssue[]) => void
   onFocus?: (target: string) => void
   onCopy?: () => void
@@ -95,7 +95,7 @@ function ApplyDialog({
   onCreateSchedule,
   onReturnToSchedule,
   previewLength,
-}: ApplyProps & { validate: () => Promise<ApplyCheck> }) {
+}: ApplyProps & { validate: (signal: AbortSignal) => Promise<ApplyCheck> }) {
   const {
     dictionary: { telegramApply: t, telegramDraft: d },
     formatNumber,
@@ -104,16 +104,19 @@ function ApplyDialog({
   const [open, setOpen] = useState(false)
   const [review, setReview] = useState<Review>({ kind: "checking" })
   const generation = useRef(0)
+  const reviewLifetime = useRef<AbortController | null>(null)
   const afterClose = useRef<(() => void) | undefined>(undefined)
   useLayoutEffect(
     () => () => {
       generation.current++
+      reviewLifetime.current?.abort()
     },
     []
   )
 
   function close(action?: () => void) {
     generation.current++
+    reviewLifetime.current?.abort()
     // Updating the draft revision remounts this dialog. Commit it after
     // the user has chosen where to go, before handing off to the next view.
     afterClose.current =
@@ -131,7 +134,12 @@ function ApplyDialog({
     setReview({ kind: confirm ? "applying" : "checking" })
     let result: ApplyCheck | Applied
     try {
-      result = await (confirm ?? validate)()
+      if (confirm) result = await confirm()
+      else {
+        reviewLifetime.current?.abort()
+        reviewLifetime.current = new AbortController()
+        result = await validate(reviewLifetime.current.signal)
+      }
     } catch {
       result = { kind: "failed" }
     }

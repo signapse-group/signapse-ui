@@ -13,6 +13,7 @@ import type { ApplyCheck, ApplyFailure } from "./apply"
 import { applyIssues } from "./contract-labels"
 
 type Context = {
+  signal?: AbortSignal
   accountId: number
   id: number
   revision: number
@@ -27,6 +28,7 @@ type Context = {
 }
 
 export async function reviewTemplate({
+  signal,
   accountId,
   id,
   revision,
@@ -39,6 +41,7 @@ export async function reviewTemplate({
     result: Extract<TemplateResult<TemplateApplyResult>, { errorCode: string }>
   ): Promise<ApplyFailure> {
     const { errorCode } = result
+    if (signal?.aborted) return { kind: "failed" }
     if (errorCode === "ACTION_FORBIDDEN") return { kind: "denied" }
     if (
       errorCode === "TEMPLATE_REVISION_CONFLICT" ||
@@ -49,6 +52,7 @@ export async function reviewTemplate({
       const current = await getTemplate(accountId, id).catch(() => ({
         errorCode: "REQUEST_FAILED",
       }))
+      if (signal?.aborted) return { kind: "failed" }
       if ("errorCode" in current) onAccessError(current.errorCode)
       if (
         errorCode === "TEMPLATE_REVISION_CONFLICT" ||
@@ -73,6 +77,7 @@ export async function reviewTemplate({
     workspaces: workspaceCount,
     warnings: issues,
     async confirm() {
+      if (signal?.aborted) return { kind: "failed" }
       const outcome = await applyTemplate(
         accountId,
         id,

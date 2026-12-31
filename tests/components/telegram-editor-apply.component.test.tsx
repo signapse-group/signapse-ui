@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
+  act,
   render,
   screen,
   cleanup,
@@ -134,6 +135,30 @@ it("continues editing from the applied revision and preserves producer defaults"
     { timeout: 3000 }
   )
 })
+it("ignores a late conflict read after cancelling review", async () => {
+  let finish!: (result: { errorCode: string }) => void
+  vi.mocked(validateTemplate).mockResolvedValueOnce({
+    errorCode: "TEMPLATE_REVISION_CONFLICT",
+  })
+  vi.mocked(getTemplate).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      })
+  )
+  const user = setup()
+  await user.click(screen.getByRole("button", { name: t.apply }))
+  await waitFor(() => expect(getTemplate).toHaveBeenCalledOnce())
+  await user.click(
+    screen.getByRole("button", { name: en.telegramDraft.cancel })
+  )
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  await act(async () => finish({ errorCode: "ACCOUNT_CHANGED" }))
+  expect(screen.queryByText(en.telegramDraft.conflict)).toBeNull()
+  expect(screen.getByLabelText(en.telegramEditor.name)).toHaveValue(" Gold ")
+  expect(screen.getByRole("button", { name: t.apply })).toBeEnabled()
+})
+
 it("requires another review when the impacted schedules change", async () => {
   vi.mocked(applyTemplate).mockResolvedValueOnce({
     errorCode: "TEMPLATE_IMPACT_CHANGED",

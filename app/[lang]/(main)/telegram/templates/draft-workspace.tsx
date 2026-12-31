@@ -362,8 +362,9 @@ function Workspace({
                   : undefined,
                 validate:
                   editable && !missing
-                    ? () =>
+                    ? (signal) =>
                         reviewTemplate({
+                          signal,
                           accountId,
                           id,
                           revision,
