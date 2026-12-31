@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useRef, useState, useTransition } from "react"
+import { useLayoutEffect, useRef, useState, useTransition } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   copyStarter,
@@ -88,8 +88,8 @@ export function TemplateDashboard({
   const workspaceRoot = useRef<HTMLDivElement>(null)
   const libraryRoot = useRef<HTMLDivElement>(null)
   const restoreFocus = useRef(false)
-  useEffect(() => {
-    if (pending) return
+  useLayoutEffect(() => {
+    // Focus once when changing views, never after a delayed catalog read.
     if (workspace) {
       workspaceRoot.current?.focus()
     } else if (restoreFocus.current) {
@@ -98,7 +98,7 @@ export function TemplateDashboard({
       if (target?.isConnected) target.focus()
       else libraryRoot.current?.focus()
     }
-  }, [workspace, pending])
+  }, [workspace])
   function refresh() {
     setError(null)
     start(() => router.refresh())

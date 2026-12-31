@@ -120,6 +120,8 @@ it("retries only editor data without refreshing a dirty form", async () => {
   await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
   const name = await screen.findByLabelText(en.telegramEditor.name)
   await user.type(name, " unpublished")
+  expect(name).toHaveFocus()
+  expect(name).toHaveValue("Tokyo unpublished")
   await user.click(screen.getByRole("button", { name: t.retry }))
   expect(
     await screen.findByRole("combobox", { name: en.telegramEditor.language })
