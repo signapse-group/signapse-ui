@@ -70,7 +70,6 @@ export function TemplateDashboard({
   const [error, setError] = useState<
     "denied" | "uncertain" | "openFailed" | "createFailed" | null
   >(null)
-  const busy = useRef(false)
   const [pending, start] = useTransition()
   const opener = useRef<HTMLElement | null>(null)
   const workspaceRoot = useRef<HTMLDivElement>(null)
@@ -92,8 +91,7 @@ export function TemplateDashboard({
     start(() => router.refresh())
   }
   function open(mode: Mode, operation: Operation, creating = false) {
-    if (busy.current || pending) return
-    busy.current = true
+    if (pending) return
     setError(null)
     start(async () => {
       try {
@@ -113,8 +111,6 @@ export function TemplateDashboard({
         }
       } catch {
         setError(creating ? "uncertain" : "openFailed")
-      } finally {
-        busy.current = false
       }
     })
   }
@@ -188,6 +184,7 @@ export function TemplateDashboard({
             mode={workspace.mode}
             canUpdate={canUpdate}
             canCreate={canCreate}
+            onAccessLost={() => setError("denied")}
             onClose={() => {
               restoreFocus.current = true
               start(() => {

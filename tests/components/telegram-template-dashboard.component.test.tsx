@@ -10,6 +10,7 @@ import {
   createTemplate,
   copyStarter,
   duplicateTemplate,
+  saveDraft,
 } from "@/app/api/telegram/templates"
 import type { TemplateDetail } from "@/app/lib/telegram/templates"
 
@@ -92,6 +93,23 @@ it("loads related schedules and restores the library before editing", async () =
     "ja"
   )
 })
+it("removes the underlying library as well as the editor when the account changes", async () => {
+  vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
+  vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode: "ACCOUNT_CHANGED" })
+  const user = show()
+  await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
+  await user.type(
+    await screen.findByLabelText(en.telegramDraft.name),
+    " private"
+  )
+  await waitFor(
+    () => expect(screen.getByRole("alert")).toHaveTextContent(t.denied),
+    { timeout: 3500 }
+  )
+  expect(screen.queryByText("Tokyo")).toBeNull()
+  expect(screen.queryByDisplayValue("Tokyo private")).toBeNull()
+})
+
 it("copies the selected starter variant and opens the returned draft", async () => {
   vi.mocked(copyStarter).mockResolvedValueOnce({
     data: { ...detail, id: 9, status: "DRAFT", schedules: [] },

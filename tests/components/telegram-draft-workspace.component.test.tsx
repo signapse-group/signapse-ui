@@ -121,6 +121,22 @@ describe("Telegram template workspace", () => {
     expect(saveDraft).toHaveBeenCalledOnce()
   })
 
+  it("retains local edits when identity is temporarily unavailable or create permission is lost", async () => {
+    vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode: "REQUEST_FAILED" })
+    vi.mocked(copyContent).mockResolvedValueOnce({
+      errorCode: "ACTION_FORBIDDEN",
+    })
+    render(view())
+    edit(t.name, "Unsaved")
+    await tick()
+    expect(screen.getByText(t.failed)).toBeVisible()
+    fireEvent.click(screen.getByText(t.copy))
+    await tick()
+    expect(screen.getByText(t.copyFailed)).toBeVisible()
+    expect(screen.getByLabelText(t.name)).toHaveValue("Unsaved")
+    expect(screen.getByText(t.retry)).toBeEnabled()
+  })
+
   it("copies conflicting content without switching away automatically", async () => {
     vi.mocked(saveDraft).mockResolvedValueOnce({
       errorCode: "TEMPLATE_REVISION_CONFLICT",

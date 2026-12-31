@@ -6,7 +6,10 @@ import {
   type BackendApiError,
 } from "@/app/api/auth/action"
 import { hasPermission } from "@/app/lib/permissions"
-import { getCurrentMe } from "@/app/lib/permissions-server"
+import {
+  getCurrentDashboardEntry,
+  getCurrentMe,
+} from "@/app/lib/permissions-server"
 import {
   getTelegramTemplateAccess,
   TELEGRAM_MARKET_ANALYSIS_SCHEDULE_READ_PERMISSION,
@@ -42,13 +45,21 @@ async function request<
 ): Promise<TemplateResult<T>> {
   if (!validId(accountId)) return invalid
   const me = await getCurrentMe()
-  if (!me) return { errorCode: "UNAUTHORIZED" }
+  // A failed /me read (including a timeout) is not evidence of sign-out.
+  // Block the request but let the editor keep unsaved changes and retry.
+  if (!me?.id) {
+    const entry = await getCurrentDashboardEntry()
+    return {
+      errorCode: entry.kind === "inactive" ? "UNAUTHORIZED" : "REQUEST_FAILED",
+    }
+  }
   if (me.id !== accountId) return { errorCode: "ACCOUNT_CHANGED" }
 
   const access = getTelegramTemplateAccess(me.permissions)
   const permission =
     method === "GET" ? "read" : method === "POST" ? "create" : "update"
-  if (!access[permission]) return { errorCode: "FORBIDDEN" }
+  if (!access.read) return { errorCode: "FORBIDDEN" }
+  if (!access[permission]) return { errorCode: "ACTION_FORBIDDEN" }
 
   // A write with a lost or unusable acknowledgement may already be committed.
   const uncertain = method === "GET" ? {} : { uncertain: true }
@@ -81,7 +92,8 @@ async function request<
       error instanceof Error ? (error as BackendApiError) : {}
     if (status === 400) return invalid
     if (status === 401) return { errorCode: "UNAUTHORIZED" }
-    if (status === 403) return { errorCode: "FORBIDDEN" }
+    if (status === 403)
+      return { errorCode: method === "GET" ? "FORBIDDEN" : "ACTION_FORBIDDEN" }
     if (status === 404) return { errorCode: "NOT_FOUND" }
     if (status === 409) {
       if (

@@ -11,7 +11,7 @@ type View = {
 function readView(search = ""): View {
   const params = new URLSearchParams(search)
   const status = params.get("status")
-  const language = params.get("language")
+  const language = params.get("language")?.trim().toLowerCase()
   return {
     tab: params.get("tab") === "starters" ? "starters" : "mine",
     status:

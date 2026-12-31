@@ -25,6 +25,7 @@ type Props = {
   canUpdate: boolean
   canCreate: boolean
   onClose: () => void
+  onAccessLost?: () => void
   onCopy: (detail: TemplateDetail) => void
   renderEditor?: (editor: {
     value: TemplateContent
@@ -119,6 +120,7 @@ function Workspace({
   canUpdate,
   canCreate,
   onClose,
+  onAccessLost,
   onCopy,
   renderEditor,
 }: Props) {
@@ -132,8 +134,10 @@ function Workspace({
       ["ACCOUNT_CHANGED", "UNAUTHORIZED", "FORBIDDEN", "NOT_FOUND"].includes(
         errorCode
       )
-    )
+    ) {
       setDenied(true)
+      if (errorCode !== "NOT_FOUND") onAccessLost?.()
+    }
   }
   const id = initial.id
   const editable = mode === "edit" && canUpdate

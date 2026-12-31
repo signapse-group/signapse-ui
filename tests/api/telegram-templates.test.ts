@@ -1,5 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
-import { getCurrentMe } from "@/app/lib/permissions-server"
+import {
+  getCurrentDashboardEntry,
+  getCurrentMe,
+} from "@/app/lib/permissions-server"
 import {
   starterKeySchema,
   type TemplateContent,
@@ -20,7 +23,10 @@ vi.mock("@clerk/nextjs/server", () => ({
   auth: async () => ({ userId: "fixture", getToken: async () => "test-token" }),
 }))
 vi.mock("@/app/lib/i18n/server", () => ({ getRequestLocale: async () => "vi" }))
-vi.mock("@/app/lib/permissions-server", () => ({ getCurrentMe: vi.fn() }))
+vi.mock("@/app/lib/permissions-server", () => ({
+  getCurrentMe: vi.fn(),
+  getCurrentDashboardEntry: vi.fn(),
+}))
 
 const root = "https://api.example.test/telegram/analysis-templates"
 const read = "telegram-template:read"
@@ -68,6 +74,9 @@ beforeEach(() => {
   vi.stubEnv("SIGNAPSE_AUTH_MODE", "")
   vi.stubGlobal("fetch", fetchMock)
   vi.mocked(getCurrentMe).mockResolvedValue(profile)
+  vi.mocked(getCurrentDashboardEntry).mockResolvedValue({
+    kind: "connection-error",
+  })
 })
 afterEach(() => {
   vi.unstubAllEnvs()
@@ -105,7 +114,18 @@ it("authenticates and sends only declared filters with literal punctuation and n
 it("fails closed for stale identity and missing independent permissions", async () => {
   expect(await getTemplate(9, 13)).toEqual({ errorCode: "ACCOUNT_CHANGED" })
   vi.mocked(getCurrentMe).mockResolvedValueOnce(null)
-  expect(await listTemplates(8, {})).toEqual({ errorCode: "UNAUTHORIZED" })
+  expect(await listTemplates(8, {})).toEqual({ errorCode: "REQUEST_FAILED" })
+  vi.mocked(getCurrentMe).mockResolvedValueOnce(null)
+  expect(await saveDraft(8, 13, 0, content)).toEqual({
+    errorCode: "REQUEST_FAILED",
+  })
+  vi.mocked(getCurrentMe).mockResolvedValueOnce(null)
+  vi.mocked(getCurrentDashboardEntry).mockResolvedValueOnce({
+    kind: "inactive",
+  })
+  expect(await saveDraft(8, 13, 0, content)).toEqual({
+    errorCode: "UNAUTHORIZED",
+  })
   vi.mocked(getCurrentMe).mockResolvedValue({
     ...profile,
     permissions: [create, update],
@@ -119,7 +139,7 @@ it("fails closed for stale identity and missing independent permissions", async 
     copyStarter(8, "MORNING_BRIEF", "EN"),
     discardDraft(8, 13, 0),
   ])) {
-    expect(result).toEqual({ errorCode: "FORBIDDEN" })
+    expect(result).toEqual({ errorCode: "ACTION_FORBIDDEN" })
   }
   expect(fetchMock).not.toHaveBeenCalled()
 })
@@ -231,7 +251,7 @@ it.each([
   [409, "TEMPLATE_REVISION_CONFLICT", "TEMPLATE_REVISION_CONFLICT"],
   [409, "USER_PROVISIONING_REJECTED", "USER_PROVISIONING_REJECTED"],
   [409, "OTHER", "REQUEST_FAILED"],
-  [403, "TEMPLATE_REVISION_CONFLICT", "FORBIDDEN"],
+  [403, "TEMPLATE_REVISION_CONFLICT", "ACTION_FORBIDDEN"],
   [404, "OTHER", "NOT_FOUND"],
   [400, "OTHER", "INVALID_INPUT"],
 ] as const)(

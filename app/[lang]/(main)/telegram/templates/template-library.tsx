@@ -444,7 +444,9 @@ function Library({
                           {name}
                         </div>
                       </TableCell>
-                      <TableCell>{row.language?.label ?? t.unset}</TableCell>
+                      <TableCell className="min-w-0 wrap-anywhere whitespace-normal">
+                        {row.language?.label ?? t.unset}
+                      </TableCell>
                       <TableCell>
                         <Badge
                           variant={

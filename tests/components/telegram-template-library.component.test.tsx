@@ -101,7 +101,7 @@ it("restores search, language, status and tab from the URL without losing unrela
     window.history.replaceState(
       null,
       "",
-      "/en/telegram/templates?status=changed&language=en&q=Gold&other=1&page=9"
+      "/en/telegram/templates?status=changed&language=EN&q=Gold&other=1&page=9"
     )
     render(
       <TemplateLibrary
@@ -110,6 +110,7 @@ it("restores search, language, status and tab from the URL without losing unrela
       />
     )
     expect(screen.getByRole("searchbox")).toHaveValue("Gold")
+    expect(screen.getByText("Gold")).toBeVisible()
     expect(screen.queryByText("Tokyo")).toBeNull()
     await user.clear(screen.getByRole("searchbox"))
     await user.type(screen.getByRole("searchbox"), "x &+")
