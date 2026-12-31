@@ -1,5 +1,7 @@
 import { telegramApplyEn } from "./telegram-apply"
 import { telegramAiEn } from "./telegram-ai"
+import { telegramPreviewEn } from "./telegram-preview"
+import { telegramScheduleTemplateEn } from "./telegram-schedule-template"
 import { telegramConditionEn } from "./telegram-condition"
 import { telegramCatalogEn } from "./telegram-catalog"
 import { telegramComposerEn } from "./telegram-composer"
@@ -2995,6 +2997,14 @@ export const en: Dictionary = {
   },
   telegramApply: telegramApplyEn,
   telegramAi: telegramAiEn,
+  telegramPreview: telegramPreviewEn,
+  telegramScheduleTemplate: telegramScheduleTemplateEn,
+  telegramIllustration: {
+    ai: "[AI content preview]",
+    pending: "AI content has not been generated. The final text and publishing decision may change.",
+    language: "No sample is available for this output language.",
+    incomplete: "Check the draft fields and conditions to see a preview.",
+  },
   telegramScope: {
     item: "Selection",
     line: "Line",
