@@ -1,5 +1,10 @@
 export const telegramEditorEn = {
   length: "Sample length",
+  previewHint:
+    "This outline shows text and content blocks. Market values and AI results are not included.",
+  fixedNear: "Fixed text is approaching the 4,000 character limit.",
+  fixedOver: "Fixed text exceeds the limit by {count} characters.",
+  loadError: "Couldn’t load the content or language catalog.",
   back: "Back",
   more: "More actions",
   name: "Template name",
@@ -38,6 +43,11 @@ export const telegramEditorEn = {
 
 export const telegramEditorVi = {
   length: "Độ dài bài mẫu",
+  previewHint:
+    "Bố cục hiển thị văn bản và các khối nội dung. Chưa có giá trị thị trường và kết quả AI.",
+  fixedNear: "Văn bản cố định gần đạt giới hạn 4.000 ký tự.",
+  fixedOver: "Văn bản cố định vượt giới hạn {count} ký tự.",
+  loadError: "Không tải được danh mục nội dung hoặc ngôn ngữ.",
   back: "Quay lại",
   more: "Thao tác khác",
   name: "Tên template",

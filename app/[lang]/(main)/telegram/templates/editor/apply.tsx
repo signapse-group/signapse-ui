@@ -23,7 +23,7 @@ export type ApplyIssue = {
 export type ApplyFailure =
   | { kind: "invalid"; issues: ApplyIssue[] }
   | { kind: "denied" | "stale" | "failed" }
-type Applied = { kind: "applied" }
+type Applied = { kind: "applied"; accept?: () => void }
 export type ApplyCheck =
   | ApplyFailure
   | {
@@ -114,7 +114,15 @@ function ApplyDialog({
 
   function close(action?: () => void) {
     generation.current++
-    afterClose.current = action
+    // Updating the draft revision remounts this dialog. Commit it after
+    // the user has chosen where to go, before handing off to the next view.
+    afterClose.current =
+      review.kind === "applied"
+        ? () => {
+            review.accept?.()
+            action?.()
+          }
+        : action
     setOpen(false)
   }
 
@@ -148,6 +156,7 @@ function ApplyDialog({
           : []
     )
     if (result.kind === "applied" && onReturnToSchedule) {
+      result.accept?.()
       close()
       onReturnToSchedule()
     }
@@ -177,7 +186,7 @@ function ApplyDialog({
         if (next) {
           setOpen(true)
           void run()
-        } else if (!applying) close()
+        } else if (!applying && open) close()
       }}
       onOpenChangeComplete={(next) => {
         if (!next) {

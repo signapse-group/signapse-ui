@@ -150,12 +150,11 @@ export function TemplateEditor({
   const [languageChanged, setLanguageChanged] = useState(false)
   const [panel, setPanel] = useState<"advanced" | { id: string } | null>(null)
   const [review, setReview] = useState<{
-    value: EditorValue
     key: string
     issues: ApplyIssue[]
   } | null>(null)
   const issues =
-    review?.value === value && review.key === apply.draftKey
+    review?.key === apply.draftKey
       ? review.issues.filter((issue) => issue.severity === "error")
       : []
   const errors = (target: string) =>
@@ -202,10 +201,14 @@ export function TemplateEditor({
       if (target === "name") nameInput.current?.focus()
       else if (target === "language") languageInput.current?.focus()
       else if (/^block:\d+$/.test(target)) focusBlock(Number(target.slice(6)))
+      else focusBlock(-1)
       apply.onFocus?.(target)
     })
   }
-  const available = languages.find((item) => item.key === value.language)
+  const available = languages.find(
+    (item) => item.key.toLowerCase() === value.language?.trim().toLowerCase()
+  )
+  const selectedLanguage = available?.key ?? value.language
   const languageItems = languages.map(({ key, label }) => ({
     value: key,
     label,
@@ -284,12 +287,12 @@ export function TemplateEditor({
         </div>
         <Select
           items={languageItems}
-          value={value.language}
+          value={selectedLanguage}
           disabled={readOnly || !languages.length}
           onValueChange={(language) => {
             if (
               !language ||
-              language === value.language ||
+              language === selectedLanguage ||
               !languages.some((item) => item.key === language) ||
               readOnly
             )
@@ -354,7 +357,7 @@ export function TemplateEditor({
           onCopy={onCopy ?? apply.onCopy}
           onFocus={focus}
           onIssues={(next) => {
-            setReview({ value, key: apply.draftKey, issues: next })
+            setReview({ key: apply.draftKey, issues: next })
             apply.onIssues?.(next)
           }}
         />
@@ -375,6 +378,11 @@ export function TemplateEditor({
           className="text-sm text-destructive"
         >
           {languageError}
+        </p>
+      )}
+      {errors("body") && (
+        <p role="alert" className="text-sm text-destructive">
+          {errors("body")}
         </p>
       )}
       {languageChanged && (

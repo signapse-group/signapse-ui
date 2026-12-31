@@ -14,6 +14,7 @@ import {
   TemplateComposer,
   ComposerTokenPlugin,
   opensCatalog,
+  variableFor,
 } from "@/app/[lang]/(main)/telegram/templates/editor/composer"
 import {
   fromValue,
@@ -120,6 +121,44 @@ it.each([
   expect(opensCatalog(editor)).toBe(expected)
 })
 
+it("maps numbered, bullet and URL metadata to TemplateBlock without erasing unknown marks", () => {
+  const linked = { ...text, url: "https://example.com/vi", format: "NUMBERED" }
+  const editor = editorFor([linked])
+  expect(editor.children[0].children[0]).toMatchObject({
+    link: linked.url,
+    numbered: true,
+  })
+  expect(fromValue(editor.children, new Map())).toEqual([linked])
+  editor.tf.select({
+    anchor: { path: [0, 0], offset: 0 },
+    focus: { path: [0, 0], offset: text.text.length },
+  })
+  editor.tf.toggleMark("list", { remove: "numbered" })
+  editor.tf.addMarks({ link: "https://example.com/en" })
+  expect(fromValue(editor.children, new Map())).toEqual([
+    {
+      ...text,
+      marks: [...text.marks, "BULLET"],
+      url: "https://example.com/en",
+    },
+  ])
+  editor.tf.removeMarks("link")
+  expect(fromValue(editor.children, new Map())).toEqual([
+    { ...text, marks: [...text.marks, "BULLET"] },
+  ])
+})
+
+it.each([
+  ["asset.symbol", "V01"],
+  ["analysisTime", "V05"],
+  ["price.requestedPrice", "V07"],
+  ["reactionZones.support", "V17"],
+])("resolves %s for display without changing the source", (field, id) => {
+  expect(variableFor(field)).toBe(id)
+  const node = { ...data, field }
+  expect(fromValue(editorFor([node]).children, new Map())).toEqual([node])
+})
+
 it("keeps independent marks when formatting a range", () => {
   const editor = editorFor([text])
   editor.tf.select({
@@ -155,8 +194,8 @@ function setup(readOnly = false, price: Block = data) {
               defaultValue: "OFF",
             },
             {
-              key: "separator",
-              label: "Separator",
+              key: "grouping",
+              label: "Grouping",
               choices: [
                 { label: "Off", value: "OFF" },
                 { label: "On", value: "ON" },
@@ -205,10 +244,10 @@ it("resets only the selected token's local formatting", async () => {
   ])
 })
 it("keeps unreadable format metadata when another option is reset", async () => {
-  const separator = { legacy: true }
+  const grouping = { legacy: true }
   const { onChange } = setup(false, {
     ...data,
-    options: { unit: "ON", separator },
+    options: { unit: "ON", grouping },
   })
   fireEvent.click(screen.getByRole("button", { name: "Current price" }))
   fireEvent.click(
@@ -217,7 +256,7 @@ it("keeps unreadable format metadata when another option is reset", async () => 
   await waitFor(() => expect(onChange).toHaveBeenCalled())
   expect(onChange.mock.calls.at(-1)?.[0]).toEqual([
     text,
-    { ...data, options: { separator } },
+    { ...data, options: { grouping } },
     ai,
   ])
 })

@@ -317,7 +317,11 @@ export function TemplateComposer(props: ComposerProps) {
   function applyLink() {
     if (readOnly) return
     const address = url.trim()
-    if (!URL.canParse(address) || !/^https?:\/\//i.test(address)) {
+    if (
+      !URL.canParse(address) ||
+      !/^https?:\/\/[^/\s]/i.test(address) ||
+      /[\s\\]|%(?![a-f\d]{2})/i.test(address)
+    ) {
       setInvalid(true)
       return
     }
@@ -377,7 +381,10 @@ export function TemplateComposer(props: ComposerProps) {
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     restore()
-                    editor.tf.toggleMark(key)
+                    editor.tf.toggleMark(
+                      key,
+                      key === "list" ? { remove: "numbered" } : undefined
+                    )
                     focus()
                   }}
                 >
@@ -525,7 +532,7 @@ export function TemplateComposer(props: ComposerProps) {
               aria-invalid={textIssues.length > 0}
               aria-describedby={textIssues.length ? issueId : undefined}
               variant="none"
-              className="p-4 text-sm leading-7 [overflow-wrap:anywhere] md:p-6"
+              className="p-4 text-sm leading-7 [overflow-wrap:anywhere] [counter-reset:template-list] md:p-6"
               aria-label={t.body}
               placeholder={t.hint}
               renderLeaf={({ attributes, children, leaf, text }) => {
@@ -546,6 +553,8 @@ export function TemplateComposer(props: ComposerProps) {
                       !!leaf.quote && "border-l-2 pl-2 text-muted-foreground",
                       !!leaf.code && "rounded bg-muted px-1 font-mono",
                       !!leaf.list && "before:content-['•_']",
+                      !!leaf.numbered &&
+                        "[counter-increment:template-list] before:content-[counter(template-list)_'._']",
                       !!leaf.link && "text-brand underline",
                       error &&
                         "underline decoration-destructive decoration-wavy"
@@ -576,7 +585,8 @@ export function TemplateComposer(props: ComposerProps) {
                 if (e.key === "Enter") {
                   e.preventDefault()
                   e.stopPropagation()
-                  if (editor.api.mark("list")) editor.tf.insertBreak()
+                  if (editor.api.mark("list") || editor.api.mark("numbered"))
+                    editor.tf.insertBreak()
                   else editor.tf.insertText("\n")
                 }
               }}

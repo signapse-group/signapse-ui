@@ -1,0 +1,214 @@
+[
+  {
+    "key": "MORNING_BRIEF",
+    "illustration": "Morning brief · XAU/USD\nGood morning, traders! Gold is holding above support ahead of the US session.",
+    "content": {
+      "name": "Morning Brief",
+      "language": "EN",
+      "configuration": {
+        "blocks": [
+          {"id": "title", "type": "TEXT", "text": "Morning brief · ", "format": "BOLD"},
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "greeting", "type": "TEXT", "text": "\nGood morning, traders! ", "format": "PLAIN"},
+          {"id": "overview", "type": "AI", "instruction": "Summarize the opening market picture in one sentence. Mention a scheduled event only if relevant.", "sources": ["quickView", "calendar"], "condition": {"field": "quickView", "operator": "PRESENT"}, "fallback": "The opening view is not available yet.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": false
+        }
+      }
+    }
+  },
+  {
+    "key": "PROFESSIONAL_ANALYSIS",
+    "illustration": "XAU/USD · Market report\nGold holds at 3,600.32 as a softer dollar offsets pressure from higher yields.\nA rebound in the dollar could weigh on gold.",
+    "content": {
+      "name": "Professional Analysis",
+      "language": "EN",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Market report\n", "format": "BOLD"},
+          {"id": "drivers", "type": "AI", "instruction": "Explain how the leading factors affect the asset at its current price. Distinguish opposing forces.", "sources": ["keyDrivers", "price.requestedPrice"], "condition": {"field": "keyDrivers", "operator": "PRESENT"}, "fallback": "No key drivers were identified.", "format": "PLAIN"},
+          {"id": "break", "type": "TEXT", "text": "\n", "format": "PLAIN"},
+          {"id": "risk", "type": "AI", "instruction": "Describe the most important risk in one sentence, preserving uncertainty.", "sources": ["risks"], "condition": {"field": "risks", "operator": "PRESENT"}, "fallback": "Risk assessment unavailable.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": true
+        }
+      }
+    }
+  },
+  {
+    "key": "SCALPING_UPDATE",
+    "illustration": "XAU/USD · Quick update\n09:00 | 3,600.32\nMomentum is improving. Watch the next H1 close.",
+    "content": {
+      "name": "Scalping Update",
+      "language": "EN",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Quick update\n", "format": "BOLD"},
+          {"id": "time", "type": "DATA", "field": "analysisTime", "format": "HH:mm"},
+          {"id": "divider", "type": "TEXT", "text": " | ", "format": "PLAIN"},
+          {"id": "price", "type": "DATA", "field": "price.requestedPrice", "format": "PLAIN"},
+          {"id": "break", "type": "TEXT", "text": "\n", "format": "PLAIN"},
+          {"id": "momentum", "type": "AI", "instruction": "State the short-term momentum and one point to watch in two short sentences.", "sources": ["scalping", "watchPoints"], "condition": {"field": "scalping", "operator": "PRESENT"}, "fallback": "No short-term setup is available.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": false,
+          "linkPrevious": true
+        }
+      }
+    }
+  },
+  {
+    "key": "TECHNICAL_OUTLOOK",
+    "illustration": "XAU/USD · Technical outlook\nH4 trend: Down\nSupport: 3,475.96–3,529.74",
+    "content": {
+      "name": "Technical Outlook",
+      "language": "EN",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Technical outlook\n", "format": "BOLD"},
+          {"id": "trend", "type": "AI", "instruction": "Summarize the H4 trend in a single line. If H4 observations are absent, say the trend is unavailable.", "sources": ["technical.observations"], "condition": {"field": "technical.observations", "operator": "PRESENT"}, "fallback": "H4 trend unavailable.", "format": "PLAIN"},
+          {"id": "label", "type": "TEXT", "text": "\nSupport: ", "format": "PLAIN"},
+          {"id": "support", "type": "DATA", "field": "reactionZones.support", "format": "PLAIN", "fallback": "Unavailable"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": false
+        }
+      }
+    }
+  },
+  {
+    "key": "TRADER_COMMUNITY",
+    "illustration": "What’s on your radar today?\nXAU/USD · Gold is trading at 3,600.32. Share your levels below 👇",
+    "content": {
+      "name": "Trader Community",
+      "language": "EN",
+      "configuration": {
+        "blocks": [
+          {"id": "title", "type": "TEXT", "text": "What’s on your radar today?\n", "format": "BOLD"},
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "divider", "type": "TEXT", "text": " · ", "format": "PLAIN"},
+          {"id": "conversation", "type": "AI", "instruction": "Introduce the asset and its current price in one friendly sentence.", "sources": ["price.requestedPrice", "asset.name"], "condition": {"field": "price.requestedPrice", "operator": "PRESENT"}, "fallback": "No price update yet.", "format": "PLAIN"},
+          {"id": "invitation", "type": "TEXT", "text": " Share your levels below 👇", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": false,
+          "linkPrevious": false
+        }
+      }
+    }
+  },
+  {
+    "key": "MORNING_BRIEF",
+    "illustration": "Bản tin sáng · XAU/USD\nChào buổi sáng! Vàng vẫn giữ trên vùng hỗ trợ trước phiên Mỹ.",
+    "content": {
+      "name": "Morning Brief",
+      "language": "VI",
+      "configuration": {
+        "blocks": [
+          {"id": "title", "type": "TEXT", "text": "Bản tin sáng · ", "format": "BOLD"},
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "greeting", "type": "TEXT", "text": "\nChào buổi sáng! ", "format": "PLAIN"},
+          {"id": "overview", "type": "AI", "instruction": "Tóm tắt thị trường đầu ngày trong một câu. Chỉ nhắc đến sự kiện sắp diễn ra nếu có liên quan.", "sources": ["quickView", "calendar"], "condition": {"field": "quickView", "operator": "PRESENT"}, "fallback": "Chưa có nhận định đầu ngày.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": false
+        }
+      }
+    }
+  },
+  {
+    "key": "PROFESSIONAL_ANALYSIS",
+    "illustration": "XAU/USD · Báo cáo thị trường\nVàng giữ mức 3.600,32 khi đồng USD yếu đi, bù đắp áp lực từ lợi suất tăng.\nUSD phục hồi có thể gây áp lực lên vàng.",
+    "content": {
+      "name": "Professional Analysis",
+      "language": "VI",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Báo cáo thị trường\n", "format": "BOLD"},
+          {"id": "drivers", "type": "AI", "instruction": "Giải thích tác động của các yếu tố chính tại mức giá hiện tại. Phân biệt các yếu tố tác động trái chiều.", "sources": ["keyDrivers", "price.requestedPrice"], "condition": {"field": "keyDrivers", "operator": "PRESENT"}, "fallback": "Chưa xác định được yếu tố chi phối.", "format": "PLAIN"},
+          {"id": "break", "type": "TEXT", "text": "\n", "format": "PLAIN"},
+          {"id": "risk", "type": "AI", "instruction": "Mô tả rủi ro chính trong một câu, giữ nguyên mức độ bất định.", "sources": ["risks"], "condition": {"field": "risks", "operator": "PRESENT"}, "fallback": "Chưa có đánh giá rủi ro.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": true
+        }
+      }
+    }
+  },
+  {
+    "key": "SCALPING_UPDATE",
+    "illustration": "XAU/USD · Cập nhật nhanh\n09:00 | 3.600,32\nĐộng lượng đang cải thiện. Chú ý thời điểm đóng nến H1 tiếp theo.",
+    "content": {
+      "name": "Scalping Update",
+      "language": "VI",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Cập nhật nhanh\n", "format": "BOLD"},
+          {"id": "time", "type": "DATA", "field": "analysisTime", "format": "HH:mm"},
+          {"id": "divider", "type": "TEXT", "text": " | ", "format": "PLAIN"},
+          {"id": "price", "type": "DATA", "field": "price.requestedPrice", "format": "PLAIN"},
+          {"id": "break", "type": "TEXT", "text": "\n", "format": "PLAIN"},
+          {"id": "momentum", "type": "AI", "instruction": "Nêu động lượng ngắn hạn và một điểm cần theo dõi bằng hai câu ngắn.", "sources": ["scalping", "watchPoints"], "condition": {"field": "scalping", "operator": "PRESENT"}, "fallback": "Chưa có kịch bản ngắn hạn.", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": false,
+          "linkPrevious": true
+        }
+      }
+    }
+  },
+  {
+    "key": "TECHNICAL_OUTLOOK",
+    "illustration": "XAU/USD · Góc nhìn kỹ thuật\nXu hướng H4: Giảm\nHỗ trợ: 3.475,96–3.529,74",
+    "content": {
+      "name": "Technical Outlook",
+      "language": "VI",
+      "configuration": {
+        "blocks": [
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "title", "type": "TEXT", "text": " · Góc nhìn kỹ thuật\n", "format": "BOLD"},
+          {"id": "trend", "type": "AI", "instruction": "Tóm tắt xu hướng H4 trên một dòng. Nếu thiếu dữ liệu H4, ghi rõ chưa xác định được xu hướng.", "sources": ["technical.observations"], "condition": {"field": "technical.observations", "operator": "PRESENT"}, "fallback": "Chưa xác định được xu hướng H4.", "format": "PLAIN"},
+          {"id": "label", "type": "TEXT", "text": "\nHỗ trợ: ", "format": "PLAIN"},
+          {"id": "support", "type": "DATA", "field": "reactionZones.support", "format": "PLAIN", "fallback": "Chưa có dữ liệu"}
+        ],
+        "publication": {
+          "includeChart": true,
+          "linkPrevious": false
+        }
+      }
+    }
+  },
+  {
+    "key": "TRADER_COMMUNITY",
+    "illustration": "Hôm nay bạn theo dõi tài sản nào?\nXAU/USD · Vàng đang giao dịch ở mức 3.600,32. Chia sẻ vùng giá bạn quan tâm bên dưới nhé 👇",
+    "content": {
+      "name": "Trader Community",
+      "language": "VI",
+      "configuration": {
+        "blocks": [
+          {"id": "title", "type": "TEXT", "text": "Hôm nay bạn theo dõi tài sản nào?\n", "format": "BOLD"},
+          {"id": "asset", "type": "DATA", "field": "asset.symbol", "format": "BOLD"},
+          {"id": "divider", "type": "TEXT", "text": " · ", "format": "PLAIN"},
+          {"id": "conversation", "type": "AI", "instruction": "Giới thiệu tài sản và mức giá hiện tại bằng một câu thân thiện.", "sources": ["price.requestedPrice", "asset.name"], "condition": {"field": "price.requestedPrice", "operator": "PRESENT"}, "fallback": "Chưa có cập nhật giá.", "format": "PLAIN"},
+          {"id": "invitation", "type": "TEXT", "text": " Chia sẻ vùng giá bạn quan tâm bên dưới nhé 👇", "format": "PLAIN"}
+        ],
+        "publication": {
+          "includeChart": false,
+          "linkPrevious": false
+        }
+      }
+    }
+  }
+]

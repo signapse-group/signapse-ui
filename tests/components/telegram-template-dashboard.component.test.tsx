@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
-import { afterEach, expect, it, vi } from "vitest"
+import { beforeEach, afterEach, expect, it, vi } from "vitest"
 import { TemplateDashboard } from "@/app/[lang]/(main)/telegram/templates/template-dashboard"
+import { loadEditorCatalog } from "@/app/[lang]/(main)/telegram/templates/editor/load-catalog"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import {
@@ -15,6 +16,9 @@ import {
 import type { TemplateDetail } from "@/app/lib/telegram/templates"
 
 const router = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn() }))
+vi.mock("@/app/[lang]/(main)/telegram/templates/editor/load-catalog", () => ({
+  loadEditorCatalog: vi.fn(),
+}))
 vi.mock("next/navigation", () => ({
   useRouter: () => router,
   useSearchParams: () => new URLSearchParams(location.search),
@@ -28,8 +32,19 @@ vi.mock("@/app/api/telegram/templates", () => ({
   discardDraft: vi.fn(),
   copyContent: vi.fn(),
 }))
+beforeEach(() =>
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  )
+)
 afterEach(() => {
   cleanup()
+  vi.unstubAllGlobals()
   history.replaceState(null, "", "/")
 })
 const t = en.telegramTemplates
@@ -42,6 +57,10 @@ const detail: TemplateDetail = {
   schedules: [{ id: 13, workspaceId: 1, name: "Monday" }],
 }
 const props = {
+  editorCatalog: {
+    variables: [],
+    languages: [{ key: "ja", label: "Japanese" }],
+  },
   accountId: 7,
   canCreate: true,
   canUpdate: true,
@@ -89,10 +108,27 @@ it("loads related schedules and restores the library before editing", async () =
   expect(await screen.findByText("Monday")).toBeVisible()
   await user.click(screen.getByRole("button", { name: t.mine }))
   await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
-  expect(await screen.findByLabelText(en.telegramDraft.language)).toHaveValue(
-    "ja"
-  )
+  expect(
+    await screen.findByLabelText(en.telegramEditor.language)
+  ).toHaveTextContent("Japanese")
 })
+it("retries only editor data without refreshing a dirty form", async () => {
+  vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
+  vi.mocked(loadEditorCatalog).mockResolvedValueOnce(props.editorCatalog)
+  vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode: "REQUEST_FAILED" })
+  const user = show({ editorCatalog: { variables: null, languages: null } })
+  await user.click(screen.getByRole("button", { name: "Edit · Tokyo" }))
+  const name = await screen.findByLabelText(en.telegramEditor.name)
+  await user.type(name, " unpublished")
+  await user.click(screen.getByRole("button", { name: t.retry }))
+  expect(
+    await screen.findByRole("combobox", { name: en.telegramEditor.language })
+  ).toHaveTextContent("Japanese")
+  expect(name).toHaveValue("Tokyo unpublished")
+  expect(router.refresh).not.toHaveBeenCalled()
+  expect(loadEditorCatalog).toHaveBeenCalledWith(7)
+})
+
 it("removes the underlying library as well as the editor when the account changes", async () => {
   vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
   vi.mocked(saveDraft).mockResolvedValueOnce({ errorCode: "ACCOUNT_CHANGED" })

@@ -22,6 +22,10 @@ import {
   templateDetailSchema,
   templateQuerySchema,
   templateSummarySchema,
+  templateVariablesSchema,
+  templateApplyResultSchema,
+  type TemplateApplyResult,
+  type TemplateVariable,
   type Starter,
   type TemplateContent,
   type TemplateDetail,
@@ -35,11 +39,16 @@ const invalid = { errorCode: "INVALID_INPUT" }
 const validId = (id: number) => Number.isSafeInteger(id) && id > 0
 
 async function request<
-  T extends TemplateDetail | TemplateSummary[] | Starter[],
+  T extends
+    | TemplateDetail
+    | TemplateSummary[]
+    | Starter[]
+    | TemplateVariable[]
+    | TemplateApplyResult,
 >(
   accountId: number,
   path: string,
-  method: "GET" | "POST" | "PUT" | "DELETE",
+  operation: "GET" | "POST" | "PUT" | "DELETE" | "validate" | "apply",
   schema: z.ZodType<T>,
   content?: TemplateContent
 ): Promise<TemplateResult<T>> {
@@ -57,21 +66,36 @@ async function request<
 
   const access = getTelegramTemplateAccess(me.permissions)
   const permission =
-    method === "GET" ? "read" : method === "POST" ? "create" : "update"
+    operation === "GET" ? "read" : operation === "POST" ? "create" : "update"
   if (!access.read) return { errorCode: "FORBIDDEN" }
   if (!access[permission]) return { errorCode: "ACTION_FORBIDDEN" }
 
   // A write with a lost or unusable acknowledgement may already be committed.
-  const uncertain = method === "GET" ? {} : { uncertain: true }
+  const method =
+    operation === "validate" || operation === "apply" ? "POST" : operation
+  const uncertain =
+    method === "GET" || operation === "validate" ? {} : { uncertain: true }
   try {
-    const response = await fetchAuthenticatedWithStatus<unknown>(root + path, {
-      method,
-      ...(content ? { body: JSON.stringify(content) } : {}),
-    })
+    const response = await fetchAuthenticatedWithStatus<unknown>(
+      root + path,
+      {
+        method,
+        ...(content ? { body: JSON.stringify(content) } : {}),
+      },
+      operation === "apply" ? [422] : []
+    )
     const result = schema.safeParse(response.data)
-    if (response.status !== 200 || !result.success) {
+    if (!result.success) {
       return { errorCode: "INVALID_RESPONSE", ...uncertain }
     }
+    // A rejected apply can include the previous effective snapshot.
+    // Only a 200 with no errors can acknowledge a new effective version.
+    const rejected =
+      operation === "apply" &&
+      "errors" in result.data &&
+      result.data.errors.length > 0
+    if (response.status !== (rejected ? 422 : 200))
+      return { errorCode: "INVALID_RESPONSE", ...uncertain }
     if (
       !hasPermission(
         me.permissions,
@@ -82,8 +106,10 @@ async function request<
         for (const item of result.data) {
           if ("scheduleCount" in item) item.scheduleCount = 0
         }
-      } else {
+      } else if ("schedules" in result.data) {
         result.data.schedules = []
+      } else if (result.data.scheduleCount > 0) {
+        return { errorCode: "ACTION_FORBIDDEN" }
       }
     }
     return { data: result.data }
@@ -98,8 +124,8 @@ async function request<
     if (status === 409) {
       if (
         code === "USER_PROVISIONING_REJECTED" ||
-        (code === "TEMPLATE_REVISION_CONFLICT" &&
-          (method === "PUT" || method === "DELETE"))
+        (code === "TEMPLATE_IMPACT_CHANGED" && operation === "apply") ||
+        (code === "TEMPLATE_REVISION_CONFLICT" && permission === "update")
       ) {
         return { errorCode: code }
       }
@@ -107,6 +133,63 @@ async function request<
     }
     return { errorCode: "REQUEST_FAILED", ...uncertain }
   }
+}
+
+export async function getTemplateVariables(
+  accountId: number
+): Promise<TemplateResult<TemplateVariable[]>> {
+  return request(accountId, "/variables", "GET", templateVariablesSchema)
+}
+
+export async function validateTemplate(
+  accountId: number,
+  id: number,
+  revision: number
+): Promise<TemplateResult<TemplateApplyResult>> {
+  if (!validId(id) || !Number.isSafeInteger(revision) || revision < 0)
+    return invalid
+  return request(
+    accountId,
+    `/${id}/validate?revision=${revision}`,
+    "validate",
+    templateApplyResultSchema.refine(
+      (data) =>
+        data.revision === revision &&
+        (data.errors.length === 0) === (data.confirmation !== undefined)
+    )
+  )
+}
+
+export async function applyTemplate(
+  accountId: number,
+  id: number,
+  revision: number,
+  confirmation: string
+): Promise<TemplateResult<TemplateApplyResult>> {
+  if (
+    !validId(id) ||
+    !Number.isSafeInteger(revision) ||
+    revision < 0 ||
+    typeof confirmation !== "string" ||
+    !confirmation.trim()
+  )
+    return invalid
+  const params = new URLSearchParams({
+    revision: String(revision),
+    confirmation,
+  })
+  return request(
+    accountId,
+    `/${id}/apply?${params}`,
+    "apply",
+    templateApplyResultSchema.refine(
+      (data) =>
+        data.confirmation === undefined &&
+        (data.errors.length
+          ? data.revision === revision
+          : data.revision === revision + 1 && data.applied !== undefined)
+    )
+  )
 }
 
 export async function listTemplates(

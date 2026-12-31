@@ -18,7 +18,8 @@ import type {
 } from "@/app/lib/telegram/templates"
 import { useLocalizedPath } from "@/components/localized-link"
 import { Button } from "@/components/ui/button"
-import { TemplateDraftWorkspace } from "./draft-workspace"
+import { TemplateDraftWorkspace, type EditorCatalog } from "./draft-workspace"
+import { loadEditorCatalog } from "./editor/load-catalog"
 import {
   TemplateLibrary,
   type PersonalTemplate,
@@ -26,6 +27,7 @@ import {
 } from "./template-library"
 
 type Props = {
+  editorCatalog: EditorCatalog
   accountId: number
   canCreate: boolean
   canUpdate: boolean
@@ -51,6 +53,7 @@ function denied(code: string) {
 }
 
 export function TemplateDashboard({
+  editorCatalog,
   accountId,
   canCreate,
   canUpdate,
@@ -71,6 +74,16 @@ export function TemplateDashboard({
     "denied" | "uncertain" | "openFailed" | "createFailed" | null
   >(null)
   const [pending, start] = useTransition()
+  const [reloaded, setReloaded] = useState<EditorCatalog | null>(null)
+  function reloadCatalog() {
+    if (pending) return
+    start(async () => {
+      const result = await loadEditorCatalog(accountId).catch(() => null)
+      if (!result) return
+      if (result.errorCode && denied(result.errorCode)) setError("denied")
+      else setReloaded(result)
+    })
+  }
   const opener = useRef<HTMLElement | null>(null)
   const workspaceRoot = useRef<HTMLDivElement>(null)
   const libraryRoot = useRef<HTMLDivElement>(null)
@@ -179,6 +192,8 @@ export function TemplateDashboard({
           role="region"
         >
           <TemplateDraftWorkspace
+            catalog={reloaded ?? editorCatalog}
+            onReloadCatalog={reloadCatalog}
             accountId={accountId}
             initial={workspace.detail}
             mode={workspace.mode}
@@ -189,6 +204,7 @@ export function TemplateDashboard({
               restoreFocus.current = true
               start(() => {
                 setWorkspace(null)
+                setReloaded(null)
                 router.refresh()
               })
             }}

@@ -10,7 +10,8 @@ export const marks = {
   strike: "STRIKETHROUGH",
   quote: "QUOTE",
   code: "MONOSPACE",
-  list: "LIST",
+  list: "BULLET",
+  numbered: "NUMBERED",
 }
 export function record(value: unknown): value is Record<string, Block> {
   return !!value && typeof value === "object" && !Array.isArray(value)
@@ -37,7 +38,7 @@ export function toValue(blocks: Block[]): Value {
         )
           leaf[key] = true
       }
-      if (typeof source.link === "string") leaf.link = source.link
+      if (typeof source.url === "string") leaf.link = source.url
       children.push(leaf)
     } else {
       if (typeof children.at(-1)?.text !== "string") children.push({ text: "" })
@@ -66,8 +67,8 @@ function textSource(leaf: TText) {
     }
   }
   if (next.length || Array.isArray(source.marks)) result.marks = next
-  if (typeof leaf.link === "string") result.link = leaf.link
-  else if (typeof source.link === "string") delete result.link
+  if (typeof leaf.link === "string") result.url = leaf.link
+  else if (typeof source.url === "string") delete result.url
   return result
 }
 export function isPadding(node: TText | TElement) {
