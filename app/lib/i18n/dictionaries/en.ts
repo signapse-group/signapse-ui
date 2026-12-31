@@ -1,3 +1,7 @@
+import { telegramApplyEn } from "./telegram-apply"
+import { telegramCatalogEn } from "./telegram-catalog"
+import { telegramComposerEn } from "./telegram-composer"
+import { telegramEditorEn } from "./telegram-editor"
 import { telegramDraftEn } from "./telegram-draft"
 import { telegramTemplatesEn } from "./telegram-templates"
 
@@ -2986,6 +2990,10 @@ export const en: Dictionary = {
       invalidUrl: "Enter a valid media URL.",
     },
   },
+  telegramApply: telegramApplyEn,
+  telegramCatalog: telegramCatalogEn,
+  telegramComposer: telegramComposerEn,
+  telegramEditor: telegramEditorEn,
   telegramDraft: telegramDraftEn,
   telegramTemplates: telegramTemplatesEn,
   telegram: {
