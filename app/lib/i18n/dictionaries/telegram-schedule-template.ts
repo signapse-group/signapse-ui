@@ -4,6 +4,9 @@ export const telegramScheduleTemplateVi = {
   label: "Template phân tích",
   signapse: "Signapse",
   create: "Tạo template",
+  createHelp:
+    "Khi bạn chọn “Tạo bản nháp”, hệ thống sẽ lưu ngay một bản nháp trống vào thư viện. Bản nháp vẫn còn khi bạn quay lại lịch.",
+  confirmCreate: "Tạo bản nháp",
   edit: "Sửa template",
   fromTemplate: "Ngôn ngữ đầu ra · {language} theo template · Mọi giờ gửi",
   unavailable: "Template không khả dụng",
@@ -22,6 +25,9 @@ export const telegramScheduleTemplateEn: typeof telegramScheduleTemplateVi = {
   label: "Analysis template",
   signapse: "Signapse",
   create: "New template",
+  createHelp:
+    "Selecting “Create draft” immediately saves a blank draft to your library. It stays there when you return to the schedule.",
+  confirmCreate: "Create draft",
   edit: "Edit template",
   fromTemplate: "Output language · {language} from template · All send times",
   unavailable: "Template unavailable",

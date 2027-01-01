@@ -613,8 +613,20 @@ describe("Applied template integration", () => {
   })
   it("keeps a dirty two-time form on cancel and selects a shared copy after applying, without submitting", async () => {
     const user = await edit()
+    expect(screen.getByText(schedule.localTimesDescription)).toHaveTextContent(
+      "AM hoặc PM"
+    )
     await user.type(screen.getByLabelText(schedule.nameLabel), " X")
     await user.click(await screen.findByText(t.create))
+    expect(screen.queryByText("blank")).toBeNull()
+    expect(screen.getByText(t.createHelp)).toBeVisible()
+    await user.click(
+      within(screen.getByRole("dialog", { name: t.create })).getByText(
+        viDictionary.telegramEditor.cancel
+      )
+    )
+    await user.click(await screen.findByText(t.create))
+    await user.click(screen.getByText(t.confirmCreate))
     await user.click(await screen.findByText("Cancel"))
     await waitFor(() => expect(picker()).toHaveTextContent("Existing"))
     await user.click(await screen.findByText(t.edit))
@@ -625,7 +637,18 @@ describe("Applied template integration", () => {
     ).toBeChecked()
     await user.click(screen.getByText(viDictionary.telegramEditor.continue))
     expect(await screen.findByText("copy")).toBeVisible()
+    let finish!: () => void
+    applied.mockReturnValueOnce(
+      new Promise((resolve) => {
+        finish = () => resolve({ data: options })
+      })
+    )
     await user.click(screen.getByText("Apply"))
+    expect(
+      await screen.findByRole("combobox", { name: t.label })
+    ).toHaveTextContent(t.loading)
+    expect(screen.queryByText(t.unavailable)).toBeNull()
+    finish()
     await waitFor(() => expect(picker()).toHaveTextContent("Newly applied"))
     expect(applied).toHaveBeenCalledTimes(2)
     expect(screen.getByLabelText(schedule.nameLabel)).toHaveValue(

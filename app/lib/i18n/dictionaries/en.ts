@@ -3027,7 +3027,8 @@ export const en: Dictionary = {
     timezoneRequired: "Enter the timezone.",
     timezoneInvalid: "Choose a valid IANA timezone.",
     localTimeRequired: "Enter at least one send time.",
-    localTimeInvalid: "Use a valid time in HH:mm format.",
+    localTimeInvalid:
+      "Choose a valid hour and minute, including AM or PM if shown.",
     localTimeDuplicate: "Each send time must be unique.",
     localTimeLimit: "Use no more than four send times.",
     assetRequired: "Choose a watchlist asset.",
@@ -3445,7 +3446,8 @@ export const en: Dictionary = {
       timezonePlaceholder: "Search timezones",
       timezoneDescription: "Choose an IANA timezone for the local send times.",
       localTimesLabel: "Send times",
-      localTimesDescription: "Add one to four unique times in HH:mm format.",
+      localTimesDescription:
+        "Choose one to four distinct send times. For a 12-hour clock, select AM or PM.",
       localTimeRowLabel: "Send time {index}",
       addLocalTime: "Add send time",
       removeLocalTime: "Remove send time {index}",

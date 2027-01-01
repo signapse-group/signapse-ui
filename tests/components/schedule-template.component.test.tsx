@@ -214,6 +214,7 @@ it("restores scheduled values and selects only after an explicit successful Appl
   expect(screen.getByRole("combobox")).toHaveTextContent(gold.name)
   expect(screen.getByRole("status")).toHaveTextContent("English from template")
   await user.click(screen.getByText(t.create))
+  await user.click(screen.getByText(t.confirmCreate))
   await user.click(screen.getByText("Apply"))
   expect(screen.getByRole("combobox")).toHaveTextContent(other.name)
   expect(screen.getByLabelText("Name")).toHaveValue("Morning brief")
@@ -286,6 +287,7 @@ it.each([use, "telegram-template:create", "telegram-template:update"])(
     }
     const { rerender } = render(view(context))
     await user.click(screen.getByText(t.create))
+    await user.click(screen.getByText(t.confirmCreate))
     await user.type(screen.getByLabelText("Draft"), "Unsaved")
     rerender(view(revoked))
     expect(screen.getByText(t.applyUnavailable)).toBeVisible()
@@ -319,6 +321,7 @@ it("ignores an Apply callback after template read is revoked", async () => {
     />
   )
   await user.click(screen.getByText(t.create))
+  await user.click(screen.getByText(t.confirmCreate))
   rerender(<Harness scope={{ ...context, permissions: [update] }} />)
   expect(screen.getByText(t.back)).toBeVisible()
   await act(async () => complete?.(12))

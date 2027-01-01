@@ -15,6 +15,16 @@ import type { LanguageResponse } from "@/app/lib/languages/definitions"
 import { getTelegramTemplateAccess } from "@/app/lib/telegram/permissions"
 import { Button } from "@/components/ui/button"
 import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import {
   Field,
   FieldDescription,
   FieldError,
@@ -144,7 +154,9 @@ export function ScheduleTemplateFields({
   if (unavailable)
     items.push({
       value: String(value),
-      label: selection.savedName || t.unavailable,
+      label:
+        selection.savedName ||
+        (state === "loading" ? t.loading : t.unavailable),
     })
   const iso = effectiveLanguage?.toLowerCase()
   const language =
@@ -154,6 +166,7 @@ export function ScheduleTemplateFields({
         ? dictionary.telegramTemplates[iso]
         : effectiveLanguage))
   const trigger = useRef<HTMLButtonElement>(null)
+  const createTrigger = useRef<HTMLButtonElement>(null)
   const origin = useRef<HTMLButtonElement | null>(null)
   const wasSuspended = useRef(false)
   useLayoutEffect(() => {
@@ -203,18 +216,39 @@ export function ScheduleTemplateFields({
         {(canCreate || (selected && canUpdate)) && (
           <div className="flex flex-wrap gap-1">
             {canCreate && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={locked}
-                onClick={(event) => {
-                  origin.current = event.currentTarget
-                  openEditor(null)
-                }}
-              >
-                <Plus />
-                {t.create}
-              </Button>
+              <Dialog>
+                <DialogTrigger
+                  ref={createTrigger}
+                  disabled={locked}
+                  render={<Button type="button" variant="ghost" />}
+                >
+                  <Plus />
+                  {t.create}
+                </DialogTrigger>
+                <DialogContent showCloseButton={false}>
+                  <DialogHeader>
+                    <DialogTitle>{t.create}</DialogTitle>
+                    <DialogDescription>{t.createHelp}</DialogDescription>
+                  </DialogHeader>
+                  <DialogFooter>
+                    <DialogClose
+                      render={<Button type="button" variant="outline" />}
+                    >
+                      {dictionary.telegramEditor.cancel}
+                    </DialogClose>
+                    <DialogClose
+                      disabled={locked}
+                      render={<Button type="button" />}
+                      onClick={() => {
+                        origin.current = createTrigger.current
+                        openEditor(null)
+                      }}
+                    >
+                      {t.confirmCreate}
+                    </DialogClose>
+                  </DialogFooter>
+                </DialogContent>
+              </Dialog>
             )}
             {selected && canUpdate && (
               <Button
@@ -235,7 +269,8 @@ export function ScheduleTemplateFields({
         {failed !== null && failed === selected?.id && (
           <FieldDescription role="alert">{t.unavailable}</FieldDescription>
         )}
-        {(checking || state === "loading") && (
+        {(checking ||
+          (state === "loading" && (!unavailable || selection.savedName))) && (
           <FieldDescription role="status">{t.loading}</FieldDescription>
         )}
         {state === "error" && (
