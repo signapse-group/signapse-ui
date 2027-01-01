@@ -82,6 +82,8 @@ const destination = {
 }
 
 const schedule = {
+  canEdit: true,
+  lastRun: null,
   id: 11,
   name: "Morning analysis",
   workspaceId: 7,
@@ -2499,6 +2501,99 @@ describe("Telegram schedule destructive actions", () => {
     routerRefresh.mockReset()
   })
 
+  it("keeps text results, reasons and run links distinct from current settings on both layouts", () => {
+    const labels = enDictionary.telegram.schedule
+    const outcomes = ["SENT", "SKIPPED", "FAILED", "UNKNOWN", "PAUSED"] as const
+    const reasons = [
+      null,
+      "No matching content",
+      "Shorten the text",
+      "Check Telegram",
+      "Switch to Signapse",
+    ]
+    renderConfiguration(
+      {
+        ...data,
+        schedules: outcomes.map((outcome, i) => ({
+          ...schedule,
+          id: i + 1,
+          name: "Run " + i,
+          templateId: 8,
+          templateName: "Current",
+          canEdit: i === 4,
+          status: i === 1 ? "DISABLED" : "ACTIVE",
+          lastRun: {
+            startedAt: "2026-12-23T01:00:00Z",
+            outcome,
+            reason: reasons[i],
+            openTemplateId: i === 2 ? 9 : i === 4 ? 8 : null,
+          },
+        })),
+      },
+      { templateLibraryHref: "/telegram/templates" },
+      "en"
+    )
+    outcomes.forEach((outcome, i) => {
+      const names = screen.getAllByText("Run " + i)
+      expect(names).toHaveLength(2)
+      for (const name of names) {
+        const row = within(name.closest<HTMLElement>("article,tr")!)
+        expect(row.getByText(labels[outcome])).toBeVisible()
+        expect(row.getByText(/08:00/)).toHaveAttribute(
+          "datetime",
+          "2026-12-23T01:00:00Z"
+        )
+        expect(row.getByText(reasons[i] ?? labels.textDelivered)).toBeVisible()
+        if (i === 1) expect(row.getByText(labels.inactiveStatus)).toBeVisible()
+        if (i === 4)
+          expect(
+            row.getByRole("button", { name: labels.editTrigger })
+          ).toBeVisible()
+        else
+          expect(
+            row.queryByRole("button", { name: labels.editTrigger })
+          ).toBeNull()
+        if (i === 2 || i === 4)
+          expect(
+            row.getByRole("link", {
+              name: i === 2 ? labels.openRunTemplate : "Current",
+            })
+          ).toHaveAttribute(
+            "href",
+            "/en/telegram/templates?runTemplate=" + (i === 2 ? 9 : 8)
+          )
+        else expect(row.queryByRole("link")).toBeNull()
+      }
+    })
+    const link = screen.getAllByRole("link", {
+      name: labels.openRunTemplate,
+    })[0]
+    link.focus()
+    expect(link).toHaveFocus()
+  })
+
+  it("hides the run link without template access and retains the localized reason", () => {
+    renderConfiguration({
+      ...data,
+      schedules: [
+        {
+          ...schedule,
+          lastRun: {
+            startedAt: "2026-12-23T01:00:00Z",
+            outcome: "PAUSED",
+            reason: "Không còn quyền dùng mẫu.",
+            openTemplateId: 7,
+          },
+        },
+      ],
+    })
+    expect(
+      screen.getAllByText(viDictionary.telegram.schedule.PAUSED)
+    ).toHaveLength(2)
+    expect(screen.getAllByText("Không còn quyền dùng mẫu.")).toHaveLength(2)
+    expect(screen.queryByRole("link")).toBeNull()
+  })
+
   it("lists schedules across workspaces, omits REMOVED, and handles null destinations", () => {
     const inactive = {
       ...schedule,
@@ -2528,11 +2623,11 @@ describe("Telegram schedule destructive actions", () => {
     const scheduleRow = screen.getByRole("row", { name: /Morning analysis/ })
     const cells = within(scheduleRow).getAllByRole("cell")
     expect(
-      within(cells[1])
+      within(cells[0])
         .getAllByRole("listitem")
         .map((item) => item.textContent)
     ).toEqual(["09:00", "18:30"])
-    expect(cells[2]).toHaveTextContent("Asia/Bangkok")
+    expect(cells[0]).toHaveTextContent("Asia/Bangkok")
     expect(screen.getAllByText("Morning analysis").length).toBeGreaterThan(0)
     expect(
       screen.getAllByText("Legacy inactive schedule").length

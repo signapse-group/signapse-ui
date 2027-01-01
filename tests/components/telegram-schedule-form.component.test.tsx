@@ -76,6 +76,8 @@ const props = {
 }
 
 const response: TelegramMarketAnalysisScheduleResponse = {
+  canEdit: true,
+  lastRun: null,
   id: 11,
   name: "Morning analysis",
   workspaceId: 7,

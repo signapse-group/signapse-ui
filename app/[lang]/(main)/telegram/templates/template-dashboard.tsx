@@ -1,6 +1,13 @@
 "use client"
 
-import { useLayoutEffect, useRef, useState, useTransition } from "react"
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react"
 import { useRouter, useSearchParams } from "next/navigation"
 import {
   copyStarter,
@@ -113,11 +120,11 @@ export function TemplateDashboard({
   }
   function open(mode: Mode, operation: Operation, creating = false) {
     if (pending) return
-    setError(null)
     start(async () => {
       try {
         const result = await operation()
         if ("data" in result) {
+          setError(null)
           setWorkspace({ detail: result.data, mode })
         } else if (denied(result.errorCode)) {
           setError("denied")
@@ -135,6 +142,25 @@ export function TemplateDashboard({
       }
     })
   }
+  const runTemplate = search.get("runTemplate")
+  const openRunTemplate = useEffectEvent(() => {
+    const url = new URL(window.location.href)
+    if (!runTemplate || url.searchParams.get("runTemplate") !== runTemplate)
+      return
+    url.searchParams.delete("runTemplate")
+    window.history.replaceState(window.history.state, "", url)
+    const item =
+      "data" in list && list.data.find((row) => String(row.id) === runTemplate)
+    open(canUpdate ? "edit" : "preview", () =>
+      item
+        ? getTemplate(accountId, item.id)
+        : Promise.resolve({ errorCode: "NOT_FOUND" })
+    )
+  })
+  useEffect(() => {
+    if (runTemplate && "data" in list) openRunTemplate()
+  }, [runTemplate, list])
+
   if (error === "denied" || ("errorCode" in list && denied(list.errorCode)))
     return (
       <TemplateLibrary locale={locale} dictionary={dictionary} access={null} />

@@ -90,7 +90,16 @@ export interface ScheduledAssetResponse {
   assetName: string
 }
 
+const scheduledPublicationSchema = z.object({
+  startedAt: z.iso.datetime({ offset: true }),
+  outcome: z.enum(["SENT", "SKIPPED", "FAILED", "UNKNOWN", "PAUSED"]),
+  reason: z.string().nullable(),
+  openTemplateId: z.int().positive().nullable(),
+})
+
 export interface TelegramMarketAnalysisScheduleResponse {
+  canEdit: boolean
+  lastRun: z.infer<typeof scheduledPublicationSchema> | null
   templateId?: number | null
   templateName?: string | null
   effectiveOutputLanguageIsoCode?: string | null
@@ -124,6 +133,8 @@ const TelegramFeatureSettingDestinationResponseSchema = z.object({
 })
 
 export const scheduleResponseSchema = z.object({
+  canEdit: z.boolean(),
+  lastRun: scheduledPublicationSchema.nullable(),
   id: z.int().positive(),
   name: z.string(),
   workspaceId: z.int().positive(),

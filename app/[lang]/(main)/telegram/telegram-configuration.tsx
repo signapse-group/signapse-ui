@@ -10,12 +10,16 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react"
+import { formatDateTime } from "@/app/lib/i18n/format"
+import { Badge } from "@/components/ui/badge"
 import { useScheduleAccess, type ScheduleOwner } from "./schedule-access"
 import { hasPermission } from "@/app/lib/permissions"
 import { useRouter } from "next/navigation"
 import {
   Activity,
   CalendarClock,
+  Clock,
+  FileText,
   GlobeIcon,
   Library,
   Newspaper,
@@ -769,6 +773,30 @@ function TemplateLibraryLink({ href }: { href: string }) {
   )
 }
 
+function formatRunTime(
+  value: string,
+  locale: Parameters<typeof formatDateTime>[1],
+  timeZone: string
+) {
+  const options = {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  } as const
+  try {
+    return formatDateTime(value, locale, { ...options, timeZone })
+  } catch {
+    return formatDateTime(value, locale, {
+      ...options,
+      timeZone: "UTC",
+      timeZoneName: "short",
+    })
+  }
+}
+
 function MarketAnalysisSchedulePanel({
   templateOwner,
   templateLibraryHref,
@@ -799,7 +827,7 @@ function MarketAnalysisSchedulePanel({
   scheduleActions: TelegramConfigurationData["scheduleActions"]
 }) {
   const router = useRouter()
-  const { dictionary } = useLocalization()
+  const { dictionary, locale } = useLocalization()
   const t = dictionary.telegram
   const operationalSchedules = schedules.filter(
     (schedule) => schedule.status !== "REMOVED"
@@ -833,22 +861,158 @@ function MarketAnalysisSchedulePanel({
   const { templateAccess, initialTemplateId, onInitialTemplateConsumed } =
     useScheduleAccess(templateOwner)
 
-  const renderSendTimes = (times: string[]) => (
-    <ul aria-label={t.schedule.localTimesLabel} className="tabular-nums">
-      {times.map((time) => (
-        <li key={time}>{time}</li>
-      ))}
-    </ul>
-  )
+  function renderSchedule(
+    schedule: TelegramMarketAnalysisScheduleResponse,
+    layout: "desktop" | "mobile"
+  ) {
+    const { lastRun: run, templateId, templateName, timezone } = schedule
+    const labels = t.schedule
+    const templates = dictionary.telegramScheduleTemplate
+    const name =
+      schedule.effectiveOutputLanguageIsoCode === null
+        ? templates.unavailable
+        : templateId
+          ? templateName || templates.unavailable
+          : templates.signapse
+    const href =
+      templateLibraryHref && run?.openTemplateId
+        ? templateLibraryHref + "?runTemplate=" + run.openTemplateId
+        : null
+    const delivery = (
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <div className="min-w-0 flex-1 basis-32">
+          <div className="flex flex-wrap items-center gap-1 font-semibold">
+            {schedule.name}
+            {schedule.status === "DISABLED" && (
+              <StatusBadge
+                status={schedule.status}
+                label={labels.inactiveStatus}
+              />
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {formatScheduledAsset(schedule, dictionary)} ·{" "}
+            {schedule.workspaceName}
+          </p>
+        </div>
+        <div className="min-w-0 flex-1 basis-32">
+          <div className="flex flex-wrap gap-x-1 font-medium">
+            <ul
+              aria-label={labels.localTimesLabel}
+              className="flex flex-wrap gap-x-1 tabular-nums"
+            >
+              {schedule.localTimes.map((time) => (
+                <li key={time}>{time}</li>
+              ))}
+            </ul>
+            <span>{timezone}</span>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {schedule.destination
+              ? getDestinationLabel(schedule.destination, dictionary)
+              : labels.noDestination}{" "}
+            · {languageLabel(schedule)}
+          </p>
+        </div>
+        <ScheduleActionButtons
+          templateAccess={templateAccess}
+          schedule={schedule}
+          scheduleActions={scheduleActions}
+          activeDestinations={activeDestinations}
+          currentWorkspace={currentWorkspace}
+          watchlistAssets={watchlistAssets}
+          watchlistAssetsAvailable={watchlistAssetsAvailable}
+          languages={languages}
+          languageCatalogError={languageCatalogError}
+          layout={layout}
+        />
+      </div>
+    )
+    const template = (
+      <div className="grid gap-2">
+        <div className="flex items-center gap-1 font-semibold">
+          <FileText className="size-4 shrink-0" aria-hidden />
+          {href && run?.openTemplateId === templateId ? (
+            <LocalizedLink
+              href={href}
+              className="underline-offset-4 hover:underline"
+            >
+              {name}
+            </LocalizedLink>
+          ) : (
+            name
+          )}
+        </div>
+        <div className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+          {run ? (
+            <>
+              <Clock aria-hidden className="size-3" />
+              {labels.lastRun} ·{" "}
+              <time className="tabular-nums" dateTime={run.startedAt}>
+                {formatRunTime(run.startedAt, locale, timezone)}
+              </time>
+              <Badge
+                variant={
+                  run.outcome === "SENT"
+                    ? "success"
+                    : run.outcome === "FAILED"
+                      ? "destructive"
+                      : "warning"
+                }
+              >
+                {labels[run.outcome]}
+              </Badge>
+            </>
+          ) : (
+            labels.noRuns
+          )}
+        </div>
+      </div>
+    )
+    const details = (
+      <div className="text-sm text-muted-foreground">
+        {run?.outcome === "SENT" ? labels.textDelivered : run?.reason}
+        {href && run?.openTemplateId !== templateId && (
+          <LocalizedLink
+            href={href}
+            className="block font-medium text-foreground underline underline-offset-4"
+          >
+            {labels.openRunTemplate}
+          </LocalizedLink>
+        )}
+      </div>
+    )
+    if (layout === "mobile")
+      return (
+        <article
+          key={schedule.id}
+          className="grid min-w-0 gap-3 border-b p-4 text-sm [overflow-wrap:anywhere] last:border-b-0"
+        >
+          {delivery}
+          {template}
+          {run && details}
+        </article>
+      )
+    return (
+      <TableRow
+        key={schedule.id}
+        className="border-border hover:bg-muted/50 [&>td]:py-4 [&>td]:[overflow-wrap:anywhere] [&>td]:whitespace-normal"
+      >
+        <TableCell>{delivery}</TableCell>
+        <TableCell>{template}</TableCell>
+        <TableCell>{details}</TableCell>
+      </TableRow>
+    )
+  }
 
   const renderDesktopState = () => {
     if (!canReadSchedules) {
-      return <AccessLimitedRow colSpan={5} title={t.schedule.accessLimited} />
+      return <AccessLimitedRow colSpan={3} title={t.schedule.accessLimited} />
     }
 
     if (scheduleLoadError) {
       return (
-        <AppListTableEmptyState colSpan={5}>
+        <AppListTableEmptyState colSpan={3}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <CalendarClock />
@@ -871,7 +1035,7 @@ function MarketAnalysisSchedulePanel({
 
     if (operationalSchedules.length === 0) {
       return (
-        <AppListTableEmptyState colSpan={5}>
+        <AppListTableEmptyState colSpan={3}>
           <EmptyHeader>
             <EmptyMedia variant="icon">
               <CalendarClock />
@@ -883,52 +1047,9 @@ function MarketAnalysisSchedulePanel({
       )
     }
 
-    return operationalSchedules.map((schedule) => (
-      <TableRow key={schedule.id} className="border-border hover:bg-muted/50">
-        <TableCell className="align-top whitespace-normal">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">{schedule.name}</span>
-            {schedule.status === "DISABLED" ? (
-              <StatusBadge
-                status={schedule.status}
-                label={t.schedule.inactiveStatus}
-              />
-            ) : null}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {formatScheduledAsset(schedule, dictionary)} ·{" "}
-            {schedule.workspaceName}
-          </p>
-        </TableCell>
-        <TableCell className="align-top">
-          {renderSendTimes(schedule.localTimes)}
-        </TableCell>
-        <TableCell className="align-top break-words whitespace-normal">
-          {schedule.timezone}
-        </TableCell>
-        <TableCell className="align-top text-sm whitespace-normal text-muted-foreground">
-          {schedule.destination
-            ? getDestinationLabel(schedule.destination, dictionary)
-            : t.schedule.noDestination}
-          {" · "}
-          {languageLabel(schedule)}
-        </TableCell>
-        <TableCell className="align-top">
-          <ScheduleActionButtons
-            templateAccess={templateAccess}
-            schedule={schedule}
-            scheduleActions={scheduleActions}
-            activeDestinations={activeDestinations}
-            currentWorkspace={currentWorkspace}
-            watchlistAssets={watchlistAssets}
-            watchlistAssetsAvailable={watchlistAssetsAvailable}
-            languages={languages}
-            languageCatalogError={languageCatalogError}
-            layout="desktop"
-          />
-        </TableCell>
-      </TableRow>
-    ))
+    return operationalSchedules.map((schedule) =>
+      renderSchedule(schedule, "desktop")
+    )
   }
 
   const renderMobileState = () => {
@@ -973,56 +1094,9 @@ function MarketAnalysisSchedulePanel({
       )
     }
 
-    return operationalSchedules.map((schedule) => (
-      <article
-        key={schedule.id}
-        className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-3 border-b p-4 last:border-b-0"
-      >
-        <div className="min-w-0 break-words">
-          <div className="flex min-w-0 flex-wrap items-center gap-2">
-            <span className="font-medium text-foreground">{schedule.name}</span>
-            {schedule.status === "DISABLED" ? (
-              <StatusBadge
-                status={schedule.status}
-                label={t.schedule.inactiveStatus}
-              />
-            ) : null}
-          </div>
-          <p className="mt-1 text-sm text-muted-foreground">
-            {formatScheduledAsset(schedule, dictionary)} ·{" "}
-            {schedule.workspaceName}
-          </p>
-          <div className="mt-2 flex min-w-0 flex-col gap-1 text-sm text-muted-foreground">
-            <div>
-              <span>{t.schedule.localTimesLabel}</span>
-              {renderSendTimes(schedule.localTimes)}
-            </div>
-            <span>
-              {t.schedule.timezoneLabel} · {schedule.timezone}
-            </span>
-            <span>
-              {schedule.destination
-                ? getDestinationLabel(schedule.destination, dictionary)
-                : t.schedule.noDestination}
-              {" · "}
-              {languageLabel(schedule)}
-            </span>
-          </div>
-        </div>
-        <ScheduleActionButtons
-          templateAccess={templateAccess}
-          schedule={schedule}
-          scheduleActions={scheduleActions}
-          activeDestinations={activeDestinations}
-          currentWorkspace={currentWorkspace}
-          watchlistAssets={watchlistAssets}
-          watchlistAssetsAvailable={watchlistAssetsAvailable}
-          languages={languages}
-          languageCatalogError={languageCatalogError}
-          layout="mobile"
-        />
-      </article>
-    ))
+    return operationalSchedules.map((schedule) =>
+      renderSchedule(schedule, "mobile")
+    )
   }
 
   return (
@@ -1039,9 +1113,6 @@ function MarketAnalysisSchedulePanel({
           >
             {t.schedule.panelTitle}
           </h2>
-          <p className="text-sm text-muted-foreground">
-            {t.schedule.panelDescription}
-          </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 md:ms-auto md:justify-end">
           {templateLibraryHref && (
@@ -1076,17 +1147,13 @@ function MarketAnalysisSchedulePanel({
         <Table className="w-full table-fixed">
           <TableHeader>
             <AppListTableHeaderRow>
-              <AppListTableHead className="w-1/3">
-                {t.schedule.scheduleColumn}
+              <AppListTableHead className="w-[38%]">
+                {t.schedule.scheduleDelivery}
               </AppListTableHead>
-              <AppListTableHead className="w-24">
-                {t.schedule.localTimesLabel}
+              <AppListTableHead className="w-[30%]">
+                {t.schedule.templateRun}
               </AppListTableHead>
-              <AppListTableHead>{t.schedule.timezoneLabel}</AppListTableHead>
-              <AppListTableHead>{t.schedule.deliveryColumn}</AppListTableHead>
-              <AppListTableHead className="w-20 text-right">
-                {t.common.actions}
-              </AppListTableHead>
+              <AppListTableHead>{t.schedule.publishing}</AppListTableHead>
             </AppListTableHeaderRow>
           </TableHeader>
           <TableBody>{renderDesktopState()}</TableBody>
@@ -1133,7 +1200,9 @@ function ScheduleActionButtons({
           : "flex flex-wrap justify-end gap-1"
       }
     >
-      {scheduleActions.update && schedule.status === "ACTIVE" ? (
+      {scheduleActions.update &&
+      schedule.canEdit &&
+      schedule.status === "ACTIVE" ? (
         <UpdateTelegramScheduleDialog
           templateAccess={templateAccess}
           schedule={schedule}
