@@ -16,6 +16,10 @@ import {
 } from "@/app/lib/telegram/permissions"
 import {
   starterCatalogSchema,
+  appliedTemplatesSchema,
+  templateSamplesSchema,
+  type AppliedTemplate,
+  type TemplateSample,
   starterKeySchema,
   starterLanguageSchema,
   templateContentSchema,
@@ -42,6 +46,8 @@ async function request<
   T extends
     | TemplateDetail
     | TemplateSummary[]
+    | AppliedTemplate[]
+    | TemplateSample[]
     | Starter[]
     | TemplateVariable[]
     | TemplateApplyResult,
@@ -67,8 +73,13 @@ async function request<
   const access = getTelegramTemplateAccess(me.permissions)
   const permission =
     operation === "GET" ? "read" : operation === "POST" ? "create" : "update"
-  if (!access.read) return { errorCode: "FORBIDDEN" }
-  if (!access[permission]) return { errorCode: "ACTION_FORBIDDEN" }
+  if (operation === "GET" && path === "/applied") {
+    if (!hasPermission(me.permissions, "telegram-template:use"))
+      return { errorCode: "FORBIDDEN" }
+  } else {
+    if (!access.read) return { errorCode: "FORBIDDEN" }
+    if (!access[permission]) return { errorCode: "ACTION_FORBIDDEN" }
+  }
 
   // A write with a lost or unusable acknowledgement may already be committed.
   const method =
@@ -133,6 +144,18 @@ async function request<
     }
     return { errorCode: "REQUEST_FAILED", ...uncertain }
   }
+}
+
+export async function getTemplateSamples(
+  accountId: number
+): Promise<TemplateResult<TemplateSample[]>> {
+  return request(accountId, "/samples", "GET", templateSamplesSchema)
+}
+
+export async function getAppliedTemplates(
+  accountId: number
+): Promise<TemplateResult<AppliedTemplate[]>> {
+  return request(accountId, "/applied", "GET", appliedTemplatesSchema)
 }
 
 export async function getTemplateVariables(

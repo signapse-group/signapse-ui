@@ -85,7 +85,14 @@ export default async function TelegramPage() {
   }
 
   const priceAccess = canAccessMarketChartWorkbench(permissions)
-  const owner = priceAccess ? await getCurrentMe() : null
+  const owner =
+    priceAccess ||
+    scheduleActions.create ||
+    scheduleActions.update ||
+    (sectionAccess.schedules &&
+      hasPermission(permissions, "telegram-template:use"))
+      ? await getCurrentMe()
+      : null
   const priceScope = !priceAccess
     ? undefined
     : owner?.id && owner.currentWorkspace
@@ -107,6 +114,9 @@ export default async function TelegramPage() {
       }
     >
       <TelegramConfigurationContent
+        templateOwner={
+          owner?.id ? { accountId: owner.id, permissions } : undefined
+        }
         templateLibraryHref={templateLibraryHref}
         priceScope={priceScope}
         sectionAccess={sectionAccess}
@@ -120,6 +130,7 @@ export default async function TelegramPage() {
 }
 
 async function TelegramConfigurationContent({
+  templateOwner,
   templateLibraryHref,
   priceScope,
   sectionAccess,
@@ -130,6 +141,7 @@ async function TelegramConfigurationContent({
 }: {
   priceScope?: (PriceScope & { name: string }) | null
   templateLibraryHref?: string
+  templateOwner?: { accountId: number; permissions: string[] }
   sectionAccess: ReturnType<typeof getTelegramSectionAccess>
   manageAccess: ReturnType<typeof getTelegramManageAccess>
   scheduleActions: ReturnType<typeof getTelegramScheduleActionAccess>
@@ -285,6 +297,7 @@ async function TelegramConfigurationContent({
 
   return (
     <TelegramConfigurationPage
+      templateOwner={templateOwner}
       templateLibraryHref={templateLibraryHref}
       priceScope={priceScope}
       data={{

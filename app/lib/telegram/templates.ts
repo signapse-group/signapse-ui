@@ -5,6 +5,90 @@ const id = z.int().positive()
 const lastModifiedDate = z.iso.datetime({ offset: true, local: true })
 const nullableText = z.string().nullable()
 
+const appliedTemplateSchema = z.strictObject({
+  id,
+  name: z.string().trim().min(1),
+  language: z.string().trim().min(1),
+})
+export type AppliedTemplate = z.infer<typeof appliedTemplateSchema>
+export const appliedTemplatesSchema = z
+  .array(appliedTemplateSchema)
+  .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length)
+
+const sampleValue = z.object({
+  state: z.enum(["AVAILABLE", "NO_SIGNAL", "NO_EVENT", "MISSING", "FAILED"]),
+  raw: nullableText,
+  en: nullableText,
+  vi: nullableText,
+})
+const sampleZone = z.object({
+  lower: z.string(),
+  upper: z.string(),
+  timeframe: z.string(),
+  source: z.string(),
+})
+const sampleFields = [
+  ...Array.from({ length: 30 }, (_, i) => "V" + String(i + 1).padStart(2, "0")),
+  "V12:D1",
+  "V13:D1",
+  "V25:BREAKS_ABOVE",
+  "V25:BREAKS_BELOW",
+]
+const sampleSchema = z
+  .object({
+    asset: z
+      .string()
+      .refine((asset) =>
+        ["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"].includes(asset)
+      ),
+    scenario: z
+      .string()
+      .refine((key) =>
+        [
+          "FULL",
+          "BUY",
+          "SELL",
+          "WAIT",
+          "NO_EVENT",
+          "NO_SIGNAL",
+          "MISSING_TECHNICAL",
+        ].includes(key)
+      ),
+    precision: z.int(),
+    analysisTime: z.iso.datetime({ offset: true }),
+    priceTime: z.iso.datetime({ offset: true }),
+    timezone: z.string(),
+    eventCurrency: nullableText,
+    variables: z
+      .record(z.string(), sampleValue)
+      .refine((values) =>
+        sampleFields.every((key) => Object.hasOwn(values, key))
+      ),
+    zones: z.record(z.string(), z.array(sampleZone)),
+    projections: z.array(
+      z.object({
+        direction: z
+          .string()
+          .refine(
+            (value) => value === "BREAKS_ABOVE" || value === "BREAKS_BELOW"
+          ),
+        trigger: sampleZone,
+        expected: sampleZone,
+        invalidation: sampleZone,
+      })
+    ),
+    evidence: z.record(z.string(), z.array(z.string())),
+  })
+  .refine((row) => row.precision === (row.asset === "EUR/USD" ? 5 : 2))
+export type TemplateSample = z.infer<typeof sampleSchema>
+export const templateSamplesSchema = z
+  .array(sampleSchema)
+  .length(28)
+  .refine(
+    (rows) =>
+      new Set(rows.map((row) => row.asset + ":" + row.scenario)).size === 28
+  )
+
 export const templateQuerySchema = z.object({
   q: z.string().trim().optional(),
   language: z.string().trim().optional(),

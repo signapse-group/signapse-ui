@@ -78,6 +78,8 @@ vi.mock("next/cache", () => ({
   revalidatePath: vi.fn(),
 }))
 
+vi.mock("@/app/lib/permissions-server", () => ({ getCurrentMe: vi.fn() }))
+import { getCurrentMe } from "@/app/lib/permissions-server"
 import { fetchAuthenticated } from "@/app/api/auth/action"
 import { fetchAuthenticatedWithStatus } from "@/app/api/auth/action"
 import { getLanguages } from "@/app/api/languages/action"
@@ -118,6 +120,9 @@ const scheduleRequest = (): SaveTelegramMarketAnalysisScheduleRequest => ({
 })
 
 const scheduleResponse = {
+  templateId: null,
+  templateName: null,
+  effectiveOutputLanguageIsoCode: "en",
   id: 11,
   name: "Morning analysis",
   workspaceId: 7,
@@ -125,6 +130,8 @@ const scheduleResponse = {
   destination: {
     id: 8,
     botConnectionId: 12,
+    chatId: "fixture",
+    displayLabel: "Market Desk",
     chatType: "CHANNEL" as const,
     status: "ACTIVE" as const,
   },
@@ -598,6 +605,115 @@ describe("Telegram scheduled asset analysis actions", () => {
     }
   )
 
+  it("sends an applied selection, preserves it on omitted PUT and clears with null after use is revoked", async () => {
+    const profile = {
+      id: 2,
+      preferredLanguage: null,
+      currentWorkspace: null,
+      permissions: [
+        "telegram-market-analysis-schedule:create",
+        "telegram-market-analysis-schedule:update",
+        "telegram-template:use",
+      ],
+    }
+    vi.mocked(getCurrentMe).mockResolvedValue(profile)
+    const active = {
+      ...scheduleResponse,
+      templateId: 42,
+      templateName: "Gold",
+      effectiveOutputLanguageIsoCode: "vi",
+    }
+    vi.mocked(fetchAuthenticated).mockResolvedValue(active)
+    const request = { ...scheduleRequest(), templateId: 42 }
+    expect(await createTelegramMarketAnalysisSchedule(request, 2)).toEqual({
+      success: true,
+      data: active,
+    })
+    expect(await updateTelegramMarketAnalysisSchedule(11, request, 2)).toEqual({
+      success: true,
+      data: active,
+    })
+    expect(
+      await updateTelegramMarketAnalysisSchedule(11, scheduleRequest(), 2)
+    ).toEqual({ success: true, data: active })
+    vi.mocked(getCurrentMe).mockResolvedValue({
+      ...profile,
+      permissions: ["telegram-market-analysis-schedule:update"],
+    })
+    vi.mocked(fetchAuthenticated).mockResolvedValue(scheduleResponse)
+    expect(
+      await updateTelegramMarketAnalysisSchedule(
+        11,
+        { ...request, templateId: null },
+        2
+      )
+    ).toEqual({ success: true, data: scheduleResponse })
+    const bodies = vi
+      .mocked(fetchAuthenticated)
+      .mock.calls.map(([, opts]) => JSON.parse(String(opts?.body)))
+    expect(bodies[0]).toMatchObject({
+      templateId: 42,
+      outputLanguageIsoCode: "en",
+    })
+    expect(bodies[1]).toEqual(bodies[0])
+    expect(bodies[2]).not.toHaveProperty("templateId")
+    expect(bodies[3]).toEqual({ ...bodies[2], templateId: null })
+  })
+  it("rejects account drift, bad ids, and use revocation before submitting a template selection", async () => {
+    vi.mocked(getDictionary)
+      .mockResolvedValueOnce(enDictionary)
+      .mockResolvedValueOnce(enDictionary)
+      .mockResolvedValueOnce(enDictionary)
+    vi.mocked(getCurrentMe).mockResolvedValue({
+      id: 2,
+      preferredLanguage: null,
+      currentWorkspace: null,
+      permissions: ["telegram-market-analysis-schedule:create"],
+    })
+    const request = { ...scheduleRequest(), templateId: 42 }
+    for (const [id, templateId] of [
+      [3, 42],
+      [2, -3],
+      [2, 42],
+    ]) {
+      expect(
+        await createTelegramMarketAnalysisSchedule(
+          { ...request, templateId },
+          id
+        )
+      ).toMatchObject({ success: false })
+    }
+    expect(fetchAuthenticated).not.toHaveBeenCalled()
+  })
+  it.each([400, 401, 403, 404])(
+    "keeps a rejected template choice out of the saved state (%i)",
+    async (status) => {
+      vi.mocked(getCurrentMe).mockResolvedValue({
+        id: 2,
+        preferredLanguage: null,
+        currentWorkspace: null,
+        permissions: [
+          "telegram-market-analysis-schedule:update",
+          "telegram-template:use",
+        ],
+      })
+      vi.mocked(fetchAuthenticated).mockRejectedValueOnce(
+        backendError("sensitive", status)
+      )
+      expect(
+        await updateTelegramMarketAnalysisSchedule(
+          11,
+          { ...scheduleRequest(), templateId: 42 },
+          2
+        )
+      ).toEqual({
+        success: false,
+        error: testDictionary.telegram.schedule.updateError,
+      })
+      expect(fetchAuthenticated).toHaveBeenCalledTimes(1)
+      expect(revalidatePath).not.toHaveBeenCalled()
+    }
+  )
   it("creates and updates schedules with normalized request bodies", async () => {
     vi.mocked(fetchAuthenticated).mockResolvedValue(scheduleResponse)
 

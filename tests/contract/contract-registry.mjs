@@ -101,6 +101,8 @@ export const fixtureContracts = [
   { method: "DELETE", path: "/telegram/destinations/{id}", mapping: "deleteTelegramDestination", status: 200 },
   { method: "GET", path: "/telegram/feature-settings", mapping: "getTelegramFeatureSettings", status: 200 },
   { method: "PUT", path: "/telegram/feature-settings", mapping: "updateTelegramFeatureSetting", status: 200 },
+  { method: "GET", path: "/telegram/analysis-templates/samples", mapping: "getTemplateSamples", status: 200 },
+  { method: "GET", path: "/telegram/analysis-templates/applied", mapping: "getAppliedTemplates", status: 200 },
   { method: "GET", path: "/telegram/market-analysis-schedules", mapping: "getTelegramMarketAnalysisSchedules", status: 200 },
   { method: "POST", path: "/telegram/market-analysis-schedules", mapping: "createTelegramMarketAnalysisSchedule", status: 200 },
   { method: "PUT", path: "/telegram/market-analysis-schedules/{id}", mapping: "updateTelegramMarketAnalysisSchedule", status: 200 },

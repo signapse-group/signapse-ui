@@ -15,11 +15,10 @@ import type {
   TemplateVariable,
 } from "@/app/lib/telegram/templates"
 import { Button } from "@/components/ui/button"
-import { TemplateAuthoring } from "./editor/template-authoring"
 import { variableOptions } from "./editor/contract-labels"
 import { reviewTemplate } from "./editor/review-template"
 import { editorValue, editContent, fixedLength } from "./editor/editor-content"
-import { variableFor } from "./editor/composer"
+import { SampleAuthoring, LibraryPreview } from "./editor/sample-workspace"
 import { TelegramDraftSession } from "./draft-session"
 
 export type EditorCatalog = {
@@ -34,6 +33,7 @@ type Props = {
   accountId: number
   initial: TemplateDetail
   mode: "edit" | "preview" | "schedules"
+  canApply?: boolean
   canUpdate: boolean
   canCreate: boolean
   onClose: () => void
@@ -66,56 +66,6 @@ function snapshot(detail: TemplateDetail) {
   return { value: detail.content, revision: detail.revision }
 }
 
-function ContentPreview({
-  configuration,
-}: Pick<TemplateContent, "configuration">) {
-  const {
-    dictionary: { telegramDraft: t, telegramCatalog },
-  } = useLocalization()
-  const blocks = configuration?.blocks
-  return (
-    <section className="grid gap-3 rounded-xl border bg-card p-4">
-      <h3 className="text-sm font-medium">{t.blocks}</h3>
-      <div className="text-sm [overflow-wrap:anywhere] whitespace-pre-wrap">
-        {Array.isArray(blocks) && blocks.length
-          ? blocks.map((block, i) => {
-              if (block && typeof block === "object" && !Array.isArray(block)) {
-                const variable = variableFor(block.field)
-                if (block.type === "TEXT" && typeof block.text === "string")
-                  return block.text
-                if (block.type === "DATA" && typeof block.field === "string")
-                  return (
-                    <span key={i} className="rounded bg-muted px-1">
-                      {t.data} ·{" "}
-                      {variable ? telegramCatalog.names[variable] : t.unknown}
-                    </span>
-                  )
-                if (
-                  block.type === "AI" &&
-                  (typeof block.instruction === "string" || variable)
-                )
-                  return (
-                    <p
-                      key={i}
-                      className="mt-3 border-l-2 pl-3 text-muted-foreground"
-                    >
-                      {t.ai} ·{" "}
-                      {variable
-                        ? telegramCatalog.names[variable]
-                        : String(block.instruction)}
-                    </p>
-                  )
-              }
-              return <span key={i}>{t.unknown}</span>
-            })
-          : blocks != null && !Array.isArray(blocks)
-            ? t.unknown
-            : t.noBlocks}
-      </div>
-    </section>
-  )
-}
-
 export function TemplateDraftWorkspace(props: Props) {
   return (
     <Workspace
@@ -129,6 +79,7 @@ function Workspace({
   initial,
   mode,
   canUpdate,
+  canApply = true,
   canCreate,
   onClose,
   onAccessLost,
@@ -193,7 +144,11 @@ function Workspace({
             <p className="text-sm text-muted-foreground">
               {library.preview} · {initial.content.language || library.unset}
             </p>
-            <ContentPreview configuration={initial.content.configuration} />
+            <LibraryPreview
+              accountId={accountId}
+              value={editorValue(initial.content)}
+              onDenied={checkAccess}
+            />
           </>
         ) : (
           <>
@@ -287,7 +242,9 @@ function Workspace({
             editable && (!catalog.variables || !catalog.languages?.length)
           const labels = dictionary.telegramEditor
           return (
-            <TemplateAuthoring
+            <SampleAuthoring
+              accountId={accountId}
+              onDenied={checkAccess}
               variables={catalog.variables ?? []}
               style={
                 typeof value.configuration?.style === "string"
@@ -341,27 +298,20 @@ function Workspace({
                   )}
                 </>
               }
-              preview={{
-                controls: (
-                  <p className="text-xs text-muted-foreground">
-                    {labels.previewHint}
+              fixedNotice={
+                fixed >= 3200 ? (
+                  <p
+                    role={fixed > 4000 ? "alert" : "status"}
+                    className="text-sm"
+                  >
+                    {fixed > 4000
+                      ? formatMessage(labels.fixedOver, {
+                          count: formatNumber(fixed - 4000),
+                        })
+                      : labels.fixedNear}
                   </p>
-                ),
-                body: <ContentPreview configuration={value.configuration} />,
-                footer:
-                  fixed >= 3200 ? (
-                    <p
-                      role={fixed > 4000 ? "alert" : "status"}
-                      className="text-sm"
-                    >
-                      {fixed > 4000
-                        ? formatMessage(labels.fixedOver, {
-                            count: formatNumber(fixed - 4000),
-                          })
-                        : labels.fixedNear}
-                    </p>
-                  ) : undefined,
-              }}
+                ) : undefined
+              }
               apply={{
                 saved: editor.isDraftSaved,
                 draftKey: [accountId, id, revision].join(":"),
@@ -373,7 +323,7 @@ function Workspace({
                   ? () => onCreateSchedule(id)
                   : undefined,
                 validate:
-                  editable && !missing
+                  editable && canApply && !missing
                     ? (signal) =>
                         reviewTemplate({
                           signal,

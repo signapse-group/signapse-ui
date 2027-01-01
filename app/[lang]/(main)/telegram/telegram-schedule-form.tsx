@@ -1,7 +1,13 @@
 "use client"
 
 import type { Dispatch, FormEvent, SetStateAction } from "react"
-import { useMemo, useState, useTransition } from "react"
+import {
+  useMemo,
+  useState,
+  useTransition,
+  useEffect,
+  type ReactNode,
+} from "react"
 import { useRouter } from "next/navigation"
 import { CalendarClock, GlobeIcon, Pencil, Plus, X } from "lucide-react"
 import { toast } from "sonner"
@@ -77,6 +83,12 @@ import {
 import { Spinner } from "@/components/ui/spinner"
 import { getDestinationLabel } from "./telegram-configuration-shared"
 
+import {
+  useTemplatePicker,
+  type ScheduleFormTemplateAccess,
+} from "./schedule-template-picker"
+export type { ScheduleFormTemplateAccess } from "./schedule-template-picker"
+
 const DEFAULT_LANGUAGE_VALUE = "__default__"
 
 type ScheduleFormValues = {
@@ -94,6 +106,8 @@ type AssetPreservedReason =
 type ScheduleFormErrors = Partial<Record<keyof ScheduleFormValues, string>>
 
 type ScheduleFormFieldsProps = {
+  templateFields: ReactNode
+  showLanguage: boolean
   idPrefix: string
   values: ScheduleFormValues
   errors: ScheduleFormErrors
@@ -312,6 +326,8 @@ function updateScheduleField(
 }
 
 function ScheduleFormFields({
+  templateFields,
+  showLanguage,
   idPrefix,
   values,
   errors,
@@ -423,7 +439,7 @@ function ScheduleFormFields({
 
       <FieldSet>
         <FieldLegend>{t.schedule.scopeLegend}</FieldLegend>
-        <FieldGroup className="gap-4">
+        <FieldGroup className="gap-4 sm:grid sm:grid-cols-2">
           <Field data-invalid={Boolean(errors.destinationId)}>
             <FieldLabel htmlFor={getScheduleFieldId(idPrefix, "destinationId")}>
               {t.schedule.destinationLabel}
@@ -651,72 +667,78 @@ function ScheduleFormFields({
             </div>
           </FieldSet>
 
-          <Field data-invalid={Boolean(errors.outputLanguageIsoCode)}>
-            <FieldLabel
-              htmlFor={getScheduleFieldId(idPrefix, "outputLanguageIsoCode")}
-            >
-              {t.schedule.outputLanguageLabel}
-            </FieldLabel>
-            <Select
-              items={[
-                {
-                  value: DEFAULT_LANGUAGE_VALUE,
-                  label: t.schedule.defaultLanguage,
-                },
-                ...languageOptions.map((language) => ({
-                  value: language.isoCode,
-                  label: `${language.name || language.isoCode} (${language.isoCode})${
-                    language.unavailable
-                      ? ` — ${t.schedule.languageUnavailable}`
-                      : ""
-                  }`,
-                })),
-              ]}
-              value={values.outputLanguageIsoCode || DEFAULT_LANGUAGE_VALUE}
-              onValueChange={(value) =>
-                onChange(
-                  "outputLanguageIsoCode",
-                  value === DEFAULT_LANGUAGE_VALUE ? "" : (value ?? "")
-                )
-              }
-              disabled={disabled}
-            >
-              <SelectTrigger
-                id={getScheduleFieldId(idPrefix, "outputLanguageIsoCode")}
-                className="w-full"
-                aria-invalid={Boolean(errors.outputLanguageIsoCode)}
-                aria-describedby={describedBy("outputLanguageIsoCode")}
+          {templateFields}
+          {showLanguage && (
+            <Field data-invalid={Boolean(errors.outputLanguageIsoCode)}>
+              <FieldLabel
+                htmlFor={getScheduleFieldId(idPrefix, "outputLanguageIsoCode")}
               >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectGroup>
-                  <SelectItem value={DEFAULT_LANGUAGE_VALUE}>
-                    {t.schedule.defaultLanguage}
-                  </SelectItem>
-                  {languageOptions.map((language) => (
-                    <SelectItem key={language.isoCode} value={language.isoCode}>
-                      {language.name || language.isoCode} ({language.isoCode})
-                      {language.unavailable
+                {t.schedule.outputLanguageLabel}
+              </FieldLabel>
+              <Select
+                items={[
+                  {
+                    value: DEFAULT_LANGUAGE_VALUE,
+                    label: t.schedule.defaultLanguage,
+                  },
+                  ...languageOptions.map((language) => ({
+                    value: language.isoCode,
+                    label: `${language.name || language.isoCode} (${language.isoCode})${
+                      language.unavailable
                         ? ` — ${t.schedule.languageUnavailable}`
-                        : ""}
+                        : ""
+                    }`,
+                  })),
+                ]}
+                value={values.outputLanguageIsoCode || DEFAULT_LANGUAGE_VALUE}
+                onValueChange={(value) =>
+                  onChange(
+                    "outputLanguageIsoCode",
+                    value === DEFAULT_LANGUAGE_VALUE ? "" : (value ?? "")
+                  )
+                }
+                disabled={disabled}
+              >
+                <SelectTrigger
+                  id={getScheduleFieldId(idPrefix, "outputLanguageIsoCode")}
+                  className="w-full"
+                  aria-invalid={Boolean(errors.outputLanguageIsoCode)}
+                  aria-describedby={describedBy("outputLanguageIsoCode")}
+                >
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={DEFAULT_LANGUAGE_VALUE}>
+                      {t.schedule.defaultLanguage}
                     </SelectItem>
-                  ))}
-                </SelectGroup>
-              </SelectContent>
-            </Select>
-            <FieldDescription
-              id={descriptionId("outputLanguageIsoCode")}
-              role={languageCatalogError ? "status" : undefined}
-            >
-              {languageCatalogError
-                ? t.schedule.languageCatalogError
-                : t.schedule.outputLanguageDescription}
-            </FieldDescription>
-            <FieldError id={errorId("outputLanguageIsoCode")}>
-              {errors.outputLanguageIsoCode}
-            </FieldError>
-          </Field>
+                    {languageOptions.map((language) => (
+                      <SelectItem
+                        key={language.isoCode}
+                        value={language.isoCode}
+                      >
+                        {language.name || language.isoCode} ({language.isoCode})
+                        {language.unavailable
+                          ? ` — ${t.schedule.languageUnavailable}`
+                          : ""}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              <FieldDescription
+                id={descriptionId("outputLanguageIsoCode")}
+                role={languageCatalogError ? "status" : undefined}
+              >
+                {languageCatalogError
+                  ? t.schedule.languageCatalogError
+                  : t.schedule.outputLanguageDescription}
+              </FieldDescription>
+              <FieldError id={errorId("outputLanguageIsoCode")}>
+                {errors.outputLanguageIsoCode}
+              </FieldError>
+            </Field>
+          )}
         </FieldGroup>
       </FieldSet>
     </FieldGroup>
@@ -778,6 +800,9 @@ function getCreateDisabledReason(
 }
 
 export function CreateTelegramScheduleDialog({
+  templateAccess,
+  initialTemplateId,
+  onInitialTemplateConsumed,
   activeDestinations,
   currentWorkspace,
   watchlistAssets,
@@ -791,6 +816,9 @@ export function CreateTelegramScheduleDialog({
   languages: LanguageResponse[]
   languageCatalogError: boolean
   canCreate: boolean
+  templateAccess?: ScheduleFormTemplateAccess
+  initialTemplateId?: number
+  onInitialTemplateConsumed?: () => void
 }) {
   const router = useRouter()
   const { dictionary } = useLocalization()
@@ -809,8 +837,32 @@ export function CreateTelegramScheduleDialog({
     dictionary
   )
   const canOpen = canCreate && !disabledReason
+  const template = useTemplatePicker({
+    access: templateAccess,
+    workspaceId: currentWorkspace?.id ?? 0,
+    open,
+    languages,
+    disabled: isPending,
+    onDirty: () => {
+      setIsDirty(true)
+      setBackendError(null)
+    },
+  })
+  const [received, setReceived] = useState<number>()
+  if (received !== initialTemplateId) {
+    setReceived(initialTemplateId)
+    if (initialTemplateId !== undefined && canOpen && templateAccess && !open) {
+      template.reset(initialTemplateId)
+      setOpen(true)
+      setIsDirty(true)
+    }
+  }
+  useEffect(() => {
+    if (initialTemplateId !== undefined) onInitialTemplateConsumed?.()
+  }, [initialTemplateId, onInitialTemplateConsumed])
 
   function resetForm() {
+    template.reset()
     setValues(initialValues)
     setErrors({})
     setBackendError(null)
@@ -834,6 +886,7 @@ export function CreateTelegramScheduleDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (template.blocked || isPending) return
     if (!currentWorkspace) return
 
     const nextErrors = getScheduleFormErrors(
@@ -873,7 +926,12 @@ export function CreateTelegramScheduleDialog({
 
     setBackendError(null)
     startTransition(async () => {
-      const result = await createTelegramMarketAnalysisSchedule(request.data)
+      const result = template.accountId
+        ? await createTelegramMarketAnalysisSchedule(
+            { ...request.data, ...template.payload },
+            template.accountId
+          )
+        : await createTelegramMarketAnalysisSchedule(request.data)
 
       if (result.success) {
         toast.success(dictionary.telegram.schedule.createSuccess)
@@ -891,121 +949,125 @@ export function CreateTelegramScheduleDialog({
 
   return (
     <div className="flex min-w-0 flex-col items-start gap-1">
-      <Dialog
-        open={open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          if (
-            !nextOpen &&
-            eventDetails.reason === "outside-press" &&
-            eventDetails.event.target instanceof Element &&
-            eventDetails.event.target.closest('[data-slot="popover-content"]')
-          ) {
-            eventDetails.cancel()
-            return
-          }
+      {template.render((suspended, fields) => (
+        <Dialog
+          open={open && !suspended}
+          onOpenChange={(nextOpen, eventDetails) => {
+            if (
+              !nextOpen &&
+              eventDetails.reason === "outside-press" &&
+              eventDetails.event.target instanceof Element &&
+              eventDetails.event.target.closest('[data-slot="popover-content"]')
+            ) {
+              eventDetails.cancel()
+              return
+            }
 
-          if (
-            !nextOpen &&
-            (eventDetails.reason === "escape-key" ||
-              eventDetails.reason === "outside-press") &&
-            (isPending || isDirty)
-          ) {
-            eventDetails.cancel()
-            if (isDirty) setDiscardOpen(true)
-            return
-          }
+            if (
+              !nextOpen &&
+              (eventDetails.reason === "escape-key" ||
+                eventDetails.reason === "outside-press") &&
+              (isPending || isDirty)
+            ) {
+              eventDetails.cancel()
+              if (isDirty) setDiscardOpen(true)
+              return
+            }
 
-          handleOpenChange(nextOpen)
-        }}
-      >
-        <DialogTrigger
-          render={<Button variant="outline" disabled={!canOpen} />}
+            handleOpenChange(nextOpen)
+          }}
         >
-          <Plus data-icon="inline-start" />
-          {dictionary.telegram.schedule.createSchedule}
-        </DialogTrigger>
-        <DialogContent
-          showCloseButton={false}
-          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
-        >
-          <DialogHeader className="shrink-0 pe-8">
-            <DialogTitle>
-              {dictionary.telegram.schedule.dialogCreateTitle}
-            </DialogTitle>
-            <DialogDescription>
-              {dictionary.telegram.schedule.dialogDescription}
-            </DialogDescription>
-            <DialogClose
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-2 right-2"
-                  aria-label={dictionary.common.close}
-                />
-              }
-            >
-              <X />
-            </DialogClose>
-          </DialogHeader>
-          <form
-            id="telegram-schedule-create-form"
-            onSubmit={handleSubmit}
-            className="flex min-h-0 flex-col gap-3 overflow-hidden"
+          <DialogTrigger
+            render={<Button variant="outline" disabled={!canOpen} />}
           >
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">
-              <ScheduleFormFields
-                idPrefix="telegram-schedule-create"
-                values={values}
-                errors={errors}
-                activeDestinations={activeDestinations}
-                watchlistAssets={watchlistAssets}
-                languages={languages}
-                languageCatalogError={languageCatalogError}
-                disabled={isPending}
-                dictionary={dictionary}
-                onChange={(field, value) =>
-                  updateScheduleField(
-                    setValues,
-                    setErrors,
-                    setIsDirty,
-                    field,
-                    value
-                  )
+            <Plus data-icon="inline-start" />
+            {dictionary.telegram.schedule.createSchedule}
+          </DialogTrigger>
+          <DialogContent
+            showCloseButton={false}
+            className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
+          >
+            <DialogHeader className="shrink-0 pe-8">
+              <DialogTitle>
+                {dictionary.telegram.schedule.dialogCreateTitle}
+              </DialogTitle>
+              <DialogDescription>
+                {dictionary.telegram.schedule.dialogDescription}
+              </DialogDescription>
+              <DialogClose
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute top-2 right-2"
+                    aria-label={dictionary.common.close}
+                  />
                 }
-              />
-            </div>
-            {backendError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {backendError}
-              </p>
-            ) : null}
-          </form>
-          <DialogFooter className="border-t-0 bg-transparent">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isPending}
-              onClick={() => handleOpenChange(false)}
+              >
+                <X />
+              </DialogClose>
+            </DialogHeader>
+            <form
+              id="telegram-schedule-create-form"
+              onSubmit={handleSubmit}
+              className="flex min-h-0 flex-col gap-3 overflow-hidden"
             >
-              {dictionary.common.close}
-            </Button>
-            <Button
-              form="telegram-schedule-create-form"
-              type="submit"
-              disabled={isPending || !currentWorkspace}
-            >
-              {isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <CalendarClock data-icon="inline-start" />
-              )}
-              {dictionary.telegram.schedule.createSchedule}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="min-h-0 flex-1 overflow-y-auto p-1">
+                <ScheduleFormFields
+                  templateFields={fields}
+                  showLanguage={template.value === null}
+                  idPrefix="telegram-schedule-create"
+                  values={values}
+                  errors={errors}
+                  activeDestinations={activeDestinations}
+                  watchlistAssets={watchlistAssets}
+                  languages={languages}
+                  languageCatalogError={languageCatalogError}
+                  disabled={isPending}
+                  dictionary={dictionary}
+                  onChange={(field, value) =>
+                    updateScheduleField(
+                      setValues,
+                      setErrors,
+                      setIsDirty,
+                      field,
+                      value
+                    )
+                  }
+                />
+              </div>
+              {backendError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {backendError}
+                </p>
+              ) : null}
+            </form>
+            <DialogFooter className="border-t-0 bg-transparent">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isPending}
+                onClick={() => handleOpenChange(false)}
+              >
+                {dictionary.common.close}
+              </Button>
+              <Button
+                form="telegram-schedule-create-form"
+                type="submit"
+                disabled={isPending || !currentWorkspace || template.blocked}
+              >
+                {isPending ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <CalendarClock data-icon="inline-start" />
+                )}
+                {dictionary.telegram.schedule.createSchedule}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ))}
       {disabledReason ? (
         <span className="text-xs text-muted-foreground">{disabledReason}</span>
       ) : null}
@@ -1025,6 +1087,7 @@ export function CreateTelegramScheduleDialog({
 }
 
 export function UpdateTelegramScheduleDialog({
+  templateAccess,
   schedule,
   activeDestinations,
   watchlistAssets,
@@ -1040,6 +1103,7 @@ export function UpdateTelegramScheduleDialog({
   languages: LanguageResponse[]
   languageCatalogError: boolean
   canUpdate: boolean
+  templateAccess?: ScheduleFormTemplateAccess
   assetEditable: boolean
   assetPreservedReason: AssetPreservedReason
 }) {
@@ -1057,8 +1121,21 @@ export function UpdateTelegramScheduleDialog({
   const [backendError, setBackendError] = useState<string | null>(null)
   const [errors, setErrors] = useState<ScheduleFormErrors>({})
   const [values, setValues] = useState(initialValues)
+  const template = useTemplatePicker({
+    access: templateAccess,
+    workspaceId: schedule.workspaceId,
+    schedule,
+    open,
+    languages,
+    disabled: isPending,
+    onDirty: () => {
+      setIsDirty(true)
+      setBackendError(null)
+    },
+  })
 
   function resetForm() {
+    template.reset()
     setValues(initialValues)
     setErrors({})
     setBackendError(null)
@@ -1082,6 +1159,7 @@ export function UpdateTelegramScheduleDialog({
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (template.blocked || isPending) return
     const nextErrors = getScheduleFormErrors(
       values,
       schedule.workspaceId,
@@ -1124,10 +1202,13 @@ export function UpdateTelegramScheduleDialog({
 
     setBackendError(null)
     startTransition(async () => {
-      const result = await updateTelegramMarketAnalysisSchedule(
-        schedule.id,
-        request.data
-      )
+      const result = template.accountId
+        ? await updateTelegramMarketAnalysisSchedule(
+            schedule.id,
+            { ...request.data, ...template.payload },
+            template.accountId
+          )
+        : await updateTelegramMarketAnalysisSchedule(schedule.id, request.data)
 
       if (result.success) {
         toast.success(dictionary.telegram.schedule.updateSuccess)
@@ -1145,139 +1226,143 @@ export function UpdateTelegramScheduleDialog({
 
   return (
     <>
-      <Dialog
-        open={open}
-        onOpenChange={(nextOpen, eventDetails) => {
-          if (
-            !nextOpen &&
-            eventDetails.reason === "outside-press" &&
-            eventDetails.event.target instanceof Element &&
-            eventDetails.event.target.closest('[data-slot="popover-content"]')
-          ) {
-            eventDetails.cancel()
-            return
-          }
+      {template.render((suspended, fields) => (
+        <Dialog
+          open={open && !suspended}
+          onOpenChange={(nextOpen, eventDetails) => {
+            if (
+              !nextOpen &&
+              eventDetails.reason === "outside-press" &&
+              eventDetails.event.target instanceof Element &&
+              eventDetails.event.target.closest('[data-slot="popover-content"]')
+            ) {
+              eventDetails.cancel()
+              return
+            }
 
-          if (
-            !nextOpen &&
-            (eventDetails.reason === "escape-key" ||
-              eventDetails.reason === "outside-press") &&
-            (isPending || isDirty)
-          ) {
-            eventDetails.cancel()
-            if (isDirty) setDiscardOpen(true)
-            return
-          }
+            if (
+              !nextOpen &&
+              (eventDetails.reason === "escape-key" ||
+                eventDetails.reason === "outside-press") &&
+              (isPending || isDirty)
+            ) {
+              eventDetails.cancel()
+              if (isDirty) setDiscardOpen(true)
+              return
+            }
 
-          handleOpenChange(nextOpen)
-        }}
-      >
-        <DialogTrigger
-          render={
-            <Button
-              id={`${idPrefix}-trigger`}
-              variant="ghost"
-              size="icon-sm"
-              aria-label={dictionary.telegram.schedule.editTrigger}
-            />
-          }
+            handleOpenChange(nextOpen)
+          }}
         >
-          <Pencil data-icon="inline-start" />
-        </DialogTrigger>
-        <DialogContent
-          showCloseButton={false}
-          finalFocus={() =>
-            Array.from(
-              document.querySelectorAll<HTMLButtonElement>(
-                `[id="${idPrefix}-trigger"]`
-              )
-            ).find((trigger) => trigger.getClientRects().length > 0) ?? null
-          }
-          className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
-        >
-          <DialogHeader className="shrink-0 pe-8">
-            <DialogTitle>
-              {dictionary.telegram.schedule.dialogEditTitle}
-            </DialogTitle>
-            <DialogDescription>
-              {dictionary.telegram.schedule.dialogDescription}
-            </DialogDescription>
-            <DialogClose
-              render={
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon-sm"
-                  className="absolute top-2 right-2"
-                  aria-label={dictionary.common.close}
-                />
-              }
-            >
-              <X />
-            </DialogClose>
-          </DialogHeader>
-          <form
-            id={idPrefix + "-form"}
-            onSubmit={handleSubmit}
-            className="flex min-h-0 flex-col gap-3 overflow-hidden"
-          >
-            <div className="min-h-0 flex-1 overflow-y-auto p-1">
-              <ScheduleFormFields
-                idPrefix={idPrefix}
-                values={values}
-                errors={errors}
-                activeDestinations={activeDestinations}
-                currentDestination={schedule.destination ?? undefined}
-                watchlistAssets={watchlistAssets}
-                currentAsset={schedule.asset}
-                assetEditable={assetEditable}
-                assetPreservedReason={assetPreservedReason}
-                languages={languages}
-                currentOutputLanguage={schedule.outputLanguage ?? undefined}
-                languageCatalogError={languageCatalogError}
-                disabled={isPending}
-                dictionary={dictionary}
-                onChange={(field, value) =>
-                  updateScheduleField(
-                    setValues,
-                    setErrors,
-                    setIsDirty,
-                    field,
-                    value
-                  )
-                }
+          <DialogTrigger
+            render={
+              <Button
+                id={`${idPrefix}-trigger`}
+                variant="ghost"
+                size="icon-sm"
+                aria-label={dictionary.telegram.schedule.editTrigger}
               />
-            </div>
-            {backendError ? (
-              <p role="alert" className="text-sm text-destructive">
-                {backendError}
-              </p>
-            ) : null}
-          </form>
-          <DialogFooter className="border-t-0 bg-transparent">
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={isPending}
-              onClick={() => handleOpenChange(false)}
+            }
+          >
+            <Pencil data-icon="inline-start" />
+          </DialogTrigger>
+          <DialogContent
+            showCloseButton={false}
+            finalFocus={() =>
+              Array.from(
+                document.querySelectorAll<HTMLButtonElement>(
+                  `[id="${idPrefix}-trigger"]`
+                )
+              ).find((trigger) => trigger.getClientRects().length > 0) ?? null
+            }
+            className="grid max-h-[min(90vh,58rem)] min-h-0 grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-2xl"
+          >
+            <DialogHeader className="shrink-0 pe-8">
+              <DialogTitle>
+                {dictionary.telegram.schedule.dialogEditTitle}
+              </DialogTitle>
+              <DialogDescription>
+                {dictionary.telegram.schedule.dialogDescription}
+              </DialogDescription>
+              <DialogClose
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    className="absolute top-2 right-2"
+                    aria-label={dictionary.common.close}
+                  />
+                }
+              >
+                <X />
+              </DialogClose>
+            </DialogHeader>
+            <form
+              id={idPrefix + "-form"}
+              onSubmit={handleSubmit}
+              className="flex min-h-0 flex-col gap-3 overflow-hidden"
             >
-              {dictionary.common.cancel}
-            </Button>
-            <Button
-              form={idPrefix + "-form"}
-              type="submit"
-              disabled={isPending}
-            >
-              {isPending ? (
-                <Spinner data-icon="inline-start" />
-              ) : (
-                <CalendarClock data-icon="inline-start" />
-              )}
-              {dictionary.telegram.schedule.saveSchedule}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              <div className="min-h-0 flex-1 overflow-y-auto p-1">
+                <ScheduleFormFields
+                  templateFields={fields}
+                  showLanguage={template.value === null}
+                  idPrefix={idPrefix}
+                  values={values}
+                  errors={errors}
+                  activeDestinations={activeDestinations}
+                  currentDestination={schedule.destination ?? undefined}
+                  watchlistAssets={watchlistAssets}
+                  currentAsset={schedule.asset}
+                  assetEditable={assetEditable}
+                  assetPreservedReason={assetPreservedReason}
+                  languages={languages}
+                  currentOutputLanguage={schedule.outputLanguage ?? undefined}
+                  languageCatalogError={languageCatalogError}
+                  disabled={isPending}
+                  dictionary={dictionary}
+                  onChange={(field, value) =>
+                    updateScheduleField(
+                      setValues,
+                      setErrors,
+                      setIsDirty,
+                      field,
+                      value
+                    )
+                  }
+                />
+              </div>
+              {backendError ? (
+                <p role="alert" className="text-sm text-destructive">
+                  {backendError}
+                </p>
+              ) : null}
+            </form>
+            <DialogFooter className="border-t-0 bg-transparent">
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={isPending}
+                onClick={() => handleOpenChange(false)}
+              >
+                {dictionary.common.cancel}
+              </Button>
+              <Button
+                form={idPrefix + "-form"}
+                type="submit"
+                disabled={isPending || template.blocked}
+              >
+                {isPending ? (
+                  <Spinner data-icon="inline-start" />
+                ) : (
+                  <CalendarClock data-icon="inline-start" />
+                )}
+                {dictionary.telegram.schedule.saveSchedule}
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      ))}
       <ScheduleDiscardDialog
         open={discardOpen}
         onOpenChange={setDiscardOpen}

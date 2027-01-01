@@ -13,6 +13,7 @@ export type SimulationSample = {
   data: Readonly<Record<string, SampleValue>>
   // Already classified AI outputs, keyed by contentId (or the definition's id).
   ai?: Readonly<Record<string, SampleValue>>
+  unresolvedAi?: ReadonlySet<string>
   defaults: Record<"MISSING" | "NO_SIGNAL" | "NO_EVENT", string>
   includeChart?: boolean
 }
@@ -45,7 +46,7 @@ function source(
   block: Node,
   children: Block | undefined,
   sample: SimulationSample
-): SampleValue {
+): SampleValue | undefined {
   const variable = conditionField(field)
   if (!isVariableId(variable)) {
     const starter =
@@ -54,6 +55,7 @@ function source(
       Array.isArray(block.sources) &&
       block.sources.includes(field) &&
       !/^S\d\d$/.test(field)
+    if (!starter && sample.unresolvedAi?.has(field)) return undefined
     return lookup(starter ? sample.data : sample.ai, field)
   }
   if (isAiVariable(variable)) {
@@ -65,8 +67,15 @@ function source(
             (child) =>
               record(child) && child.condition == null && child.field === field
           )
-    if (placement && record(placement))
+    if (placement && record(placement)) {
+      if (sample.unresolvedAi?.has(aiKey(placement))) return undefined
       return lookup(sample.ai, aiKey(placement))
+    }
+  }
+  if (variable === "V25" && block.field === variable && record(block.options)) {
+    const direction = block.options.direction
+    if (direction === "BREAKS_ABOVE" || direction === "BREAKS_BELOW")
+      return lookup(sample.data, variable + ":" + direction)
   }
   const daily =
     (variable === "V12" || variable === "V13") &&
@@ -109,6 +118,32 @@ function failed(reason: Failure): SimulationResult {
 export function simulateTemplate(
   blocks: Block[],
   sample: SimulationSample
+): SimulationResult {
+  const result = evaluate(blocks, sample)
+  if (result.decision === "SKIP") return { ...result, segments: [] }
+  if (
+    result.segments.reduce((length, item) => length + item.text.length, 0) >
+    4000
+  )
+    return failed("CONTENT_TOO_LONG")
+  return result
+}
+
+// Preview keeps the visible text even if delivery would skip or exceed the
+// limit. An unresolved AI guard cannot choose either branch or a fallback.
+export function previewSegments(
+  blocks: Block[],
+  sample: SimulationSample,
+  placeholder: string
+) {
+  const pending = new Set<string>()
+  const result = evaluate(blocks, sample, { pending, placeholder })
+  return { ...result, pending }
+}
+function evaluate(
+  blocks: Block[],
+  sample: SimulationSample,
+  preview?: { pending: Set<string>; placeholder: string }
 ): SimulationResult {
   const placements: Placement[] = []
   const lines: number[] = [],
@@ -161,6 +196,11 @@ export function simulateTemplate(
         return "INVALID_DOCUMENT"
     }
   }
+  function unresolved(id: string): Failure | undefined {
+    if (!preview) return "INVALID_DOCUMENT"
+    preview.pending.add(id)
+    return append(id, preview.placeholder, "AVAILABLE", false)
+  }
   function display(block: Node, children: Block): Failure | undefined {
     const id = String(block.id)
     if (block.type === "GROUP") return visit(children)
@@ -174,9 +214,11 @@ export function simulateTemplate(
       (block.type !== "DATA" || !isVariableId(field) || isAiVariable(field))
     )
       return "INVALID_DOCUMENT"
+    if (ai && sample.unresolvedAi?.has(aiKey(block))) return unresolved(id)
     const value = ai
       ? lookup(sample.ai, aiKey(block))
       : source(field, block, undefined, sample)
+    if (!value) return unresolved(id)
     if (value.state === "FAILED") return "GENERATION_FAILED"
     if (value.state === "MISSING") return replace(block, value, false)
     const output =
@@ -201,6 +243,7 @@ export function simulateTemplate(
       if (typeof field !== "string" || !completeRule(branch.condition))
         return "INVALID_DOCUMENT"
       const input = source(field, block, branch.blocks, sample)
+      if (!input) return unresolved(String(block.id))
       if (input.state === "FAILED") return "GENERATION_FAILED"
       const present = input.state !== "MISSING"
       if (operator === "EQUALS" || operator === "NOT_EQUALS") {
@@ -229,8 +272,7 @@ export function simulateTemplate(
   hideScopes(layout, lines, breaks.line, hidden)
   hideScopes(layout, paragraphs, breaks.paragraph, hidden)
   const segments: Segment[] = []
-  let publish = false,
-    length = 0
+  let publish = false
   for (const item of placements) {
     const { offset, id, state } = item
     if (!item.fixed && hidden[offset]) continue
@@ -242,7 +284,6 @@ export function simulateTemplate(
       : item.text
     if (!text) continue
     segments.push({ id, state, text })
-    length += text.length
     if (item.market && text.trim()) publish = true
   }
   if (!publish)
@@ -250,9 +291,8 @@ export function simulateTemplate(
       decision: "SKIP",
       reason: "NO_VISIBLE_MARKET_CONTENT",
       includeChart: false,
-      segments: [],
+      segments,
     }
-  if (length > 4000) return failed("CONTENT_TOO_LONG")
   return {
     decision: "PUBLISH",
     reason: "MARKET_CONTENT",

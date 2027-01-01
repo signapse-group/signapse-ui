@@ -24,6 +24,26 @@ vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(location.search),
 }))
 vi.mock("@/app/api/telegram/templates", () => ({
+  getTemplateSamples: vi.fn(async () => ({
+    data: [
+      {
+        asset: "XAU/USD",
+        scenario: "FULL",
+        analysisTime: "2026-11-23T09:00:00+07:00",
+        variables: {
+          V01: {
+            state: "AVAILABLE",
+            raw: "XAU/USD",
+            en: "XAU/USD",
+            vi: "XAU/USD",
+          },
+        },
+        zones: {},
+        evidence: {},
+        projections: [],
+      },
+    ],
+  })),
   getTemplate: vi.fn(),
   createTemplate: vi.fn(),
   copyStarter: vi.fn(),
@@ -94,7 +114,9 @@ it("keeps read access independent and opens the account snapshot without edit or
   ).toBeNull()
   const opener = screen.getByRole("button", { name: "Preview · Tokyo" })
   await user.click(opener)
-  expect(await screen.findByText(en.telegramDraft.noBlocks)).toBeVisible()
+  expect(
+    await screen.findByText(en.telegramIllustration.language)
+  ).toBeVisible()
   expect(getTemplate).toHaveBeenCalledWith(7, 4)
   expect(screen.queryByText("Monday")).toBeNull()
   await user.click(screen.getByRole("button", { name: t.mine }))

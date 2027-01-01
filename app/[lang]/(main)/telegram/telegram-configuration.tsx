@@ -10,6 +10,8 @@ import {
   type Dispatch,
   type SetStateAction,
 } from "react"
+import { useScheduleAccess, type ScheduleOwner } from "./schedule-access"
+import { hasPermission } from "@/app/lib/permissions"
 import { useRouter } from "next/navigation"
 import {
   Activity,
@@ -218,12 +220,14 @@ function isCompleteSignalEngineSetting(
 }
 
 export function TelegramConfigurationPage({
+  templateOwner,
   priceScope,
   data,
   templateLibraryHref,
   canCreateBotConnections = false,
 }: {
   templateLibraryHref?: string
+  templateOwner?: ScheduleOwner
   priceScope?: (PriceScope & { name: string }) | null
   data: TelegramConfigurationData
   canCreateBotConnections?: boolean
@@ -445,6 +449,10 @@ export function TelegramConfigurationPage({
       />
       {canShowSchedulePanel ? (
         <MarketAnalysisSchedulePanel
+          key={
+            String(templateOwner?.accountId) + "-" + data.currentWorkspace?.id
+          }
+          templateOwner={templateOwner}
           templateLibraryHref={templateLibraryHref}
           schedules={schedules}
           activeDestinations={activeDestinations}
@@ -762,6 +770,7 @@ function TemplateLibraryLink({ href }: { href: string }) {
 }
 
 function MarketAnalysisSchedulePanel({
+  templateOwner,
   templateLibraryHref,
   schedules,
   activeDestinations,
@@ -777,6 +786,7 @@ function MarketAnalysisSchedulePanel({
 }: {
   schedules: TelegramMarketAnalysisScheduleResponse[]
   templateLibraryHref?: string
+  templateOwner?: ScheduleOwner
   activeDestinations: TelegramDestinationResponse[]
   currentWorkspace: TelegramConfigurationData["currentWorkspace"]
   watchlistAssets: TelegramConfigurationData["watchlistAssets"]
@@ -795,6 +805,33 @@ function MarketAnalysisSchedulePanel({
     (schedule) => schedule.status !== "REMOVED"
   )
   const hasScheduleActions = Object.values(scheduleActions).some(Boolean)
+  function languageLabel(schedule: TelegramMarketAnalysisScheduleResponse) {
+    if (schedule.effectiveOutputLanguageIsoCode === null)
+      return dictionary.telegramScheduleTemplate.unavailable
+    if (schedule.templateId) {
+      const iso = schedule.effectiveOutputLanguageIsoCode
+      if (
+        !iso ||
+        !hasPermission(
+          templateOwner?.permissions ?? [],
+          "telegram-template:use"
+        )
+      )
+        return dictionary.telegramScheduleTemplate.unavailable
+      return (
+        languages.find(
+          (item) => item.isoCode?.toLowerCase() === iso.toLowerCase()
+        )?.name || iso
+      )
+    }
+    return (
+      schedule.outputLanguage?.name ??
+      schedule.outputLanguage?.isoCode ??
+      t.schedule.defaultLanguage
+    )
+  }
+  const { templateAccess, initialTemplateId, onInitialTemplateConsumed } =
+    useScheduleAccess(templateOwner)
 
   const renderSendTimes = (times: string[]) => (
     <ul aria-label={t.schedule.localTimesLabel} className="tabular-nums">
@@ -874,12 +911,11 @@ function MarketAnalysisSchedulePanel({
             ? getDestinationLabel(schedule.destination, dictionary)
             : t.schedule.noDestination}
           {" · "}
-          {schedule.outputLanguage?.name ??
-            schedule.outputLanguage?.isoCode ??
-            t.schedule.defaultLanguage}
+          {languageLabel(schedule)}
         </TableCell>
         <TableCell className="align-top">
           <ScheduleActionButtons
+            templateAccess={templateAccess}
             schedule={schedule}
             scheduleActions={scheduleActions}
             activeDestinations={activeDestinations}
@@ -969,13 +1005,12 @@ function MarketAnalysisSchedulePanel({
                 ? getDestinationLabel(schedule.destination, dictionary)
                 : t.schedule.noDestination}
               {" · "}
-              {schedule.outputLanguage?.name ??
-                schedule.outputLanguage?.isoCode ??
-                t.schedule.defaultLanguage}
+              {languageLabel(schedule)}
             </span>
           </div>
         </div>
         <ScheduleActionButtons
+          templateAccess={templateAccess}
           schedule={schedule}
           scheduleActions={scheduleActions}
           activeDestinations={activeDestinations}
@@ -1014,6 +1049,9 @@ function MarketAnalysisSchedulePanel({
           )}
           {scheduleActions.create ? (
             <CreateTelegramScheduleDialog
+              templateAccess={templateAccess}
+              initialTemplateId={initialTemplateId}
+              onInitialTemplateConsumed={onInitialTemplateConsumed}
               activeDestinations={activeDestinations}
               currentWorkspace={currentWorkspace}
               watchlistAssets={watchlistAssets}
@@ -1059,6 +1097,7 @@ function MarketAnalysisSchedulePanel({
 }
 
 function ScheduleActionButtons({
+  templateAccess,
   schedule,
   scheduleActions,
   activeDestinations,
@@ -1078,6 +1117,7 @@ function ScheduleActionButtons({
   languages: TelegramConfigurationData["languages"]
   languageCatalogError: boolean
   layout: "mobile" | "desktop"
+  templateAccess?: ReturnType<typeof useScheduleAccess>["templateAccess"]
 }) {
   const { dictionary } = useLocalization()
   const t = dictionary.telegram
@@ -1095,6 +1135,7 @@ function ScheduleActionButtons({
     >
       {scheduleActions.update && schedule.status === "ACTIVE" ? (
         <UpdateTelegramScheduleDialog
+          templateAccess={templateAccess}
           schedule={schedule}
           activeDestinations={activeDestinations}
           watchlistAssets={watchlistAssets}

@@ -100,7 +100,7 @@ export type TemplateEditorProps = {
   renderProperties?: (index: number, close: () => void) => ReactNode
 }
 
-function Preview({ preview }: { preview: TemplateEditorProps["preview"] }) {
+export function Preview({ preview }: { preview: TemplateEditorProps["preview"] }) {
   const {
     dictionary: { telegramEditor: t },
     formatNumber,

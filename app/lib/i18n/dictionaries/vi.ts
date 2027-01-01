@@ -1,5 +1,7 @@
 import { telegramApplyVi } from "./telegram-apply"
 import { telegramAiVi } from "./telegram-ai"
+import { telegramPreviewVi } from "./telegram-preview"
+import { telegramScheduleTemplateVi } from "./telegram-schedule-template"
 import { telegramConditionVi } from "./telegram-condition"
 import { telegramCatalogVi } from "./telegram-catalog"
 import { telegramComposerVi } from "./telegram-composer"
@@ -2971,6 +2973,13 @@ export const vi = {
   },
   telegramApply: telegramApplyVi,
   telegramAi: telegramAiVi,
+  telegramPreview: telegramPreviewVi,
+  telegramScheduleTemplate: telegramScheduleTemplateVi,
+  telegramIllustration: {
+    pending: "Chưa tạo nội dung AI. Văn bản và quyết định đăng thực tế có thể thay đổi.",
+    language: "Chưa có dữ liệu mẫu cho ngôn ngữ xuất bản này.",
+    incomplete: "Kiểm tra các trường và điều kiện của bản nháp để xem trước.",
+  },
   telegramScope: {
     item: "Vùng chọn",
     line: "Dòng",

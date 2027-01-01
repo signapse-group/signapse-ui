@@ -6,12 +6,33 @@ import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import type { TemplateDetail } from "@/app/lib/telegram/templates"
 import {
   getTemplate,
+  getTemplateSamples,
   copyContent,
   saveDraft,
 } from "@/app/api/telegram/templates"
 import { TemplateDraftWorkspace } from "@/app/[lang]/(main)/telegram/templates/draft-workspace"
 
 vi.mock("@/app/api/telegram/templates", () => ({
+  getTemplateSamples: vi.fn(async () => ({
+    data: [
+      {
+        asset: "XAU/USD",
+        scenario: "FULL",
+        analysisTime: "2026-11-23T09:00:00+07:00",
+        variables: {
+          V01: {
+            state: "AVAILABLE",
+            raw: "XAU/USD",
+            en: "XAU/USD",
+            vi: "XAU/USD",
+          },
+        },
+        zones: {},
+        evidence: {},
+        projections: [],
+      },
+    ],
+  })),
   getTemplate: vi.fn(),
   copyContent: vi.fn(),
   saveDraft: vi.fn(),
@@ -210,12 +231,29 @@ describe("Telegram template workspace", () => {
       expect(screen.queryByText(/Summary/)).toBeNull()
     }
   )
-  it("renders escaped blocks and only the supplied schedules", () => {
-    const { rerender } = render(view({ mode: "preview" }))
-    expect(screen.getByText("<img src=x>")).toBeVisible()
+  it("renders escaped blocks and only the supplied schedules", async () => {
+    const { rerender } = render(
+      view({
+        mode: "preview",
+        initial: {
+          ...initial,
+          content: {
+            ...initial.content,
+            language: "EN",
+            configuration: {
+              blocks: blocks.map((block, i) => ({ ...block, id: String(i) })),
+            },
+          },
+        },
+      })
+    )
+    await tick()
+    expect(screen.getByRole("article")).toHaveTextContent("<img src=x>")
     expect(screen.queryByRole("img")).toBeNull()
-    expect(screen.getByText(/Summary/)).toBeVisible()
-    expect(screen.getByText(/Asset symbol/)).toBeVisible()
+    expect(screen.getByText("[AI content preview]")).toBeVisible()
+    expect(screen.getByRole("article")).toHaveTextContent("XAU/USD")
+    expect(getTemplateSamples).toHaveBeenCalledWith(7)
+    expect(saveDraft).not.toHaveBeenCalled()
     expect(screen.queryByRole("textbox")).toBeNull()
     rerender(
       view({
@@ -229,5 +267,46 @@ describe("Telegram template workspace", () => {
     expect(screen.getByText("Market")).toBeVisible()
     expect(screen.getByText("Workspace #5")).toBeVisible()
     expect(screen.queryByText(t.copy)).toBeNull()
+  })
+  it("retries only the sample request and keeps the editor dirty", async () => {
+    vi.mocked(getTemplateSamples).mockResolvedValueOnce({
+      errorCode: "REQUEST_FAILED",
+    })
+    render(
+      view({
+        initial: {
+          ...initial,
+          content: {
+            ...initial.content,
+            language: "vi",
+            configuration: { blocks: [] },
+          },
+        },
+      })
+    )
+    await tick()
+    edit(t.name, "In progress")
+    fireEvent.click(
+      screen.getByRole("tab", { name: en.telegramEditor.preview })
+    )
+    expect(screen.getByText(en.telegramPreview.error)).toBeVisible()
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: en.common.retry }))
+    )
+    expect(screen.getByLabelText(t.name)).toHaveValue("In progress")
+    expect(getTemplateSamples).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(en.telegramPreview.skipped)).toBeVisible()
+    expect(saveDraft).not.toHaveBeenCalled()
+  })
+  it("removes the stale account preview if sample access is revoked", async () => {
+    vi.mocked(getTemplateSamples).mockResolvedValueOnce({
+      errorCode: "FORBIDDEN",
+    })
+    const onAccessLost = vi.fn()
+    render(view({ mode: "preview", onAccessLost }))
+    await tick()
+    expect(screen.getByText(t.noAccess)).toBeVisible()
+    expect(onAccessLost).toHaveBeenCalledOnce()
+    expect(screen.queryByRole("article")).toBeNull()
   })
 })
