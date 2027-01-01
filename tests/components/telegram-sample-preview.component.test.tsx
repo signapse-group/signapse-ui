@@ -59,7 +59,7 @@ it("keeps the scenario when changing assets, restores focus and updates the mess
     name: en.telegramEditor.advanced,
   })
   await user.click(advanced)
-  expect(screen.getAllByRole("menuitemradio")).toHaveLength(7)
+  expect(await screen.findAllByRole("menuitemradio")).toHaveLength(7)
   expect(
     screen.getByRole("menuitemradio", { name: t.scenarios.FULL })
   ).toHaveAttribute("aria-checked", "true")
@@ -68,9 +68,9 @@ it("keeps the scenario when changing assets, restores focus and updates the mess
   )
   await waitFor(() => expect(advanced).toHaveFocus())
   await user.click(asset)
-  expect(screen.getAllByRole("option").map((item) => item.textContent)).toEqual(
-    ["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"]
-  )
+  expect(
+    (await screen.findAllByRole("option")).map((item) => item.textContent)
+  ).toEqual(["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"])
   await user.click(screen.getByRole("option", { name: "EUR/USD" }))
   rerender(<Fixture body={<em>1.12030</em>} length={7} />)
   expect(asset).toHaveTextContent("EUR/USD")
@@ -99,6 +99,7 @@ it("supports keyboard selection in Vietnamese without changing the asset", async
   })
   button.focus()
   await user.keyboard("{Enter}")
+  await screen.findAllByRole("menuitemradio")
   await user.keyboard("{End}{Enter}")
   expect(onSelect).toHaveBeenCalledWith({
     asset: "XAU/USD",
