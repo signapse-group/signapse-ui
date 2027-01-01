@@ -32,6 +32,7 @@ type Props = {
   canCreate: boolean
   canUpdate: boolean
   canReadSchedules: boolean
+  canCreateSchedule?: boolean
   list: TemplateResult<TemplateSummary[]>
   examples: Record<AppLocale, Pick<Starter, "key" | "illustration">[] | null>
 }
@@ -58,6 +59,7 @@ export function TemplateDashboard({
   canCreate,
   canUpdate,
   canReadSchedules,
+  canCreateSchedule,
   list,
   examples,
 }: Props) {
@@ -209,6 +211,19 @@ export function TemplateDashboard({
               })
             }}
             onCopy={(detail) => setWorkspace({ detail, mode: "edit" })}
+            onCreateSchedule={
+              canCreateSchedule
+                ? (id) =>
+                    router.push(
+                      schedules +
+                        "?scheduleTemplate=" +
+                        accountId +
+                        "." +
+                        id +
+                        "#telegram-schedule-heading"
+                    )
+                : undefined
+            }
           />
         </div>
       )}

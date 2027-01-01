@@ -1,4 +1,4 @@
-import type { Starter } from "@/app/lib/telegram/templates"
+import type { Starter, TemplateSample } from "@/app/lib/telegram/templates"
 import { telegramSampleFormat as labels } from "@/app/lib/i18n/dictionaries/telegram-sample-format"
 import { contentKey, legacySources } from "./ai-model"
 import { record, type Block } from "./composer-value"
@@ -6,37 +6,8 @@ import { variableFor } from "./condition-model"
 import { isAiVariable } from "./catalog"
 import type { SampleValue, SimulationSample } from "./simulate"
 
-type Zone = { lower: string; upper: string; timeframe: string; source: string }
-type Projection = {
-  direction: string
-  trigger: Zone
-  expected: Zone
-  invalidation: Zone
-}
-
-// Local presentation input. No network or account data.
-export type TemplateSample = {
-  asset: string
-  scenario: string
-  precision: number
-  analysisTime: string
-  timezone: string
-  priceTime: string
-  eventCurrency: string | null
-  variables: Record<
-    string,
-    {
-      state: SampleValue["state"]
-      raw: string | null
-      en: string | null
-      vi: string | null
-    }
-  >
-  zones: Record<string, Zone[]>
-  projections: Projection[]
-  evidence: Record<string, string[]>
-}
-
+export type { TemplateSample } from "@/app/lib/telegram/templates"
+type Zone = TemplateSample["zones"][string][number]
 type Options = Record<string, Block>
 type Language = keyof typeof labels
 const missing: SampleValue = { state: "MISSING" }

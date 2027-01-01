@@ -9,6 +9,8 @@ import {
 } from "@/app/lib/telegram/templates"
 import {
   copyContent,
+  getAppliedTemplates,
+  getTemplateSamples,
   getTemplateVariables,
   validateTemplate,
   applyTemplate,
@@ -101,6 +103,88 @@ const applied = {
 }
 const confirmation = "opaque+token &=/?"
 
+it("keeps the applied metadata catalog independent of library access", async () => {
+  const items = [{ id: 9, name: "Gold", language: "vi" }]
+  expect(await getAppliedTemplates(8)).toEqual({ errorCode: "FORBIDDEN" })
+  vi.mocked(getCurrentMe).mockResolvedValue({
+    ...profile,
+    permissions: ["telegram-template:use"],
+  })
+  expect(await getTemplateSamples(8)).toEqual({ errorCode: "FORBIDDEN" })
+  expect(await getAppliedTemplates(99)).toEqual({
+    errorCode: "ACCOUNT_CHANGED",
+  })
+  expect(fetchMock).not.toHaveBeenCalled()
+  respond(items)
+  expect(await getAppliedTemplates(8)).toEqual({ data: items })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/applied",
+    expect.objectContaining({ method: "GET" })
+  )
+  for (const bad of [
+    [...items, ...items],
+    [{ ...items[0], status: "DRAFT" }],
+  ]) {
+    respond(bad)
+    expect(await getAppliedTemplates(8)).toEqual({
+      errorCode: "INVALID_RESPONSE",
+    })
+  }
+})
+it("accepts only the full grid of unique samples with all raw directional fields", async () => {
+  const keys = [
+    ...Array.from(
+      { length: 30 },
+      (_, i) => "V" + String(i + 1).padStart(2, "0")
+    ),
+    "V12:D1",
+    "V13:D1",
+    "V25:BREAKS_ABOVE",
+    "V25:BREAKS_BELOW",
+  ]
+  const variables = Object.fromEntries(
+    keys.map((k) => [k, { state: "MISSING", raw: null, en: null, vi: null }])
+  )
+  const samples = ["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"].flatMap((asset) =>
+    [
+      "FULL",
+      "BUY",
+      "SELL",
+      "WAIT",
+      "NO_EVENT",
+      "NO_SIGNAL",
+      "MISSING_TECHNICAL",
+    ].map((scenario) => ({
+      asset,
+      scenario,
+      precision: asset === "EUR/USD" ? 5 : 2,
+      analysisTime: "2026-11-23T09:00:00+07:00",
+      timezone: "Asia/Bangkok",
+      priceTime: "2026-11-23T08:59:45+07:00",
+      eventCurrency: null,
+      variables,
+      zones: {},
+      projections: [],
+      evidence: {},
+    }))
+  )
+  respond(samples)
+  expect(await getTemplateSamples(8)).toEqual({ data: samples })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/samples",
+    expect.objectContaining({ method: "GET" })
+  )
+  for (const bad of [
+    samples.slice(1),
+    [samples[1], ...samples.slice(1)],
+    [{ ...samples[0], variables: {} }, ...samples.slice(1)],
+  ]) {
+    respond(bad)
+    expect(await getTemplateSamples(8)).toEqual({
+      errorCode: "INVALID_RESPONSE",
+    })
+  }
+})
 it("loads the complete variable catalog with read access and preserves option order", async () => {
   vi.mocked(getCurrentMe).mockResolvedValue({ ...profile, permissions: [read] })
   const variables = Array.from({ length: 30 }, (_, i) => ({

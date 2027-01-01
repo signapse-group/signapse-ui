@@ -48,7 +48,7 @@ export type ScheduleTemplateJourneyProps = {
   languageField: ReactNode
   disabled?: boolean
   error?: string
-  shared: (id: number) => boolean
+  shared: (id: number) => boolean | Promise<boolean>
   onRefreshApplied: () => void
   renderEditor: (
     editor: Omit<Session, "onBack"> & {
@@ -102,7 +102,32 @@ export function ScheduleTemplateFields({
     effectiveLanguage,
   } = selection
   const id = useId()
+  const [checking, setChecking] = useState(false)
+  const [failed, setFailed] = useState<number | null>(null)
   const locked = disabled || !canWrite || suspended
+  const check = useRef<AbortController | null>(null)
+  useLayoutEffect(
+    () => () => {
+      check.current?.abort()
+    },
+    [selected?.id, canUpdate, locked]
+  )
+  async function edit(id: number) {
+    const request = new AbortController()
+    check.current?.abort()
+    check.current = request
+    setChecking(true)
+    setFailed(null)
+    try {
+      const usedElsewhere = await shared(id)
+      if (!request.signal.aborted)
+        openEditor({ templateId: id, shared: usedElsewhere })
+    } catch {
+      if (!request.signal.aborted) setFailed(id)
+    } finally {
+      if (check.current === request) setChecking(false)
+    }
+  }
   const unavailable = value !== null && !selected
   const missing = unavailable && state === "ready"
   const problem =
@@ -195,13 +220,10 @@ export function ScheduleTemplateFields({
               <Button
                 type="button"
                 variant="ghost"
-                disabled={locked}
+                disabled={locked || checking}
                 onClick={(event) => {
                   origin.current = event.currentTarget
-                  openEditor({
-                    templateId: selected.id,
-                    shared: shared(selected.id),
-                  })
+                  void edit(selected.id)
                 }}
               >
                 <Pencil />
@@ -210,7 +232,10 @@ export function ScheduleTemplateFields({
             )}
           </div>
         )}
-        {state === "loading" && (
+        {failed !== null && failed === selected?.id && (
+          <FieldDescription role="alert">{t.unavailable}</FieldDescription>
+        )}
+        {(checking || state === "loading") && (
           <FieldDescription role="status">{t.loading}</FieldDescription>
         )}
         {state === "error" && (

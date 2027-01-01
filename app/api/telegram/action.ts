@@ -9,6 +9,9 @@ import {
   fetchAuthenticatedWithStatus,
 } from "@/app/api/auth/action"
 import { getLanguages } from "@/app/api/languages/action"
+import { getCurrentMe } from "@/app/lib/permissions-server"
+import { hasPermission } from "@/app/lib/permissions"
+import { getTelegramScheduleActionAccess } from "@/app/lib/telegram/permissions"
 import { ActionResult } from "@/app/lib/definitions"
 import { getDictionary } from "@/app/lib/i18n/dictionaries"
 import type { Dictionary } from "@/app/lib/i18n/dictionary-types"
@@ -25,6 +28,7 @@ import {
   getUpdateTelegramFeatureSettingSchema,
   normalizeSaveTelegramMarketAnalysisScheduleRequest,
   SaveTelegramMarketAnalysisScheduleRequest,
+  scheduleResponseSchema,
   telegramBotConnectionReadbackSchema,
   telegramBotConnectionsReadbackResponseSchema,
   TelegramBotConnectionReadback,
@@ -135,7 +139,9 @@ function isTelegramTestMessageOutcomeUnknown(error: unknown): boolean {
 
 async function validateScheduleRequest(
   request: SaveTelegramMarketAnalysisScheduleRequest,
-  dictionary: Dictionary
+  dictionary: Dictionary,
+  operation: "create" | "update",
+  accountId?: number
 ) {
   const raw =
     getSaveTelegramMarketAnalysisScheduleSchema(dictionary).safeParse(request)
@@ -150,6 +156,31 @@ async function validateScheduleRequest(
   const normalized = normalizeSaveTelegramMarketAnalysisScheduleRequest(
     raw.data
   )
+  // A template selection is tied to the account that opened the form.
+  // Clearing it is permitted even after losing template-use access.
+  if (accountId !== undefined || normalized.templateId !== undefined) {
+    const me = await getCurrentMe()
+    if (
+      !me ||
+      !Number.isSafeInteger(accountId) ||
+      me.id !== accountId ||
+      !getTelegramScheduleActionAccess(me.permissions)[operation]
+    ) {
+      return {
+        success: false as const,
+        error: dictionary.telegram.validationInvalid,
+      }
+    }
+    if (
+      normalized.templateId != null &&
+      !hasPermission(me.permissions, "telegram-template:use")
+    ) {
+      return {
+        success: false as const,
+        error: dictionary.telegramScheduleTemplate.lostAccess,
+      }
+    }
+  }
   let supportedLanguageIsoCodes: string[] | undefined
 
   if (normalized.outputLanguageIsoCode) {
@@ -237,9 +268,11 @@ export async function getTelegramFeatureSettings({
 export async function getTelegramMarketAnalysisSchedules(): Promise<
   TelegramMarketAnalysisScheduleResponse[]
 > {
-  return fetchAuthenticated<TelegramMarketAnalysisScheduleResponse[]>(
-    "/telegram/market-analysis-schedules"
-  )
+  return scheduleResponseSchema
+    .array()
+    .parse(
+      await fetchAuthenticated<unknown>("/telegram/market-analysis-schedules")
+    )
 }
 
 export async function createTelegramBotConnection(
@@ -630,10 +663,16 @@ export async function updateTelegramFeatureSetting(
 }
 
 export async function createTelegramMarketAnalysisSchedule(
-  request: SaveTelegramMarketAnalysisScheduleRequest
+  request: SaveTelegramMarketAnalysisScheduleRequest,
+  accountId?: number
 ): Promise<ActionResult<TelegramMarketAnalysisScheduleResponse>> {
   const dictionary = await getTelegramDictionary()
-  const parsed = await validateScheduleRequest(request, dictionary)
+  const parsed = await validateScheduleRequest(
+    request,
+    dictionary,
+    "create",
+    accountId
+  )
 
   if (!parsed.success) return parsed
 
@@ -649,21 +688,36 @@ export async function createTelegramMarketAnalysisSchedule(
 
     revalidateTelegramConfiguration()
 
-    return { success: true, data }
+    const result = scheduleResponseSchema.safeParse(data)
+    if (
+      !result.success ||
+      result.data.templateId !== (parsed.data.templateId ?? null)
+    )
+      return { success: false, error: dictionary.telegram.schedule.createError }
+    return { success: true, data: result.data }
   } catch (error: unknown) {
     return {
       success: false,
-      error: getActionError(error, dictionary.telegram.schedule.createError),
+      error:
+        parsed.data.templateId !== undefined
+          ? dictionary.telegram.schedule.createError
+          : getActionError(error, dictionary.telegram.schedule.createError),
     }
   }
 }
 
 export async function updateTelegramMarketAnalysisSchedule(
   id: number,
-  request: SaveTelegramMarketAnalysisScheduleRequest
+  request: SaveTelegramMarketAnalysisScheduleRequest,
+  accountId?: number
 ): Promise<ActionResult<TelegramMarketAnalysisScheduleResponse>> {
   const dictionary = await getTelegramDictionary()
-  const parsed = await validateScheduleRequest(request, dictionary)
+  const parsed = await validateScheduleRequest(
+    request,
+    dictionary,
+    "update",
+    accountId
+  )
 
   if (!parsed.success) return parsed
 
@@ -679,11 +733,22 @@ export async function updateTelegramMarketAnalysisSchedule(
 
     revalidateTelegramConfiguration()
 
-    return { success: true, data }
+    const result = scheduleResponseSchema.safeParse(data)
+    if (
+      !result.success ||
+      result.data.id !== id ||
+      (parsed.data.templateId !== undefined &&
+        result.data.templateId !== parsed.data.templateId)
+    )
+      return { success: false, error: dictionary.telegram.schedule.updateError }
+    return { success: true, data: result.data }
   } catch (error: unknown) {
     return {
       success: false,
-      error: getActionError(error, dictionary.telegram.schedule.updateError),
+      error:
+        parsed.data.templateId !== undefined
+          ? dictionary.telegram.schedule.updateError
+          : getActionError(error, dictionary.telegram.schedule.updateError),
     }
   }
 }

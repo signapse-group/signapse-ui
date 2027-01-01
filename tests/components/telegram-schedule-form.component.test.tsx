@@ -19,6 +19,16 @@ vi.mock("@/app/api/telegram/action", () => ({
   updateTelegramMarketAnalysisSchedule: vi.fn(),
 }))
 
+const { applied, details } = vi.hoisted(() => ({
+  applied: vi.fn(),
+  details: vi.fn(),
+}))
+vi.mock("@/app/api/telegram/templates", () => ({
+  getAppliedTemplates: applied,
+  getTemplate: details,
+}))
+import type { ScheduleFormTemplateAccess } from "@/app/[lang]/(main)/telegram/telegram-schedule-form"
+
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: routerRefresh }),
 }))
@@ -484,5 +494,172 @@ describe("Telegram schedule form behavior", () => {
       )
     ).toBeInTheDocument()
     expect(routerRefresh).not.toHaveBeenCalled()
+  })
+})
+
+describe("Applied template integration", () => {
+  const t = viDictionary.telegramScheduleTemplate
+  const schedule = viDictionary.telegram.schedule
+  const access: ScheduleFormTemplateAccess = {
+    accountId: 16,
+    permissions: ["*"],
+    renderEditor: ({ onApplied, onBack, source }) => (
+      <div>
+        <span>{source.kind}</span>
+        <button onClick={() => onApplied(72)}>Apply</button>
+        <button onClick={() => onBack(false)}>Cancel</button>
+      </div>
+    ),
+  }
+  const current = {
+    ...response,
+    templateId: 43,
+    templateName: "Existing",
+    effectiveOutputLanguageIsoCode: "vi",
+    outputLanguage: props.languages[0],
+    localTimes: ["08:00", "15:15"],
+  }
+  const options = [
+    { id: 43, name: "Existing", language: "vi" },
+    { id: 72, name: "Newly applied", language: "en" },
+  ]
+  beforeEach(() => {
+    applied.mockReset().mockResolvedValue({ data: options })
+    details
+      .mockReset()
+      .mockResolvedValue({ data: { id: 43, schedules: [{ id: 99 }] } })
+    vi.mocked(createTelegramMarketAnalysisSchedule)
+      .mockReset()
+      .mockResolvedValue({ success: false, error: "Rejected" })
+    vi.mocked(updateTelegramMarketAnalysisSchedule)
+      .mockReset()
+      .mockResolvedValue({ success: false, error: "Rejected" })
+  })
+  afterEach(cleanup)
+  async function edit(
+    templateAccess = access,
+    saved: TelegramMarketAnalysisScheduleResponse = current
+  ) {
+    const user = userEvent.setup()
+    renderWithLocalization(
+      <UpdateTelegramScheduleDialog
+        {...props}
+        schedule={saved}
+        assetEditable
+        assetPreservedReason="otherWorkspace"
+        canUpdate
+        templateAccess={templateAccess}
+      />
+    )
+    await user.click(screen.getByRole("button", { name: schedule.editTrigger }))
+    return user
+  }
+  const picker = () => screen.getByRole("combobox", { name: t.label })
+  it("accepts a library handoff only after loading the applied catalog, and never posts on open", async () => {
+    const user = userEvent.setup()
+    const consume = vi.fn()
+    renderWithLocalization(
+      <CreateTelegramScheduleDialog
+        {...props}
+        templateAccess={access}
+        initialTemplateId={72}
+        onInitialTemplateConsumed={consume}
+      />
+    )
+    const dialog = await screen.findByRole("dialog")
+    await waitFor(() => expect(picker()).toHaveTextContent("Newly applied"))
+    expect(consume).toHaveBeenCalledOnce()
+    expect(createTelegramMarketAnalysisSchedule).not.toHaveBeenCalled()
+    await fillValidSchedule(dialog, user)
+    await selectActiveDestination(dialog, user)
+    await user.click(
+      within(dialog).getByRole("button", { name: schedule.createSchedule })
+    )
+    expect(createTelegramMarketAnalysisSchedule).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: 72 }),
+      16
+    )
+    expect(await screen.findByText("Rejected")).toBeVisible()
+    expect(picker()).toHaveTextContent("Newly applied")
+  })
+  it("keeps a dirty two-time form on cancel and selects a shared copy after applying, without submitting", async () => {
+    const user = await edit()
+    await user.type(screen.getByLabelText(schedule.nameLabel), " X")
+    await user.click(await screen.findByText(t.create))
+    await user.click(await screen.findByText("Cancel"))
+    await waitFor(() => expect(picker()).toHaveTextContent("Existing"))
+    await user.click(await screen.findByText(t.edit))
+    expect(
+      await screen.findByRole("radio", {
+        name: viDictionary.telegramEditor.copy,
+      })
+    ).toBeChecked()
+    await user.click(screen.getByText(viDictionary.telegramEditor.continue))
+    expect(await screen.findByText("copy")).toBeVisible()
+    await user.click(screen.getByText("Apply"))
+    await waitFor(() => expect(picker()).toHaveTextContent("Newly applied"))
+    expect(applied).toHaveBeenCalledTimes(2)
+    expect(screen.getByLabelText(schedule.nameLabel)).toHaveValue(
+      "Morning analysis X"
+    )
+    expect(updateTelegramMarketAnalysisSchedule).not.toHaveBeenCalled()
+    await user.click(
+      screen.getByRole("button", { name: schedule.saveSchedule })
+    )
+    expect(updateTelegramMarketAnalysisSchedule).toHaveBeenCalledWith(
+      11,
+      expect.objectContaining({
+        templateId: 72,
+        outputLanguageIsoCode: "en",
+        localTimes: ["08:00", "15:15"],
+      }),
+      16
+    )
+  })
+  it("requires an explicit reset after losing use permission, without exposing personal metadata", async () => {
+    const user = await edit({
+      ...access,
+      permissions: ["telegram-market-analysis-schedule:update"],
+    })
+    expect(applied).not.toHaveBeenCalled()
+    expect(screen.queryByText("Existing")).toBeNull()
+    expect(
+      screen.getByRole("button", { name: schedule.saveSchedule })
+    ).toBeDisabled()
+    await user.click(picker())
+    await user.click(await screen.findByRole("option", { name: t.signapse }))
+    await user.click(
+      screen.getByRole("button", { name: schedule.saveSchedule })
+    )
+    expect(updateTelegramMarketAnalysisSchedule).toHaveBeenCalledWith(
+      11,
+      expect.objectContaining({
+        templateId: null,
+        outputLanguageIsoCode: "en",
+      }),
+      16
+    )
+  })
+  it("does not treat a hidden template link as Signapse", async () => {
+    const user = await edit(access, {
+      ...response,
+      templateId: null,
+      templateName: null,
+      effectiveOutputLanguageIsoCode: null,
+    })
+    expect(
+      screen.getByRole("button", { name: schedule.saveSchedule })
+    ).toBeDisabled()
+    expect(picker()).not.toHaveTextContent(t.signapse)
+    await user.click(picker())
+    await user.click(await screen.findByRole("option", { name: t.signapse }))
+    await user.click(
+      screen.getByRole("button", { name: schedule.saveSchedule })
+    )
+    expect(updateTelegramMarketAnalysisSchedule).toHaveBeenCalledWith(
+      11,
+      expect.objectContaining({ templateId: null }),
+      16
+    )
   })
 })

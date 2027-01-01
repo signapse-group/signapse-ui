@@ -91,6 +91,9 @@ export interface ScheduledAssetResponse {
 }
 
 export interface TelegramMarketAnalysisScheduleResponse {
+  templateId?: number | null
+  templateName?: string | null
+  effectiveOutputLanguageIsoCode?: string | null
   id: number
   name: string
   workspaceId: number
@@ -118,6 +121,28 @@ const TelegramFeatureSettingDestinationResponseSchema = z.object({
   status: z.enum(["ACTIVE", "DISABLED", "REMOVED"]),
   createdDate: z.string().optional(),
   lastModifiedDate: z.string().optional(),
+})
+
+export const scheduleResponseSchema = z.object({
+  id: z.int().positive(),
+  name: z.string(),
+  workspaceId: z.int().positive(),
+  workspaceName: z.string(),
+  timezone: z.string(),
+  localTimes: z.array(z.string()),
+  outputLanguage: LanguageResponseSchema.nullable(),
+  destination: TelegramFeatureSettingDestinationResponseSchema.nullable(),
+  asset: z.object({
+    assetId: z.int().positive(),
+    assetSymbol: z.string(),
+    assetName: z.string(),
+  }),
+  status: z.enum(["ACTIVE", "DISABLED", "REMOVED"]),
+  createdDate: z.string().optional(),
+  lastModifiedDate: z.string().optional(),
+  templateId: z.int().positive().nullable(),
+  templateName: z.string().nullable(),
+  effectiveOutputLanguageIsoCode: z.string().nullable(),
 })
 
 export const TelegramFeatureSettingResponseSchema = z.object({
@@ -320,6 +345,7 @@ export function getSaveTelegramMarketAnalysisScheduleSchema(
   return z
     .object({
       name: z.string().trim().min(1, dictionary.telegram.scheduleNameRequired),
+      templateId: z.int().positive().nullish(),
       workspaceId: z.coerce.number().int().positive(),
       destinationId: z.coerce.number().int().positive(),
       assetId: z.coerce.number().int().positive(),

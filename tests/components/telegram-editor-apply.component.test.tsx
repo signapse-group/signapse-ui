@@ -22,6 +22,26 @@ import {
 import type { TemplateDetail } from "@/app/lib/telegram/templates"
 
 vi.mock("@/app/api/telegram/templates", () => ({
+  getTemplateSamples: vi.fn(async () => ({
+    data: [
+      {
+        asset: "XAU/USD",
+        scenario: "FULL",
+        analysisTime: "2026-11-23T09:00:00+07:00",
+        variables: {
+          V01: {
+            state: "AVAILABLE",
+            raw: "XAU/USD",
+            en: "XAU/USD",
+            vi: "XAU/USD",
+          },
+        },
+        zones: {},
+        evidence: {},
+        projections: [],
+      },
+    ],
+  })),
   applyTemplate: vi.fn(),
   validateTemplate: vi.fn(),
   saveDraft: vi.fn(),
@@ -123,6 +143,13 @@ it("autosaves writing style without regenerating or replacing any content", asyn
     { timeout: 4000 }
   )
   expect(validateTemplate).not.toHaveBeenCalled()
+})
+it("blocks application separately from draft editing on lost schedule access", () => {
+  setup({ canApply: false })
+  expect(screen.getByRole("button", { name: t.apply })).toBeDisabled()
+  expect(screen.getByLabelText(en.telegramEditor.name)).not.toHaveAttribute(
+    "readonly"
+  )
 })
 it("matches starter language codes without changing their saved representation", () => {
   setup({ initial: { ...initial, content: { ...content, language: "EN" } } })

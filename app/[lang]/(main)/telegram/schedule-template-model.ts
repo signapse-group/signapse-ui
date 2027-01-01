@@ -77,10 +77,16 @@ export function scheduleTemplateSelection(
   const selected = invalid
     ? undefined
     : choices.find((item) => item.id === value)
-  const saved = schedule?.templateId ?? null
+  // The producer omits the identity of unavailable links. Zero is only a
+  // local sentinel and never qualifies for the applied catalog or a request.
+  const saved =
+    schedule?.templateId ??
+    (schedule?.effectiveOutputLanguageIsoCode === null ? 0 : null)
   let intent: ScheduleTemplateIntent
   if (!canWrite) intent = { kind: "blocked" }
-  else if (saved === value) intent = { kind: "unchanged" }
+  else if (saved === value)
+    intent =
+      value !== null && !selected ? { kind: "blocked" } : { kind: "unchanged" }
   else if (value === null) intent = { kind: "signapse" }
   else if (selected) intent = { kind: "custom", id: selected.id }
   else intent = { kind: "blocked" }

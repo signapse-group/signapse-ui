@@ -2,9 +2,11 @@ import { Suspense } from "react"
 import { getStarters, listTemplates } from "@/app/api/telegram/templates"
 import { loadEditorCatalog } from "./editor/load-catalog"
 import { getServerDictionary } from "@/app/lib/i18n/server"
+import { hasPermission } from "@/app/lib/permissions"
 import { getCurrentMe } from "@/app/lib/permissions-server"
 import {
   getTelegramSectionAccess,
+  getTelegramScheduleActionAccess,
   getTelegramTemplateAccess,
   TELEGRAM_TEMPLATE_READ_PERMISSION,
 } from "@/app/lib/telegram/permissions"
@@ -41,6 +43,10 @@ export default async function TemplatesPage() {
         canCreate={access.create}
         canUpdate={access.update}
         canReadSchedules={getTelegramSectionAccess(permissions).schedules}
+        canCreateSchedule={
+          getTelegramScheduleActionAccess(permissions).create &&
+          hasPermission(permissions, "telegram-template:use")
+        }
       />
     </Suspense>
   )
@@ -54,6 +60,7 @@ async function LibraryContent({
   canCreate: boolean
   canUpdate: boolean
   canReadSchedules: boolean
+  canCreateSchedule: boolean
 }) {
   const [list, vi, en, editorCatalog] = await Promise.all([
     listTemplates(accountId, {}),
