@@ -126,6 +126,14 @@ export function useTemplatePicker({
           languageField={null}
           disabled={disabled}
           shared={async (id) => {
+            // The server redacts schedule links for users without read access.
+            if (
+              !hasPermission(
+                access.permissions,
+                "telegram-market-analysis-schedule:read"
+              )
+            )
+              return true
             const { getTemplate } = await import("@/app/api/telegram/templates")
             const result = await getTemplate(access.accountId, id)
             if ("errorCode" in result) throw new Error(result.errorCode)

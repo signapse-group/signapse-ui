@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock("@/app/lib/permissions-server", () => ({
+  getCurrentMe: async () => ({ id: 7 }),
   getCurrentPermissions: mocks.getCurrentPermissions,
   getCurrentWorkspaceSummary: mocks.getCurrentWorkspaceSummary,
 }))
@@ -52,6 +53,18 @@ async function loadConfiguration() {
 }
 
 describe("Telegram template entry", () => {
+  it("preserves use access when a schedule reader cannot edit or create schedules", async () => {
+    const permissions = [
+      "telegram-market-analysis-schedule:read",
+      "telegram-template:use",
+    ]
+    mocks.getCurrentPermissions.mockResolvedValue(permissions)
+    const page = await TelegramPage()
+    expect(page.props.children.props.templateOwner).toEqual({
+      accountId: 7,
+      permissions,
+    })
+  })
   it("redirects template-only readers to their localized library before loading configuration", async () => {
     mocks.getCurrentPermissions.mockResolvedValue(["telegram-template:read"])
     await expect(TelegramPage()).rejects.toMatchObject({

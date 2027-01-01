@@ -582,6 +582,33 @@ describe("Applied template integration", () => {
     expect(await screen.findByText("Rejected")).toBeVisible()
     expect(picker()).toHaveTextContent("Newly applied")
   })
+  it("defaults to a copy when schedule links are redacted", async () => {
+    const user = userEvent.setup()
+    renderWithLocalization(
+      <CreateTelegramScheduleDialog
+        {...props}
+        templateAccess={{
+          ...access,
+          permissions: [
+            "telegram-market-analysis-schedule:create",
+            "telegram-template:use",
+            "telegram-template:read",
+            "telegram-template:create",
+            "telegram-template:update",
+          ],
+        }}
+        initialTemplateId={43}
+      />
+    )
+    await user.click(await screen.findByText(t.edit))
+    expect(
+      await screen.findByRole("radio", {
+        name: viDictionary.telegramEditor.copy,
+      })
+    ).toBeChecked()
+    expect(details).not.toHaveBeenCalled()
+    expect(createTelegramMarketAnalysisSchedule).not.toHaveBeenCalled()
+  })
   it("keeps a dirty two-time form on cancel and selects a shared copy after applying, without submitting", async () => {
     const user = await edit()
     await user.type(screen.getByLabelText(schedule.nameLabel), " X")

@@ -86,7 +86,11 @@ export default async function TelegramPage() {
 
   const priceAccess = canAccessMarketChartWorkbench(permissions)
   const owner =
-    priceAccess || scheduleActions.create || scheduleActions.update
+    priceAccess ||
+    scheduleActions.create ||
+    scheduleActions.update ||
+    (sectionAccess.schedules &&
+      hasPermission(permissions, "telegram-template:use"))
       ? await getCurrentMe()
       : null
   const priceScope = !priceAccess

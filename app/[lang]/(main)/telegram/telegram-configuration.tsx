@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react"
 import { useScheduleAccess, type ScheduleOwner } from "./schedule-access"
+import { hasPermission } from "@/app/lib/permissions"
 import { useRouter } from "next/navigation"
 import {
   Activity,
@@ -809,7 +810,13 @@ function MarketAnalysisSchedulePanel({
       return dictionary.telegramScheduleTemplate.unavailable
     if (schedule.templateId) {
       const iso = schedule.effectiveOutputLanguageIsoCode
-      if (!iso || !templateOwner?.permissions.includes("telegram-template:use"))
+      if (
+        !iso ||
+        !hasPermission(
+          templateOwner?.permissions ?? [],
+          "telegram-template:use"
+        )
+      )
         return dictionary.telegramScheduleTemplate.unavailable
       return (
         languages.find(
