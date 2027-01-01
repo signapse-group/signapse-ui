@@ -145,6 +145,7 @@ function Workspace({
               {library.preview} · {initial.content.language || library.unset}
             </p>
             <LibraryPreview
+              content={initial.content}
               accountId={accountId}
               value={editorValue(initial.content)}
               onDenied={checkAccess}
@@ -243,6 +244,7 @@ function Workspace({
           const labels = dictionary.telegramEditor
           return (
             <SampleAuthoring
+              content={value}
               accountId={accountId}
               onDenied={checkAccess}
               variables={catalog.variables ?? []}

@@ -5,7 +5,7 @@ import type { Starter } from "@/app/lib/telegram/templates"
 import { telegramSampleFormat } from "@/app/lib/i18n/dictionaries/telegram-sample-format"
 import type { Block } from "./composer-value"
 import { formatSample, type TemplateSample } from "./sample-format"
-import { sampleMarkup, SampleText } from "./sample-markup"
+import { sampleMarkup, SampleText, type Generated } from "./sample-markup"
 import { samplePreview, type SamplePreviewProps } from "./sample-preview"
 
 // The sample snapshot has price ranges, not candles. Show only supplied
@@ -67,6 +67,7 @@ type Props = Pick<
   | "onRetry"
   | "footer"
 > & {
+  generated?: Generated
   samples: readonly TemplateSample[]
   starters?: readonly Starter[]
   language: string | null
@@ -76,6 +77,7 @@ type Props = Pick<
 
 export function useSampleMessage({
   samples,
+  generated,
   starters,
   blocks,
   language,
@@ -98,19 +100,26 @@ export function useSampleMessage({
   const { runs, length, reason, pending } = sampleMarkup(
     blocks,
     input,
-    telegramSampleFormat[locale].ai
+    telegramSampleFormat[locale].ai,
+    generated
   )
   if (reason === "INVALID_DOCUMENT")
     return samplePreview({ ...props, body: <p role="alert">{t.incomplete}</p> })
   if (reason === "GENERATION_FAILED")
     return samplePreview({ ...props, failed: true })
+  const showChart =
+    generated &&
+    generated.chartRequested === includeChart &&
+    generated.response.decision === "PUBLISH"
+      ? generated.response.includeChart
+      : includeChart
   const skipped = reason === "NO_VISIBLE_MARKET_CONTENT" && !pending
   return samplePreview({
     ...props,
     length,
     skipped,
     image:
-      includeChart && !skipped && reason === "MARKET_CONTENT" ? (
+      showChart && !skipped && reason === "MARKET_CONTENT" ? (
         <SampleLevels sample={sample} locale={locale} />
       ) : undefined,
     time: runs.length ? sample.analysisTime.slice(11, 16) : undefined,
