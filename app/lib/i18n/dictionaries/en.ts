@@ -3000,7 +3000,7 @@ export const en: Dictionary = {
   telegramPreview: telegramPreviewEn,
   telegramScheduleTemplate: telegramScheduleTemplateEn,
   telegramIllustration: {
-    chooseLanguage: "Select an output language to preview the template."
+    chooseLanguage: "Select an output language to preview the template.",
     pending: "AI content has not been generated. The final text and publishing decision may change.",
     language: "No sample is available for this output language.",
     incomplete: "Check the draft fields and conditions to see a preview.",
