@@ -8,11 +8,13 @@ import {
   waitFor,
 } from "@testing-library/react"
 import { createPlateEditor } from "platejs/react"
+import { simulateTemplate } from "@/app/[lang]/(main)/telegram/templates/editor/simulate"
 import { LocalizationProvider } from "@/app/lib/i18n/provider"
 import { en } from "@/app/lib/i18n/dictionaries/en"
 import {
   TemplateComposer,
   ComposerTokenPlugin,
+  insertToken,
   opensCatalog,
   variableFor,
 } from "@/app/[lang]/(main)/telegram/templates/editor/composer"
@@ -62,6 +64,55 @@ function editorFor(blocks: Block[]) {
     value: toValue(blocks),
   })
 }
+it("stores a space between consecutive price and overview tokens", () => {
+  const editor = editorFor([])
+  editor.tf.select(editor.api.end([])!)
+  insertToken(editor, data)
+  insertToken(editor, ai)
+  const draft = fromValue(editor.children, new Map())
+  expect(draft).toEqual([
+    data,
+    expect.objectContaining({ type: "TEXT", text: " " }),
+    ai,
+  ])
+  const result = simulateTemplate(draft, {
+    data: { V07: { state: "AVAILABLE", text: "3600.32" } },
+    ai: { reuse: { state: "AVAILABLE", text: "Thị trường…" } },
+    defaults: { MISSING: "-", NO_EVENT: "-", NO_SIGNAL: "-" },
+  })
+  expect(result.decision).toBe("PUBLISH")
+  expect(result.segments.map((s) => s.text).join("")).toBe(
+    "3600.32 Thị trường…"
+  )
+})
+
+it.each(["/", "%", "  ", "\n"])(
+  "preserves authored %j between cards",
+  (separator) => {
+    const middle = { ...text, text: separator }
+    const editor = editorFor([data, middle])
+    editor.tf.select(editor.api.end([])!)
+    insertToken(editor, ai)
+    expect(fromValue(editor.children, new Map())).toEqual([data, middle, ai])
+  }
+)
+
+it("separates both sides of a new card without rewriting older pairs", () => {
+  const editor = editorFor([data, ai, { ...data, id: "d" }])
+  editor.tf.select({ path: [0, 4], offset: 0 })
+  const added = { ...ai, id: "f" }
+  insertToken(editor, added)
+  const space = expect.objectContaining({ type: "TEXT", text: " " })
+  expect(fromValue(editor.children, new Map())).toEqual([
+    data,
+    ai,
+    space,
+    added,
+    space,
+    { ...data, id: "d" },
+  ])
+})
+
 it("preserves opaque runs, marks and references while splitting and inserting at the caret", () => {
   const ids = new Map<string, string>()
   const editor = editorFor([text, ai, opaque, null])
@@ -227,6 +278,7 @@ it("opens the same catalog on slash and distinguishes the AI inspector", async (
     text,
     data,
     ai,
+    expect.objectContaining({ type: "TEXT", text: " " }),
     expect.objectContaining({ type: "DATA", field: "V01" }),
   ])
 })
