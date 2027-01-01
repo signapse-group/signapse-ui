@@ -1,3 +1,4 @@
+import { getPreviewQuota, generatePreview } from "@/app/api/telegram/ai-preview"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import {
   getCurrentDashboardEntry,
@@ -533,4 +534,90 @@ it("does not acknowledge a mismatched template or retry uncertain writes", async
     uncertain: true,
   })
   expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+const quota = {
+  used: 3,
+  remaining: 1,
+  limit: 5,
+  resetAt: "2027-01-02T00:00:00Z",
+}
+const input = {
+  requestId: "a8e11b5f-772e-42b5-bded-dda831e995bc",
+  asset: "WTI",
+  scenario: "SELL",
+  content: applied,
+}
+const ai = "telegram-template:ai-preview"
+const skip = {
+  decision: "SKIP",
+  reason: "NO_VISIBLE_MARKET_CONTENT",
+  charged: true,
+  quota,
+  segments: [],
+  includeChart: false,
+  html: "",
+}
+it("checks account and independent read + preview grants before accessing quota or generating", async () => {
+  for (const permissions of [[read, update], [ai]]) {
+    vi.mocked(getCurrentMe).mockResolvedValue({ ...profile, permissions })
+    expect(await getPreviewQuota(8)).toHaveProperty("errorCode")
+    expect(await generatePreview(8, input)).toHaveProperty("errorCode")
+  }
+  expect(await getPreviewQuota(9)).toEqual({ errorCode: "ACCOUNT_CHANGED" })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+it("sends the selected snapshot and UUID only, and accepts backend quota even with reservations", async () => {
+  vi.mocked(getCurrentMe).mockResolvedValue({
+    ...profile,
+    permissions: [read, ai],
+  })
+  for (const patch of [
+    { asset: "X" },
+    { scenario: "NOW" },
+    { requestId: "bad" },
+  ]) {
+    expect(await generatePreview(8, { ...input, ...patch })).toEqual({
+      errorCode: "INVALID_INPUT",
+    })
+  }
+  expect(fetchMock).not.toHaveBeenCalled()
+  respond(quota)
+  expect(await getPreviewQuota(8)).toEqual({ data: quota })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/ai-preview/quota",
+    expect.objectContaining({ method: "GET", cache: "no-store" })
+  )
+  respond(skip)
+  const extra = { ...input, workspaceId: 9 }
+  expect(await generatePreview(8, extra)).toEqual({ data: skip })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/ai-preview",
+    expect.objectContaining({ method: "POST" })
+  )
+  expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).toEqual(input)
+  respond({ ...quota, remaining: -1 })
+  expect(await getPreviewQuota(8)).toEqual({ errorCode: "INVALID_RESPONSE" })
+  respond(skip, 422)
+  expect(await generatePreview(8, input)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+  respond({ code: "PREVIEW_DUPLICATE", message: "sensitive" }, 409)
+  expect(await generatePreview(8, input)).toEqual({
+    errorCode: "PREVIEW_DUPLICATE",
+  })
+  for (const [status, reason] of [
+    [429, "QUOTA_EXHAUSTED"],
+    [422, "GENERATION_FAILED"],
+  ] as const) {
+    const data = {
+      ...skip,
+      decision: "FAILED",
+      reason,
+      charged: false,
+      quota: { ...quota, remaining: 0 },
+    }
+    respond(data, status)
+    expect(await generatePreview(8, input)).toEqual({ data })
+  }
 })

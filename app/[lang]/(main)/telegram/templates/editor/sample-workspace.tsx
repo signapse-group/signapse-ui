@@ -8,7 +8,12 @@ import {
   type ReactNode,
 } from "react"
 import { getStarters, getTemplateSamples } from "@/app/api/telegram/templates"
-import type { Starter, TemplateSample } from "@/app/lib/telegram/templates"
+import { useAiPreview } from "./ai-preview"
+import type {
+  TemplateContent,
+  Starter,
+  TemplateSample,
+} from "@/app/lib/telegram/templates"
 import { TemplateAuthoring } from "./template-authoring"
 import { Preview, type EditorValue } from "./template-editor"
 import { defaultSampleSelection } from "./sample-preview"
@@ -18,6 +23,7 @@ import { record, type Block } from "./composer-value"
 
 type Source = {
   accountId: number
+  content: TemplateContent
   value: EditorValue
   onDenied: (code: string) => void
 }
@@ -35,7 +41,7 @@ function needsOriginal(blocks: Block[]): boolean {
 
 // The workspace is keyed by account and template. Fetch the complete sample
 // matrix once, independently of keystrokes, asset and scenario changes.
-function useWorkspacePreview({ accountId, value, onDenied }: Source) {
+function useWorkspacePreview({ accountId, content, value, onDenied }: Source) {
   const [selection, onSelect] = useState(defaultSampleSelection)
   const [attempt, retry] = useState(0)
   const [catalog, setCatalog] = useState<Catalog | null>()
@@ -84,7 +90,9 @@ function useWorkspacePreview({ accountId, value, onDenied }: Source) {
       closed = true
     }
   }, [accountId, legacy, attempt])
+  const ai = useAiPreview(accountId, content, value.blocks, selection, onDenied)
   return useSampleMessage({
+    ...ai,
     selection,
     onSelect,
     language: value.language,
@@ -102,6 +110,7 @@ function useWorkspacePreview({ accountId, value, onDenied }: Source) {
 }
 
 export function SampleAuthoring({
+  content,
   accountId,
   onDenied,
   fixedNotice,
@@ -111,6 +120,7 @@ export function SampleAuthoring({
     fixedNotice?: ReactNode
   }) {
   const preview = useWorkspacePreview({
+    content,
     accountId,
     onDenied,
     value: props.value,

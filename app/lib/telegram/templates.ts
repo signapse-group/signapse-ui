@@ -34,26 +34,28 @@ const sampleFields = [
   "V25:BREAKS_ABOVE",
   "V25:BREAKS_BELOW",
 ]
-const sampleSchema = z
-  .object({
-    asset: z
-      .string()
-      .refine((asset) =>
-        ["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"].includes(asset)
-      ),
-    scenario: z
-      .string()
-      .refine((key) =>
-        [
-          "FULL",
-          "BUY",
-          "SELL",
-          "WAIT",
-          "NO_EVENT",
-          "NO_SIGNAL",
-          "MISSING_TECHNICAL",
-        ].includes(key)
-      ),
+const selectionSchema = z.object({
+  asset: z
+    .string()
+    .refine((asset) =>
+      ["XAU/USD", "BTC/USDT", "EUR/USD", "WTI"].includes(asset)
+    ),
+  scenario: z
+    .string()
+    .refine((key) =>
+      [
+        "FULL",
+        "BUY",
+        "SELL",
+        "WAIT",
+        "NO_EVENT",
+        "NO_SIGNAL",
+        "MISSING_TECHNICAL",
+      ].includes(key)
+    ),
+})
+const sampleSchema = selectionSchema
+  .extend({
     precision: z.int(),
     analysisTime: z.iso.datetime({ offset: true }),
     priceTime: z.iso.datetime({ offset: true }),
@@ -203,3 +205,56 @@ export type Starter = z.infer<typeof starterSchema>
 export type TemplateQuery = z.infer<typeof templateQuerySchema>
 export type TemplateResult<T> =
   { data: T } | { errorCode: string; uncertain?: boolean }
+
+export const previewRequestSchema = selectionSchema.extend({
+  requestId: z.uuid(),
+  content: templateContentSchema.extend({
+    language: z.string().trim().min(1),
+    configuration: z.record(z.string(), z.json()),
+  }),
+})
+export const quotaSchema = z.object({
+  used: z.int32().nonnegative(),
+  remaining: z.int32().nonnegative(),
+  limit: z.int32().nonnegative(),
+  resetAt: z.iso.datetime({ offset: true }),
+})
+export const previewResponseSchema = z
+  .object({
+    decision: z.enum(["PUBLISH", "SKIP", "FAILED"]),
+    reason: z.enum([
+      "MARKET_CONTENT",
+      "NO_VISIBLE_MARKET_CONTENT",
+      "INVALID_DOCUMENT",
+      "INVALID_SAMPLE",
+      "GENERATION_FAILED",
+      "CONTENT_TOO_LONG",
+      "QUOTA_EXHAUSTED",
+    ]),
+    segments: z.array(
+      z.object({
+        id: z.string().min(1),
+        text: z.string(),
+        state: sampleValue.shape.state,
+      })
+    ),
+    html: z.string(),
+    includeChart: z.boolean(),
+    charged: z.boolean(),
+    quota: quotaSchema,
+  })
+  .refine(({ decision, reason, segments }) => {
+    if (decision === "PUBLISH")
+      return (
+        reason === "MARKET_CONTENT" &&
+        segments.length > 0 &&
+        segments.every((s) => s.state !== "FAILED")
+      )
+    return (
+      !segments.length &&
+      reason !== "MARKET_CONTENT" &&
+      (decision === "SKIP") === (reason === "NO_VISIBLE_MARKET_CONTENT")
+    )
+  })
+export type PreviewQuota = z.infer<typeof quotaSchema>
+export type PreviewResponse = z.infer<typeof previewResponseSchema>

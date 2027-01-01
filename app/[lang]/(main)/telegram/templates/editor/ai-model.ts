@@ -68,7 +68,7 @@ function transform(blocks: Block[], visit: (node: AiNode) => Block[]): Block[] {
     return [next]
   })
 }
-function indexAi(blocks: Block[]) {
+export function indexAi(blocks: Block[]) {
   const all: AiNode[] = []
   const byKey = new Map<string, AiNode[]>()
   const positions = new Map<string, AiNode | null>()

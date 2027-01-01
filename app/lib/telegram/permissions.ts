@@ -70,6 +70,13 @@ export const TELEGRAM_NAV_PERMISSIONS = [
   TELEGRAM_TEMPLATE_READ_PERMISSION,
 ] as const
 
+export function canPreviewTemplateWithAi(permissions: PermissionCollection) {
+  return (
+    hasPermission(permissions, TELEGRAM_TEMPLATE_READ_PERMISSION) &&
+    hasPermission(permissions, "telegram-template:ai-preview")
+  )
+}
+
 export function getTelegramTemplateAccess(permissions: PermissionCollection) {
   const read = hasPermission(permissions, TELEGRAM_TEMPLATE_READ_PERMISSION)
   return {
