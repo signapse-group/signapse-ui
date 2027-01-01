@@ -73,7 +73,7 @@ const sample: TemplateSample = {
     V30: value("Risk"),
   },
   zones: { V17: [near, far] },
-  projections: ["BREAKS_ABOVE", "BREAKS_BELOW"].map((direction) => ({
+  projections: (["BREAKS_ABOVE", "BREAKS_BELOW"] as const).map((direction) => ({
     direction,
     trigger: near,
     expected: far,

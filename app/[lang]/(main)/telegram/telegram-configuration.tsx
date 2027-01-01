@@ -813,7 +813,7 @@ function MarketAnalysisSchedulePanel({
         return dictionary.telegramScheduleTemplate.unavailable
       return (
         languages.find(
-          (item) => item.isoCode.toLowerCase() === iso.toLowerCase()
+          (item) => item.isoCode?.toLowerCase() === iso.toLowerCase()
         )?.name || iso
       )
     }
