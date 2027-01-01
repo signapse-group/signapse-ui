@@ -15,6 +15,48 @@ export const appliedTemplatesSchema = z
   .array(appliedTemplateSchema)
   .refine((rows) => new Set(rows.map((row) => row.id)).size === rows.length)
 
+const deletionSchedule = z.object({
+  id,
+  name: z.string(),
+  workspaceId: id,
+  workspaceName: z.string(),
+  status: z.enum(["ACTIVE", "DISABLED"]),
+  currentLanguage: z.string().trim().min(1),
+  currentIncludeChart: z.boolean(),
+  nextLanguage: z.string().trim().min(1).nullable(),
+  nextIncludeChart: z.boolean().nullable(),
+})
+const deletionImpact = z.object({
+  id,
+  name: nullableText,
+  revision: z.int().nonnegative(),
+  scheduleCount: z.int().nonnegative(),
+  workspaceCount: z.int().nonnegative(),
+  schedules: z.array(deletionSchedule),
+  confirmation: z.string().min(1).nullable(),
+})
+export type DeletionImpact = z.infer<typeof deletionImpact>
+export type Replacement = "SIGNAPSE" | number
+
+export function deletionSchema(templateId: number, selected: boolean) {
+  return deletionImpact.refine(
+    ({ id, schedules, scheduleCount, workspaceCount, confirmation }) =>
+      id === templateId &&
+      (!selected || scheduleCount > 0) &&
+      scheduleCount === schedules.length &&
+      new Set(schedules.map((s) => s.id)).size === scheduleCount &&
+      new Set(schedules.map((s) => s.workspaceId)).size === workspaceCount &&
+      (selected || !scheduleCount
+        ? !!confirmation?.trim()
+        : confirmation === null) &&
+      schedules.every(
+        (s) =>
+          (s.nextLanguage !== null) === selected &&
+          (s.nextIncludeChart !== null) === selected
+      )
+  )
+}
+
 const sampleValue = z.object({
   state: z.enum(["AVAILABLE", "NO_SIGNAL", "NO_EVENT", "MISSING", "FAILED"]),
   raw: nullableText,

@@ -13,8 +13,12 @@ import {
 import {
   getTelegramTemplateAccess,
   TELEGRAM_MARKET_ANALYSIS_SCHEDULE_READ_PERMISSION,
+  TELEGRAM_MARKET_ANALYSIS_SCHEDULE_UPDATE_PERMISSION,
 } from "@/app/lib/telegram/permissions"
 import {
+  deletionSchema,
+  type DeletionImpact,
+  type Replacement,
   starterCatalogSchema,
   appliedTemplatesSchema,
   templateSamplesSchema,
@@ -44,6 +48,8 @@ const validId = (id: number) => Number.isSafeInteger(id) && id > 0
 
 async function request<
   T extends
+    | DeletionImpact
+    | null
     | TemplateDetail
     | TemplateSummary[]
     | AppliedTemplate[]
@@ -54,9 +60,18 @@ async function request<
 >(
   accountId: number,
   path: string,
-  operation: "GET" | "POST" | "PUT" | "DELETE" | "validate" | "apply",
+  operation:
+    | "GET"
+    | "POST"
+    | "PUT"
+    | "DELETE"
+    | "validate"
+    | "apply"
+    | "inspectDeletion"
+    | "deleteTemplate",
   schema: z.ZodType<T>,
-  content?: TemplateContent
+  content?: TemplateContent,
+  replacement?: Replacement
 ): Promise<TemplateResult<T>> {
   if (!validId(accountId)) return invalid
   const me = await getCurrentMe()
@@ -71,8 +86,15 @@ async function request<
   if (me.id !== accountId) return { errorCode: "ACCOUNT_CHANGED" }
 
   const access = getTelegramTemplateAccess(me.permissions)
-  const permission =
-    operation === "GET" ? "read" : operation === "POST" ? "create" : "update"
+  const deleting =
+    operation === "inspectDeletion" || operation === "deleteTemplate"
+  const permission = deleting
+    ? "delete"
+    : operation === "GET"
+      ? "read"
+      : operation === "POST"
+        ? "create"
+        : "update"
   if (operation === "GET" && path === "/applied") {
     if (!hasPermission(me.permissions, "telegram-template:use"))
       return { errorCode: "FORBIDDEN" }
@@ -81,9 +103,32 @@ async function request<
     if (!access[permission]) return { errorCode: "ACTION_FORBIDDEN" }
   }
 
+  const canReplace =
+    hasPermission(
+      me.permissions,
+      TELEGRAM_MARKET_ANALYSIS_SCHEDULE_READ_PERMISSION
+    ) &&
+    hasPermission(
+      me.permissions,
+      TELEGRAM_MARKET_ANALYSIS_SCHEDULE_UPDATE_PERMISSION
+    )
+  if (
+    replacement !== undefined &&
+    (!canReplace ||
+      (replacement !== "SIGNAPSE" &&
+        !hasPermission(me.permissions, "telegram-template:use")))
+  )
+    return { errorCode: "ACTION_FORBIDDEN" }
+
   // A write with a lost or unusable acknowledgement may already be committed.
   const method =
-    operation === "validate" || operation === "apply" ? "POST" : operation
+    operation === "inspectDeletion"
+      ? "GET"
+      : operation === "deleteTemplate"
+        ? "DELETE"
+        : operation === "validate" || operation === "apply"
+          ? "POST"
+          : operation
   const uncertain =
     method === "GET" || operation === "validate" ? {} : { uncertain: true }
   try {
@@ -98,6 +143,19 @@ async function request<
     const result = schema.safeParse(response.data)
     if (!result.success) {
       return { errorCode: "INVALID_RESPONSE", ...uncertain }
+    }
+    if (result.data === null)
+      return operation === "deleteTemplate" && response.status === 204
+        ? { data: result.data }
+        : { errorCode: "INVALID_RESPONSE", ...uncertain }
+    if (
+      operation === "inspectDeletion" &&
+      response.status === 200 &&
+      "scheduleCount" in result.data
+    ) {
+      if (result.data.scheduleCount && !canReplace)
+        return { errorCode: "ACTION_FORBIDDEN" }
+      return { data: result.data }
     }
     // A rejected apply can include the previous effective snapshot.
     // Only a 200 with no errors can acknowledge a new effective version.
@@ -130,12 +188,16 @@ async function request<
     if (status === 400) return invalid
     if (status === 401) return { errorCode: "UNAUTHORIZED" }
     if (status === 403)
-      return { errorCode: method === "GET" ? "FORBIDDEN" : "ACTION_FORBIDDEN" }
+      return {
+        errorCode:
+          method === "GET" && !deleting ? "FORBIDDEN" : "ACTION_FORBIDDEN",
+      }
     if (status === 404) return { errorCode: "NOT_FOUND" }
     if (status === 409) {
       if (
         code === "USER_PROVISIONING_REJECTED" ||
-        (code === "TEMPLATE_IMPACT_CHANGED" && operation === "apply") ||
+        (code === "TEMPLATE_IMPACT_CHANGED" &&
+          (operation === "apply" || deleting)) ||
         (code === "TEMPLATE_REVISION_CONFLICT" && permission === "update")
       ) {
         return { errorCode: code }
@@ -144,6 +206,57 @@ async function request<
     }
     return { errorCode: "REQUEST_FAILED", ...uncertain }
   }
+}
+
+function deletionParams(id: number, replacement?: Replacement) {
+  if (!validId(id)) return null
+  const params = new URLSearchParams()
+  if (replacement !== undefined) {
+    if (
+      replacement !== "SIGNAPSE" &&
+      (!validId(replacement) || replacement === id)
+    )
+      return null
+    params.set("replacement", String(replacement))
+  }
+  return params
+}
+
+export async function inspectDeletion(
+  accountId: number,
+  id: number,
+  replacement?: Replacement
+): Promise<TemplateResult<DeletionImpact>> {
+  const params = deletionParams(id, replacement)
+  if (!params) return invalid
+  return request(
+    accountId,
+    "/" + id + "/deletion" + (params.size ? "?" + params : ""),
+    "inspectDeletion",
+    deletionSchema(id, replacement !== undefined),
+    undefined,
+    replacement
+  )
+}
+
+export async function deleteTemplate(
+  accountId: number,
+  id: number,
+  confirmation: string,
+  replacement?: Replacement
+): Promise<TemplateResult<null>> {
+  const params = deletionParams(id, replacement)
+  if (!params || typeof confirmation !== "string" || !confirmation.trim())
+    return invalid
+  params.set("confirmation", confirmation)
+  return request(
+    accountId,
+    "/" + id + "?" + params,
+    "deleteTemplate",
+    z.null(),
+    undefined,
+    replacement
+  )
 }
 
 export async function getTemplateSamples(

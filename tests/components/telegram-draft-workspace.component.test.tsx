@@ -84,6 +84,7 @@ async function tick() {
 }
 describe("Telegram template workspace", () => {
   beforeEach(() => {
+    vi.stubGlobal("PointerEvent", MouseEvent)
     vi.stubGlobal(
       "ResizeObserver",
       class {
@@ -99,6 +100,47 @@ describe("Telegram template workspace", () => {
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+  it("saves an explicit opt-out and restores it in draft and applied snapshots", async () => {
+    const content = {
+      ...initial.content,
+      configuration: { blocks, publication: { linkPrevious: false } },
+    }
+    const saved = { ...initial, revision: 4, content }
+    vi.mocked(saveDraft).mockResolvedValueOnce({ data: saved })
+    const open = () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: en.telegramEditor.advanced })
+      )
+      return screen.getByRole("switch", { name: en.telegramEditor.previous })
+    }
+    const editor = render(view())
+    fireEvent.click(open())
+    await tick()
+    expect(saveDraft).toHaveBeenCalledWith(7, 10, 3, content)
+    editor.unmount()
+    for (const status of ["DRAFT", "APPLIED"] as const) {
+      const reopened = render(view({ initial: { ...saved, status } }))
+      expect(open()).not.toBeChecked()
+      reopened.unmount()
+    }
+  })
+  it.each([{ canUpdate: false }, { canApply: false }])(
+    "locks previous-post linking without permission %o",
+    async (access) => {
+      render(view(access))
+      fireEvent.click(
+        screen.getByRole("button", { name: en.telegramEditor.advanced })
+      )
+      const toggle = screen.getByRole("switch", {
+        name: en.telegramEditor.previous,
+      })
+      expect(toggle).toHaveAttribute("aria-disabled", "true")
+      fireEvent.click(toggle)
+      await tick()
+      expect(toggle).toBeChecked()
+      expect(saveDraft).not.toHaveBeenCalled()
+    }
+  )
   it("preserves the complete snapshot, checks a lost response and guards exit", async () => {
     const content = { ...initial.content, name: "Gold", language: "incomplete" }
     vi.mocked(saveDraft).mockResolvedValueOnce({

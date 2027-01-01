@@ -10,7 +10,7 @@ export function editorValue(content: TemplateContent): EditorValue {
     language: content.language,
     blocks: Array.isArray(config?.blocks) ? config.blocks : [],
     includeChart: publication.includeChart !== false,
-    linkPrevious: publication.linkPrevious === true,
+    linkPrevious: publication.linkPrevious !== false,
   }
 }
 

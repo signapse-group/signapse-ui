@@ -19,6 +19,7 @@ import type {
 import { useLocalizedPath } from "@/components/localized-link"
 import { Button } from "@/components/ui/button"
 import { TemplateDraftWorkspace, type EditorCatalog } from "./draft-workspace"
+import { DeleteTemplateDialog } from "./delete-template-dialog"
 import { loadEditorCatalog } from "./editor/load-catalog"
 import {
   TemplateLibrary,
@@ -29,6 +30,8 @@ import {
 type Props = {
   editorCatalog: EditorCatalog
   accountId: number
+  canDelete?: boolean
+  canUse?: boolean
   canCreate: boolean
   canUpdate: boolean
   canReadSchedules: boolean
@@ -56,6 +59,8 @@ function denied(code: string) {
 export function TemplateDashboard({
   editorCatalog,
   accountId,
+  canDelete,
+  canUse,
   canCreate,
   canUpdate,
   canReadSchedules,
@@ -68,6 +73,7 @@ export function TemplateDashboard({
   const router = useRouter()
   const search = useSearchParams()
   const schedules = useLocalizedPath("/telegram")
+  const [deleting, setDeleting] = useState<TemplateSummary | null>(null)
   const [workspace, setWorkspace] = useState<{
     detail: TemplateDetail
     mode: Mode
@@ -158,6 +164,7 @@ export function TemplateDashboard({
         status: statuses[item.status],
         updatedAt: new Date(item.lastModifiedDate),
         schedules: canReadSchedules ? item.scheduleCount : 0,
+        requestDelete: canDelete ? () => setDeleting(item) : undefined,
         edit: canUpdate ? () => open("edit", detail) : undefined,
         preview: () => open("preview", detail),
         showSchedules:
@@ -186,6 +193,24 @@ export function TemplateDashboard({
   }
   return (
     <>
+      {deleting && canDelete && (
+        <DeleteTemplateDialog
+          key={deleting.id}
+          template={deleting}
+          accountId={accountId}
+          canUse={!!canUse}
+          opener={opener}
+          onClose={() => setDeleting(null)}
+          onRefresh={() => {
+            setDeleting(null)
+            refresh()
+          }}
+          onAccessLost={() => {
+            setDeleting(null)
+            setError("denied")
+          }}
+        />
+      )}
       {workspace && (
         <div
           ref={workspaceRoot}
