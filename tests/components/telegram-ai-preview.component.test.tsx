@@ -122,7 +122,7 @@ it("reuses plain AI text after reordering and formatting, flags instruction/sour
       },
     })
   )
-  const blocks = [
+  const blocks: Block[] = [
     { type: "TEXT", id: "title", text: "New title" },
     { ...ai, marks: ["BOLD"] },
     { type: "DATA", field: "V07", id: "price" },
@@ -132,8 +132,12 @@ it("reuses plain AI text after reordering and formatting, flags instruction/sour
   expect(screen.getByRole("article")).toHaveTextContent(
     "New titleGenerated99.00"
   )
-  for (const patch of [{ instruction: "Shorter" }, { sources: ["S01"] }]) {
-    rerender(view({ blocks: [{ ...ai, ...patch }] }))
+  const edits: Block[] = [
+    { ...ai, instruction: "Shorter" },
+    { ...ai, sources: ["S01"] },
+  ]
+  for (const edited of edits) {
+    rerender(view({ blocks: [edited] }))
     expect(screen.getByText(/Outdated AI content · Outlook/)).toBeVisible()
   }
   rerender(view({ style: "Concise" }))
