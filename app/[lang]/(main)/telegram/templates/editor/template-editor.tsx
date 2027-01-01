@@ -344,7 +344,9 @@ export function TemplateEditor({
               readOnly
             )
               return
-            setLanguageChanged(true)
+            setLanguageChanged(
+              Boolean(selectedLanguage) || value.blocks.length > 0
+            )
             change({ language })
           }}
         >

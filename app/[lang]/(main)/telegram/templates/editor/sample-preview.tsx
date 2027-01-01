@@ -73,7 +73,7 @@ function AssetPicker({ selection, onSelect }: Controls) {
 
 function SampleControls({ selection, onSelect }: Controls) {
   const {
-    dictionary: { telegramPreview: t, telegramEditor },
+    dictionary: { telegramPreview: t },
   } = useLocalization()
   const scenarios = Object.entries(t.scenarios)
   const selected = scenarios.find(([value]) => value === selection.scenario)
@@ -84,7 +84,7 @@ function SampleControls({ selection, onSelect }: Controls) {
         <DropdownMenuTrigger
           render={<Button type="button" variant="outline" />}
         >
-          {telegramEditor.advanced}
+          {t.scenario}
           <ChevronDown aria-hidden />
         </DropdownMenuTrigger>
         <DropdownMenuContent className="w-64 max-w-[calc(100vw-2rem)]">

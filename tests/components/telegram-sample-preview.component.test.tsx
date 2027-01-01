@@ -56,7 +56,7 @@ it("keeps the scenario when changing assets, restores focus and updates the mess
   expect(asset).toHaveTextContent("XAU/USD")
   expect(screen.getByText(t.sample)).toBeVisible()
   const advanced = screen.getByRole("button", {
-    name: en.telegramEditor.advanced,
+    name: en.telegramPreview.scenario,
   })
   await user.click(advanced)
   expect(await screen.findAllByRole("menuitemradio")).toHaveLength(7)
@@ -95,7 +95,7 @@ it("supports keyboard selection in Vietnamese without changing the asset", async
     </LocalizationProvider>
   )
   const button = screen.getByRole("button", {
-    name: vietnamese.telegramEditor.advanced,
+    name: vietnamese.telegramPreview.scenario,
   })
   button.focus()
   await user.keyboard("{Enter}")

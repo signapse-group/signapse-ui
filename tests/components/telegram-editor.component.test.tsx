@@ -107,6 +107,14 @@ function wide() {
     }))
   )
 }
+it("does not warn on the first language choice for a blank template", async () => {
+  const user = userEvent.setup()
+  render(<Harness value={{ name: "", language: null, blocks: [] }} />)
+  await user.click(screen.getByRole("combobox", { name: t.language }))
+  await user.click(await screen.findByRole("option", { name: "English" }))
+  expect(save).toHaveBeenLastCalledWith({ language: "en" })
+  expect(screen.queryByText(t.reviewLanguage)).toBeNull()
+})
 it("keeps the actual composer mounted across narrow preview and warns when changing language", async () => {
   const user = userEvent.setup()
   render(<Harness />)

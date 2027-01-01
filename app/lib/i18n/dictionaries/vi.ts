@@ -2976,6 +2976,7 @@ export const vi = {
   telegramPreview: telegramPreviewVi,
   telegramScheduleTemplate: telegramScheduleTemplateVi,
   telegramIllustration: {
+    chooseLanguage: "Chọn ngôn ngữ đầu ra để xem trước."
     pending: "Chưa tạo nội dung AI. Văn bản và quyết định đăng thực tế có thể thay đổi.",
     language: "Chưa có dữ liệu mẫu cho ngôn ngữ xuất bản này.",
     incomplete: "Kiểm tra các trường và điều kiện của bản nháp để xem trước.",
