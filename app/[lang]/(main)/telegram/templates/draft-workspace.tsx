@@ -260,6 +260,7 @@ function Workspace({
               value={model}
               languages={catalog.languages ?? []}
               readOnly={editor.readOnly}
+              canApply={canApply}
               unsaved={unsaved}
               scheduleCount={scheduleCount}
               onBack={onClose}

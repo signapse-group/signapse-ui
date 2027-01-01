@@ -68,6 +68,7 @@ export type TemplateEditorProps = {
   languages: readonly { key: string; label: string }[]
   saveStatus: ReactNode
   readOnly: boolean
+  canApply?: boolean
   unsaved: boolean
   scheduleCount: number
   onBack: () => void
@@ -100,7 +101,11 @@ export type TemplateEditorProps = {
   renderProperties?: (index: number, close: () => void) => ReactNode
 }
 
-export function Preview({ preview }: { preview: TemplateEditorProps["preview"] }) {
+export function Preview({
+  preview,
+}: {
+  preview: TemplateEditorProps["preview"]
+}) {
   const {
     dictionary: { telegramEditor: t },
     formatNumber,
@@ -143,6 +148,7 @@ export function TemplateEditor({
   languages,
   saveStatus,
   readOnly,
+  canApply = true,
   unsaved,
   scheduleCount,
   onBack,
@@ -246,6 +252,7 @@ export function TemplateEditor({
   const properties =
     panel === "advanced" ? (
       <PublishingFields
+        canApply={canApply}
         readOnly={readOnly}
         settings={value}
         onChange={change}
