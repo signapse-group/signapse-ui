@@ -260,6 +260,32 @@ const emoji = [
   "👍",
 ]
 
+function isContentCard(block: unknown) {
+  return record(block) && (block.type === "DATA" || block.type === "AI")
+}
+
+export function insertToken(editor: PlateEditor, block: Block) {
+  editor.tf.insertNodes(token(block), { select: true })
+  // Slate pads adjacent inline tokens with an empty text leaf. Only fill
+  // padding touching the new card, leaving authored text and old pairs intact.
+  if (isContentCard(block) && editor.selection) {
+    const [row, index] = editor.selection.focus.path
+    const children = editor.children[row].children
+    for (const direction of [-1, 1]) {
+      const gap = index + direction
+      const neighbor = children[gap + direction]
+      if (
+        neighbor?.type === tokenType &&
+        isContentCard(neighbor.source) &&
+        isPadding(children[gap])
+      ) {
+        editor.tf.insertText(" ", { at: { path: [row, gap], offset: 0 } })
+      }
+    }
+  }
+  editor.tf.move()
+}
+
 // A slash within a pair, date or URL is literal text.
 export function opensCatalog(editor: PlateEditor) {
   if (!editor.selection) return true
@@ -328,8 +354,7 @@ export function TemplateComposer(props: ComposerProps) {
   function insert(block: Block) {
     if (readOnly) return
     restore()
-    editor.tf.insertNodes(token(block), { select: true })
-    editor.tf.move()
+    insertToken(editor, block)
   }
   function variable(id: VariableId) {
     insert({
