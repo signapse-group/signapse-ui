@@ -3002,7 +3002,7 @@ export const vi = {
     timezoneRequired: "Vui lòng nhập múi giờ.",
     timezoneInvalid: "Vui lòng chọn múi giờ IANA hợp lệ.",
     localTimeRequired: "Vui lòng nhập ít nhất một giờ gửi.",
-    localTimeInvalid: "Vui lòng dùng định dạng giờ HH:mm hợp lệ.",
+    localTimeInvalid: "Chọn giờ và phút hợp lệ, kèm AM hoặc PM nếu có.",
     localTimeDuplicate: "Mỗi mốc giờ gửi phải là duy nhất.",
     localTimeLimit: "Chỉ được dùng tối đa bốn mốc giờ gửi.",
     assetRequired: "Vui lòng chọn một tài sản trong danh sách theo dõi.",
@@ -3417,7 +3417,7 @@ export const vi = {
         "Chọn múi giờ IANA để diễn giải các mốc giờ địa phương.",
       localTimesLabel: "Giờ gửi",
       localTimesDescription:
-        "Thêm từ một đến bốn mốc giờ duy nhất theo định dạng HH:mm.",
+        "Chọn từ 1 đến 4 giờ gửi khác nhau. Nếu dùng định dạng 12 giờ, hãy chọn AM hoặc PM.",
       localTimeRowLabel: "Mốc giờ gửi {index}",
       addLocalTime: "Thêm mốc giờ gửi",
       removeLocalTime: "Xóa mốc giờ gửi {index}",
