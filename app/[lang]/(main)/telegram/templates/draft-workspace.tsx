@@ -110,6 +110,8 @@ function Workspace({
     }
   }
   const id = initial.id
+  const language = initial.content.language?.trim()
+  const key = language?.toLowerCase()
   const editable = mode === "edit" && canUpdate
   function back(unsaved: boolean) {
     return (
@@ -142,7 +144,10 @@ function Workspace({
         {mode === "preview" ? (
           <>
             <p className="text-sm text-muted-foreground">
-              {library.preview} · {initial.content.language || library.unset}
+              {library.preview} ·{" "}
+              {key === "vi" || key === "en"
+                ? library[key]
+                : language || library.unset}
             </p>
             <LibraryPreview
               content={initial.content}

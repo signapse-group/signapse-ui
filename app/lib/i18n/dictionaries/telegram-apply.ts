@@ -5,7 +5,7 @@ export const telegramApplyVi = {
   applying: "Đang áp dụng template…",
   review: "Xác nhận áp dụng",
   impact:
-    "Thay đổi ảnh hưởng đến {schedules} lịch trong {workspaces} workspace.",
+    "Thay đổi ảnh hưởng đến {schedules} lịch trong {workspaces} không gian làm việc.",
   effect:
     "Chỉ bài tạo sau khi áp dụng mới dùng template mới. Bài đã tạo hoặc đang gửi lại giữ nguyên nội dung.",
   invalid:

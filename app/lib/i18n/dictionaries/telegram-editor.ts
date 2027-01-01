@@ -12,7 +12,7 @@ export const telegramEditorEn = {
   pickLanguage: "Select language",
   reviewLanguage:
     "Review your text. Changing the language does not translate it.",
-  advanced: "Advanced",
+  advanced: "Publishing settings",
   advancedTitle: "Advanced settings",
   sendImage: "Send analysis image",
   sendImageHelp: "Sent before the text when available.",
@@ -55,7 +55,7 @@ export const telegramEditorVi = {
   pickLanguage: "Chọn ngôn ngữ",
   reviewLanguage:
     "Hãy kiểm tra lại văn bản. Đổi ngôn ngữ không tự dịch nội dung đã nhập.",
-  advanced: "Nâng cao",
+  advanced: "Cài đặt xuất bản",
   advancedTitle: "Cài đặt nâng cao",
   sendImage: "Gửi ảnh phân tích",
   sendImageHelp: "Ảnh sẽ được gửi trước phần văn bản nếu có.",

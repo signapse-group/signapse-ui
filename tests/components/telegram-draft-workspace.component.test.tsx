@@ -292,6 +292,11 @@ describe("Telegram template workspace", () => {
     await tick()
     expect(screen.getByRole("article")).toHaveTextContent("<img src=x>")
     expect(screen.queryByRole("img")).toBeNull()
+    expect(
+      screen.getByText(
+        en.telegramTemplates.preview + " · " + en.telegramTemplates.en
+      )
+    ).toBeVisible()
     expect(screen.getByText("[AI content preview]")).toBeVisible()
     expect(screen.getByRole("article")).toHaveTextContent("XAU/USD")
     expect(getTemplateSamples).toHaveBeenCalledWith(7)

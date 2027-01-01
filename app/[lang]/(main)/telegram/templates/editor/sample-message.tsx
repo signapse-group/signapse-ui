@@ -90,7 +90,10 @@ export function useSampleMessage({
   if (props.denied || props.error || props.loading) return samplePreview(props)
   const locale = language?.trim().toLowerCase()
   if (locale !== "vi" && locale !== "en")
-    return samplePreview({ ...props, body: <p role="status">{t.language}</p> })
+    return samplePreview({
+      ...props,
+      body: <p role="status">{locale ? t.language : t.chooseLanguage}</p>,
+    })
   const { asset, scenario } = props.selection
   const sample = samples.find(
     (item) => item.asset === asset && item.scenario === scenario
