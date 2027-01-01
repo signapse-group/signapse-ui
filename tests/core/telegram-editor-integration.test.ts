@@ -126,7 +126,7 @@ it("keeps defaults local and changes only the chosen editor fields", () => {
     language: null,
     blocks: [],
     includeChart: true,
-    linkPrevious: false,
+    linkPrevious: true,
   })
   expect(editContent(blank, { name: "Morning" })).toEqual({
     ...blank,

@@ -1,11 +1,12 @@
 "use client"
 
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import { X, Check } from "lucide-react"
 import { useLocalization } from "@/app/lib/i18n/provider"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
 import {
   Sheet,
   SheetContent,
@@ -24,32 +25,50 @@ export type PublicationSettings = {
 export function PublishingFields({
   settings,
   readOnly,
+  canApply,
   onChange,
 }: {
   settings: PublicationSettings
   readOnly: boolean
+  canApply: boolean
   onChange: (patch: PublicationSettings) => void
 }) {
   const {
     dictionary: { telegramEditor: t },
   } = useLocalization()
+  const helpId = useId()
   return (
     <div className="grid gap-4">
-      {(["includeChart", "linkPrevious"] as const).map((key) => (
-        <div className="grid gap-2" key={key}>
-          <Label>
-            <Checkbox
-              disabled={readOnly}
-              checked={settings[key] ?? key === "includeChart"}
-              onCheckedChange={(checked) => onChange({ [key]: checked })}
-            />
-            {key === "includeChart" ? t.sendImage : t.previous}
-          </Label>
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            {key === "includeChart" ? t.sendImageHelp : t.previousHelp}
-          </p>
-        </div>
-      ))}
+      <div className="grid gap-2">
+        <Label>
+          <Checkbox
+            disabled={readOnly}
+            checked={settings.includeChart ?? true}
+            onCheckedChange={(includeChart) => onChange({ includeChart })}
+          />
+          {t.sendImage}
+        </Label>
+        <p className="text-xs leading-relaxed text-muted-foreground">
+          {t.sendImageHelp}
+        </p>
+      </div>
+      <div className="grid gap-2">
+        <Label>
+          <Switch
+            aria-describedby={helpId}
+            disabled={readOnly || !canApply}
+            checked={settings.linkPrevious ?? true}
+            onCheckedChange={(linkPrevious) => onChange({ linkPrevious })}
+          />
+          {t.previous}
+        </Label>
+        <p
+          id={helpId}
+          className="text-xs leading-relaxed text-muted-foreground"
+        >
+          {t.previousHelp}
+        </p>
+      </div>
     </div>
   )
 }
