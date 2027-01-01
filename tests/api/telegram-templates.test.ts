@@ -9,6 +9,8 @@ import {
 } from "@/app/lib/telegram/templates"
 import {
   copyContent,
+  inspectDeletion,
+  deleteTemplate,
   getAppliedTemplates,
   getTemplateSamples,
   getTemplateVariables,
@@ -533,4 +535,138 @@ it("does not acknowledge a mismatched template or retry uncertain writes", async
     uncertain: true,
   })
   expect(fetchMock).toHaveBeenCalledTimes(4)
+})
+
+const remove = "telegram-template:delete"
+const replace = "telegram-market-analysis-schedule:update"
+const use = "telegram-template:use"
+const deletion = {
+  id: 13,
+  revision: 3,
+  name: "Gold",
+  scheduleCount: 1,
+  workspaceCount: 1,
+  confirmation,
+  schedules: [
+    {
+      id: 2,
+      name: "Morning",
+      workspaceId: 1,
+      workspaceName: "Team",
+      status: "DISABLED",
+      currentLanguage: "en",
+      currentIncludeChart: true,
+      nextLanguage: "vi",
+      nextIncludeChart: false,
+    },
+  ],
+}
+function grant(...permissions: string[]) {
+  vi.mocked(getCurrentMe).mockResolvedValue({
+    ...profile,
+    permissions: [read, remove, ...permissions],
+  })
+}
+it("inspects and deletes unused templates without schedule or edit rights", async () => {
+  grant()
+  const unused = {
+    ...deletion,
+    scheduleCount: 0,
+    workspaceCount: 0,
+    schedules: [],
+  }
+  respond(unused)
+  expect(await inspectDeletion(8, 13)).toEqual({ data: unused })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/13/deletion",
+    expect.objectContaining({ method: "GET" })
+  )
+  fetchMock.mockResolvedValueOnce(new Response(null, { status: 204 }))
+  expect(await deleteTemplate(8, 13, confirmation)).toEqual({ data: null })
+  expect(fetchMock).toHaveBeenCalledWith(
+    root + "/13?" + new URLSearchParams({ confirmation }),
+    expect.objectContaining({ method: "DELETE" })
+  )
+})
+it("checks deletion and replacement permissions and rejects self and invalid choices before fetch", async () => {
+  expect(await inspectDeletion(8, 13)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  grant(schedules)
+  expect(await inspectDeletion(8, 13, "SIGNAPSE")).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  grant(schedules, replace)
+  expect(await deleteTemplate(8, 13, confirmation, 3)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
+  grant(schedules, replace, use)
+  for (const choice of [13, 0, -1, 2.5]) {
+    expect(await inspectDeletion(8, 13, choice)).toEqual({
+      errorCode: "INVALID_INPUT",
+    })
+    expect(await deleteTemplate(8, 13, confirmation, choice)).toEqual({
+      errorCode: "INVALID_INPUT",
+    })
+  }
+  expect(await deleteTemplate(8, 13, "  ")).toEqual({
+    errorCode: "INVALID_INPUT",
+  })
+  expect(fetchMock).not.toHaveBeenCalled()
+})
+it.each(["SIGNAPSE", 21] as const)(
+  "binds %s to its inspected scope and requires a 204 acknowledgement",
+  async (choice) => {
+    grant(schedules, replace, ...(choice === "SIGNAPSE" ? [] : [use]))
+    respond(deletion)
+    expect(await inspectDeletion(8, 13, choice)).toEqual({ data: deletion })
+    expect(fetchMock).toHaveBeenCalledWith(
+      root + "/13/deletion?replacement=" + choice,
+      expect.objectContaining({ method: "GET" })
+    )
+    respond({ code: "TEMPLATE_IMPACT_CHANGED" }, 409)
+    expect(await deleteTemplate(8, 13, confirmation, choice)).toEqual({
+      errorCode: "TEMPLATE_IMPACT_CHANGED",
+    })
+    expect(fetchMock).toHaveBeenCalledWith(
+      root +
+        "/13?" +
+        new URLSearchParams({ replacement: String(choice), confirmation }),
+      expect.objectContaining({ method: "DELETE" })
+    )
+    respond(null)
+    expect(await deleteTemplate(8, 13, confirmation, choice)).toMatchObject({
+      uncertain: true,
+    })
+  }
+)
+it("never exposes partial scopes or incomplete warnings", async () => {
+  grant(schedules, replace, use)
+  for (const bad of [
+    { id: 22 },
+    { scheduleCount: 2 },
+    { workspaceCount: 0 },
+    { confirmation: null },
+    { schedules: [{ ...deletion.schedules[0], nextIncludeChart: null }] },
+  ]) {
+    respond({ ...deletion, ...bad })
+    expect(await inspectDeletion(8, 13, 21)).toEqual({
+      errorCode: "INVALID_RESPONSE",
+    })
+  }
+  respond(deletion)
+  expect(await inspectDeletion(8, 13)).toEqual({
+    errorCode: "INVALID_RESPONSE",
+  })
+  grant()
+  respond({
+    ...deletion,
+    confirmation: null,
+    schedules: [
+      { ...deletion.schedules[0], nextIncludeChart: null, nextLanguage: null },
+    ],
+  })
+  expect(await inspectDeletion(8, 13)).toEqual({
+    errorCode: "ACTION_FORBIDDEN",
+  })
 })

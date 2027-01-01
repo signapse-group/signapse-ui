@@ -40,6 +40,8 @@ export default async function TemplatesPage() {
     >
       <LibraryContent
         accountId={owner.id}
+        canDelete={access.delete}
+        canUse={hasPermission(permissions, "telegram-template:use")}
         canCreate={access.create}
         canUpdate={access.update}
         canReadSchedules={getTelegramSectionAccess(permissions).schedules}
@@ -57,6 +59,8 @@ async function LibraryContent({
   ...access
 }: {
   accountId: number
+  canDelete: boolean
+  canUse: boolean
   canCreate: boolean
   canUpdate: boolean
   canReadSchedules: boolean

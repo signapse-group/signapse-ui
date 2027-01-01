@@ -29,6 +29,31 @@ export const telegramTemplatesEn = {
   copyDraft: "Duplicate draft",
   related: "View schedules",
   remove: "Delete",
+  deletion: {
+    title: "Delete {name}?",
+    cancel: "Cancel",
+    unused: "No schedules use this template. Deletion is permanent.",
+    preserved:
+      "Inactive schedules stay inactive. Sent posts and retries are preserved.",
+    workspace: "workspace",
+    workspaces: "workspaces",
+    inactive: "Inactive",
+    replacement: "Replace on all schedules",
+    choose: "Choose a replacement",
+    standard: "Signapse default",
+    fallback: "Each schedule uses its own language or the system default.",
+    image: "Image",
+    on: "On",
+    off: "Off",
+    confirm: "Replace and delete",
+    checking: "Checking affected schedules…",
+    denied: "You don’t have permission to complete this deletion.",
+    changed: "The affected schedules or template changed. Review them again.",
+    failed:
+      "Couldn’t verify this deletion. Review the template and schedules again.",
+    uncertain:
+      "Deletion couldn’t be confirmed. Refresh the library before trying again.",
+  },
   use: "Use template",
   schedule: "schedule",
   plural: "schedules",
@@ -87,6 +112,34 @@ export const telegramTemplatesVi = {
   copyDraft: "Nhân bản bản nháp",
   related: "Xem lịch liên quan",
   remove: "Xóa",
+  deletion: {
+    title: "Xóa {name}?",
+    cancel: "Hủy",
+    unused:
+      "Chưa có lịch nào dùng template này. Bạn không thể hoàn tác sau khi xóa.",
+    preserved:
+      "Lịch đã tắt vẫn giữ nguyên trạng thái. Bài đã gửi và các lần gửi lại được giữ nguyên.",
+    workspace: "workspace",
+    workspaces: "workspace",
+    inactive: "Đã tắt",
+    replacement: "Thay thế trên tất cả các lịch",
+    choose: "Chọn mẫu thay thế",
+    standard: "Mẫu mặc định Signapse",
+    fallback:
+      "Mỗi lịch dùng ngôn ngữ đã cấu hình hoặc ngôn ngữ mặc định của hệ thống.",
+    image: "Ảnh",
+    on: "Bật",
+    off: "Tắt",
+    confirm: "Thay thế và xóa",
+    checking: "Đang kiểm tra các lịch bị ảnh hưởng…",
+    denied: "Bạn không có đủ quyền để hoàn tất việc xóa.",
+    changed:
+      "Template hoặc các lịch bị ảnh hưởng đã thay đổi. Vui lòng kiểm tra lại.",
+    failed:
+      "Không thể xác minh thao tác xóa. Vui lòng kiểm tra lại template và các lịch.",
+    uncertain:
+      "Chưa xác nhận được kết quả xóa. Hãy tải lại thư viện trước khi thử lại.",
+  },
   use: "Dùng mẫu",
   schedule: "lịch",
   plural: "lịch",
