@@ -107,6 +107,23 @@ function show(
   )
   return userEvent.setup()
 }
+it("opens a run template once with read-only access and focuses its preview", async () => {
+  history.replaceState(null, "", "/?runTemplate=4")
+  vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
+  show({ canUpdate: false })
+  expect(
+    await screen.findByText(en.telegramIllustration.language)
+  ).toBeVisible()
+  expect(getTemplate).toHaveBeenCalledExactlyOnceWith(7, 4)
+  expect(screen.getByRole("region", { name: t.name })).toHaveFocus()
+  expect(location.search).toBe("")
+})
+it("does not fetch a run template removed from the account", async () => {
+  history.replaceState(null, "", "/?runTemplate=8")
+  show()
+  expect(await screen.findByText(t.openFailed)).toBeVisible()
+  expect(getTemplate).not.toHaveBeenCalled()
+})
 it("keeps read access independent and opens the account snapshot without edit or schedule permissions", async () => {
   vi.mocked(getTemplate).mockResolvedValueOnce({ data: detail })
   const user = show({

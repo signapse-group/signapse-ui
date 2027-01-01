@@ -120,6 +120,8 @@ const scheduleRequest = (): SaveTelegramMarketAnalysisScheduleRequest => ({
 })
 
 const scheduleResponse = {
+  canEdit: true,
+  lastRun: null,
   templateId: null,
   templateName: null,
   effectiveOutputLanguageIsoCode: "en",
@@ -749,6 +751,33 @@ describe("Telegram scheduled asset analysis actions", () => {
       expect.objectContaining({ method: "PUT" })
     )
     expect(revalidatePath).toHaveBeenCalledWith("/telegram")
+  })
+
+  it("validates the last publication separately from the applied selection", async () => {
+    const lastRun = {
+      startedAt: "2026-12-23T01:00:00Z",
+      outcome: "UNKNOWN",
+      reason: "Delivery unconfirmed",
+      openTemplateId: 24,
+    }
+    const row = { ...scheduleResponse, canEdit: false, lastRun }
+    vi.mocked(fetchAuthenticated).mockResolvedValueOnce([row])
+    await expect(getTelegramMarketAnalysisSchedules()).resolves.toEqual([row])
+    for (const invalid of [
+      { canEdit: 1 },
+      { lastRun: undefined },
+      ...[
+        { startedAt: "yesterday" },
+        { outcome: "DELIVERED" },
+        { reason: {} },
+        { openTemplateId: 0 },
+      ].map((change) => ({ lastRun: { ...lastRun, ...change } })),
+    ]) {
+      vi.mocked(fetchAuthenticated).mockResolvedValueOnce([
+        { ...row, ...invalid },
+      ])
+      await expect(getTelegramMarketAnalysisSchedules()).rejects.toThrow()
+    }
   })
 
   it("reads saved schedule fields after create and keeps the ACTIVE record on edit", async () => {
